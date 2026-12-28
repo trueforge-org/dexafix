@@ -1,0 +1,47 @@
+<h1 id="subsystem-boot--firmware-update">Subsystem: boot &amp; firmware update</h1>
+<p>See <code>02-memory-and-boot.md</code> for the base/entry confirmation; this page collects the
+update-specific evidence.</p>
+<h2 id="bootloader-observed-from-sectionsbootloaderbin-strings">Bootloader (observed, from <code>sections/bootloader.bin</code> strings)</h2>
+<p>States named directly in the image: <code>DEFAULT_BOOT</code>, <code>NORMAL_BOOT</code>, <code>GOLD_BOOT</code>, <code>UPDATE_BOOT_1</code>,
+<code>UPDATE_BOOT_2</code>, plus a <code>&quot;******** FIRST BOOT ********&quot;</code> path. Each prints a banner
+(<code>&quot;******** GOLD BOOT ********&quot;</code> etc.) and the general version banner
+<code>&quot;[Withings] Bootloader version : %d&quot;</code> (= 12, matches <code>sections.json</code>'s <code>version</code> for this
+record and the recipe's pinned <code>bootloader: 12</code>).</p>
+<p>Update flow (<strong>observed</strong> strings, control flow between them not traced instruction-by-instruction
+in this pass):</p>
+<ol>
+<li><code>UPDATE_BOOT_1</code>/<code>UPDATE_BOOT_2</code> — two-phase update: erase internal flash
+(<code>&quot;UPDATE BOOT - Erasing internal flash&quot;</code>), write the new application
+(<code>&quot;UPDATE BOOT - Flashing firmware&quot;</code>), verify (<code>&quot;UPDATE BOOT - CRC failed&quot;</code> on failure), then
+mark ready (<code>&quot;UPDATE BOOT - Ready to boot&quot;</code>).</li>
+<li>On failure, <code>GOLD_BOOT</code> restores a factory/recovery image, itself read from <strong>external</strong>
+flash (<code>&quot;[GET GOLD] Can't open ext. flash&quot;</code>, <code>&quot;[GET GOLD] No gold Update boot 1&quot;</code>,
+<code>&quot;[GET GOLD] No gold Update boot 2&quot;</code>) — i.e. the golden image is not baked into the bootloader
+section itself but lives in a separate (external SPI?) flash part.</li>
+<li><code>FLASH FIRMWARE</code> / <code>&quot;Add to ROM bank error %d&quot;</code> strings in the application section
+(<code>&quot;[FLASH FIRMWARE]&quot;</code>, <code>&quot;[FLASH FIRMWARE] Can't open ext. flash&quot;</code>) show the <strong>application</strong>
+also participates in staging an update into external flash before handing off to the
+bootloader — i.e. the application receives/writes the new image (likely over Wi-Fi from the
+cloud, see <code>05-network-protocol.md</code>'s <code>&quot;[WS] Dl failed, reboot to FIRST BOOT&quot;</code> /
+<code>&quot;[WS] Dl OK, use the new fw&quot;</code>), and the bootloader performs the actual internal-flash
+replace+verify.</li>
+<li>Shell commands <code>update bootloader_from_external</code> (<em>&quot;update internal bootloader with the one in
+external flash&quot;</em>) and <code>update state</code> (<em>&quot;check external flash firmware block status&quot;</em>) exist in
+the application for manual/debug control of this same path (<strong>observed</strong>, shell help strings).</li>
+<li><code>CHUNKED_UPDATE</code> (<code>&quot;[CHUNKED_UPDATE] malloc error when verifying&quot;</code>) names the transfer
+mechanism for receiving the new container over the network in pieces.</li>
+</ol>
+<h2 id="container-validity-at-update-time">Container validity at update time</h2>
+<p>The container format in <code>01-container.md</code> is exactly what <code>pkg/yow/patch/legacy.go</code> parses for
+<em>any</em> WBS04 image, stock or patched; nothing in the static evidence here contradicts that the
+scale checks the same header/record CRCs and the whole-file trailer CRC before accepting an
+update (the trailer CRC existing at all strongly implies an end-to-end integrity check before the
+bootloader trusts a staged image — consistent with <code>&quot;UPDATE BOOT - CRC failed&quot;</code>). This is
+<strong>inferred</strong> from the container's own self-describing checks, not from a decompiled comparison
+instruction at a specific address in this pass.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Which component (application vs. bootloader) actually walks the CRC fields during an update,
+and at which address, was not pinned down function-by-function.</li>
+<li>Location/format of the external-flash &quot;gold&quot; image and the firmware-block status structures.</li>
+</ul>

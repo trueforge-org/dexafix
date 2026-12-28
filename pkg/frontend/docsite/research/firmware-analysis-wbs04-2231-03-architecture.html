@@ -1,0 +1,100 @@
+<h1 id="architecture-overview--wbs04-2231">Architecture overview — WBS04 2231</h1>
+<p>Status markers as in <code>02-memory-and-boot.md</code>.</p>
+<h2 id="process--chip-layout">Process / chip layout</h2>
+<p>Three separate pieces of code run on (at least) two separate chips:</p>
+<ol>
+<li><strong>Application</strong> (<code>application</code> section, main MCU, Cortex-M, base <code>0x4000</code>) — the scale's own
+firmware: measurement pipeline, screen/UI, BLE command dispatcher (WPP), Wi-Fi sync client,
+Withings cloud HTTP(S) client, bootloader hand-off. 2800 functions decompiled (2800/2801
+written, 1 external thunk — see <code>functions.md</code>).</li>
+<li><strong>wifi co-processor firmware</strong> (<code>wifi</code> section) — Broadcom/Cypress BCM43430-family combo-chip
+WLAN &quot;ucode&quot; (ROM extension), version string <code>&quot;Version: 7.45.45.17&quot;</code>, <code>&quot;Ucode Ver: 1043.2079&quot;</code>, <code>&quot;FWID: 01-f3ac5915&quot;</code>. Runs on the Wi-Fi chip's own internal ARM core, loaded by
+the application at init. 1411/1412 functions decompiled (1 failed — see <code>functions.md</code>).</li>
+<li><strong>bluetooth co-processor firmware</strong> (<code>bluetooth</code> section) — Broadcom <strong>BCM4343A1</strong> BT4.2
+&quot;patch&quot; blob (<code>&quot;0BCM4343A1 UART 26 MHz Withings WSM02 BT4.2-0119&quot;</code>), loaded into the combo
+chip's BT core RAM over UART/HCI at runtime. Not independently disassembled as a function
+graph (no Cortex-M vector table found — see <code>02-memory-and-boot.md</code>); treated as an opaque
+radio blob per the brief.</li>
+<li><strong>bootloader</strong> (<code>bootloader</code> section, same main MCU, version 12) — second-stage internal-flash
+bootloader with A/B update + &quot;gold&quot; recovery image fallback. 95/96 functions decompiled
+(1 external thunk).</li>
+</ol>
+<h2 id="rtos--task-structure">RTOS / task structure</h2>
+<ul>
+<li><strong>No FreeRTOS/ThreadX/embOS/ChibiOS/MQX strings or API names were found</strong> in the application
+section (<code>xTaskCreate</code>, <code>vTaskDelay</code>, <code>pxCurrentTCB</code>, etc. all absent). The only RTOS-flavoured
+hit is <code>&quot;[DHD_RTOS] ERROR BT FW KO&quot;</code>, which names the Broadcom <strong>DHD</strong> (Dongle Host Driver)
+component, not an RTOS running on the main MCU.</li>
+<li>The code does use its own cooperative/task-like primitives by name: <code>&quot;[SCREEN] AnimTask task created&quot;</code>, <code>&quot;[SCREEN] Can't create more task !&quot;</code>, <code>&quot;ACTEST&quot;</code> — consistent with a small in-house
+task/event scheduler rather than a known third-party RTOS. <strong>Inferred</strong>: Withings' own minimal
+kernel (seen across other Withings scale firmware in this family), not independently named here.
+Open question below.</li>
+<li>lwIP is linked for TCP/IP (<code>lwip_bind</code>, <code>lwip_connect</code>, <code>lwip_sendto</code>, <code>lwip_netconn_do_writemore</code>,
+ARP table assertions) — <strong>observed</strong>.</li>
+</ul>
+<h2 id="libraries--versions-found">Libraries / versions found</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Library</th>
+<th>Evidence</th>
+<th>Version</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>lwIP</td>
+<td><code>lwip_bind:</code>, <code>lwip_connect:</code>, ARP assertions</td>
+<td>version string not found</td>
+</tr>
+<tr>
+<td>Broadcom WLAN driver/ucode</td>
+<td><code>&quot;43430a1-roml/...&quot;</code>, <code>&quot;Ucode Ver: 1043.2079&quot;</code>, <code>&quot;FWID: 01-f3ac5915&quot;</code></td>
+<td>wifi fw 7.45.45.17</td>
+</tr>
+<tr>
+<td>Broadcom BT patch</td>
+<td><code>&quot;BCM4343A1 ... BT4.2-0119&quot;</code></td>
+<td>patch id 0119</td>
+</tr>
+<tr>
+<td>TLS stack</td>
+<td>strings <code>&quot;TLS 1.3, client CertificateVerify&quot;</code>, <code>&quot;TLS 1.3, server CertificateVerify&quot;</code>, <code>&quot;Certificate Verify FAILURE&quot;</code>, <code>&quot;[verify_cert] rootca only CA&quot;</code> show a TLS 1.3-capable client exists; no library name/version string (mbedTLS/wolfSSL/etc.) was found to identify which stack it is</td>
+<td>unknown</td>
+</tr>
+<tr>
+<td>Application build</td>
+<td><code>&quot;2021-09-24 10:43:02+02:00 on gcolin-laptop&quot;</code></td>
+<td>—</td>
+</tr>
+<tr>
+<td>Bootloader build</td>
+<td><code>&quot;2018-11-27 17:31:50+01:00 on laptop-GCO&quot;</code></td>
+<td>bootloader v12</td>
+</tr>
+</tbody>
+</table></div>
+<p>No libc/newlib banner strings were found either; the C runtime is unidentified.</p>
+<h2 id="call-graph-overview-application">Call-graph overview (application)</h2>
+<p>At this review depth the call graph was sampled by subsystem (see <code>04-*.md</code> pages) rather than
+exhaustively walked for all 2800 functions — that would need the deeper, interactive REA pass the
+brief marks optional. What was established:</p>
+<ul>
+<li><code>shell&gt;</code> command table drives a large dispatch surface reachable over UART: subsystem test/debug
+commands for Wi-Fi (<code>ap_start</code>, <code>ap_start_ent</code>), Bluetooth sync, backlight, LCD, battery/charger,
+MCU temperature calibration, boot trace, and flash cache — each <code>shell</code> command string has a
+description string next to it (e.g. <code>&quot;calc &lt;sex&gt; &lt;mod_z&gt; &lt;weight&gt; &lt;size&gt; &lt;age&gt; &lt;mode&gt; &lt;version&gt;&quot;</code>), which is a strong, cheap source of <strong>observed</strong> function purposes even without
+reading every callee (see <code>functions.md</code> methodology).</li>
+<li>The WPP (BLE) command dispatcher (<code>WPP_CMD_*</code> constants) is a second, separate dispatch surface
+reachable from Bluetooth, overlapping the shell's debug surface only in effect (e.g. reboot,
+feature-mask get/set), not in code path.</li>
+<li>The Withings cloud client builds <code>action=...</code> query strings (session create/delete/fire,
+<code>getforscale</code>, <code>getforecast</code>, <code>batchstore</code>, the <code>/once</code> login hash) and is a third major
+subsystem — see <code>05-network-protocol.md</code>.</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Name and provenance of the in-house task scheduler (if any) is not established.</li>
+<li>Which TLS library backs the TLS 1.3 strings.</li>
+<li>Exact toolchain (compiler) is not named by any string found.</li>
+</ul>

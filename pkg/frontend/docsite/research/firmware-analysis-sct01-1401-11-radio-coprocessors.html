@@ -1,0 +1,48 @@
+<h1 id="radio-co-processor-firmware--wifi-and-bluetooth-sections">Radio co-processor firmware — <code>wifi</code> and <code>bluetooth</code> sections</h1>
+<p>These two sections are <strong>third-party Broadcom radio-chip firmware</strong>, not
+main-MCU code. They run on the CPUs inside the combo radio silicon and are
+downloaded to the chip at boot by the host MCU's DHD driver
+(<code>08-wifi-setup.md</code>). Observed from the sections' own embedded banners.</p>
+<h2 id="wifi-section-0x656f4-363805-bytes--broadcom-bcm43430a1-wlan-firmware"><code>wifi</code> section (0x656f4, 363805 bytes) — Broadcom BCM43430A1 WLAN firmware</h2>
+<p>Embedded version banner (observed, <code>strings sections/wifi.bin</code>):</p>
+<pre><code class="language-text">43430a1-roml/sdio-g-pool-p2p-idsup-idauth-pno-pktfilter-keepalive-aoe-lpc-swdiv-srfast-fuart
+Version: 7.45.45.17 CRC: 7fde6310 Date: Sun 2016-06-19 22:42:14 PDT
+Ucode Ver: 1043.2079 FWID: 01-f3ac5915
+</code></pre>
+<ul>
+<li>Chip: <strong>BCM43430A1</strong> (<code>43430a1-roml</code>), SDIO interface, 802.11b/g features
+(<code>sdio-g-...p2p-idsup-idauth-pno-pktfilter-keepalive-aoe-...</code>).</li>
+<li>Also present: <code>RTE (%s-%s%s%s) %s on BCM%s r%d @ ...MHz</code> (Broadcom RTE banner),
+<code>wl%d: Broadcom BCM%s 802.11 Wireless Controller</code>, <code>%s: Broadcom SDPCMD CDC driver</code>, <code>Broadcom-0.0</code>.</li>
+<li>REA decompiled this section as ARMv7-M (1411 functions, 1 failed) because the
+WLAN chip runs an <strong>ARM core internally</strong>; the code is <strong>vendored Broadcom
+ucode/RTE</strong>, not DexaFix- or Withings-authored, and is out of scope for
+behavioural analysis. Its role (WLAN co-processor image) is <strong>confirmed</strong> by the
+banner, which resolves why a second &quot;ARM&quot; image exists in the container.</li>
+<li><code>assumed_base 0x0</code> for this section is REA's raw-binary default and is <strong>not
+independently confirmed</strong>; the real chip load address is internal to the radio.</li>
+</ul>
+<h2 id="bluetooth-section-0xbe414-17405-bytes--broadcom-bcm4343a1-bt-patch"><code>bluetooth</code> section (0xbe414, 17405 bytes) — Broadcom BCM4343A1 BT patch</h2>
+<p>Embedded banner (observed, <code>strings sections/bluetooth.bin</code>):</p>
+<pre><code class="language-text">BCM4343A1 UART 26 MHz wlbga_ref
+BRCMcfgS ... BRCMcfgD ...
+</code></pre>
+<ul>
+<li>Chip: <strong>BCM4343A1</strong> Bluetooth controller, UART HCI transport at 26 MHz,
+<code>wlbga_ref</code> reference design.</li>
+<li><code>BRCMcfgS</code> / <code>BRCMcfgD</code> are Broadcom patchram <strong>config blocks</strong> (static/dynamic
+config) — this is an opaque <strong>HCD/patchram download image</strong>, not an analyzable
+function graph.</li>
+<li>As expected for a data/radio blob, there is <strong>no <code>decompiled/bluetooth/</code>
+directory</strong> (<code>sections.json</code> lists it among the carved sections; it was not
+decompiled). The remaining bytes are high-entropy patch payload.</li>
+</ul>
+<h2 id="note-on-chip-naming">Note on chip naming</h2>
+<p>The main application's host driver uses legacy <code>bcm4330_*</code> symbol names
+(<code>08-wifi-setup.md</code>), but the actual silicon per the radio banners is
+<strong>BCM43430A1 (WLAN)</strong> + <strong>BCM4343A1 (BT)</strong>. The banner strings are authoritative
+for the hardware; the <code>bcm4330</code> driver names are historical. <strong>Observed</strong>.</p>
+<h2 id="keys--certificates">Keys / certificates</h2>
+<p>No key or certificate blob was identified in either radio section. These are
+vendor firmware images; their internal checksums (<code>CRC: 7fde6310</code> for wifi) are
+the vendor's own, separate from the container CRCs in <code>01-container.md</code>.</p>

@@ -1,0 +1,75 @@
+<h1 id="bluetooth-subsystem">Bluetooth subsystem</h1>
+<p>Status: inferred from strings in the <code>application</code> section (host-side
+Bluetooth stack) and the <code>bluetooth</code> container section (controller
+payload). The <code>bluetooth</code> section itself carries no <code>decompiled/</code> directory
+— it is a data/radio blob, confirmed by <code>evidence/sections.json</code>'s <code>kind: &quot;0x100003&quot;</code> and the absence of a <code>008-decompile_all.json</code> step in
+<code>evidence/bluetooth/</code> (unlike the three code sections).</p>
+<h2 id="the-controller">The controller</h2>
+<ul>
+<li><code>bluetooth</code> container section = BCM4343A1 Bluetooth &quot;patch RAM&quot;/HCD-style
+payload, 17,405 bytes, dated by reference-design string only: <code>' BCM4343A1 UART 26 MHz wlbga_ref'</code> (observed, offset <code>0x62</code>, the only recoverable
+string in this blob). This is the &quot;older&quot; Bluetooth payload flagged by
+DexaFix's own <code>pkg/yow/patch/patch.go</code> <code>stockProfiles[&quot;WBS06&quot;]</code> entry for
+this exact image's SHA-256 (version <code>0</code>, vs. the WBS06 v1181 baseline's
+presumably newer payload).</li>
+<li>Controller is reached over <strong>HCI</strong> (<code>hcicmd &lt;ogf&gt; &lt;ocf&gt; [&lt;byte1&gt; ...] Ex: hcicmd 0x03 0x03 (hci reset)</code>, <code>hcicmd2 &lt;opcode&gt; [&lt;byte1&gt; ...]</code>), with a
+console path to send raw HCI commands and print responses (<code>'Send HCI cmd ogf=%x ocf=%x (%d bytes of data)'</code>, <code>'HCI event: '</code>). <code>'[HCI] hci_event_input: Disconn has occurred'</code>, <code>'[HCI] Conn_hdl: 0x%x%x'</code>,
+<code>'[HCI] Reason: 0x%x %s'</code> show the host parses standard HCI
+connection/disconnection events; <code>'[HCI] request rand. addr, but not supported !?'</code> is a defensive log for an HCI command the host does not
+expect to need.</li>
+<li>Host-side BT bring-up mode is selectable: <code>'up &lt;mode&gt; (0:NORMAL 1:MONITOR 2:PING 3:BLE NONCONN 4:NO LE START)'</code> — a console command to
+bring the controller up in different diagnostic modes, including a
+BLE-only non-connectable advertising mode (useful for production RF
+test).</li>
+</ul>
+<h2 id="ble-gatt--smp-security-manager">BLE GATT / SMP (security manager)</h2>
+<ul>
+<li>A GATT server exposes at least one custom service with persisted CCCD
+(Client Characteristic Configuration Descriptor) state across reboots:
+<code>'ble_gatt_restore_cccds: ...'</code> / <code>'ble_gatt_save_cccds: ...'</code>, logging the
+saved/restored handle and value pairs (<code>'[BLE][GATT] ble_gatt_save_cccds: save hdl=0x%02x%02x val=0x%02x%02x'</code>).</li>
+<li><strong>WPP-over-BLE</strong>: <code>'ble_service_wpp_on_read_done !?'</code> /
+<code>'ble_service_wpp_on_read_request !?'</code> — the same WPP command protocol
+used over Wi-Fi (<code>05-wifi.md</code>) has its own GATT characteristic/service
+binding over BLE, read on request.</li>
+<li><strong>Pairing/bonding (SMP)</strong>: <code>'[SMP] pairing refused'</code>, <code>'[SMP] send pairing failed, reason=0x%02x'</code>, <code>'SMP: unhandled SMP code 0x%02x'</code>,
+<code>'[SMP] smp_ltk_req_ind: return neg reply'</code>, <code>'[SMP] the mac is NOT random resovable [sic]'</code> (random resolvable private address check),
+<code>'[SMPCB] smp_pairing_req: %s'</code>, <code>'[SMPCB] smp_find_bonding: not found'</code>
+/ <code>'smp_load_bonding: no db'</code> / <code>'bonding not found'</code> — bonding keys are
+stored in the same small persistent DB used for Wi-Fi credentials
+(<code>05-wifi.md</code>'s &quot;DBLib&quot;).</li>
+<li>Display feedback during pairing: <code>'DISP_BT_PAIRING'</code> (a screen state,
+<code>08-display.md</code>) and the event <code>BT_NOT_PAIRED_EVT</code>.</li>
+<li><code>'[BT_UP] Disconnect and reboot!'</code>, <code>'[EVT] Disconnect and reboot'</code> — some
+BT failure paths are handled by a full device reboot rather than a
+controller-only reset.</li>
+</ul>
+<h2 id="classic-bluetooth--l2cap">Classic Bluetooth / L2CAP</h2>
+<p><code>'l2cap_process_sig: conn rsp, active pcb-&gt;state == W4_L2CAP_CONNECT_RSP'</code>, <code>'...cfg rsp, active pcb-&gt;state == L2CAP_CONFIG'</code> — an L2CAP signalling state machine exists independent of
+GATT, consistent with the scale also supporting a classic-BT (SPP-style)
+or iAP2 transport over Bluetooth; see the <code>[iAP]</code> tag in <code>03-architecture.md</code>
+(<code>iAP2_Task</code>, MFi accessory protocol) which very likely rides over this
+L2CAP/Classic path rather than BLE GATT.</p>
+<h2 id="app-identity-strings-bundle-ids-seen-in-the-firmware">App identity strings (bundle IDs seen in the firmware)</h2>
+<ul>
+<li><code>com.withings.wiScaleNG</code> (offset <code>0x5e33c</code>)</li>
+<li><code>com.withings.wbs05.data</code> (offset <code>0x6184f</code>)</li>
+<li><code>com.withings.wiScaleNG7</code> (offset <code>0x61926</code>)</li>
+</ul>
+<p>These are iOS/companion-app bundle identifiers the firmware checks or
+advertises against (likely as part of the BLE/iAP2 service filter or the
+<code>IdentifyToken</code> exchange, offset <code>0x615c3</code>) — <strong>inferred</strong> role, exact
+usage not traced function-by-function. <code>advertise_key</code> (offset <code>0x6634a</code>)
+is a further unexamined string suggesting a vendor-specific key is included
+in the BLE advertisement payload; its purpose was not resolved.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>No GATT service/characteristic UUID table was recovered as a string
+(UUIDs are typically stored as raw bytes, not text) — the custom service
+UUID used for WPP-over-BLE is <strong>unknown</strong> from static strings alone.</li>
+<li>The exact relationship between the classic-BT/L2CAP path, <code>iAP2_Task</code>,
+and BLE GATT (whether they are three independent transports or two
+profiles sharing one radio session) was not confirmed by tracing the
+dispatcher function(s); this page documents what the strings establish,
+not a verified state-machine diagram.</li>
+</ul>

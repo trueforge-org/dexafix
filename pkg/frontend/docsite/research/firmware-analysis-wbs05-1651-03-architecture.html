@@ -1,0 +1,144 @@
+<h1 id="architecture--wbs05-1651-stock">Architecture — <code>wbs05_1651_stock</code></h1>
+<h2 id="rtos-and-middleware-stack-application-section">RTOS and middleware stack (application section)</h2>
+<p>All items below are <strong>observed</strong> string evidence in <code>sections/application.bin</code>
+(<code>strings -n 5|6</code>), cross-checked against the decompiled function/entry evidence in
+<code>decompiled/application/</code>. None of this is from a symbol table — the image is stripped
+(only <code>entry</code> and Ghidra-detected call <code>thunk_*</code> wrappers have non-<code>FUN_</code> names; see
+<code>functions.md</code>); subsystem attribution here is from literal strings and task names actually
+embedded in the data, which the firmware itself logs/prints at runtime.</p>
+<ul>
+<li><strong>WICED</strong> (Cypress/Broadcom's embedded Wi-Fi/IoT SDK) — the <code>[WWD] join: wiced_res=%d, wifim_res=%d</code> string names WICED's &quot;WWD&quot; (WICED Wi-Fi Driver) layer by its own log prefix;
+<code>Could not initialize WWD thread[/ semaphore]</code>, <code>Could not start WWD thread</code> confirm a
+dedicated WWD RTOS thread drives the external BCM43438 radio.</li>
+<li><strong>lwIP</strong> TCP/IP stack — <code>lwip_bind</code>, <code>lwip_connect</code>, <code>lwip_netconn_do_writemore</code>,
+<code>lwip_recvfrom_udp_raw</code>, <code>lwip_sendto</code>, <code>tcpip_thread</code>, <code>failed to create tcpip_thread mbox</code>,
+<code>TCPIP thread already launched</code> are lwIP's own internal log/assert strings verbatim.</li>
+<li><strong>An HTTP/HTTPS client+server stack</strong> (name not identified from strings alone, but behaviour
+matches an http_parser-style implementation): <code>[HTTPD] Accept ERROR</code>, <code>[HTTPD] bind failed</code>,
+<code>[HTTPD] http_parser_execute rc=%d</code>, <code>HPE_CB_url</code>, <code>HPE_INVALID_HEADER_TOKEN</code>,
+<code>HPE_INVALID_URL</code> (the <code>HPE_*</code> prefix is the exact error-code naming convention used by
+Joyent's <code>http_parser</code> C library), <code>[HTTPS_CLIENT] Parser error %s</code>, <code>GET %.*s?%.*s HTTP/1.1</code>,
+<code>HEAD %.*s?%.*s HTTP/1.1</code>. <strong>Inferred</strong>: this is <code>http_parser</code> (the library WICED itself bundles
+for its HTTP server/client), not a bespoke parser.</li>
+<li><strong>TLS/X.509 client stack</strong>: EC/ECDSA strings (<code>EC key for ECDH</code>, <code>Generic EC key</code>,
+<code>ecdsa-with-SHA1</code>/<code>ECDSA with SHA1</code>, <code>ecdsa-with-SHA256</code>/<code>ECDSA with SHA256</code>,
+<code>id-ecDH</code>, <code>-----BEGIN/END CERTIFICATE REQUEST-----</code>, <code>Extended Key Usage</code>) plus
+certificate-verification strings (<code>[CRTVFY] Certificate verification failed</code>,
+<code>[CRTVFY] Public key does not match</code>, <code>[CRTVFY] Unable to parse CA cert</code>,
+<code>Client certif not provisioned</code>, <code>Client keys not provisioned</code>). No <code>mbedtls</code>, <code>wolfssl</code> or
+<code>polarssl</code> literal library-name strings were found, so the specific TLS library was <strong>not</strong>
+identified by name in this pass (<strong>unknown</strong>); the OID-name strings (<code>ecdsa-with-SHA1</code>,
+<code>id-ecDH</code>) are generic ASN.1/X.509 names that several embedded TLS stacks (including WICED's
+bundled one) use verbatim. See <code>docs/developer/31-stock-tls-verification.md</code> for DexaFix's own
+prior findings on stock TLS verification behaviour, which this image was not re-tested against
+(static only).</li>
+<li><strong>RTOS tasks / threads</strong> (names as embedded, each implying its own thread of control under
+whatever WICED's underlying RTOS is — ThreadX for WICED-SDK-based Broadcom/Cypress platforms is
+the common pairing, but no <code>ThreadX</code>/<code>tx_</code> literal string was found here, so this is
+<strong>inferred</strong>, not confirmed by name):
+<ul>
+<li><code>tcpip_thread</code> — lwIP's own TCP/IP processing thread.</li>
+<li>WWD thread (unnamed string, referenced via <code>Could not start WWD thread</code>) — radio driver.</li>
+<li><code>lwbtThread</code> ([LWBT] prefix) — Bluetooth stack driving the BCM4343x BT firmware and its
+dual-bank update mechanism (<code>FW0</code>/<code>FW1</code>).</li>
+<li><code>event thread</code> ([EVT] prefix) — generic event dispatch.</li>
+<li><code>AnimTask</code> — screen animation task (&quot;[SCREEN] AnimTask task created&quot;).</li>
+<li><code>iAP2_Task</code> — Apple &quot;Made for iPhone&quot; accessory protocol (iAP2) task.</li>
+<li>An unnamed &quot;weight detector task&quot; (<code>Fail to create weight detector task</code>) — the
+bio-impedance/weight measurement pipeline.</li>
+<li>A DHCP server thread (<code>[DHCPD] create thread error %d</code>) for the scale's own Wi-Fi
+access-point/setup mode.</li>
+<li>A packet/raw-data thread (<code>[RAW] Failed to start rawdata task</code>, <code>pkt thread already running/stopped</code>).</li>
+</ul>
+</li>
+</ul>
+<h2 id="call-graph-overview">Call-graph overview</h2>
+<ul>
+<li><strong>Total decompiled functions</strong>: <code>2633</code> in <code>application</code> (entry <code>0x19a4c</code>), <code>1412</code> in <code>wifi</code>
+(entry <code>0x2084</code>), <code>95</code> in <code>bootloader</code> (entry <code>0x9d8</code>). <code>bluetooth</code> has <strong>no</strong> decompiled
+functions (and no <code>decompiled/bluetooth/</code> directory), because it is a Broadcom BT radio
+firmware/configuration <strong>data</strong> blob (<code>BRCMcfgS</code>/<code>BRCMcfgD</code>/<code>BCM4...</code> strings, see
+<code>04-bluetooth.md</code>), not ARM code the application MCU executes directly.</li>
+<li>Symbol recovery is effectively nil: of <code>2633</code> application functions, only <code>59</code> have a
+non-<code>FUN_000xxxxx</code> name, and every one of those is either the synthetic <code>entry</code> label or a
+Ghidra-detected <code>thunk_FUN_&lt;addr&gt;</code> (a direct-jump trampoline to another local function) — see
+<code>functions.md</code>. No imported/exported symbol table, no debug info. Function <em>purpose</em> below is
+inferred entirely from referenced string literals, call shape, and cross-section consistency,
+never from a name Ghidra invented.</li>
+<li><strong>Shared code across models</strong>: <code>wifi.bin</code> and <code>bluetooth.bin</code> in this WBS05 image are
+byte-identical to the same sections already analysed under <code>wbs04_2231_stock/</code> (SHA-256 match,
+see <code>evidence/{wifi,bluetooth}/copied-from.txt</code>). Only <code>application.bin</code> (firmware logic,
+version <code>1651</code>) and <code>bootloader.bin</code> (version <code>6</code>) are specific to this WBS05 capture.</li>
+<li>A deep, address-by-address call graph of all 2633+1412+95 functions was <strong>not</strong> hand-traced in
+this pass (out of scope for the time available); <code>functions.md</code> groups the inventory by address
+range and cites the representative, string-anchored functions this report does name. Anyone
+continuing this analysis can pull a full graph via <code>decompiled/&lt;section&gt;/decompile-index.json</code>
+(which lists every function's address and body range) plus REA's <code>get_call_graph</code>/
+<code>build_call_path</code> tools in a private Ghidra session, per the brief's &quot;Deeper REA&quot; section.</li>
+</ul>
+<h2 id="subsystem-inventory-confirmed-present-each-detailed-in-its-own-page">Subsystem inventory (confirmed present, each detailed in its own page)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Subsystem</th>
+<th>Evidence</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Boot / firmware update</td>
+<td>bootloader mode strings, CRC/flash strings</td>
+<td><code>02-memory-and-boot.md</code> (boot flow), <code>04-boot-and-update.md</code></td>
+</tr>
+<tr>
+<td>Wi-Fi (WWD/lwIP, STA+AP, DHCP server)</td>
+<td>WWD/lwIP/DHCPD strings</td>
+<td><code>05-wifi.md</code></td>
+</tr>
+<tr>
+<td>Bluetooth (LWBT stack, dual-bank radio fw, BLE GATT, SPP/RFCOMM, iAP2)</td>
+<td><code>[LWBT]</code>, <code>[BLE][GATT]</code>, <code>[RFCOMM CB]</code>, <code>iAP2_Task</code> strings</td>
+<td><code>06-bluetooth.md</code></td>
+</tr>
+<tr>
+<td>Withings/owner cloud protocol</td>
+<td><code>action=...&amp;sessionid=...</code>, <code>ws.withings.net</code>, <code>com.withings.*</code> strings</td>
+<td><code>07-cloud-protocol.md</code></td>
+</tr>
+<tr>
+<td>TLS / certificate verification</td>
+<td><code>[CRTVFY]</code>, EC/ECDSA, cert-request strings</td>
+<td><code>08-tls.md</code></td>
+</tr>
+<tr>
+<td>Measurement / body composition</td>
+<td><code>calib</code>, <code>measure</code>, <code>fat_mass=...</code>, ADC/frequency strings</td>
+<td><code>09-measurement.md</code></td>
+</tr>
+<tr>
+<td>Display / screens</td>
+<td><code>LCD_ST7567A</code>, <code>LCD_UC1601</code>, <code>[SCREEN]</code>, backlight strings</td>
+<td><code>10-display.md</code></td>
+</tr>
+<tr>
+<td>User recognition</td>
+<td>sparse (<code>user_id=%d</code>) — see page for caveats</td>
+<td><code>10-display.md</code> (folded in; see note)</td>
+</tr>
+<tr>
+<td>UART / console (shell)</td>
+<td><code>shell&gt;</code>, <code>UART IS CONNECTED</code>, Connection-Manager shell strings</td>
+<td><code>11-uart-console.md</code></td>
+</tr>
+<tr>
+<td>Power / battery</td>
+<td><code>battery_cal</code>, <code>charger</code>, <code>get_battery</code>, <code>CM_ERROR_BATTERY</code> strings</td>
+<td><code>11-uart-console.md</code> (folded in; see note)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Two subsystems the brief lists (user recognition, power) have <strong>thin</strong> string evidence in this
+image compared to the others; rather than pad a nearly-empty page for each, their findings are
+folded into the nearest related page and called out explicitly, per golden rule 1 (minimal,
+accurate documentation — no filler pages). See each page's own scope note.</p>

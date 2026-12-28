@@ -1,0 +1,172 @@
+<h1 id="03--software-architecture">03 — Software architecture</h1>
+<p>Everything here is the <strong>application</strong> section unless noted. All function names are
+<code>FUN_&lt;addr&gt;</code> (fully stripped), so the structure below is reconstructed from
+<strong>string evidence</strong> (task names, subsystem log tags) and the MMIO/vector evidence.
+String addresses are app addresses (file offset + 0x4000).</p>
+<h2 id="rtos-freertos-observed">RTOS: FreeRTOS (observed)</h2>
+<ul>
+<li>Primitives: <code>xSemaphoreGive</code>, <code>failed to create mem_mutex</code>, <code>failed to create tcpip_thread mbox</code>, an <code>IDLE</code> task string, &quot;<code>Task cannot create queue set</code>&quot;.
+These are FreeRTOS idioms → <strong>FreeRTOS</strong> is the kernel (observed/inferred).</li>
+<li>Named tasks/threads seen as strings:
+<ul>
+<li><code>------&gt; ENTERING MAINTASK &lt;-------</code> — the main application task.</li>
+<li><code>AnimTask</code> — LCD animation/display task.</li>
+<li><code>iAP2_Task</code> — Apple iAP2 accessory task (Bluetooth Classic).</li>
+<li><code>lwbtThread</code> / <code>[LWBT] thread killed</code> — the lightweight Bluetooth stack task.</li>
+<li><code>event thread</code> / <code>[EVT] evt thread failed</code> — an event dispatcher.</li>
+<li><code>[BT_WPP] Continue/Stop thread … Thread killed</code> — the WPP (Withings setup
+protocol) BT worker.</li>
+<li><code>WWD thread</code> + semaphore — the <strong>Broadcom WICED &quot;WWD&quot; Wi-Fi driver</strong> task
+(host side of the Broadcom radio).</li>
+<li><code>[DHCPD] create thread</code> — a DHCP server task (for the Wi-Fi-setup soft-AP).</li>
+</ul>
+</li>
+</ul>
+<h2 id="networking-lwip-observed">Networking: lwIP (observed)</h2>
+<p>A full <strong>lwIP</strong> TCP/IP stack: <code>netconn</code>, <code>tcpip_thread</code>, <code>pbuf</code>, <code>dhcp_*</code>, DNS
+(<code>bad dns</code>, <code>dns_table</code>), ARP (<code>arp_table[...]</code>), sockets (<code>lwip_bind/connect/ sendto</code>), ICMP, UDP, TCP. Used both for the local setup HTTP server and for the
+outbound HTTPS cloud session.</p>
+<h2 id="major-subsystems-each-has-its-own-page">Major subsystems (each has its own page)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Subsystem</th>
+<th>Anchor strings (app addr)</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Boot &amp; firmware update</td>
+<td><code>[IFLASH]…</code> ~0x6d3xx, <code>[BT_UP] Update started</code> 0x6e862, <code>currentfw=%d</code> 0x7c61a</td>
+<td><code>04-boot-and-firmware-update.md</code></td>
+</tr>
+<tr>
+<td>Storage / external flash (DBLIB)</td>
+<td><code>dblib_0/1/2</code>, <code>[DBLIB_PORT] Can't open External Flash</code></td>
+<td><code>04</code> / this page</td>
+</tr>
+<tr>
+<td>Wi-Fi (Broadcom WLAN + WWD)</td>
+<td><code>RTE (…) on BCM%s</code>, <code>WWD thread</code>, <code>wl commands:</code></td>
+<td><code>05-wifi-radio.md</code></td>
+</tr>
+<tr>
+<td>Bluetooth / iAP / WPP</td>
+<td><code>bluetooth_wpp_init_cb</code> 0x72620, <code>[iAP]…</code>, <code>com.withings.wiScaleNG</code> 0x7271f</td>
+<td><code>06-bluetooth-wpp.md</code></td>
+</tr>
+<tr>
+<td>Local Wi-Fi-setup HTTP server</td>
+<td><code>[HTTPD]…</code> 0x74b77+, <code>/cgi-bin/wifi_scan</code> 0x79b1d</td>
+<td><code>07-cloud-protocol.md</code></td>
+</tr>
+<tr>
+<td>Withings owner/cloud session</td>
+<td><code>once</code> 0x7c35d, <code>action=new&amp;auth=%s&amp;hash=%s…</code> 0x7c61a, <code>ws.withings.net</code> 0x7bdf8</td>
+<td><code>07-cloud-protocol.md</code></td>
+</tr>
+<tr>
+<td>TLS</td>
+<td><code>TLS-RSA-WITH-AES-…</code> 0x7d8af, <code>[WITHINGS] swap rsa keys</code> 0x7bf8f</td>
+<td><code>08-tls.md</code></td>
+</tr>
+<tr>
+<td>Measurement / body composition / PWV</td>
+<td><code>calc &lt;sex&gt; &lt;mod_z&gt;…</code> 0x6983f, <code>PWV#%ld</code> 0x730ff, <code>Heart_rate</code> 0x73194</td>
+<td><code>10-measurement-body.md</code></td>
+</tr>
+<tr>
+<td>Display / LCD UI</td>
+<td><code>LCD_ST7567A</code>/<code>LCD_UC1601</code> 0x70f74, <code>WBS04SCREEN</code> 0x6eaaf, <code>AnimTask</code></td>
+<td><code>11-display-and-ui.md</code></td>
+</tr>
+<tr>
+<td>User recognition</td>
+<td><code>init_and_handle_users</code> 0x779a3, <code>[WEIGHT] Choosing between %3s and %3s</code> 0x77433</td>
+<td><code>12-user-recognition.md</code></td>
+</tr>
+<tr>
+<td>Console / UART &amp; peripherals (ADC/RTC/charger)</td>
+<td><code>rtc command</code>, <code>[CHGR]…</code>, <code>----- ADC0 Channel A -----</code> 0x70fe2</td>
+<td><code>13-console-and-peripherals.md</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="call-graph-overview-coverage-not-shape">Call-graph overview (coverage, not shape)</h2>
+<p>The decompile covered <strong>2450/2450</strong> application functions, <strong>1411/1411</strong> wifi (1
+failed), <strong>82/82</strong> bootloader (<code>decompiled/&lt;section&gt;/decompile-index.json</code>). The
+application holds 310584 bytes of code across 2450 functions (avg ~127 B;
+434 functions &lt; 16 B — thunks/veneers). The largest application function is
+<code>FUN_00007a80</code> (0x14C0 bytes, highly non-contiguous, 12 ranges) — likely a large
+dispatcher/parser. A precise cross-function call graph was not retained as a
+single artifact; per-function callers/callees can be re-derived with REA
+(<code>procedure_callers</code>/<code>procedure_callees</code>) if needed. See <code>functions.md</code> for the
+full enumeration and the largest functions per section.</p>
+<h2 id="libraries--provenance-summary">Libraries / provenance summary</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Identity</th>
+<th>Evidence</th>
+<th>Confidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Kernel</td>
+<td>FreeRTOS</td>
+<td>semaphore/mutex/queue/IDLE strings</td>
+<td>inferred (strong)</td>
+</tr>
+<tr>
+<td>TCP/IP</td>
+<td>lwIP</td>
+<td>netconn/pbuf/dhcp/tcpip_thread strings</td>
+<td>observed</td>
+</tr>
+<tr>
+<td>Wi-Fi driver</td>
+<td>Broadcom WICED <strong>WWD</strong></td>
+<td><code>WWD thread</code>, <code>wl commands</code>, <code>RTE on BCM</code></td>
+<td>observed</td>
+</tr>
+<tr>
+<td>Wi-Fi radio</td>
+<td>Broadcom BCM 802.11 (wifi section)</td>
+<td><code>05-wifi-radio.md</code></td>
+<td>observed</td>
+</tr>
+<tr>
+<td>BT controller</td>
+<td>Broadcom <strong>BCM4343A1</strong> (bluetooth section)</td>
+<td>string in bluetooth.bin</td>
+<td>observed</td>
+</tr>
+<tr>
+<td>BT host stack</td>
+<td>&quot;LWBT&quot; lightweight BT + Apple <strong>iAP/iAP2</strong></td>
+<td><code>lwbtThread</code>, <code>iAP2_Task</code></td>
+<td>observed</td>
+</tr>
+<tr>
+<td>TLS/X.509</td>
+<td>RSA/ECDSA X.509 (&quot;wslib&quot;/DBLIB keys)</td>
+<td><code>08-tls.md</code></td>
+<td>observed</td>
+</tr>
+<tr>
+<td>HTTP parser</td>
+<td>nodejs-style <code>http_parser</code></td>
+<td><code>http_parser_execute rc=%d</code></td>
+<td>observed</td>
+</tr>
+<tr>
+<td>Exact versions</td>
+<td><strong>unknown</strong></td>
+<td>no version strings found for FreeRTOS/lwIP</td>
+<td>unknown</td>
+</tr>
+</tbody>
+</table></div>

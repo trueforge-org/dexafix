@@ -1,0 +1,75 @@
+<h1 id="storage--flash-layout--dblib">Storage / flash layout — &quot;DbLib&quot;</h1>
+<p>Status: <strong>inferred from strings</strong>; same coverage caveat as <code>04</code> — none of
+the quoted strings' call sites are in the decompiled function set.</p>
+<h2 id="what-it-is">What it is</h2>
+<p>The <code>application</code> section implements an in-house flash-backed key/value
+store the strings call <strong>DbLib</strong> (and, in log lines, &quot;DBLIB&quot;). It is
+dual-bank with a redundant default bank, used for both small device-identity
+items and (per the bootloader's own erase-options string) at least one
+cryptographic item:</p>
+<ul>
+<li><code>&quot;DbLib_init already done&quot;</code> (<code>0x80691ca</code>)</li>
+<li><code>&quot;[INITDBLIB] default bank valid&quot;</code> / <code>&quot;default bank invalid&quot;</code> /
+<code>&quot;bank1 valid&quot;</code> / <code>&quot;bank1 dirty&quot;</code> / <code>&quot;bank1 invalid&quot;</code> / <code>&quot;bank2 valid&quot;</code> /
+<code>&quot;bank2 dirty&quot;</code> / <code>&quot;bank2 invalid&quot;</code> (<code>0x80691e2</code>–<code>0x806929c</code>)</li>
+<li>Recovery logic that can copy one bank onto another:
+<code>&quot;[INITDBLIB] Copying Bank2 on Bank1&quot;</code> (<code>0x80692f0</code>),
+<code>&quot;[INITDBLIB] Emptying Bank1&quot;</code> (<code>0x8069313</code>),
+<code>&quot;[DBLIB] Recover ROM from Bank%d\n&quot;</code> (<code>0x8069163</code>),
+<code>&quot;[DBLIB] Recover error %d\n&quot;</code> (<code>0x8069184</code>),
+<code>&quot;[DBLIB] Recover OK&quot;</code> (<code>0x80691b7</code>),
+<code>&quot;[INITDBLIB] ROM recover failed&quot;</code> / <code>&quot;ROM recover OK&quot;</code></li>
+<li>Per-item integrity checks: <code>&quot;[DBLIB] Element duplicate id : %d\n&quot;</code>
+(<code>0x8069119</code>), <code>&quot;[DBLIB] Element size mismatch id : %d\n&quot;</code> (<code>0x806913c</code>),
+<code>&quot;[DBLIB] Validation error&quot;</code> (<code>0x806919e</code>)</li>
+</ul>
+<p>This is <strong>inferred</strong> to be a classic &quot;two banks + a default/golden bank&quot;
+wear-levelled or crash-safe key/value store: each item has a numeric id, a
+fixed size, and the store can detect and repair a <code>dirty</code>/<code>invalid</code> bank by
+recovering from the other, or from the golden &quot;default bank&quot;.</p>
+<h2 id="items-known-by-name-observed">Items known by name (observed)</h2>
+<p>Only identified from strings, not from a schema dump:</p>
+<ul>
+<li><code>DBLIB_IE_FACTORY_MODE</code> — <code>&quot;[GUI] DBLIB_IE_FACTORY_MODE deleted &quot;</code>
+(<code>0x806490c</code>); ties to the <code>factory_mode</code> shell command in
+<code>10-measurement-and-display.md</code>.</li>
+<li><code>DBLIB_IE_MACADDRESS</code>, <code>DBLIB_IE_SECRET</code>, <code>DBLIB_IE_TLS_CLIENT_KEYS</code> — all
+three named together in <strong><code>application</code></strong>'s own <code>erase</code> shell-command help
+text, at <code>0x806d130</code>: <code>&quot;erase\t\t\t: same as erase_all, but preserve these factory settings:\n\t\t\t  DBLIB_IE_MACADDRESS, DBLIB_IE_SECRET, DBLIB_IE_TLS_CLIENT_KEYS&quot;</code> — i.e. a flash-management <code>erase</code> command
+exists that wipes application data but is designed to <strong>not</strong> destroy the
+device's MAC address, a device secret, and the TLS client key material.
+Per the rule against ever recording a secret's value: this task did not
+attempt to locate or hash these items' live storage offsets in this image
+(they are DbLib <em>item identifiers</em>, named by this help text, not bytes
+this task extracted) — their presence is <strong>observed as named identifiers
+in a help string</strong>, not as located key material.</li>
+<li>One high-entropy ~3 KiB blob was found in <code>application</code> at file offset
+<code>0x5d400</code>–<code>0x5dfff</code> (load address <code>0x8061400</code>–<code>0x80620FF</code>,
+3072 bytes, SHA-256
+<code>54e94db8d9afcb59134ffcd9d9a21f9ebbe61d9df1c44343c376d9c02289545a</code>), the
+only entropy-tool blocks above 7.5 bits/byte anywhere in the section
+(<code>evidence/application/000-inspect_byte_entropy.json</code>). Its content is a
+repeating-byte-pair pattern, not uniformly random — <strong>inferred</strong> more
+consistent with a compressed table or bitmap resource (it sits just below
+the <code>[SCREEN]</code>-string cluster at <code>0x8064xxx</code>, so a display icon/bitmap
+table is plausible) than with key material, but this is <strong>unconfirmed</strong>;
+recorded here by offset and hash only, per the rule, regardless.</li>
+</ul>
+<h2 id="relationship-to-the-firmware-update-fwblk-table">Relationship to the firmware-update &quot;FWBLK&quot; table</h2>
+<p>The bootloader's own &quot;ext. table&quot; / &quot;FWBLK&quot; bookkeeping (see
+<code>04-boot-and-firmware-update.md</code>) is a <strong>separate</strong> structure on the
+external flash chip, tracking staged firmware blocks — it is not the same
+thing as DbLib, which lives in <code>application</code>'s own flash region and holds
+device/factory settings, not firmware images. <strong>Unknown</strong>: whether the two
+share the same physical flash chip/region or are on genuinely distinct
+storage.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li><em>Unknown</em>: DbLib's on-flash binary layout (header format, bank size,
+item table format) — no function covering it was decompiled.</li>
+<li><em>Unknown</em>: the exact meaning and format of the high-entropy 3 KiB blob at
+<code>0x8061400</code>.</li>
+<li><em>Unknown</em>: whether <code>DBLIB_IE_SECRET</code> and <code>DBLIB_IE_TLS_CLIENT_KEYS</code> are
+one item each or small families of items (the bootloader string lists
+them as three names, giving no cardinality beyond that).</li>
+</ul>

@@ -1,0 +1,153 @@
+<h1 id="02--memory-map-cpu-and-boot">02 — Memory map, CPU and boot</h1>
+<h2 id="cpu--isa-observed">CPU / ISA (observed)</h2>
+<p>All three code sections decode as <strong>ARM Cortex-M, ARMv7-M, Thumb-2,
+little-endian</strong>. Evidence:</p>
+<ul>
+<li><code>evidence/application/002-inspect_firmware_architecture_candidates.json</code>:
+rank-1 candidate <code>cpu_family=arm, isa_mode=thumb, word_size=32, byte_order=little, detector=cortex-m-vector-table</code>, rationale &quot;128-byte aligned
+M-profile vector table … initial SP 0x20010000, odd Thumb Reset 0x1a051&quot;.</li>
+<li><code>evidence/application/004-inspect_firmware_mmio.json</code>: a <code>cortex_m_ppb_scs</code>
+block at <strong>0xE000E000</strong> (the ARMv7-M System Control Space / SCB) and Cortex-M
+peripheral regions at <code>0x40047000</code>, <code>0x4003e000</code>, … (base-0x40000000
+peripheral window). These are architectural proof of Cortex-M.</li>
+</ul>
+<p>The <code>assumed_variant: armv7-m</code> in <code>sections.json</code> is <strong>confirmed</strong>. The specific
+SoC/MCU part is <strong>unknown</strong> — only the generic Cortex-M peripheral layout is
+visible (0x40000000 peripheral base, 0xE000E000 PPB).</p>
+<h2 id="vector-tables-and-load-bases-observed">Vector tables and load bases (observed)</h2>
+<p>Each section's first 8 bytes are <code>{initial_SP, reset_vector}</code> (ARMv7-M):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>File @0 bytes</th>
+<th>initial SP</th>
+<th>reset vector (Thumb)</th>
+<th>reset code</th>
+<th><code>assumed_base</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td><code>00 00 01 20 / 51 a0 01 00</code></td>
+<td>0x20010000</td>
+<td>0x0001A051</td>
+<td>0x1A050</td>
+<td><strong>0x4000</strong></td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td><code>00 00 01 20 / 29 0b 00 00</code></td>
+<td>0x20010000</td>
+<td>0x00000B29</td>
+<td>0xB28</td>
+<td><strong>0x0</strong></td>
+</tr>
+<tr>
+<td>wifi (blob)</td>
+<td>—</td>
+<td>0x20010000 (reported)</td>
+<td>0x1A051 (reported)</td>
+<td>—</td>
+<td>0x0</td>
+</tr>
+</tbody>
+</table></div>
+<p>(application/bootloader from <code>evidence/&lt;section&gt;/003-inspect_firmware_vector_table.json</code>;
+bootloader raw bytes observed directly.)</p>
+<h3 id="verifying-assumed-base-and-assumed-variant">Verifying <code>assumed_base</code> and <code>assumed_variant</code></h3>
+<ul>
+<li><strong>Application base 0x4000 (confirmed).</strong> The application is linked to run at
+<strong>0x4000</strong>, above the 0x4000 (16 KiB) bootloader/reserved region. Its reset
+vector 0x1A050 and initial SP 0x20010000 match the WBS04 recipe's
+<code>stackPointer = 536936448 = 0x20010000</code>
+(<code>pkg/yow/profile/firmware.go</code> → recipe JSON). <code>legacy.go</code> enforces exactly
+this: <code>u32(data,0x84)==p.StackPointer</code>, and the reset target
+<code>0x1A050 ∈ [0x4000, app.size+0x4000 = 0x7F3C8)</code> with the Thumb bit set. Both
+hold (observed). The Ghidra raw-binary mapping used by the central run maps file
+offset 0 → 0x4000 and seeds entry 0x1A050 (noted in every pseudocode header).</li>
+<li><strong>Bootloader base 0x0 (confirmed).</strong> Reset handler 0xB28 lies inside the 16 KiB
+image (0x0–0x4000), and the application sits immediately above at 0x4000 — a
+standard split-image layout: the bootloader owns the reset vector at
+address 0, then hands off to the application vector table at 0x4000 (the MCU's
+VTOR is pointed there). 92 active ARM exception entries in the bootloader, 203
+in the application (<code>active_arm_entry_count</code>).</li>
+<li><strong>wifi base 0x0:</strong> the &quot;vector table&quot; the detector reports is an artefact of the
+blob's first words; the wifi section is a <strong>Broadcom radio image</strong>, not a
+Cortex-M program that runs on the host core (see <code>05-wifi-radio.md</code>). Treat its
+base/vectors as <strong>not meaningful</strong> for the host.</li>
+</ul>
+<h2 id="ram--flash-map-inferred-from-the-above--mmio">RAM / flash map (inferred from the above + MMIO)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Region</th>
+<th>Range</th>
+<th>Evidence</th>
+<th>Confidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bootloader flash</td>
+<td>0x00000000 – 0x00004000 (16 KiB)</td>
+<td>bootloader base 0x0, app base 0x4000</td>
+<td>observed/inferred</td>
+</tr>
+<tr>
+<td>Application flash</td>
+<td>0x00004000 – 0x0007F3C8</td>
+<td>app base + size 0x7B3C8</td>
+<td>observed</td>
+</tr>
+<tr>
+<td>Internal flash ceiling (<code>MCU_FLASH_SIZE</code>)</td>
+<td>—</td>
+<td>strings <code>[IFLASH] Offset + length &gt; MCU_FLASH_SIZE</code>, <code>[IFLASH] BL erase forbidden</code> @app ~0x6d3xx</td>
+<td>observed (name), value unknown</td>
+</tr>
+<tr>
+<td>SRAM</td>
+<td>top at 0x20010000 (initial SP)</td>
+<td>vector table</td>
+<td>observed (top), size unknown</td>
+</tr>
+<tr>
+<td>Peripherals</td>
+<td>0x40000000-based</td>
+<td>MMIO groups 0x40047000, 0x4003e000</td>
+<td>observed</td>
+</tr>
+<tr>
+<td>System Control Space (SCB/NVIC)</td>
+<td>0xE000E000</td>
+<td>MMIO <code>cortex_m_ppb_scs</code></td>
+<td>observed</td>
+</tr>
+<tr>
+<td>External flash</td>
+<td>separate SPI/flash part</td>
+<td>DBLIB strings <code>[DBLIB_PORT] Can't open External Flash</code>, <code>dblib_0/1/2</code>, <code>fw_0/fw_1</code></td>
+<td>observed (presence), part unknown</td>
+</tr>
+</tbody>
+</table></div>
+<p>The WBS04 recipe's <code>flashLimit = 1048576</code> (1 MiB) is the model's internal-flash
+ceiling used by the patcher; <code>defaultFlashLimit</code> in <code>legacy.go</code> is 0x80000. This
+image's application (0x7B3C8) fits comfortably under both.</p>
+<h2 id="boot-and-firmware-update-path-observed-strings-inferred-flow">Boot and firmware-update path (observed strings, inferred flow)</h2>
+<ul>
+<li>The <strong>bootloader</strong> (reset at 0xB28) runs first from 0x0 and transfers to the
+application at 0x4000. Internal-flash writes are gated: <code>[IFLASH] BL erase forbidden</code> shows the bootloader region is write-protected from the app side.</li>
+<li>The <strong>application</strong> performs over-the-air update via the Withings cloud
+(<code>currentfw=%d</code> in the <code>action=new</code> login string @app 0x7bc1a; <code>get_firmware_version=%d</code>;
+<code>Could not download firmware</code>; <code>download_resource …</code>). A new image is staged in
+external-flash banks (DBLIB <code>fw_0</code>/<code>fw_1</code>, <code>[DBLIB][ERASEBANK] Bank %d</code>,
+<code>[DBLIB_PORT][COPYBANKTOBANK]</code>).</li>
+<li>A <strong>Bluetooth update</strong> path also exists: <code>[BT_UP] Update started %d</code>, <code>[BT_UP] Disconnect and reboot!</code> (@app ~0x6e835) — firmware delivered over the WPP/iAP BT
+link (see <code>03-architecture.md</code> / <code>06-bluetooth-wpp.md</code>).</li>
+<li><code>Version mismatch, please upgrade. Got %d, expected %d or 1</code> @app 0x672a6 — a
+version-gate message.</li>
+</ul>
+<p>Full details in <code>04-boot-and-firmware-update.md</code>.</p>

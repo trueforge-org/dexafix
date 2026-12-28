@@ -1,0 +1,217 @@
+<h1 id="memory-map-and-boot--wbs06-withings-body-firmware-1181">Memory map and boot — WBS06 (Withings Body), firmware 1181</h1>
+<p>Status markers: <strong>observed</strong> (read directly from bytes/evidence), <strong>inferred</strong> (reasoned from
+evidence but not directly read), <strong>unknown</strong>.</p>
+<h2 id="cpu--isa">CPU / ISA</h2>
+<p>All four sections are <strong>ARMv7-M, Thumb-only</strong> (<code>assumed_variant: armv7-m</code> in <code>evidence/sections.json</code>,
+confirmed per-section):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th><code>cortex-m-vector-table</code> detector</th>
+<th>Reset code addr</th>
+<th>Initial SP</th>
+<th><code>assumed_base</code></th>
+<th>Verdict</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td>matched at offset 0</td>
+<td><code>0x175c0</code></td>
+<td><code>0x20010000</code></td>
+<td><code>0x4000</code></td>
+<td><strong>observed</strong> real Cortex-M vector table at the section start; base <code>0x4000</code> confirmed (see below).</td>
+</tr>
+<tr>
+<td>wifi</td>
+<td>matched at offset 0</td>
+<td><code>0x2084</code></td>
+<td><code>0x0</code></td>
+<td><code>0x0</code></td>
+<td>Byte-identical to <code>wbs04_2231_stock/wifi</code> (same SHA-256) — <strong>not</strong> a main-MCU boot image, see below.</td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td>matched at offset 0</td>
+<td><code>0x9d8</code></td>
+<td><code>0x20010000</code></td>
+<td><code>0x0</code></td>
+<td><strong>observed</strong>; base 0 is a REA default, <strong>not independently confirmed</strong> the way the application's base was — see below.</td>
+</tr>
+<tr>
+<td>bluetooth</td>
+<td><code>cortex-m-vector-table</code>: <strong>no_match</strong></td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>Byte-identical to <code>wbs04_2231_stock/bluetooth</code> (same SHA-256); confirmed <strong>not</strong> a Cortex-M image (see <code>09-wifi-bluetooth-coprocessors.md</code>).</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="application-base-0x4000-entry-0x175c0--confirmed">Application: base <code>0x4000</code>, entry <code>0x175c0</code> — confirmed</h3>
+<ul>
+<li>Container header offset <code>0x84</code> (= start of the application section, decimal 132) holds the
+section's own first vector-table word, SP = <code>0x20010000</code> (<strong>observed</strong>, read directly from the
+whole-file bytes at <code>0x84:0x88</code> = <code>00 00 01 20</code> little-endian = <code>0x20010000</code>).</li>
+<li>The second word at <code>0x88</code> = <code>c1 75 01 00</code> = <code>0x000175c1</code> (<strong>observed</strong>), i.e. reset handler
+<code>0x175c0</code> with the Thumb bit set — exactly the <code>reset_code_address</code> REA's vector-table detector
+reports for the application section when opened at <code>assumed_base = 0x4000</code>
+(<code>evidence/application/003-inspect_firmware_vector_table.json</code>). This closes the loop: loading
+the application's first byte at <strong>flash address <code>0x4000</code></strong> reproduces the reset vector Ghidra
+found, so <code>assumed_base = 0x4000</code> is <strong>confirmed</strong>, not merely assumed (same confirmation method
+used for <code>wbs04_2231_stock</code>).</li>
+<li><code>0x20010000</code> as initial SP is the same SRAM-top value seen on <code>wbs04_2231_stock</code>'s application
+and bootloader, and on this image's own bootloader (below) — a plausible Cortex-M SRAM top
+(64 KiB SRAM ending at <code>0x2001_0000</code> if SRAM starts at <code>0x2000_0000</code>). The exact SRAM size/base
+is <strong>inferred</strong>, not read from an SVD/memory-map file (none was supplied to REA).</li>
+<li><code>evidence/application/004-inspect_firmware_mmio.json</code> shows <strong>620</strong> MMIO/peripheral address
+materializations across <strong>284</strong> peripheral-register groups, including 34+17 accesses to
+<code>0xe000e000</code>-based addresses architecturally identified as Cortex-M <strong>SCB</strong> and <strong>NVIC</strong> (the
+<code>architecture_manual</code> basis is exact — those two blocks are fixed at that address on every
+Cortex-M). The leading non-core peripheral groups by access count are <code>0x40047000</code> (41),
+<code>0x4003e000</code> (30), <code>0x40036000</code> (11) — the <strong>same three base addresses</strong> seen leading
+<code>wbs04_2231_stock</code>'s application MMIO census, which, combined with the identical radio/BLE/shell
+string surface (see <code>03-architecture.md</code>), is strong corroborating evidence that <code>wbs04</code> and
+<code>wbs06</code> share the same main-MCU part and peripheral map, not merely the same source tree.
+<code>peripheral_name</code> is <code>null</code> everywhere: no SVD profile was supplied, so no named peripheral
+(UART, SPI, ADC, flash controller, …) is confirmed — only the SCB/NVIC pair is named, because
+those two are architecturally fixed on any Cortex-M3/M4.</li>
+<li><code>0x4000</code> as the load base (rather than <code>0x0</code>) is the classic layout of a part whose first
+16 KiB of flash is reserved for a separate bootloader image — consistent with the bootloader
+section existing as a <em>separate</em> 16384-byte (<code>0x4000</code>-byte) image in the same container, which
+would occupy exactly <code>0x0000–0x3fff</code> if it is the thing that runs before the application. That
+mapping is <strong>inferred</strong> from the sizes matching, not from a byte in either image that names the
+other's address.</li>
+</ul>
+<h3 id="bootloader-assumed-base--0x0-is-a-rea-default-not-a-confirmed-load-address">Bootloader: <code>assumed_base = 0x0</code> is a REA default, not a confirmed load address</h3>
+<p>REA's raw-binary analysis defaults headerless sections to <strong>file offset 0 → address
+<code>assumed_base</code></strong>. For <code>bootloader.bin</code>, <code>evidence/sections.json</code> records <code>assumed_base: &quot;0x0&quot;</code>,
+giving reset handler <code>0x9d8</code> (<strong>observed</strong>: bytes at section offset <code>0x04:0x08</code> = <code>d9 09 00 00</code> =
+<code>0x000009d9</code>, reset <code>0x9d8</code> with Thumb bit set; SP at offset <code>0x00:0x04</code> = <code>0x20010000</code>). Internal-
+flash bootloaders on this class of MCU conventionally load at address <code>0x0</code> (they run first, before
+any VTOR relocation), so <strong><code>0x0</code> is plausible and is kept as the working hypothesis</strong>, but —
+unlike the application's <code>0x4000</code>, which was independently confirmed above by reproducing the exact
+reset vector bytes against the section's own container offset <code>0x84</code> — nothing in this
+repository's evidence cross-checks the bootloader's base against an external reference (no SVD, no
+second copy of the bootloader elsewhere in the image, no symbol). Status: <strong>inferred,
+unconfirmed</strong> — exactly the same caveat as <code>wbs04_2231_stock</code>'s bootloader.</p>
+<p>Strings inside the bootloader section strongly support the <em>role</em> regardless of exact base:
+<code>BOOTHELLO</code>, <code>DEFAULT_BOOT</code>, <code>GOLD_BOOT</code> / <code>&quot;GOLD BOOT - Erasing internal flash&quot;</code> /
+<code>&quot;GOLD BOOT - Flashing firmware&quot;</code>, <code>UPDATE_BOOT_1</code>, <code>UPDATE_BOOT_2</code>, <code>&quot;UPDATE BOOT - CRC failed&quot;</code>,
+<code>&quot;[Withings] Bootloader version : %d&quot;</code>, and <code>&quot;[Withings] Compile info : 2018-11-27 17:51:39+01:00 on laptop-GCO&quot;</code> (<strong>observed</strong>, <code>strings</code> on <code>sections/bootloader.bin</code>). This is a
+classic <strong>A/B + golden-image recovery bootloader</strong> — see <code>04-boot-and-update.md</code>.
+<code>evidence/sections.json</code>'s <code>version: 4</code> for this record matches the <code>%d</code> in <code>&quot;[Withings] Bootloader version : %d&quot;</code>, and <code>pkg/yow/profile/profile.go</code>'s <code>Bootloader: 4</code> for the WBS06
+profile independently confirms the same value (<strong>observed</strong>, two independent sources agree). The
+build date <code>2018-11-27</code> is the <em>same day</em> as <code>wbs04_2231_stock</code>'s bootloader build
+(<code>&quot;2018-11-27 17:31:50+01:00 on laptop-GCO&quot;</code>, 20 minutes apart, same build host <code>laptop-GCO</code>) —
+strong evidence the two models' bootloaders were built from the same source tree in the same
+release batch, differing only in their embedded version number (4 vs. 12) and whatever
+per-model constant (if any) that number gates.</p>
+<h3 id="wifibluetooth-are-not-boot-images-for-this-mcu">wifi/bluetooth are not boot images for <em>this</em> MCU</h3>
+<ul>
+<li><code>wifi.bin</code> is byte-identical (SHA-256 <code>a85fe6d9393a932711513ca4efb9164524ce1cf0dba15eb897852792c2a309af</code>)
+to <code>wbs04_2231_stock</code>'s <code>wifi.bin</code>. It has a Cortex-M-shaped vector table (SP would be <code>0x0</code>,
+not a real boot stack) and the strings <code>&quot;43430a1-roml/sdio-g-pool-p2p-...&quot;</code>, <code>&quot;Version: 7.45.45.17&quot;</code>, <code>&quot;Ucode Ver: 1043.2079&quot;</code>, <code>&quot;FWID: 01-f3ac5915&quot;</code> (<strong>observed</strong>, re-read directly
+from <code>sections/wifi.bin</code>) — a <strong>Broadcom/Cypress 43430-family WLAN co-processor ROM-extension
+(ucode) image</strong>, firmware for the Wi-Fi chip's own internal ARM core, not code the scale's main
+MCU executes in place. See <code>09-wifi-bluetooth-coprocessors.md</code>.</li>
+<li><code>bluetooth.bin</code> is byte-identical (SHA-256
+<code>6520052631dbb0a27219f7c5518c20c0333cf6f94e4cb3b9756140de42f36b74</code>) to <code>wbs04_2231_stock</code>'s
+<code>bluetooth.bin</code>. It has <strong>no</strong> matching Cortex-M vector table at all and carries the plaintext
+string <code>&quot;0BCM4343A1 UART 26 MHz Withings WSM02 BT4.2-0119&quot;</code> (<strong>observed</strong>, re-read directly) — a
+Broadcom BCM4343A1 Bluetooth firmware &quot;patch&quot; blob, loaded over UART/HCI into the combo chip's
+RAM at runtime. The <code>Withings WSM02</code> board/customer id baked into this blob names a <em>different</em>
+Withings scale model (the WS-50/WSM02 smart scale) — direct evidence that this radio patch
+image is shared, unmodified, across several Withings scale SKUs that use the same combo chip,
+not specific to WBS06.</li>
+</ul>
+<h2 id="ram--flash-map-application-mcu">RAM / flash map (application MCU)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Region</th>
+<th>Evidence</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Flash <code>0x0000–0x3fff</code> (16 KiB)</td>
+<td>bootloader section size (16384 bytes)</td>
+<td>inferred</td>
+</tr>
+<tr>
+<td>Flash <code>0x4000–0x79730</code>ish</td>
+<td>application section (481072 bytes from <code>0x4000</code>)</td>
+<td>observed base, inferred extent beyond what the container stores</td>
+</tr>
+<tr>
+<td>Flash ceiling</td>
+<td><code>legacy.go</code>'s <code>defaultFlashLimit = 0x80000</code> (512 KiB), used because the <code>WBS06.json</code> recipe sets no <code>flashLimit</code> override — the comment in that code names WBS06 directly as <em>&quot;a 512 KB part&quot;</em></td>
+<td><strong>observed</strong> (from DexaFix's own code, which the device vendor's firmware update tooling implicitly agrees with by shipping an image that fits)</td>
+</tr>
+<tr>
+<td>SRAM top <code>0x2001_0000</code></td>
+<td>initial SP of both application and bootloader</td>
+<td>observed</td>
+</tr>
+<tr>
+<td>SRAM base</td>
+<td>not determined (no SVD)</td>
+<td>unknown — commonly <code>0x2000_0000</code> for this address-map convention, but not confirmed here</td>
+</tr>
+<tr>
+<td>Peripherals <code>0x4000_0000</code>–<code>0x4004_ffff</code> region</td>
+<td>284 MMIO groups seen by the application</td>
+<td>observed addresses, unknown peripheral identities</td>
+</tr>
+<tr>
+<td>Core peripherals <code>0xe000_e000</code> (SCB/NVIC)</td>
+<td>51 accesses</td>
+<td>observed, architecturally certain</td>
+</tr>
+</tbody>
+</table></div>
+<p>No flash/RAM size or part number string (e.g. a Kinetis/STM32 part number) was found in any
+section's strings; the exact MCU model is <strong>unknown</strong>, as with <code>wbs04_2231_stock</code>. The matching
+MMIO base addresses (<code>0x40047000</code>, <code>0x4003e000</code>, <code>0x40036000</code>) and the shared bootloader build
+date are evidence the two models use the same MCU part, even though neither image names it.</p>
+<h2 id="boot-and-firmware-update-path-as-far-as-static-evidence-shows">Boot and firmware-update path (as far as static evidence shows)</h2>
+<ol>
+<li>Bootloader (version 4) runs first at reset, out of the first 16 KiB of flash. It can:
+<ul>
+<li>boot the existing application directly (<code>NORMAL_BOOT</code>, <code>DEFAULT_BOOT</code>),</li>
+<li>run a first-boot path (<code>&quot;******** FIRST BOOT ********&quot;</code>),</li>
+<li>apply a staged update in up to two steps (<code>UPDATE_BOOT_1</code>, <code>UPDATE_BOOT_2</code>), each erasing
+and reflashing internal flash and checking CRC before marking the new application good,</li>
+<li>fall back to a &quot;gold&quot; (factory/recovery) image read from external flash if the update path
+fails (<code>&quot;[GET GOLD] Can't open ext. flash&quot;</code>, <code>&quot;[GET GOLD] No gold Update boot 1/2&quot;</code>).
+All <strong>observed</strong> from bootloader strings; the exact control flow between these states was not
+traced function-by-function at this review depth (94/95 functions decompiled in
+<code>decompiled/bootloader/</code>, available for a deeper pass).</li>
+</ul>
+</li>
+<li>Application boots at <code>0x4000</code>/<code>0x175c0</code> on the main MCU; it links lwIP (arp_table assertion
+strings observed in <code>application.bin</code>), a WPP BLE command dispatcher, a shell (<code>shell&gt;</code>), and
+the Withings cloud client (see <code>03-architecture.md</code> and <code>05-network-protocol.md</code>).</li>
+<li>The application in turn loads/attaches the Wi-Fi co-processor's ucode (<code>wifi</code> section) and the
+Bluetooth co-processor's patch (<code>bluetooth</code> section) into the Broadcom combo chip — no code path
+that performs this load was specifically located in this pass (same open question as
+<code>wbs04_2231_stock</code>).</li>
+<li>Over-the-air/USB firmware updates arrive as a new <strong>whole container</strong> matching this same
+format (<code>CHUNKED_UPDATE</code> string seen in application strings). The <code>yow-patch</code> recipe's
+<code>expansionAt: 481204</code>/<code>expansionSize: 8192</code> fields describe where YOW's <em>patched</em> variant
+appends extra code after the stock application; the stock image analysed here has no such
+expansion area.</li>
+</ol>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Exact MCU part number/vendor (no SVD, no part string found; matches <code>wbs04_2231_stock</code>'s open
+question, with slightly more corroborating evidence here that the part is shared across models).</li>
+<li>Whether bootloader <code>assumed_base = 0x0</code> is the MCU's true address for that image (plausible,
+unconfirmed — see above).</li>
+<li>The function(s) that transfer <code>wifi.bin</code>/<code>bluetooth.bin</code> into the combo chip were not
+specifically located among the 2464 application functions in this pass.</li>
+</ul>

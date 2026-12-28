@@ -1,0 +1,296 @@
+<h1 id="wbs04-1751-stock--withings-body-cardio-wbs04-firmware-v1751">wbs04_1751_stock — Withings Body Cardio (WBS04) firmware, v1751</h1>
+<p>Static reverse-engineering notes for the DexaFix project. <strong>Static analysis only</strong>;
+nothing in the image was executed, no <code>.bin</code> was modified, and every string quoted
+below is treated as data. Every claim is marked <strong>observed</strong> (seen in the bytes /
+evidence), <strong>inferred</strong> (reasoned from observed facts) or <strong>unknown</strong>.</p>
+<h2 id="identity">Identity</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+<th>Basis</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Image file</td>
+<td><code>firmware-files/wbs04_1751_stock.bin</code></td>
+<td>observed</td>
+</tr>
+<tr>
+<td>File size</td>
+<td>902512 bytes (0xDC570)</td>
+<td>observed (hdr @0x00)</td>
+</tr>
+<tr>
+<td>Image SHA-256</td>
+<td><code>da1e9bc5651e458c5d6ba1610e8fbb3fe265c77ee1ee3e0bc3d3c27eb68ea975</code></td>
+<td>observed</td>
+</tr>
+<tr>
+<td>Model</td>
+<td>WBS04 = Withings <strong>Body Cardio</strong></td>
+<td>observed (string <code>Body Cardio</code> @app 0x70dd7; <code>appname=WBS04</code> @app 0x7bc11)</td>
+</tr>
+<tr>
+<td>Application version</td>
+<td><strong>1751</strong></td>
+<td>observed (hdr @0x08 = 0x6D7; record detail @0x40)</td>
+</tr>
+<tr>
+<td>Bootloader version</td>
+<td><strong>11</strong></td>
+<td>observed (record detail @0x7C = 0x0B; trailer @0xDC568)</td>
+</tr>
+<tr>
+<td>Build timestamp</td>
+<td><strong>2018-09-25 10:04:18 +02:00</strong> (builder host <code>laptop-GCO</code>)</td>
+<td>observed (string <code>@2018-09-25 10:04:18+02:00 on laptop-GCO</code> @app 0x7f387)</td>
+</tr>
+<tr>
+<td>CPU / ISA</td>
+<td>ARM Cortex-M, ARMv7-M, Thumb-2, little-endian</td>
+<td>observed (vector table, MMIO PPB)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Image SHA-256 (whole file):</p>
+<pre><code class="language-text">sha256(wbs04_1751_stock.bin) = da1e9bc5651e458c5d6ba1610e8fbb3fe265c77ee1ee3e0bc3d3c27eb68ea975
+</code></pre>
+<p>Section SHA-256 (from <code>evidence/sections.json</code>, observed):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Kind</th>
+<th>File range</th>
+<th>Size</th>
+<th>Version</th>
+<th>SHA-256</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td>0x100001</td>
+<td>0x84–0x7B44C</td>
+<td>504776</td>
+<td>1751</td>
+<td><code>2e6e0f372bd54e1d981191c6cba5f8b0a5bb3a35dc6801b3154c727c264d5f9b</code></td>
+</tr>
+<tr>
+<td>wifi (Broadcom WLAN blob)</td>
+<td>0x100002</td>
+<td>0x7B44C–0xD4169</td>
+<td>363805</td>
+<td>0</td>
+<td><code>a85fe6d9393a932711513ca4efb9164524ce1cf0dba15eb897852792c2a309af</code></td>
+</tr>
+<tr>
+<td>bluetooth (BCM4343A1 BT blob)</td>
+<td>0x100003</td>
+<td>0xD416C–0xD8569</td>
+<td>17405</td>
+<td>0</td>
+<td><code>62eeee983b310807f30cada80192891e0e17b98b2cd5ae2f4e26d47fd2348a64</code></td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td>0x100004</td>
+<td>0xD856C–0xDC56C</td>
+<td>16384</td>
+<td>11</td>
+<td><code>9b9c8467858e40de6339f5be1d632c75c3ac0617df2bac4f95c82eb3b6b85828</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="one-paragraph-summary">One-paragraph summary</h2>
+<p>A four-section legacy Withings container (see <code>01-container.md</code>) for the WBS04 Body
+Cardio scale. The <strong>application</strong> (504 KiB of ARMv7-M Thumb code, loads at 0x4000)
+is the host firmware: a FreeRTOS + lwIP stack running a local Wi-Fi-setup HTTP
+server, the Withings owner/cloud session protocol over an RSA/ECDSA X.509 TLS
+stack, a body-composition / Body-Cardio (PWV, heart-rate) measurement engine, an
+external-flash key-value store (DBLIB), an LCD UI and a Bluetooth/iAP &quot;WPP&quot; setup
+link. The <strong>wifi</strong> section is a Broadcom BCM 802.11 radio firmware image (RTE
+blob), the <strong>bluetooth</strong> section a Broadcom <strong>BCM4343A1</strong> Bluetooth controller
+patch image, and the <strong>bootloader</strong> is a 16 KiB ARMv7-M loader at 0x0. The wifi
+radio blob is byte-identical to the WBS04 v2231 baseline; the Bluetooth blob and
+the bootloader are <strong>older</strong> than v2231 (which is why DexaFix's parser rejects the
+image — see the cross-check below).</p>
+<h2 id="headline-findings">Headline findings</h2>
+<ol>
+<li><strong>Container is a textbook legacy 4-section image</strong> and every one of its 902512
+bytes is accounted for (<code>01-container.md</code>). All header fields, the three
+container CRC-32s, and the four per-section CRC-32s verify. Inter-section gaps
+are <code>0xFF</code> flash-erase padding (3 bytes before bluetooth, 3 before bootloader).</li>
+<li><strong>DexaFix's own parser rejects this image</strong> with <code>Radio/bootloader differs from model baseline</code> — <strong>expected and informative</strong>: v1751 ships an <strong>older, 17405-byte
+BCM4343A1 Bluetooth blob</strong> (the v2231 WBS04 recipe expects a 35769-byte one) and
+<strong>bootloader v11</strong> (recipe expects v12). The <strong>Wi-Fi radio blob is identical</strong> to
+the v2231 baseline. (<code>01-container.md</code> §Cross-check.)</li>
+<li><strong>TLS differs from v2231.</strong> This 1751 image uses a classic <strong>RSA/ECDSA X.509</strong>
+TLS stack — observed cipher-suite strings <code>TLS-RSA-WITH-AES-128/256-CBC-SHA[256]</code>
+(@app 0x798af…), an X.509 OID/name table (<code>ecdsa-with-SHA256</code>, <code>md5WithRSAEncryption</code>),
+<code>[WITHINGS] swap rsa keys</code> (@0x7bf8f) and <code>[WSLIB] Cannot get server public key in DBLIB</code>. <strong>No Ed25519 string is present.</strong> DexaFix's <code>31-stock-tls-verification.md</code>
+found WBS04 <strong>v2231</strong> uses an <strong>Ed25519-only</strong> compiled-in model CA. So Withings
+switched WBS04 from an RSA server-auth TLS path (v1751) to Ed25519 (v2231).
+<em>(server-auth path: inferred from strings; exact negotiated suite: unknown.)</em></li>
+<li><strong>Withings owner/cloud session protocol</strong> is present in full: the <code>once</code>
+nonce, <code>action=new&amp;auth=…&amp;hash=…&amp;mfgid=…&amp;currentfw=…</code>, <code>action=create/fire/store/ batchstore/delete/get/getforscale/getforecast</code>, hosts <code>ws.withings.net</code>,
+<code>go.withings.com</code>, endpoint <code>v2/certificate</code> (<code>07-cloud-protocol.md</code>).</li>
+<li><strong>Body-Cardio measurement engine</strong> present: body-composition <code>calc</code> (sex,
+impedance, weight, size, age, mode, version → fat/water/muscle/bone mass) and
+the cardiac path — <code>PWV#%ld</code>, <code>Heart_rate</code>, <code>measure ipg/bcg transfer function</code>
+(<code>10-measurement-body.md</code>).</li>
+</ol>
+<h2 id="coverage">Coverage</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Index entries</th>
+<th>Decompiled &quot;written&quot;</th>
+<th>Failed</th>
+<th>External</th>
+<th>Code bytes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td>2451</td>
+<td>2450</td>
+<td>0</td>
+<td>1 (thunk)</td>
+<td>310584</td>
+</tr>
+<tr>
+<td>wifi (blob)</td>
+<td>1412</td>
+<td>1411</td>
+<td>1 (<code>0x19a98</code>, Ghidra payload cap)</td>
+<td>0</td>
+<td>227181</td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td>82</td>
+<td>82</td>
+<td>0</td>
+<td>0</td>
+<td>6536</td>
+</tr>
+<tr>
+<td>bluetooth (blob)</td>
+<td>—</td>
+<td>not decompiled (radio blob)</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>Code bytes = sum of decompiled function body ranges (= union of ranges; no overlap)
+— see <code>functions.md</code>, which verifies these counts against the indices and journals.
+The decompile journals report provider <strong>Ghidra 12.2</strong>. Only <strong>one</strong> function
+failed: <code>wifi/0x19a98</code> (non-contiguous, exceeded Ghidra's native payload cap). The
+image is <strong>fully stripped</strong> — every function is <code>FUN_&lt;addr&gt;</code>; there are no
+symbols. Subsystem attributions below are anchored to observed string <strong>addresses</strong>;
+mapping a string to the exact function that uses it is not retained in the
+decompiled output (string pointers are loaded from literal pools), so those links
+are marked <strong>inferred</strong> where given.</p>
+<h2 id="document-set">Document set</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Page</th>
+<th>Covers</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>01-container.md</code></td>
+<td>header, section table, every CRC, full byte map, parser cross-check</td>
+</tr>
+<tr>
+<td><code>02-memory-and-boot.md</code></td>
+<td>CPU/ISA, load bases, vector tables, RAM/flash map</td>
+</tr>
+<tr>
+<td><code>03-architecture.md</code></td>
+<td>FreeRTOS + lwIP, tasks, libraries, subsystem index</td>
+</tr>
+<tr>
+<td><code>04-boot-and-firmware-update.md</code></td>
+<td>boot flow, IFLASH, DBLIB storage, update paths</td>
+</tr>
+<tr>
+<td><code>05-wifi-radio.md</code></td>
+<td>Broadcom BCM43430A1 WLAN blob (wifi section)</td>
+</tr>
+<tr>
+<td><code>06-bluetooth-wpp.md</code></td>
+<td>BCM4343A1 BT blob, iAP/WPP stack, WPP command set</td>
+</tr>
+<tr>
+<td><code>07-cloud-protocol.md</code></td>
+<td>Withings owner/cloud session, roster, local setup HTTP server</td>
+</tr>
+<tr>
+<td><code>08-tls.md</code></td>
+<td>RSA/ECDSA X.509 TLS stack; v1751→v2231 Ed25519 migration finding</td>
+</tr>
+<tr>
+<td><code>10-measurement-body.md</code></td>
+<td>weight, bio-impedance, body-composition <code>calc</code>, PWV/heart rate</td>
+</tr>
+<tr>
+<td><code>11-display-and-ui.md</code></td>
+<td>LCD drivers (ST7567A/UC1601), ScreenTask/AnimTask, screen states</td>
+</tr>
+<tr>
+<td><code>12-user-recognition.md</code></td>
+<td>roster (DBLIB_IE_USERS), measurement storage, attribution logic</td>
+</tr>
+<tr>
+<td><code>13-console-and-peripherals.md</code></td>
+<td>UART console, ADC/RTC/charger/power, Apple AC20B MFi coprocessor</td>
+</tr>
+<tr>
+<td><code>functions.md</code></td>
+<td>per-section coverage, size distribution, largest functions</td>
+</tr>
+<tr>
+<td><code>strings.md</code></td>
+<td>notable strings with offsets and the subsystem that uses them</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>There is no <code>09-*.md</code>.</strong> The storage / external-flash (DBLIB) subsystem that a
+<code>09</code> page might have held is documented inline in <code>04-boot-and-firmware-update.md</code>
+(§External flash + DBLIB) and in <code>12-user-recognition.md</code>, so no separate page is
+warranted; the numbering simply skips 09. Pages 05/06 cover the two radio sections;
+the <strong>bluetooth</strong> section has no <code>decompiled/</code> directory (radio blob, expected).</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>The exact SoC / MCU part is <strong>unknown</strong> (peripherals at 0x40000000-base, PPB at
+0xE000E000 confirm Cortex-M only). External flash part (DBLIB <code>dblib_0/1/2</code>,
+<code>fw_0/fw_1</code> banks) is <strong>unknown</strong>.</li>
+<li>Whether v1751 actually negotiates RSA vs only carries the library tables — the
+verifier path was not traced (<strong>unknown</strong>); only the string evidence is observed.</li>
+<li>No embedded X.509 certificate or key bytes were found in the application
+(<code>08-tls.md</code>): the server public key appears to live in DBLIB/external flash,
+not in this image. Not confirmable from the image alone (<strong>inferred</strong>).</li>
+</ul>
+<h2 id="how-to-reproduce">How to reproduce</h2>
+<pre><code class="language-bash">cd /workspaces/dexa-fix
+# container cross-check (read-only; expected to reject this older image):
+go run ./tools/yowfirmware inspect --model WBS04 firmware-files/wbs04_1751_stock.bin
+# section map:
+cat firmware-files/wbs04_1751_stock/evidence/sections.json
+# strings of a section (data only):
+strings -a -t x firmware-files/wbs04_1751_stock/sections/application.bin
+</code></pre>
+<p>Evidence lives under <code>evidence/&lt;section&gt;/</code> (entropy, strings, arch candidates,
+vector table, MMIO, procedure summary, bundle); pseudocode under
+<code>decompiled/&lt;section&gt;/functions/0x&lt;addr&gt;.c</code>.</p>

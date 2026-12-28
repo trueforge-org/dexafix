@@ -1,0 +1,125 @@
+<h1 id="memory-cpu-and-boot--sct01-1401-stock">Memory, CPU and boot — <code>sct01_1401_stock</code></h1>
+<p>All CPU/ISA/base claims come from <code>evidence/application/</code> and the raw vector
+bytes; marked <strong>observed / inferred / unknown</strong>.</p>
+<h2 id="cpu--isa-observed">CPU / ISA (observed)</h2>
+<ul>
+<li><strong>ARMv7-M (ARM Cortex-M, Thumb-2)</strong>, little-endian, 32-bit. Source:
+<code>evidence/application/002-inspect_firmware_architecture_candidates.json</code> —
+detector <code>cortex-m-vector-table</code> matched (1 candidate table) and
+<code>instruction-signature-census</code> top profile <code>arm-thumb-le</code> (3563 hits);
+<code>embedded-elf-census</code>, <code>uimage-header</code>, <code>esp-image-header</code> and
+<code>elf-dynamic-table</code> all <code>no_match</code> (headerless raw image, no ELF/uImage).</li>
+<li><code>assumed_variant</code> in <code>sections.json</code> is <code>armv7-m</code>; this is <strong>confirmed</strong> by the
+valid Cortex-M vector table (below), not merely assumed.</li>
+<li>Exact MCU part/vendor is <strong>unknown</strong>: no SVD, no part-number string. Peripheral
+drivers name an <strong>Azoteq IQS213</strong> capacitive sensor and a <strong>Broadcom BCM43430A1/
+BCM4343A1</strong> combo radio (<code>strings.md</code>), but those are companions, not the host
+MCU.</li>
+</ul>
+<h2 id="load-base-and-entry-observed--confirmed">Load base and entry (observed / confirmed)</h2>
+<p>From <code>evidence/application/003-inspect_firmware_vector_table.json</code> and the raw
+bytes at file offset <code>0x84</code> (= application section offset 0):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Fact</th>
+<th>Value</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Load base (<code>assumed_base</code>)</td>
+<td><code>0x4000</code></td>
+<td><code>sections.json</code>; <strong>confirmed</strong> below</td>
+</tr>
+<tr>
+<td>Vector table address</td>
+<td><code>0x4000</code> (section offset 0)</td>
+<td>vector-table evidence</td>
+</tr>
+<tr>
+<td>Initial stack pointer (SP)</td>
+<td><code>0x20010000</code></td>
+<td><code>data[0x84:0x88]</code> = <code>00 00 01 20</code></td>
+</tr>
+<tr>
+<td>Reset vector word</td>
+<td><code>0x000172a5</code></td>
+<td><code>data[0x88:0x8C]</code> = <code>a5 72 01 00</code></td>
+</tr>
+<tr>
+<td>Reset code address</td>
+<td><code>0x172a4</code> (Thumb)</td>
+<td>reset word with bit0 cleared</td>
+</tr>
+<tr>
+<td>Active ARM vector entries</td>
+<td>202 of 256</td>
+<td>vector-table summary</td>
+</tr>
+<tr>
+<td><code>vtor_aligned</code></td>
+<td>true</td>
+<td>vector-table summary</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Why the base is confirmed, not assumed</strong>: with base <code>0x4000</code>, the reset handler
+<code>0x172a4</code> and every active handler slot fall inside the application's own code
+range <code>[0x4000, 0x4000+0x65670) = [0x4000,0x69670)</code>. SP <code>0x20010000</code> is a typical
+Cortex-M SRAM top. The reset function at <code>0x172a4</code> decompiles as a standard C
+runtime entry (zeroes <code>.bss</code>, copies <code>.data</code>, then branches to the app) —
+<code>decompiled/application/functions/0x172a4.c</code> (named <code>entry</code>). A wrong base would
+scatter the handler addresses outside any mapped code; they all land in-range, so
+<code>0x4000</code> is the real link address. (This is the base REA also seeded the raw-binary
+analysis with — see the journal <code>limitations</code>: &quot;maps file offset 0 at 0x4000 and
+seeds the entry 0x172a4&quot;.)</p>
+<h2 id="ram--flash-map-inferred-unless-noted">RAM / flash map (inferred unless noted)</h2>
+<ul>
+<li><strong>SRAM top <code>0x20010000</code></strong> (observed from initial SP) ⇒ the <code>0x20000000</code> SRAM
+region of a Cortex-M; size ≥ 64 KiB up to SP. <strong>Inferred</strong>.</li>
+<li><strong>Internal flash</strong> holds the application at base <code>0x4000</code> (so <code>0x0000–0x3FFF</code>
+below it is reserved — consistent with the 16 KiB <strong>bootloader</strong> sitting at the
+bottom of flash and the vector table of the app being relocated to <code>0x4000</code>).
+<strong>Inferred</strong> from base + the bootloader's role.</li>
+<li>One application function thunks to an <strong>external</strong> address <code>0x1fff05c8</code>
+(<code>decompiled/application/decompile-index.json</code>, <code>EXT_FUN_1fff05c8</code>). <code>0x1fff0000</code>
+is the classic <strong>system/boot ROM</strong> window on several Cortex-M parts; this is
+<strong>inferred</strong> to be a vendor boot-ROM routine, part otherwise <strong>unknown</strong>.</li>
+<li><strong>External SPI flash</strong> is present and is the firmware-bank + database store:
+the console/<code>DBLIB</code> strings name <code>rom=0, bank1=1, bank2=2</code>, <code>fw_0/fw_1</code>,
+<code>dblib_0/1/2</code>, <code>raw_data</code>, and errors <code>[DBLIB_PORT] Can't open External Flash</code>,
+<code>[DBLIB_PORT][COPYBANKTOBANK]</code> (<code>strings.md</code>). <strong>Observed</strong> (strings), layout
+details <strong>inferred</strong> — see <code>04-boot-and-update.md</code>.</li>
+</ul>
+<h2 id="boot-and-firmware-update-path-observed-from-bootloader-strings">Boot and firmware-update path (observed from bootloader strings)</h2>
+<p>The 16 KiB <strong>bootloader</strong> section (version 10, compile date <strong>Thu Mar 24
+18:41:30 CET 2016</strong>, observed string <code>[Withings] Compile date : ... on clement-Precision-M2800</code>) implements a multi-mode boot state machine. Observed
+mode strings (<code>sections/bootloader.bin</code>):</p>
+<ul>
+<li><code>******** FIRST BOOT ********</code> / <code>BOOTHELLO</code></li>
+<li><code>******** UPDATE BOOT 1 ********</code>, <code>******** UPDATE BOOT 2 ********</code>,
+<code>UPDATE BOOT - CRC failed</code>, <code>UPDATE BOOT - Erasing internal flash</code>,
+<code>UPDATE BOOT - Flashing firmware</code>, <code>UPDATE BOOT - Ready to boot</code></li>
+<li><code>******** GOLD BOOT ********</code>, <code>GOLD BOOT - Erasing internal flash</code>,
+<code>GOLD BOOT - Flashing firmware</code>, <code>GOLD BOOT - Ready to boot</code></li>
+<li>enum tokens <code>UPDATE_BOOT_1</code>, <code>UPDATE_BOOT_2</code>, <code>GOLD_BOOT</code>, <code>NORMAL_BOOT</code>,
+<code>DEFAULT_BOOT</code>; <code>Reboot to </code>, <code>mfgid corrupted</code> / <code>mfgid write error</code>.</li>
+</ul>
+<p>Interpretation (<strong>inferred</strong>): on normal boot the bootloader validates and jumps
+to the application at <code>0x4000</code>. On an update, it reads the new image from an
+external-flash <strong>bank</strong> (<code>UPDATE_BOOT_1/2</code> = the A/B bank chosen), CRC-checks it,
+erases and reflashes internal flash, then boots. <code>GOLD_BOOT</code> is a factory-
+recovery fallback that reflashes a known-good &quot;gold&quot; image. The bootloader also
+initialises <code>iqs213</code>, <code>tpa_ldo</code> (thermopile sensor LDO) and <code>bat_measure</code> early
+(observed strings), i.e. it can show a minimal UI / check battery before the app
+runs. See <code>04-boot-and-update.md</code> for the cloud side of the update check.</p>
+<h2 id="unknowns">Unknowns</h2>
+<ul>
+<li>Host MCU part number and exact flash/RAM sizes (no SVD/part string).</li>
+<li>Precise internal-flash partitioning and the external-flash bank offsets (only
+the bank <em>indices</em> are observed).</li>
+<li>The <code>0x1fff05c8</code> external routine (boot-ROM) — address observed, identity
+unknown.</li>
+</ul>

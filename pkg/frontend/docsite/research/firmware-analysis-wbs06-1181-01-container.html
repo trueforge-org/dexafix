@@ -1,0 +1,246 @@
+<h1 id="container-format--wbs06-1181-stockbin">Container format — <code>wbs06_1181_stock.bin</code></h1>
+<p>Status: <strong>observed</strong> unless marked otherwise. File: <code>firmware-files/wbs06_1181_stock.bin</code>,
+897172 bytes, SHA-256 <code>3502d5fd5ac1f06bbba144bd74db8576f5a0da4cb92de6323875e67c990b01e3</code>.</p>
+<p>This is the legacy four-section Withings scale container (<code>pkg/yow/patch/legacy.go</code>,
+<code>inspectLegacy</code>, mirrors <code>bridge/src/yow_bridge/firmware/__init__.py#inspect</code>) — the same format
+documented for <code>wbs04_2231_stock</code> in that image's <code>01-container.md</code>. Every byte of the file is
+accounted for by the header, the four section payloads, and the trailing whole-file CRC word;
+there is no unaccounted padding.</p>
+<h2 id="header-bytes-0x000x83-all-little-endian-uint32">Header (bytes 0x00–0x83), all little-endian <code>uint32</code></h2>
+<p>Read directly from the raw file (<code>python3</code> struct-unpack against <code>wbs06_1181_stock.bin</code>):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Field</th>
+<th>Value (this image)</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x00</td>
+<td><code>total_size</code></td>
+<td><code>0xdb094</code> = 897172</td>
+<td>Whole-file size; equals <code>len(data)</code>.</td>
+</tr>
+<tr>
+<td>0x04</td>
+<td><code>format</code></td>
+<td><code>1</code></td>
+<td>Fixed container format tag.</td>
+</tr>
+<tr>
+<td>0x08</td>
+<td><code>version</code></td>
+<td><code>1181</code></td>
+<td>Firmware version (decimal), also stamped at the end of the application section.</td>
+</tr>
+<tr>
+<td>0x0C</td>
+<td>(unlabelled)</td>
+<td><code>0x84</code></td>
+<td>Equal to the application section's <code>start</code>.</td>
+</tr>
+<tr>
+<td>0x10</td>
+<td><code>app_size</code></td>
+<td><code>481072</code> (<code>0x75730</code>)</td>
+<td>Must equal application record's <code>size</code> (checked).</td>
+</tr>
+<tr>
+<td>0x14</td>
+<td><code>app_crc</code></td>
+<td><code>0x25917ff0</code></td>
+<td>Must equal application record's <code>crc</code> (checked).</td>
+</tr>
+<tr>
+<td>0x18</td>
+<td><code>wifi_start</code></td>
+<td><code>0x757b4</code></td>
+<td>Must equal wifi record's <code>start</code> (checked).</td>
+</tr>
+<tr>
+<td>0x1C</td>
+<td><code>wifi_size</code></td>
+<td><code>363805</code> (<code>0x58d1d</code>)</td>
+<td>Must equal wifi record's <code>size</code> (checked).</td>
+</tr>
+<tr>
+<td>0x20</td>
+<td><code>bt_start</code></td>
+<td><code>0xce4d4</code></td>
+<td>Must equal bluetooth record's <code>start</code> (checked).</td>
+</tr>
+<tr>
+<td>0x24</td>
+<td><code>bt_size</code></td>
+<td><code>35769</code> (<code>0x8bb9</code>)</td>
+<td>Must equal bluetooth record's <code>size</code> (checked).</td>
+</tr>
+<tr>
+<td>0x28</td>
+<td><code>header_crc</code></td>
+<td>CRC-32 of bytes <code>[0x00,0x28)</code></td>
+<td>Checked by <code>inspectLegacy</code> (<code>u32(data,0x28) == crc(data[:0x28])</code>).</td>
+</tr>
+<tr>
+<td>0x2C</td>
+<td><code>magic</code></td>
+<td><code>0x500001</code></td>
+<td>Fixed container-type magic that <code>inspectLegacy</code> requires.</td>
+</tr>
+<tr>
+<td>0x30+20·i</td>
+<td>4 section records (i=0..3)</td>
+<td>see table below</td>
+<td><code>kind, start, size, crc, detail</code> (5×<code>uint32</code> = 20 bytes each), <code>i</code>=0..3 at 0x30, 0x44, 0x58, 0x6C.</td>
+</tr>
+<tr>
+<td>0x80</td>
+<td><code>record_area_crc</code></td>
+<td>CRC-32 of bytes <code>[0x2C,0x80)</code></td>
+<td>Checked (<code>u32(data,0x80) == crc(data[0x2C:0x80])</code>).</td>
+</tr>
+<tr>
+<td>0x84</td>
+<td>—</td>
+<td>—</td>
+<td>Start of the application section payload (see below).</td>
+</tr>
+</tbody>
+</table></div>
+<p>All of the above was independently reproduced byte-for-byte against the raw file in this review
+(not merely trusted from <code>sections.json</code>): the header word at <code>0x00</code> little-endian decodes to
+<code>897172</code>, matching <code>len(data)</code>; the four duplicate fields at <code>0x10</code>/<code>0x14</code>/<code>0x18</code>/<code>0x1c</code>/<code>0x20</code>/
+<code>0x24</code> match the corresponding section record fields exactly (see next table); the magic at <code>0x2C</code>
+is <code>0x500001</code>, the exact value <code>inspectLegacy</code> requires.</p>
+<h2 id="section-records-offset-0x30-20-bytes-each-kind-start-size-crc-detail">Section records (offset 0x30, 20 bytes each: <code>kind, start, size, crc, detail</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>kind</th>
+<th>start</th>
+<th>size</th>
+<th>crc32</th>
+<th>detail</th>
+<th>role (confirmed)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td><code>0x100001</code></td>
+<td><code>0x84</code></td>
+<td>481072</td>
+<td><code>0x25917ff0</code></td>
+<td><code>1181</code> (= firmware version)</td>
+<td><strong>application</strong> — main MCU firmware</td>
+</tr>
+<tr>
+<td>1</td>
+<td><code>0x100002</code></td>
+<td><code>0x757b4</code></td>
+<td>363805</td>
+<td><code>0x8dc2465e</code></td>
+<td><code>0</code></td>
+<td><strong>wifi</strong> — Broadcom Wi-Fi/combo co-processor firmware</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>0x100003</code></td>
+<td><code>0xce4d4</code></td>
+<td>35769</td>
+<td><code>0x37e5fffe</code></td>
+<td><code>0</code></td>
+<td><strong>bluetooth</strong> — Broadcom BCM4343A1 BT co-processor firmware</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>0x100004</code></td>
+<td><code>0xd7090</code></td>
+<td>16384</td>
+<td><code>0xc1942187</code></td>
+<td><code>4</code> (= bootloader version)</td>
+<td><strong>bootloader</strong> — second-stage internal-flash bootloader</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>kind</code> for record <em>i</em> is required by <code>inspectLegacy</code> to equal <code>0x100001 + i</code>; the kind values
+simply number the sections, not independent per-model type IDs. Each record's <code>crc</code> is a
+CRC-32 of exactly <code>data[start:end]</code> where <code>end</code> is the next record's <code>start</code> (or, for the last
+record, <code>len(data)-4</code>) — whole-section CRC-32, no padding bytes excluded. This matches
+<code>evidence/sections.json</code>'s <code>crc_matches_with_padding_bytes: [0]</code> for <code>application</code> and
+<code>bootloader</code> (section length already 4-byte aligned) and <code>[3]</code> for <code>wifi</code> and <code>bluetooth</code> only
+because those two sections' own byte lengths (363805, 35769) are each ≡ 1 mod 4 — the alignment
+bookkeeping reports that padding, not a CRC that skips bytes; the CRC range <code>inspectLegacy</code> checks
+is still exactly <code>[start, next_start)</code>.</p>
+<p>The <strong>wifi</strong> and <strong>bluetooth</strong> sections are byte-identical (same SHA-256) to the <code>wifi</code>/<code>bluetooth</code>
+sections already analysed in <code>wbs04_2231_stock</code> (see <code>evidence/wifi/copied-from.txt</code> and
+<code>evidence/bluetooth/copied-from.txt</code>): the Withings scale line reuses the same Broadcom combo-chip
+radio firmware blobs across models that share the same radio hardware. The <strong>application</strong> and
+<strong>bootloader</strong> sections are model/version-specific and differ from <code>wbs04_2231_stock</code>'s.</p>
+<p>The application section additionally carries, confirmed by direct byte read against the raw file:</p>
+<ul>
+<li>Its own version stamp at the <strong>last 4 bytes of the section</strong> (file offset <code>appEnd-4</code> =
+<code>0x757b0</code>): <code>struct.unpack('&lt;I', data[0x757b0:0x757b4])</code> = <code>1181</code>, equal to <code>version</code>
+(<strong>observed</strong>, matches the parser's check <code>u32(data, appEnd-4) != version</code>).</li>
+<li>Its reset vector at file offset <code>0x88</code>: bytes <code>c1 75 01 00</code> little-endian = <code>0x000175c1</code>, i.e.
+reset handler <code>0x175c0</code> with the Thumb bit set — see <code>02-memory-and-boot.md</code>.</li>
+<li>Initial SP at file offset <code>0x84</code>: bytes <code>00 00 01 20</code> little-endian = <code>0x20010000</code>.</li>
+</ul>
+<h2 id="trailer">Trailer</h2>
+<ul>
+<li>File offset <code>len(data)-4</code> = <code>0xdb090</code> holds the CRC-32 of the <strong>entire file except this last
+word</strong> (<code>data[:len(data)-4]</code>), checked by <code>inspectLegacy</code>'s <code>u32(data, n-4) != crc(data[:n-4])</code>.
+This is the outermost integrity check; <code>go run ./tools/yowfirmware inspect</code> passing confirms this
+word is correct without needing to re-derive the exact CRC-32 variant from first principles here.</li>
+<li>Byte accounting: header <code>0x00–0x83</code> (132 bytes) + application <code>0x84–0x757b3</code> (481072 bytes) +
+wifi <code>0x757b4–0xce4d3</code> (363805 bytes) + bluetooth <code>0xce4d4–0xd708f</code> (35769 bytes) + bootloader
+<code>0xd7090–0xdb08f</code> (16384 bytes) + trailer CRC <code>0xdb090–0xdb093</code> (4 bytes) = <code>0xdb094</code> = 897172
+bytes = exactly <code>total_size</code>. No gap, no unaccounted byte.</li>
+</ul>
+<h2 id="cross-check-against-dexafixs-own-parser">Cross-check against DexaFix's own parser</h2>
+<pre><code>$ go run ./tools/yowfirmware inspect --model WBS06 firmware-files/wbs06_1181_stock.bin
+{
+  &quot;model&quot;: &quot;WBS06&quot;,
+  &quot;version&quot;: 1181,
+  &quot;size&quot;: 897172,
+  &quot;sha256&quot;: &quot;3502d5fd5ac1f06bbba144bd74db8576f5a0da4cb92de6323875e67c990b01e3&quot;,
+  &quot;bootloader&quot;: 4,
+  &quot;classification&quot;: &quot;known_stock&quot;
+}
+</code></pre>
+<p><code>known_stock</code> means <code>inspectLegacy</code> passed every check above <em>and</em> matched this exact SHA-256
+against <code>pkg/yow/profile/firmware.go</code>'s pinned <code>pinWBS06.Stock</code> record (version 1181, size 897172,
+the same SHA-256) — i.e. this is byte-identical to the recipe's pinned stock WBS06 image, which the
+recipe itself got from <code>http://cdnfw.withings.net/wbs06/wbs06_1181_XFUxfc.bin</code> (<strong>observed</strong> from
+<code>pkg/yow/profile/firmware.go</code>, not re-downloaded here). <code>pkg/yow/profile/profile.go</code> additionally
+confirms the model identity: <code>Name: &quot;WBS06&quot;</code>, <code>Label: &quot;Body (WBS06)&quot;</code>, <code>Transport: BLE</code>,
+<code>Bootloader: 4</code> (matches the bootloader record's <code>detail</code> field exactly), and firmware version 1181
+is listed first in <code>EnrolledFirmware</code>.</p>
+<p>The <code>WBS06.json</code> recipe
+(<code>pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS06.json</code>) additionally records:</p>
+<ul>
+<li><code>expansionAt: 481204</code> (<code>0x757b4</code>) — exactly the wifi section's <code>start</code>, i.e. the byte right
+after the stock application once rebased to its load address <code>0x4000</code>; this is the YOW-only
+&quot;expansion&quot; area the patch appends after the stock application, not present as a section in the
+stock image analysed here.</li>
+<li><code>expansionSize: 8192</code>, <code>outputSize: 905364</code> (patched image, 8192 bytes larger).</li>
+<li>No <code>flashLimit</code> field (absent/zero), so <code>inspectLegacy</code> uses its hard-coded
+<code>defaultFlashLimit = 0x80000</code> (512 KiB) — <code>legacy.go</code>'s own comment names this explicitly:
+<em>&quot;The default internal-flash ceiling; WBS06 is a 512 KB part.&quot;</em> <code>app.size + 0x4000</code> = <code>481072 + 16384</code> = <code>497456</code> (<code>0x79730</code>), under the 512 KiB (<code>0x80000</code>) ceiling, as required.</li>
+<li><code>hostLimit: 48</code> (byte budget the stock firmware allows for the backend host name it is pinned
+to — relevant to the Withings/owner protocol discussion in <code>05-network-protocol.md</code>).</li>
+<li><code>sourceCopies</code>/<code>writes</code> entries describing exactly which bytes the patch changes inside the
+stock application header region (offsets 0–~1300, all inside the application's own small
+resource/identity table near its start) — not analysed further here, as the brief is about the
+<strong>stock</strong> image, not the patch.</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>The exact CRC-32 polynomial/init/refin/refout used by <code>crc()</code> is defined in DexaFix's own code,
+not independently re-derived here from first principles; it is trusted because
+<code>yowfirmware inspect</code> (which calls the same <code>inspectLegacy</code>/<code>crc</code> code) validated the file.</li>
+</ul>

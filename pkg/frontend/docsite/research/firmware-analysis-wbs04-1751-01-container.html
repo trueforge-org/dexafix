@@ -1,0 +1,356 @@
+<h1 id="01--container-format-and-byte-map">01 — Container format and byte map</h1>
+<p>All offsets are file offsets into <code>wbs04_1751_stock.bin</code> (902512 bytes =
+0xDC570). Every field below is <strong>observed</strong> from the raw bytes and cross-checked
+against DexaFix's parser <code>pkg/yow/patch/legacy.go</code> (<code>inspectLegacy</code>). Values are
+little-endian u32 unless noted.</p>
+<h2 id="fixed-header-0x00--0x83">Fixed header (0x00 – 0x83)</h2>
+<p>The image is a <strong>legacy 4-section container</strong>. The header has a summary block, a
+magic word, a four-record section table and three CRC-32 guards.</p>
+<h3 id="summary-block-0x00--0x27">Summary block (0x00 – 0x27)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Bytes</th>
+<th>u32</th>
+<th>Meaning</th>
+<th>Parser check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x00</td>
+<td><code>70 c5 0d 00</code></td>
+<td>0x000DC570</td>
+<td><strong>file length</strong> = 902512</td>
+<td><code>u32(data,0)==len(data)</code></td>
+</tr>
+<tr>
+<td>0x04</td>
+<td><code>01 00 00 00</code></td>
+<td>1</td>
+<td>format tag</td>
+<td><code>u32(data,4)==1</code></td>
+</tr>
+<tr>
+<td>0x08</td>
+<td><code>d7 06 00 00</code></td>
+<td>0x6D7 = <strong>1751</strong></td>
+<td>application/firmware version</td>
+<td><code>u32(data,8)</code> → version</td>
+</tr>
+<tr>
+<td>0x0C</td>
+<td><code>84 00 00 00</code></td>
+<td>0x84</td>
+<td>application start</td>
+<td>mirrors record[0].start</td>
+</tr>
+<tr>
+<td>0x10</td>
+<td><code>c8 b3 07 00</code></td>
+<td>0x7B3C8 = 504776</td>
+<td>application size</td>
+<td><code>u32(data,0x10)==app.size</code></td>
+</tr>
+<tr>
+<td>0x14</td>
+<td><code>ae 46 42 99</code></td>
+<td>0x994246AE</td>
+<td>application CRC-32</td>
+<td><code>u32(data,0x14)==app.crc</code></td>
+</tr>
+<tr>
+<td>0x18</td>
+<td><code>4c b4 07 00</code></td>
+<td>0x7B44C</td>
+<td>wifi start</td>
+<td><code>==records[1].start</code></td>
+</tr>
+<tr>
+<td>0x1C</td>
+<td><code>1d 8d 05 00</code></td>
+<td>0x58D1D = 363805</td>
+<td>wifi size</td>
+<td><code>==records[1].size</code></td>
+</tr>
+<tr>
+<td>0x20</td>
+<td><code>6c 41 0d 00</code></td>
+<td>0xD416C</td>
+<td>bluetooth start</td>
+<td><code>==records[2].start</code></td>
+</tr>
+<tr>
+<td>0x24</td>
+<td><code>fd 43 00 00</code></td>
+<td>0x43FD = 17405</td>
+<td>bluetooth size</td>
+<td><code>==records[2].size</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="header-crc--magic-0x28--0x2f">Header CRC + magic (0x28 – 0x2F)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Bytes</th>
+<th>u32</th>
+<th>Meaning</th>
+<th>Parser check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x28</td>
+<td><code>0c 77 2e c3</code></td>
+<td>0xC32E770C</td>
+<td><strong>CRC-32 of bytes 0x00–0x27</strong></td>
+<td><code>u32(data,0x28)==crc(data[:0x28])</code></td>
+</tr>
+<tr>
+<td>0x2C</td>
+<td><code>01 00 50 00</code></td>
+<td>0x00500001</td>
+<td><strong>container magic</strong></td>
+<td><code>u32(data,0x2C)==0x500001</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="section-record-table-0x30--0x7f">Section record table (0x30 – 0x7F)</h3>
+<p>Four 20-byte records at <code>0x30 + 20*i</code>: <code>{kind, start, size, crc, detail}</code>
+(<code>legacy.go</code> lines 33–35). The parser requires <code>kind == 0x100001 + i</code>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>i</th>
+<th>Record @</th>
+<th>kind</th>
+<th>start</th>
+<th>size</th>
+<th>CRC-32</th>
+<th>detail (version)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0 application</td>
+<td>0x30</td>
+<td>0x100001</td>
+<td>0x84</td>
+<td>0x7B3C8 (504776)</td>
+<td>0x994246AE</td>
+<td>0x6D7 = <strong>1751</strong></td>
+</tr>
+<tr>
+<td>1 wifi</td>
+<td>0x44</td>
+<td>0x100002</td>
+<td>0x7B44C</td>
+<td>0x58D1D (363805)</td>
+<td>0x8DC2465E</td>
+<td>0</td>
+</tr>
+<tr>
+<td>2 bluetooth</td>
+<td>0x58</td>
+<td>0x100003</td>
+<td>0xD416C</td>
+<td>0x43FD (17405)</td>
+<td>0x24C1D05F</td>
+<td>0</td>
+</tr>
+<tr>
+<td>3 bootloader</td>
+<td>0x6C</td>
+<td>0x100004</td>
+<td>0xD856C</td>
+<td>0x4000 (16384)</td>
+<td>0x24954E19</td>
+<td>0x0B = <strong>11</strong></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="record-table-crc-0x80--0x83">Record-table CRC (0x80 – 0x83)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Bytes</th>
+<th>u32</th>
+<th>Meaning</th>
+<th>Parser check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x80</td>
+<td><code>ab 98 26 d0</code></td>
+<td>0xD02698AB</td>
+<td><strong>CRC-32 of bytes 0x2C–0x7F</strong></td>
+<td><code>u32(data,0x80)==crc(data[0x2C:0x80])</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="section-payloads">Section payloads</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Payload range</th>
+<th>Size</th>
+<th>Inter-section gap</th>
+<th>Gap bytes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td>0x84 – 0x7B44C</td>
+<td>504776</td>
+<td>none (abuts wifi)</td>
+<td>—</td>
+</tr>
+<tr>
+<td>wifi</td>
+<td>0x7B44C – 0xD4169</td>
+<td>363805</td>
+<td>0xD4169 – 0xD416C</td>
+<td><code>ff ff ff</code> (observed)</td>
+</tr>
+<tr>
+<td>bluetooth</td>
+<td>0xD416C – 0xD8569</td>
+<td>17405</td>
+<td>0xD8569 – 0xD856C</td>
+<td><code>ff ff ff</code> (observed)</td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td>0xD856C – 0xDC56C</td>
+<td>16384</td>
+<td>none (abuts trailer)</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>The 3-byte gaps are <code>0xFF</code> — flash-erase padding, so each radio/bootloader payload
+starts 4-byte aligned. <strong>This is the whole reason <code>sections.json</code> reports
+<code>crc_matches_with_padding_bytes: [3]</code> for wifi and bluetooth</strong> (see next section).</p>
+<h2 id="trailer-0xdc568--0xdc56f">Trailer (0xDC568 – 0xDC56F)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Bytes</th>
+<th>u32</th>
+<th>Meaning</th>
+<th>Parser check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0xDC568</td>
+<td><code>0b 00 00 00</code></td>
+<td>11</td>
+<td>last word of bootloader = <strong>bootloader version</strong></td>
+<td><code>u32(boot.start+boot.size-4)==p.Bootloader</code></td>
+</tr>
+<tr>
+<td>0xDC56C</td>
+<td><code>d4 fd b8 d9</code></td>
+<td>0xD9B8FDD4</td>
+<td><strong>CRC-32 of bytes 0x00 – 0xDC56B</strong> (whole file minus trailer)</td>
+<td><code>u32(data,n-4)==crc(data[:n-4])</code></td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="byte-accounting-every-byte-of-902512">Byte accounting (every byte of 902512)</h3>
+<pre><code class="language-text">0x00000 – 0x00083   132 B   fixed header (summary + magic + 4 records + 2 CRCs)
+0x00084 – 0x7B44B   504776  application payload  (CRC 0x994246AE)
+0x7B44C – 0xD4168   363805  wifi payload         (CRC 0x8DC2465E)
+0xD4169 – 0xD416B   3       0xFF padding
+0xD416C – 0xD8568   17405   bluetooth payload    (CRC 0x24C1D05F)
+0xD8569 – 0xD856B   3       0xFF padding
+0xD856C – 0xDC567   16380   bootloader payload (minus its last word)
+0xDC568 – 0xDC56B   4       bootloader version word (11) — part of bootloader CRC range
+0xDC56C – 0xDC56F   4       whole-file CRC-32 trailer (0xD9B8FDD4)
+                    ------
+                    902512  = file length at 0x00  ✓ (no unaccounted bytes)
+</code></pre>
+<h2 id="section-crc-scheme-the-important-detail">Section CRC scheme (the important detail)</h2>
+<p>A <strong>naive CRC-32 over exactly <code>size</code> bytes does not match</strong> for wifi and
+bluetooth. <code>legacy.go</code> lines 37–44 compute each section's CRC over
+<code>data[start : end]</code>, where <code>end</code> is the <strong>next section's <code>start</code></strong> (or <code>n-4</code> for
+the last section) — i.e. <strong>including the 0xFF padding bytes</strong>:</p>
+<ul>
+<li>application: <code>crc(data[0x84 : 0x7B44C])</code> — 504776 bytes, <strong>0 padding</strong> → matches size.</li>
+<li>wifi: <code>crc(data[0x7B44C : 0xD416C])</code> — 363805 + <strong>3 padding</strong> bytes.</li>
+<li>bluetooth: <code>crc(data[0xD416C : 0xD856C])</code> — 17405 + <strong>3 padding</strong> bytes.</li>
+<li>bootloader: <code>crc(data[0xD856C : 0xDC56C])</code> — 16384 bytes, <strong>0 padding</strong> (ends at <code>n-4</code>).</li>
+</ul>
+<p>This exactly explains <code>crc_matches_with_padding_bytes</code> = application <code>[0]</code>, wifi
+<code>[3]</code>, bluetooth <code>[3]</code>, bootloader <code>[0]</code> in <code>evidence/sections.json</code>. All four
+section CRC-32s and all three container CRC-32s <strong>verify</strong> (observed).</p>
+<h2 id="cross-check-against-dexafixs-parser">Cross-check against DexaFix's parser</h2>
+<p>Command (read-only):</p>
+<pre><code class="language-bash">cd /workspaces/dexa-fix
+go run ./tools/yowfirmware inspect --model WBS04 firmware-files/wbs04_1751_stock.bin
+</code></pre>
+<p>Result (observed): exit 1, <code>yowfirmware: Radio/bootloader differs from model baseline</code>.</p>
+<p>This is <strong>expected</strong> and is itself a finding. The container header, magic, all
+CRCs, the application identity, the stack pointer and the reset vector all pass
+<code>inspectLegacy</code>; the rejection happens at the <strong>resource baseline check</strong>
+(<code>legacy.go</code> lines 50–59), which compares the three non-application sections
+against the embedded WBS04 recipe
+(<code>pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS04.json</code>, which
+describes <strong>v2231</strong>):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Resource</th>
+<th>This v1751 image</th>
+<th>WBS04 recipe (v2231)</th>
+<th>Match?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>wifi</td>
+<td>363805 B, v0, <code>a85fe6d9…c2a309af</code></td>
+<td>363805 B, v0, <code>a85fe6d9…c2a309af</code></td>
+<td><strong>identical</strong></td>
+</tr>
+<tr>
+<td>bluetooth</td>
+<td>17405 B, v0, <code>62eeee98…fd2348a64</code></td>
+<td>35769 B, v0, <code>65200526…42f36b74</code></td>
+<td><strong>differs</strong></td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td>16384 B, v12-check: <strong>v11</strong>, <code>9b9c8467…b3b6b85828</code></td>
+<td>16384 B, v12, <code>d7452a0a…c047d50ffc</code></td>
+<td><strong>differs</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>So the parser stops at bluetooth (<code>int(r.size)=17405 != expected 35769</code>). There is
+no WBS04 entry in <code>stockProfiles</code> (<code>pkg/yow/patch/patch.go</code>) to accept this older
+image, so it is rejected — correct behaviour for a tool that only patches the
+pinned stock baseline.</p>
+<p>Notes grounded in the recipe/parser:</p>
+<ul>
+<li><strong>Wi-Fi radio is unchanged</strong> between v1751 and v2231 (identical SHA-256). The
+Broadcom WLAN blob was not re-spun for this app-version bump.</li>
+<li>The v1751 <strong>Bluetooth blob is the older, smaller 17405-byte BCM4343A1 image</strong> —
+<strong>the very same blob</strong> (<code>62eeee98…</code>) that <code>patch.go</code>'s <code>stockProfiles[&quot;WBS06&quot;]</code>
+documents as the &quot;Older BCM4343A1 Bluetooth payload&quot; for WBS06 v551. v2231 WBS04
+carries a 35769-byte Bluetooth blob instead.</li>
+<li>The v1751 <strong>bootloader is v11</strong> vs the recipe's <strong>v12</strong>; byte contents differ too.</li>
+</ul>
+<p>Also confirmed by the parser's later checks (all <strong>observed</strong> to hold):
+<code>u32(data,0x84)==p.StackPointer</code> (0x20010000), reset vector at 0x88 within flash
+bounds, legacy radio offsets/sizes at 0x18/0x1C/0x20/0x24 mirror the records, and
+the legacy application size/CRC at 0x10/0x14 match record[0].</p>

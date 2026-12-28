@@ -1,0 +1,130 @@
+<h1 id="uart-console-and-power">UART console and power</h1>
+<p>Status: <strong>inferred from strings</strong> (same coverage gap as elsewhere — the
+console strings sit at <code>0x8064*</code>–<code>0x806d*</code>, above the <code>0x805e100</code> boundary
+from <code>02-memory-and-boot.md</code>; the only strings in this area that <em>are</em>
+backed by a decompiled function are the ones quoted for the bootloader's
+fault handler in <code>04-boot-and-firmware-update.md</code>, which lies in a
+different, lower-addressed section).</p>
+<h2 id="a-full-interactive-developer-shell-exists">A full interactive developer shell exists</h2>
+<p><code>&quot;\nshell&gt;%s&quot;</code> / <code>&quot;\rshell&gt;%s&quot;</code> (<code>0x806c8aa</code>, <code>0x806c8b4</code>) is the prompt.
+Dozens of commands were identified by their own help text across the
+sections above and this one; collected here are the ones that don't belong
+to a more specific subsystem page:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Purpose (from its own help text)</th>
+<th>Address</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>get_battery [adc]</code></td>
+<td>read the battery level (optionally via a named ADC channel)</td>
+<td><code>0x8066c00</code></td>
+</tr>
+<tr>
+<td><code>charger set_param &lt;target%&gt; &lt;hyst%&gt; [mv]</code> / <code>del_param</code> / <code>get_param</code></td>
+<td>configure/clear/read the battery-charger's target/hysteresis parameters</td>
+<td><code>0x8066c2e</code></td>
+</tr>
+<tr>
+<td><code>battery_cal</code></td>
+<td>battery calibration (name only; no help text captured)</td>
+<td><code>0x806d256</code></td>
+</tr>
+<tr>
+<td><code>bkp &lt;cmd&gt;</code> (<code>dump</code>, `erase &lt;fw</td>
+<td>bl</td>
+<td>all&gt;`)</td>
+</tr>
+<tr>
+<td><code>boot_trace &lt;cmd&gt;</code> (<code>init</code>, <code>print</code>, <code>store</code>, <code>restore</code>)</td>
+<td>manage a persisted boot-event trace/counter</td>
+<td><code>0x806831d</code></td>
+</tr>
+<tr>
+<td><code>erase</code> (see <code>05-storage-and-flash.md</code>)</td>
+<td>wipe application flash data, preserving MAC address, device secret and TLS client keys</td>
+<td><code>0x806d130</code></td>
+</tr>
+<tr>
+<td><code>factory_mode [&lt;mode&gt;]</code> (see <code>10-measurement-and-display.md</code>)</td>
+<td>read or set the factory self-test mode</td>
+<td><code>0x806a965</code></td>
+</tr>
+<tr>
+<td><code>gpio: set/get GPIO</code> (<code>set &lt;gpio&gt; &lt;mode&gt; &lt;state&gt;</code>, <code>get</code>, <code>monitor &lt;gpio&gt; &lt;duration_seconds&gt;</code>)</td>
+<td>direct GPIO pin control, including a timed monitor</td>
+<td><code>0x806ad33</code></td>
+</tr>
+<tr>
+<td><code>gpio: Set/Reset GPIO of DAC</code></td>
+<td>separate GPIO helper specifically for a DAC's control pins</td>
+<td><code>0x806af98</code></td>
+</tr>
+<tr>
+<td><code>run &lt;lse/lsi1/lsi2/hse&gt; &lt;seconds&gt; &lt;gpio&gt;</code> / <code>stop …</code> / <code>hse_capa &lt;capa&gt;</code> / <code>lsi2_trim &lt;trim&gt;</code> / <code>record &lt;quartz&gt;</code> / <code>read</code></td>
+<td>clock-output (MCO/LSCO) and oscillator-trim test commands — ties to STM32 RCC strings in <code>02-memory-and-boot.md</code></td>
+<td><code>0x80655b1</code></td>
+</tr>
+<tr>
+<td><code>wifi …</code> / <code>wifi_no_update …</code> / <code>wifi_update …</code> / <code>bt</code> / <code>do</code> (Connection Manager)</td>
+<td>drive a Wi-Fi/Bluetooth/cellular sync, with or without allowing a firmware update</td>
+<td><code>0x8068b48</code> (see <code>04-boot-and-firmware-update.md</code>)</td>
+</tr>
+<tr>
+<td>the Wi-Fi shell (<code>init</code>, <code>request</code>, <code>release</code>, <code>scan</code>, <code>join …</code>, …)</td>
+<td>full Wi-Fi driver control from the console</td>
+<td><code>0x806f56f</code> (see <code>06-wifi.md</code>)</td>
+</tr>
+<tr>
+<td>the Bluetooth/HCI shell (<code>up &lt;mode&gt;</code>, <code>hcicmd …</code>, <code>l2ping …</code>, <code>le_txtest</code>/<code>le_rxtest</code>, …)</td>
+<td>raw HCI/BLE PHY test control from the console</td>
+<td><code>0x8067938</code> (see <code>07-bluetooth.md</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="boot-trace--wakeup-diagnostics">Boot-trace / wakeup diagnostics</h2>
+<p><code>&quot;[BOOT_TRACE] *** WARNING *** Invalid boot trace code ID : %d\n&quot;</code>
+(<code>0x8068196</code>), <code>&quot;[BOOT_TRACE] Boot Counter %s increased\n&quot;</code> (<code>0x80681d4</code>),
+<code>&quot;[BOOT_TRACE] *** WARNING *** Timer wakeup cause not known&quot;</code> (<code>0x80681fc</code>),
+<code>&quot;[BOOT_TRACE] *** WARNING *** Early wakeup cause not known&quot;</code> (<code>0x8068236</code>)
+— <strong>inferred</strong>: the device records why it woke up/booted (timer vs. &quot;early&quot;
+wakeup vs. a normal cause) into a persisted trace, with named boot-counter
+items, surviving warnings when the cause can't be classified. This is
+distinct from the bootloader's own boot-<em>mode</em> machinery
+(<code>04-boot-and-firmware-update.md</code>); this trace looks like an
+<code>application</code>-side diagnostic log rather than a boot-mode decision input,
+though the two could still interact — not confirmed either way.</p>
+<h2 id="power-states">Power states</h2>
+<p>A <code>standby</code>/<code>shutdown</code> command set exists with several sleep depths:
+<code>&quot;\tshutdown\n\tstandby\n\tstop2\n\tstop1\n\tstop0\n&quot;</code> (<code>0x8066437</code>) —
+<strong>inferred</strong>: <code>stop0</code>/<code>stop1</code>/<code>stop2</code> match STM32L4-family low-power STOP
+mode depths (progressively deeper RAM/clock retention), consistent with
+the STM32 peripheral evidence in <code>02-memory-and-boot.md</code>; not confirmed
+against a specific STM32 part. A separate low-level standby test exists:
+<code>&quot;go in VLLS standby mode for X seconds : &lt;nb_seconds&gt; &lt;button&gt; (0:no it, 1:it)\n&quot;</code> (<code>0x806d2fc</code>) with its own status strings
+<code>&quot;standby_delay=%d\n&quot;</code> / <code>&quot;standby=ok\n&quot;</code> (<code>0x806d37c</code>, <code>0x806d38e</code>) —
+<strong>&quot;VLLS&quot;</strong> (&quot;Very-Low-Leakage Stop&quot;, a Kinetis/NXP naming convention) is
+inconsistent with the STM32 &quot;stopN&quot; naming just above; <strong>unknown</strong> whether
+this is leftover naming from a different MCU family used on an earlier
+platform revision, or this task's naming inference for the <code>stop0/1/2</code>
+commands is simply wrong. Not resolved in this pass.</p>
+<p>A Connection-Manager-level battery gate on firmware updates exists
+(<code>&quot;[CM] Battery too low for update!\n&quot;</code>, <code>CM_ERROR_BATTERY</code>, see
+<code>04-boot-and-firmware-update.md</code>).</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li><em>Unknown</em>: the exact MCU family/part — the STOP0/1/2 naming points to
+STM32, the VLLS naming points to NXP Kinetis; both can't be right for the
+same chip, and this task did not resolve the discrepancy (it may simply
+be two independently-named test commands for logically similar but
+different low-power features).</li>
+<li><em>Unknown</em>: whether the UART console (and the Wi-Fi/BLE/HCI shells
+reachable from it) is reachable in production units or only on a
+debug/factory build — this image's own strings don't distinguish a
+&quot;debug&quot; vs. &quot;release&quot; build identity beyond the <code>(test)</code> tag on the
+bundled Wi-Fi radio firmware noted in <code>06-wifi.md</code>.</li>
+</ul>

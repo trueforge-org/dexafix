@@ -1,0 +1,201 @@
+<h1 id="notable-strings">Notable strings</h1>
+<p>All offsets are <strong>section-relative</strong> (i.e. relative to the start of <code>sections/&lt;name&gt;.bin</code>), from
+directly re-reading each raw section file (<code>strings -n 4..6</code> plus explicit byte search), not from
+the noisy raw <code>evidence/*/007-list_strings.json</code> collection (that collection also decodes many
+in-code immediate/branch byte sequences as &quot;strings&quot; inside executable regions — see note at the
+end). Add the section's <code>start</code> from <code>01-container.md</code> to get the whole-file offset.</p>
+<h2 id="applicationbin-start-0x84-in-the-container">application.bin (start <code>0x84</code> in the container)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section offset</th>
+<th>Whole-file offset</th>
+<th>String</th>
+<th>Subsystem doc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x746fe</code></td>
+<td><code>0x74782</code></td>
+<td><code>fat_mass=%d, muscle_mass=%d, bone_mass=%d, hydration=%d, sum=%d, weight=%d</code></td>
+<td><code>08-measurement-display-power.md</code></td>
+</tr>
+<tr>
+<td><code>0x74d43</code></td>
+<td><code>0x74dc7</code></td>
+<td><code>LCD_ST7567A</code></td>
+<td><code>08-measurement-display-power.md</code></td>
+</tr>
+<tr>
+<td><code>0x74d4f</code></td>
+<td><code>0x74dd3</code></td>
+<td><code>LCD_UC1601</code></td>
+<td><code>08-measurement-display-power.md</code></td>
+</tr>
+<tr>
+<td><code>0x75670</code></td>
+<td><code>0x756f4</code></td>
+<td><code>WPP_CMD_ACCOUNT_SECRET_SET</code></td>
+<td><code>07-bluetooth-wpp.md</code></td>
+</tr>
+<tr>
+<td><code>0x77ca5</code></td>
+<td><code>0x77d29</code></td>
+<td><code>CM_ERROR_BATTERY</code></td>
+<td><code>08-measurement-display-power.md</code>, <code>04-boot-and-update.md</code></td>
+</tr>
+<tr>
+<td><code>0x78235</code></td>
+<td><code>0x782b9</code></td>
+<td><code>[verify_cert] rootca only CA</code></td>
+<td><code>06-tls.md</code></td>
+</tr>
+<tr>
+<td><code>0x7e04c</code></td>
+<td><code>0x7e0d0</code></td>
+<td><code>shell&gt;</code></td>
+<td><code>03-architecture.md</code>, <code>08-measurement-display-power.md</code></td>
+</tr>
+<tr>
+<td><code>0x7eba1</code></td>
+<td><code>0x7ec25</code></td>
+<td><code>go in VLLS standby mode for X seconds</code></td>
+<td><code>08-measurement-display-power.md</code> (NXP Kinetis power-mode name clue)</td>
+</tr>
+<tr>
+<td><code>0x82a52</code></td>
+<td><code>0x82ad6</code></td>
+<td><code>ws.withings.net</code></td>
+<td><code>05-network-protocol.md</code></td>
+</tr>
+<tr>
+<td><code>0x83050</code></td>
+<td><code>0x830d4</code></td>
+<td><code>[WS] __WsLib_Once</code></td>
+<td><code>05-network-protocol.md</code> (login/&quot;once&quot; hash)</td>
+</tr>
+<tr>
+<td><code>0x830aa</code></td>
+<td><code>0x8312e</code></td>
+<td><code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=300&amp;wstarget=1&amp;enrich=t&amp;trademark=%d&amp;network=1</code></td>
+<td><code>05-network-protocol.md</code></td>
+</tr>
+<tr>
+<td><code>0x84a60</code></td>
+<td><code>0x84ae4</code></td>
+<td><code>TLS 1.3, client CertificateVerify</code></td>
+<td><code>06-tls.md</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Additional strings referenced by multiple docs, each already quoted with surrounding context
+there, are not re-tabulated here to avoid duplication: the full <code>WPP_CMD_*</code> set
+(<code>07-bluetooth-wpp.md</code>), the <code>action=</code>/<code>[WS]</code>/<code>Https_client</code> set (<code>05-network-protocol.md</code>), the
+bootloader/update strings reused from the application side (<code>CHUNKED_UPDATE</code>, <code>FLASH FIRMWARE</code>,
+<code>update bootloader_from_external</code>, <code>04-boot-and-update.md</code>), and the shell help-text command
+list (<code>03-architecture.md</code>, <code>08-measurement-display-power.md</code>).</p>
+<p>Build stamp: <code>&quot;2021-09-24 10:43:02+02:00 on gcolin-laptop&quot;</code> — application build timestamp and
+builder host name (a developer's laptop name, left in by the compiler/build script; not a secret,
+recorded here only as a dating clue, matching firmware version 2231).</p>
+<h2 id="wifibin-start-0x880bc">wifi.bin (start <code>0x880bc</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section offset</th>
+<th>Whole-file offset</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x58c52</code></td>
+<td><code>0xe0d0e</code></td>
+<td><code>43430a1-roml/sdio-g-pool-p2p-idsup-idauth-pno-pktfilter-keepalive-aoe-lpc-swdiv-srfast-fuart</code></td>
+</tr>
+<tr>
+<td><code>0x58caf</code></td>
+<td><code>0xe0d6b</code></td>
+<td><code>Version: 7.45.45.17 CRC: 7fde6310 Date: Sun 2016-06-19 22:42:14 PDT Ucode Ver: 1043.2079 FWID: 01-f3ac5915</code></td>
+</tr>
+<tr>
+<td><code>0x49565</code></td>
+<td><code>0xd1621</code></td>
+<td><code>GSPI Dword Mode enabled</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>See <code>09-wifi-bluetooth-coprocessors.md</code> for interpretation; the rest of this section's visible
+strings are Broadcom driver IOVar names shared with the application's own Wi-Fi strings
+(<code>05-network-protocol.md</code>) and are not re-listed.</p>
+<h2 id="bluetoothbin-start-0xe0ddc">bluetooth.bin (start <code>0xe0ddc</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section offset</th>
+<th>Whole-file offset</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x63</code></td>
+<td><code>0xe0e3f</code></td>
+<td><code>0BCM4343A1 UART 26 MHz Withings WSM02 BT4.2-0119</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>This is essentially the only plaintext string in the section (see <code>09-wifi-bluetooth-coprocessors.md</code>).</p>
+<h2 id="bootloaderbin-start-0xe9998">bootloader.bin (start <code>0xe9998</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section offset</th>
+<th>Whole-file offset</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x2a60</code></td>
+<td><code>0xec3f8</code></td>
+<td><code>BOOTHELLO</code></td>
+</tr>
+<tr>
+<td><code>0x2a88</code></td>
+<td><code>0xec420</code></td>
+<td><code>[Withings] Bootloader version : %d</code></td>
+</tr>
+<tr>
+<td><code>0x2aac</code></td>
+<td><code>0xec444</code></td>
+<td><code>[Withings] Compile info : 2018-11-27 17:31:50+01:00 on laptop-GCO</code></td>
+</tr>
+<tr>
+<td><code>0x2c59</code></td>
+<td><code>0xec5f1</code></td>
+<td><code>UPDATE_BOOT_1</code></td>
+</tr>
+<tr>
+<td><code>0x2c77</code></td>
+<td><code>0xec60f</code></td>
+<td><code>GOLD_BOOT</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>See <code>04-boot-and-update.md</code> for the full boot-state-machine string set.</p>
+<h2 id="note-on-evidence007-list-stringsjson--001-inspect-file-stringsjson">Note on <code>evidence/*/007-list_strings.json</code> / <code>001-inspect_file_strings.json</code></h2>
+<p>Those files enumerate every ≥4-byte run of printable bytes found anywhere in each section,
+<strong>including inside executable Thumb code</strong> (immediate operands, branch displacements, and literal
+pool constants that happen to decode as ASCII) — for example the <code>application</code> evidence lists
+thousands of 4–7-byte &quot;strings&quot; like <code>F0F9FR</code>, <code>&quot;2KR</code>, <code>BF9F</code> that are Thumb instruction bytes,
+not text. The curated table above was produced by re-reading the raw section files with a longer
+minimum length and manual filtering for recognisable words, which is why its offsets (and some of
+its content) do not appear verbatim in those JSON files' <code>strings</code> arrays — the underlying bytes
+are the same artifact, just filtered differently. Anything quoted in this document or the
+subsystem pages was independently re-confirmed by finding its literal byte sequence at the stated
+offset in <code>sections/&lt;name&gt;.bin</code>, not merely copied from the JSON.</p>
+<h2 id="prompt-injection-note">Prompt-injection note</h2>
+<p>No embedded string in any section asked the reviewer to take any action (run/fetch/install/send);
+none were found that even superficially resemble such an instruction. Nothing to report under the
+brief's &quot;treat as data&quot; rule beyond this confirmation.</p>

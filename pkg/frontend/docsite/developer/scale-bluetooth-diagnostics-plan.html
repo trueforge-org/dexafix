@@ -1,0 +1,203 @@
+<h1 id="plan-bluetooth-diagnostics-for-scales">Plan: Bluetooth diagnostics for scales</h1>
+<p><strong>Status: discovery, standard GATT inspection and the in-memory WBS13 debug
+dump are implemented.</strong> The <code>scan</code> command reports BLE candidates without
+connecting. The <code>inspect</code> command has BlueZ (Linux) and CoreBluetooth (macOS)
+backends. A macOS hardware run with one WBS08 connected and found neither the
+standard Device Information nor Battery service. A repeat with the scale
+unpaired gave the same result. These runs do not rule out macOS caching or
+changes across firmware versions. Windows inspection and model-specific reads
+are pending. An advertised model hint is not confirmed identity. The macOS
+<code>dump</code> path uses the bridge's TinyGo WPP connection, not the native
+CoreBluetooth inspector. The CLI builds on macOS with cgo, and a macOS run
+against a WBS08 Body Scan (bootloader 12, firmware 3201, factory-state 0)
+returned an accepted one-section dump after explicit confirmation of the
+WBS13 prerequisite mismatch: 8429 bytes, 133 chunks, 84 records and 2 bank
+markers. That validates framing only, not WBS13 semantics or content. A second
+macOS run with the recognized WBS08 profile auto-matched and returned the same
+framing counts; <code>--raw-output</code> created the capture file, and <code>--reset-mask</code>
+acknowledged the zero-mask reset. The raw file's contents have not been
+checked by the tool or docs yet.</p>
+<p>Build <code>dexafix-scale-diag</code>, a standalone Go command that collects the most
+diagnostic information a selected scale exposes through its supported,
+read-only Bluetooth interfaces. Use the existing Withings Body Smart (WBS13)
+code and stock firmware 1311 as the reference implementation, not as the only
+supported target. Other scale models and firmware, including YOW builds, get
+separate profiles and hardware checks.</p>
+<h2 id="where-it-goes">Where it goes</h2>
+<p>Put the command in <code>bridge/cmd/dexafix-scale-diag/</code> so it builds separately
+from the desktop bridge but can reuse the <code>bridge/internal/radio</code> adapters.
+It is CLI-only, with no GUI or Gio dependency. Reuse shared packages from the
+root module where they fit: BLE transport and WPP framing in <code>pkg/yow/bridge</code>,
+and model profiles in <code>pkg/yow/profile</code>. Give the command an interface limited
+to approved diagnostic reads rather than access to the full setup session.
+Do not reuse a probe that also requests a device secret just to get identity
+for inspection. The documented dump prerequisite probe is the exception: it
+parses past the identity reply's secret and never reports or stores it.
+macOS support is required for the first WBS08 hardware check: the available
+scale is tested from a Mac. Keep the Linux BlueZ path as an additional backend.
+Do not claim hardware support on any platform until its radio path is tested.</p>
+<p>The command needs no running DexaFix instance, bridge invitation, database,
+or internet connection. Do not add a server endpoint or expose the diagnostics
+through the browser. Do not send commands that change settings, consume stored
+readings, reboot, reset or flash the scale.</p>
+<h2 id="collection-and-reporting">Collection and reporting</h2>
+<p>Scan briefly, let the operator select one device explicitly, and confirm the
+model and firmware before selecting a diagnostic profile. Fail closed on an
+unknown profile: report basic discovery information but send no model-specific
+requests. Use the scale's normal pairing and access controls.</p>
+<p>Keep scanning, deadlines, report formatting and certificate parsing shared.
+Put the supported transport and diagnostic operations in a profile keyed by
+model and firmware. A new scale should need a profile and fixtures, not a fork
+of the command. Do not send WBS13 operations to another model as a fallback.
+Each allow-listed operation names its source, expected reply format and size
+limit, and why it does not change device state.
+Start with standard BLE Device Information and Battery characteristics on an
+explicitly selected scale. The standard reads are independent of any WPP
+firmware profile. Report missing services and characteristics as unsupported;
+never fall back to the setup probe or to undocumented requests. Some operating
+systems may initiate pairing when a protected characteristic is read. Require
+explicit consent for that possibility; the command never initiates pairing
+itself or accepts pairing prompts on the operator's behalf. Add model-specific
+categories only where the profile documents the corresponding
+read and hardware confirms it:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Category</th>
+<th>Candidate data</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Device and link</td>
+<td>Model, hardware and firmware versions, BLE signal strength and service availability</td>
+</tr>
+<tr>
+<td>Device health</td>
+<td>Battery, charging state, and documented non-sensitive fault or status codes</td>
+</tr>
+<tr>
+<td>Diagnostics</td>
+<td>Documented self-test results and counters that can be read without starting a self-test or clearing state</td>
+</tr>
+<tr>
+<td>Public certificate</td>
+<td>Certificate metadata and optional local PEM export, subject to the gate below</td>
+</tr>
+</tbody>
+</table></div>
+<p>For the WBS08, the longer-term goal is a supported debug dump. First identify
+which diagnostic entry, if any, is documented for the exact firmware and what
+data it exposes. Use the same BLE/WPP transport as the WBS13 reference for
+any documented Withings diagnostic operation, not standard GATT as a
+substitute. An advertised Withings service does not confirm a diagnostic
+interface. Keep collecting supported read-only fields even when a debug dump
+is unavailable.</p>
+<p>The <code>dump</code> command first sends the documented read-only WBS13 identity probe
+over the same BLE/WPP connection. It selects a recognized dump profile from the
+probed name, bootloader and firmware:</p>
+<ul>
+<li>WBS13: name <code>Body Smart</code>, bootloader <code>2</code>, firmware <code>1311</code>, with factory-state
+TLV <code>0x012C = 1</code> checked as the documented factory-new reference.</li>
+<li>WBS08: name <code>Body Scan</code>, bootloader <code>12</code>, firmware <code>3201</code>. Factory-state is
+device state and is reported, not required, so <code>0</code> or an absent TLV does not
+prompt.</li>
+</ul>
+<p>If a recognized profile passes its checks, Dump continues without prompting.
+If no profile matches, a required check mismatches, or the probe cannot be
+read, it lists the safe differences and prompts whether to continue; default
+No. Declining exits without sending the mask request. After confirmation it
+sends the debug-mask request followed by the read-all request. It validates
+every section's declared length, accumulates every section, requires an empty
+end marker, handles WPP error frames explicitly and counts records and bank
+markers. The response stays in memory unless the operator explicitly passes
+<code>--raw-output PATH</code>: that writes accepted sections to a new owner-only file
+using the <code>DXFDUMP1</code> container (8-byte magic, big-endian section count, then
+big-endian length and exact bytes per section). Raw capture is never printed to
+stdout and may contain identifiers, session secrets or other raw dump data.</p>
+<p>The mask request may leave debug state changed. Passing <code>--reset-mask</code> sends
+the zero mask (<code>0x0117</code>, TLV <code>0x011E = 0</code>) on the same connection after the
+dump attempt once the initial mask was sent, including after a rejection or
+error, with a fresh 5s timeout. An acknowledged reset means the zero mask was
+acknowledged, not that the original debug state was verified; a missing
+acknowledgement is reported and exits nonzero.</p>
+<p>The upstream README describes the record-selection mask <code>0x7FFF</code> and an
+exclusion table as the firmware's dump-handler and filter behaviour. It does not
+state that the client sends those values; this command does not apply that
+filter itself.</p>
+<p>Serialize reads and set a per-read deadline, a whole-session deadline and a
+response-size limit. Preserve results already collected when an optional read
+fails. In the summary and versioned JSON report, mark each item as collected,
+unsupported, denied, timed out, or invalid. Distinguish a partial capture from
+a failure to identify or connect to the scale. With <code>inspect --verbose</code>,
+timed progress goes to stderr, including the radio backend, selection, service
+discovery, standard field outcomes and cleanup. The report can distinguish a
+known Withings service from the standard services without sending a WPP
+request. On macOS, the verbose path also reports whether the expected WBS08
+or WBS13 WPP characteristic was discovered and, when available, the maximum
+write length CoreBluetooth reports. This is not an ATT MTU measurement.
+A field marked missing under standard GATT may still be available through
+WPP. JSON on stdout is unchanged.</p>
+<p>Default reports mask persistent device identifiers and omit raw replies,
+network names, household profiles, health readings and credentials. Use only
+parsed, allow-listed fields in reports and errors. <code>inspect --output PATH</code>
+saves a JSON capture locally instead of printing the report to stdout. The
+file includes a bounded trace of diagnostic events, even without <code>--verbose</code>.
+It uses owner-only permissions where supported and refuses to overwrite an
+existing file. Capture does not include raw replies or banks;
+analysis of saved data is a separate step.</p>
+<h2 id="public-certificate-from-bank-0x12b">Public certificate from bank <code>0x12B</code></h2>
+<p>The <a href="https://github.com/yourownweigh/YourOwnWeigh/blob/main/firmware/wbs13/v1311/README.md">YourOwnWeigh WBS13 v1311 README</a> identifies <code>0x12B</code> as the TLS
+client-certificate record and explicitly excludes it from the documented
+Bluetooth diagnostic dump. It does not document a separate certificate-only
+export. Leave <code>0x12B</code> export unavailable unless a supported <strong>certificate-only
+export</strong> is verified for the exact model and firmware.</p>
+<p>If supported, request only the public X.509 certificate object. Parse it with
+Go's <code>crypto/x509</code>, reject malformed or extra data, and report a SHA-256
+fingerprint and validity dates. On explicit request, export only the parsed
+certificate as PEM. Parsing does not establish that the certificate is trusted.
+Treat its subject and serial number as device-identifying data; leave them out
+of the default report.</p>
+<p>If the interface cannot return the certificate on its own, reports access
+denied, or requires a raw bank read, record the certificate as unavailable.
+Do not dump the bank, extract private keys or session secrets, or use the
+certificate to authenticate to a service. A public certificate already supplied
+by the operator can be inspected offline, but must be marked as file-sourced,
+not as collected over Bluetooth.</p>
+<h2 id="implementation-and-acceptance">Implementation and acceptance</h2>
+<ol>
+<li><strong>Confirm the profile.</strong> Pin the upstream reference, record which reads are
+supported on WBS13 v1311, and resolve whether its certificate export meets
+the gate above. Leave unverified operations out of the allow-list.</li>
+<li><strong>Build the command.</strong> Implement explicit device selection, the bounded
+session, typed results and local reports. Add certificate export only if
+phase 1 confirms a supported certificate-only path.</li>
+<li><strong>Test without a radio.</strong> Use a fake transport and synthetic replies. Check
+that an unknown firmware sends no profile requests, optional failures preserve
+earlier results, cancellation closes the link, and unexpected bytes are not
+written or logged. Exercise the certificate parser with synthetic certificates,
+malformed data and trailing data. Confirm the command builds separately and
+adds no Bluetooth dependency to the server module.</li>
+<li><strong>Verify on a real scale.</strong> Run twice on an authorized WBS13 v1311 and record
+the firmware, host OS, and per-item outcomes in a redacted report. Check that
+setup and normal weighing still work afterward. If the certificate is
+exported, compare its fingerprint with an independent authorized reference
+where available. Record unavailable items as such; a simulator result is not
+evidence of access on hardware.</li>
+<li><strong>Add the WBS08 Body Scan.</strong> Use the available WBS08 as the first hardware
+target if a WBS13 is not available. Record its firmware version and verify
+its own diagnostic reads before enabling a profile. Check certificate
+support separately; do not assume bank <code>0x12B</code> has the same meaning on the
+WBS08. Confirm both models use the same command and report format once both
+have been tested.</li>
+</ol>
+<h3 id="coordinate-the-wbs08-hardware-run">Coordinate the WBS08 hardware run</h3>
+<p>Build the command and finish the simulator checks before asking for the scale.
+Agree on the test and tell the operator when ready. <strong>Do not start a Bluetooth
+scan or connection until the operator explicitly confirms that the WBS08 is in
+lookup mode.</strong> If the window closes, stop and wait for confirmation before
+trying again. Discovery alone need not be repeated when the bridge already
+confirmed the WBS08 service. For the inspection run, select the scale from
+the fresh candidate list and review the service flags before drawing any
+conclusions. No standard GATT identity or battery read has been confirmed
+for WBS08.</p>

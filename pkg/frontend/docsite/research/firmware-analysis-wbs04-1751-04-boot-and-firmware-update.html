@@ -1,0 +1,66 @@
+<h1 id="04--boot-firmware-update-and-storage">04 — Boot, firmware update and storage</h1>
+<p>App addresses = file offset + 0x4000. All strings <strong>observed</strong>; control flow
+<strong>inferred</strong> (functions are stripped).</p>
+<h2 id="boot">Boot</h2>
+<ol>
+<li>Reset enters the <strong>bootloader</strong> at 0x0 (reset handler 0xB28, <code>02-memory-and-boot.md</code>).</li>
+<li>The bootloader validates/sets VTOR and jumps to the <strong>application</strong> vector
+table at 0x4000; the application reset handler is 0x1A050.</li>
+<li>The application starts FreeRTOS and <code>------&gt; ENTERING MAINTASK &lt;-------</code>
+(@app 0x6e835 region). <code>WEIGHT BOOT %d</code> (0x6e9c8) and <code>Start weight</code> mark the
+measurement subsystem coming up.</li>
+</ol>
+<p>The bootloader (16 KiB, 82 functions) is tiny and holds no readable ASCII strings
+(164 short byte-runs only). Its role (vector relocation + jump, possibly an update
+applier) is <strong>inferred</strong> from size/placement; details were not traced.</p>
+<h2 id="internal-flash-iflash">Internal flash (IFLASH)</h2>
+<p>Self-programming of internal flash is done by an <code>iflash</code> subsystem (strings @app
+~0x6d302–0x6d4f2):</p>
+<ul>
+<li><code>iflash &lt;cmds&gt;</code> — a console command group.</li>
+<li><code>[IFLASH] Offset + length &gt; MCU_FLASH_SIZE</code> / <code>Offset + size &gt; MCU_FLASH_SIZE</code> —
+bounds checks against the (unknown-valued) <code>MCU_FLASH_SIZE</code>.</li>
+<li><code>[IFLASH] BL erase forbidden</code> — the bootloader region is <strong>write-protected</strong>
+from the application.</li>
+<li><code>[IFLASH] Erase firmware section</code>, <code>Erase internal flash error</code>, <code>First Write flash error -%d-</code>, <code>Successfuly writing 0x%x at 0x%x</code> — erase/write primitives.</li>
+</ul>
+<h2 id="external-flash--dblib-key-value-store-observed">External flash + DBLIB key-value store (observed)</h2>
+<p>Persistent data lives in an <strong>external flash</strong> part behind a &quot;DBLIB&quot; layer
+(strings @app ~0x78xxx and DBLIB_PORT region):</p>
+<ul>
+<li><code>[DBLIB_PORT] Can't open External Flash</code> — external flash device.</li>
+<li>Banks: <code>dblib_0</code>, <code>dblib_1</code>, <code>dblib_2</code>, <code>fw_0</code>, <code>fw_1</code>, <code>raw_data</code>
+(<code>&lt;offset&gt; = 0xAB 123 dblib_0/1/2 fw_0/1 raw_data</code>).</li>
+<li>Bank operations: <code>[DBLIB][ERASEBANK] Bank %d</code>, <code>[DBLIB_PORT][COPYBANKTOBANK]</code>,
+<code>[DBLIB] Addr OOR during copy block</code>, <code>[DBLIB] Recover error %d</code>,
+<code>DbLib_init already done</code>.</li>
+<li>Record classes (&quot;IE&quot; = info element): <code>DBLIB_IE_USERS</code> (<code>[WS] Adding DBLIB_IE_USERS</code>, <code>[WS] Change in DBLIB_IE_USERS</code>), <code>DBLIB_IE_LAST_CNX</code>.</li>
+</ul>
+<p><code>fw_0</code>/<code>fw_1</code> are the two firmware <strong>staging banks</strong>; <code>dblib_0/1/2</code> hold config
+and the user roster; <code>raw_data</code> buffers measurements.</p>
+<h2 id="firmware-update-flow-inferred">Firmware update flow (inferred)</h2>
+<p>Two delivery paths, both staging into external-flash <code>fw_*</code> banks and rebooting:</p>
+<h3 id="cloud-wi-fi-update">Cloud (Wi-Fi) update</h3>
+<ul>
+<li>The cloud login reports the running version: <code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp; currentfw=%d&amp;batterylvl=%d&amp;duration=300&amp;wstarget=1&amp;trigger=weather&amp;enrich=t</code>
+(@app 0x7c61a) and <code>get_firmware_version=%d</code> (0x70de9).</li>
+<li>Resources (incl. firmware) are fetched with a <code>download_resource</code> routine:
+<code>Could not download firmware</code> (0x6a179), <code>Fatal error: download_resource doesn't exist / cannot load with invalid size / cannot allocate buffer</code>,
+<code>Download_resource is aborted; terminating after %lu iterations</code> (0x69f56…).</li>
+<li><code>Version mismatch, please upgrade. Got %d, expected %d or 1</code> (0x672a6) gates
+acceptance.</li>
+</ul>
+<h3 id="bluetooth-update">Bluetooth update</h3>
+<ul>
+<li><code>[BT_UP] Update started %d</code> (0x72862), <code>[BT_UP] Disconnect and reboot!</code>
+(0x72835) — an image pushed over the WPP/iAP BT link (the companion app),
+applied then rebooted.</li>
+</ul>
+<h3 id="bootloader-self-update">Bootloader self-update</h3>
+<p>A dedicated path updates the bootloader from external flash:
+<code>bootloader_from_external</code> (@app 0x752c5) with help text <code>update bootloader_from_external: update internal bootloader with the one in external flash</code> (@0x750a0). So a new bootloader can be staged in external flash and written
+into the protected 0x0–0x4000 region by a trusted routine (the app itself cannot
+erase the BL region — <code>[IFLASH] BL erase forbidden</code>).</p>
+<p>The code that verifies an update image's integrity before swap was <strong>not traced</strong>
+(unknown). The container-level integrity scheme is the CRC-32 set in
+<code>01-container.md</code>.</p>

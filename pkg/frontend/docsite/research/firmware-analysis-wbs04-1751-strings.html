@@ -1,0 +1,358 @@
+<h1 id="stringsmd--notable-strings-and-where-they-appear">strings.md — notable strings and where they appear</h1>
+<p>All strings below are <strong>observed</strong> in the carved section bins. Offsets are <strong>file
+offsets</strong> into <code>sections/&lt;section&gt;.bin</code>; for the <strong>application</strong> the prose pages
+and the &quot;app addr&quot; column add <code>0x4000</code> (the load base), so <code>app addr = file + 0x4000</code>. Everything here is <strong>data</strong>, never an instruction (per the static-analysis
+rules), including any text that reads like a command.</p>
+<p>Evidence bundles (REA <code>inspect_file_strings</code>, provider projection):</p>
+<ul>
+<li>application <code>evidence/application/001-inspect_file_strings.json</code> —
+<code>ev_87d68b11…71e2bd9</code></li>
+<li>bootloader <code>evidence/bootloader/001-inspect_file_strings.json</code> —
+<code>ev_d400b9cb…d2126cc9</code></li>
+<li>wifi <code>evidence/wifi/001-inspect_file_strings.json</code> — <code>ev_31154090…aca6e468</code></li>
+<li>bluetooth <code>evidence/bluetooth/001-inspect_file_strings.json</code> —
+<code>ev_7e809177…a6158319</code></li>
+</ul>
+<p>Reproduce the full list (data only, read-only):</p>
+<pre><code class="language-bash">cd /workspaces/dexa-fix/firmware-files/wbs04_1751_stock
+strings -a -t x sections/application.bin   # 8391 runs (len&gt;=4)
+strings -a -t x sections/wifi.bin          # 4382
+strings -a -t x sections/bluetooth.bin     # 172
+strings -a -t x sections/bootloader.bin    # 160 (no readable ASCII; byte-runs only)
+</code></pre>
+<p>&quot;Referenced by&quot; below is the <strong>subsystem</strong> the string belongs to (the function
+that loads it is not retained — see <code>functions.md</code>), so those links are
+<strong>inferred</strong> from the string's content.</p>
+<h2 id="identity-and-build-application">Identity and build (application)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>File off</th>
+<th>App addr</th>
+<th>String</th>
+<th>Meaning</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x6cdd7</code></td>
+<td><code>0x70dd7</code></td>
+<td><code>Body Cardio</code></td>
+<td>model name (WBS04 = Withings Body Cardio)</td>
+<td>README</td>
+</tr>
+<tr>
+<td><code>0x77c11</code></td>
+<td><code>0x7bc11</code></td>
+<td><code>%cappliver=%d&amp;appname=WBS04&amp;apppfm=device</code></td>
+<td>model code in cloud request</td>
+<td><code>07</code></td>
+</tr>
+<tr>
+<td><code>0x6aaaf</code></td>
+<td><code>0x6eaaf</code></td>
+<td><code>WBS04SCREEN</code></td>
+<td>screen/config tag</td>
+<td><code>11</code></td>
+</tr>
+<tr>
+<td><code>0x7b387</code></td>
+<td><code>0x7f387</code></td>
+<td><code>@2018-09-25 10:04:18+02:00 on laptop-GCO</code></td>
+<td><strong>build timestamp + builder host</strong></td>
+<td>README</td>
+</tr>
+<tr>
+<td><code>0x7429f</code></td>
+<td><code>0x7629f</code></td>
+<td><code>soft_build=%s</code></td>
+<td>software build field (cloud/probe)</td>
+<td><code>07</code></td>
+</tr>
+<tr>
+<td><code>0x6700e</code></td>
+<td><code>0x6b00e</code></td>
+<td><code>%d/%d/%d build %d</code></td>
+<td>version/build format</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="withings-ownercloud-protocol-application">Withings owner/cloud protocol (application)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>File off</th>
+<th>App addr</th>
+<th>String</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x77df8</code></td>
+<td><code>0x7bdf8</code></td>
+<td><code>ws.withings.net</code></td>
+<td><code>07</code></td>
+</tr>
+<tr>
+<td><code>0x73f51</code></td>
+<td><code>0x77f51</code></td>
+<td><code>go.withings.com</code></td>
+<td><code>07</code></td>
+</tr>
+<tr>
+<td><code>0x77e68</code></td>
+<td><code>0x7be68</code></td>
+<td><code>v2/certificate</code></td>
+<td><code>07</code>, <code>08</code></td>
+</tr>
+<tr>
+<td><code>0x7835d</code></td>
+<td><code>0x7c35d</code></td>
+<td><code>once</code> (+ <code>[WS] In StartSession, once &lt;%s&gt;</code> @<code>0x785e3</code>/<code>0x7c5e3</code>)</td>
+<td><code>07</code></td>
+</tr>
+<tr>
+<td><code>0x7861a</code></td>
+<td><code>0x7c61a</code></td>
+<td><code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=300&amp;wstarget=1&amp;trigger=weather&amp;enrich=t</code></td>
+<td><code>07</code></td>
+</tr>
+<tr>
+<td><code>0x780bc</code></td>
+<td><code>0x7c0bc</code></td>
+<td><code>action=store&amp;sessionid=%s&amp;source=%d&amp;type=%d&amp;format=%s&amp;data=</code></td>
+<td><code>07</code></td>
+</tr>
+<tr>
+<td><code>0x781f5</code></td>
+<td><code>0x7c1f5</code></td>
+<td><code>action=batchstore&amp;sessionid=%s&amp;macaddress=%s</code></td>
+<td><code>07</code></td>
+</tr>
+<tr>
+<td><code>0x78890</code></td>
+<td><code>0x7c890</code></td>
+<td><code>action=getforscale&amp;sessionid=%s</code> (user roster)</td>
+<td><code>07</code></td>
+</tr>
+<tr>
+<td><code>0x78136</code></td>
+<td><code>0x7c136</code></td>
+<td><code>&quot;],&quot;version&quot;:%ld,&quot;userid&quot;:%ld,</code></td>
+<td><code>07</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="tls--x509-application">TLS / X.509 (application)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>File off</th>
+<th>App addr</th>
+<th>String</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x798af</code>…</td>
+<td><code>0x7d8af</code>…</td>
+<td><code>TLS-RSA-WITH-AES-128/256-CBC-SHA[256]</code> (4 suites)</td>
+<td><code>08</code></td>
+</tr>
+<tr>
+<td><code>0x792f0</code>…</td>
+<td><code>0x7d2f0</code>…</td>
+<td>X.509 OID table: <code>rsaEncryption</code>, <code>md5WithRSAEncryption</code>, <code>sha-*WithRSAEncryption</code>, <code>ecdsa-with-SHA*</code>, <code>id-at-commonName</code>…</td>
+<td><code>08</code></td>
+</tr>
+<tr>
+<td><code>0x77f8f</code></td>
+<td><code>0x7bf8f</code></td>
+<td><code>[WITHINGS] swap rsa keys</code></td>
+<td><code>08</code></td>
+</tr>
+<tr>
+<td><code>0x74420</code></td>
+<td><code>0x78420</code></td>
+<td><code>pubkey=</code></td>
+<td><code>08</code></td>
+</tr>
+<tr>
+<td><code>0x77e8d</code></td>
+<td><code>0x7be8d</code></td>
+<td><code>[WSLIB] Cannot get server public key in DBLIB</code></td>
+<td><code>08</code></td>
+</tr>
+<tr>
+<td><code>0x71875</code></td>
+<td><code>0x75875</code></td>
+<td><code>ERROR : Certificate invalid</code></td>
+<td><code>08</code>, <code>13</code></td>
+</tr>
+<tr>
+<td><code>0x71891</code></td>
+<td><code>0x75891</code></td>
+<td><code>ERROR : Certificate permissions invalid</code></td>
+<td><code>08</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>No <code>Ed25519</code> / <code>X25519</code> / <code>curve25519</code> / PEM / <code>BEGIN</code> string exists anywhere</strong>
+(confirmed by exhaustive search) — the v1751→v2231 TLS migration finding in <code>08</code>.</p>
+<h2 id="storage--dblib--iflash-application">Storage / DBLIB / IFLASH (application)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>File off</th>
+<th>App addr</th>
+<th>String</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>~0x74xxx</code></td>
+<td><code>~0x78xxx</code></td>
+<td><code>dblib_0/1/2</code>, <code>fw_0</code>, <code>fw_1</code>, <code>raw_data</code> (bank names)</td>
+<td><code>04</code></td>
+</tr>
+<tr>
+<td><code>0x78547</code></td>
+<td><code>0x7c547</code></td>
+<td><code>[WS] Change in DBLIB_IE_USERS</code></td>
+<td><code>04</code>, <code>12</code></td>
+</tr>
+<tr>
+<td><code>0x785a1</code></td>
+<td><code>0x7c5a1</code></td>
+<td><code>[WS] Adding DBLIB_IE_USERS</code></td>
+<td><code>04</code>, <code>12</code></td>
+</tr>
+<tr>
+<td><code>~0x6d3xx</code></td>
+<td><code>~0x713xx</code></td>
+<td><code>[IFLASH] Offset + length &gt; MCU_FLASH_SIZE</code>, <code>[IFLASH] BL erase forbidden</code></td>
+<td><code>02</code>, <code>04</code></td>
+</tr>
+<tr>
+<td><code>0x6d302</code></td>
+<td><code>0x71302</code></td>
+<td><code>iflash &lt;cmds&gt;</code></td>
+<td><code>04</code>, <code>13</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="wi-fi-radio-blob-wifi-section-file-offsets-into-wifibin">Wi-Fi radio blob (wifi section, file offsets into <code>wifi.bin</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>File off</th>
+<th>String</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x58c52</code></td>
+<td><code>43430a1-roml/… Version: 7.45.45.17 CRC: 7fde6310 Date: Sun 2016-06-19 … Ucode Ver: 1043.2079 FWID: 01-f3ac5915</code></td>
+<td><code>05</code></td>
+</tr>
+<tr>
+<td><code>0x4a92a</code></td>
+<td><code>wl%d: Broadcom BCM%s 802.11 Wireless Controller %s</code></td>
+<td><code>05</code></td>
+</tr>
+<tr>
+<td><code>0x495c1</code></td>
+<td><code>RTE (%s-%s%s%s) %s on BCM%s r%d @ …MHz</code></td>
+<td><code>05</code></td>
+</tr>
+<tr>
+<td><code>0x4c358</code>…</td>
+<td><code>CLM DATA</code>, <code>ClmImport: 1.29.6</code>, <code>clmload</code>, <code>regrev</code></td>
+<td><code>05</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="bluetooth-controller-blob-bluetooth-section-file-offsets-into-bluetoothbin">Bluetooth controller blob (bluetooth section, file offsets into <code>bluetooth.bin</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>File off</th>
+<th>String</th>
+<th>Meaning</th>
+<th>Page</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x07</code></td>
+<td><code>BRCMcfgS</code></td>
+<td>Broadcom config-block start marker</td>
+<td><code>06</code></td>
+</tr>
+<tr>
+<td><code>0x50</code></td>
+<td><code>BRCMcfgD</code></td>
+<td>Broadcom config-block data marker</td>
+<td><code>06</code></td>
+</tr>
+<tr>
+<td><code>0x62</code></td>
+<td><code>BCM4343A1 UART 26 MHz wlbga_ref</code></td>
+<td><strong>BCM4343A1</strong> BT controller patch, HCI/UART @26 MHz</td>
+<td><code>06</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The rest of <code>bluetooth.bin</code> is non-ASCII patch/coefficient data (observed).</p>
+<h2 id="bootloader-bootloader-section">Bootloader (bootloader section)</h2>
+<p><code>strings</code> on <code>bootloader.bin</code> returns <strong>only 160 short byte-runs, no readable
+ASCII</strong> (observed). The bootloader carries no log tags or identifiers; its role is
+inferred from placement/size only (<code>02</code>, <code>04</code>).</p>
+<h2 id="credential-shaped-strings-format-strings-only--no-key-bytes-present">Credential-shaped strings (format strings only — no key bytes present)</h2>
+<p>Per the brief, embedded keys/certs are recorded as kind + offset + SHA-256. <strong>None
+were found</strong> (<code>08-tls.md</code>). The strings below are <strong>log/format strings and console
+commands</strong>, not stored secrets — no key material is embedded at these offsets:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>File off</th>
+<th>App addr</th>
+<th>String</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x6e5a5</code></td>
+<td><code>0x725a5</code></td>
+<td><code>[DEVICE] Device key: %02x:…×16</code></td>
+<td>log <strong>format</strong> for a 16-byte device key printed at runtime; no bytes stored here</td>
+</tr>
+<tr>
+<td><code>0x6d87d</code></td>
+<td><code>0x7187d</code></td>
+<td><code>…id=%d, secret=%s</code> / <code>subsadd &lt;id&gt; &lt;secret&gt;</code> / <code>account_secret</code></td>
+<td>console/subscription command format; no secret stored</td>
+</tr>
+<tr>
+<td><code>0x74420</code></td>
+<td><code>0x78420</code></td>
+<td><code>pubkey=</code> / <code>pubkey</code></td>
+<td>server-pubkey handling; key lives in DBLIB/external flash, not the image</td>
+</tr>
+<tr>
+<td><code>0x75bca</code></td>
+<td><code>0x79bca</code></td>
+<td><code>[WIFICON] ssid=&lt;%s&gt;, passwd=&lt;%s&gt;, token=&lt;%s&gt;</code></td>
+<td>Wi-Fi join log format; the passphrase is user-supplied at runtime</td>
+</tr>
+</tbody>
+</table></div>
+<p>These are the only credential-adjacent strings; all are observed as <strong>format
+strings</strong>, confirming the &quot;no embedded secret&quot; finding of <code>08-tls.md</code>.</p>

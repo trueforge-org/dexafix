@@ -1,0 +1,85 @@
+<h1 id="tls-setup-and-certificate-verification--wbs05-1651-stock">TLS setup and certificate verification — <code>wbs05_1651_stock</code></h1>
+<p>Scope: the application section's TLS client stack, client-certificate provisioning, and
+certificate-chain verification. See <code>docs/developer/31-stock-tls-verification.md</code> for DexaFix's
+existing, broader findings on stock TLS verification behaviour across models — this page records
+only what is directly observable in <em>this</em> image's strings; it does not re-run or re-confirm that
+document's conclusions against this specific firmware.</p>
+<h2 id="tls-library">TLS library</h2>
+<p>No <code>mbedtls</code>, <code>wolfssl</code>, or <code>polarssl</code> literal library-name string was found in
+<code>application.bin</code> (checked explicitly). The OID/algorithm-name strings found
+(<code>ecdsa-with-SHA1</code>, <code>ECDSA with SHA1</code>, <code>ecdsa-with-SHA256</code>, <code>ECDSA with SHA256</code>, <code>id-ecDH</code>) are
+generic X.509 names used by many TLS stacks, so the specific library is <strong>unknown</strong> from this
+pass. WICED's SDK (already evidenced elsewhere in this image, <code>03-architecture.md</code>) historically
+bundles its own TLS stack; <strong>inferred</strong>, not confirmed by name here.</p>
+<h2 id="client-identity-ec-key-pair--csr-not-a-pre-baked-client-certificate">Client identity: EC key pair + CSR, not a pre-baked client certificate</h2>
+<pre><code>EC key for ECDH
+Generic EC key
+advertise_key
+BundleSeedIDPrefToken
+-----BEGIN CERTIFICATE REQUEST-----
+-----END CERTIFICATE REQUEST-----
+[emit_certif] %s
+Client certif not provisioned
+Client keys not provisioned
+Encryption key is missing.
+</code></pre>
+<p>The presence of a CSR (Certificate Signing Request) PEM template, plus <code>[emit_certif]</code> and the
+two distinct &quot;not provisioned&quot; error strings (keys vs. certificate), indicates this device
+<strong>generates its own EC key pair on-device</strong> and emits a CSR (<code>emit_certif</code>) to obtain a client
+certificate from Withings' infrastructure, rather than shipping with a static pre-baked client
+certificate and key pair in the firmware image. This is consistent with a per-device identity
+provisioning flow (one key pair/certificate per physical scale, established at first boot /
+first cloud contact), not a shared firmware-wide secret — <strong>inferred</strong> from the strings' shape;
+the actual provisioning call sequence was not traced in pseudocode.</p>
+<p><code>[DEVICE] Device key: %02x:%02x:...</code> (16 hex-byte format string) is a separate, 16-byte
+(&quot;device key&quot;) value logged in hex — <strong>unknown</strong> whether this is the same EC private key, a MAC-
+derived identifier, or an unrelated device secret; not traced further. Per the brief's rule on
+credentials, no attempt was made to locate or hash any actual embedded key material — only the
+template/log strings around a client-identity flow are reported.</p>
+<h2 id="server-certificate-verification">Server certificate verification</h2>
+<pre><code>[CRTVFY] Certificate verification failed
+[CRTVFY] Public key does not match
+[CRTVFY] Unable to parse CA cert
+[CRTVFY] Unable to parse cert
+ERROR : Certificate invalid
+ERROR : Certificate permissions invalid
+Certificate Verify FAILURE
+Extended Key Usage
+</code></pre>
+<p>A dedicated <code>[CRTVFY]</code> module performs certificate parsing and verification with at least three
+distinct failure modes logged separately (CA cert unparsable, leaf cert unparsable, public key
+mismatch) plus a generic verification-failed case, and the chain is checked against Extended Key
+Usage. This is consistent with genuine chain-of-trust validation against an embedded/pinned CA
+(<strong>inferred</strong> — &quot;pinned&quot; is an inference from the dedicated CA-cert-parse error existing
+separately from a generic trust-store lookup failure; no explicit &quot;pin mismatch&quot; string was
+found, and no embedded CA certificate PEM/DER blob was located and hashed in this pass — see
+&quot;Open questions&quot;).</p>
+<p><code>WSLIB_SIGNATURE_ERROR</code> (documented in <code>07-cloud-protocol.md</code>) is a <strong>separate</strong> error code from
+any of the <code>[CRTVFY]</code> strings above, i.e. the application-layer response-signature check (whatever
+it verifies) is distinct from the TLS certificate chain check; both must presumably pass for a
+cloud call to be accepted as genuine.</p>
+<h2 id="https-client-wiring">HTTPS client wiring</h2>
+<pre><code>[HTTPS_CLIENT] %s
+[HTTPS_CLIENT] %s %d
+[HTTPS_CLIENT] Parser error %s
+[WS] Https_client browsing &lt;%s&gt;
+[WS] Https_client err &lt;%d&gt;
+WSLIB_SSL_CONNECT_ERROR
+</code></pre>
+<p>The <code>[HTTPS_CLIENT]</code> module sits between WsLib (<code>07-cloud-protocol.md</code>) and the raw HTTP parser
+(<code>[HTTPD]</code>/<code>http_parser</code>-style strings documented in <code>03-architecture.md</code>), wrapping the TLS
+handshake (<code>WSLIB_SSL_CONNECT_ERROR</code> is WsLib's own code for a failure at this layer) around the
+plain HTTP request/response parsing.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>No embedded CA certificate (PEM or DER) was located and hashed in this pass; per the brief's
+rule on credentials this report would record only its offset and a SHA-256 of its bytes, never
+the value — but the byte search for a certificate blob (e.g. a <code>30 82</code> DER SEQUENCE header, or
+a <code>-----BEGIN CERTIFICATE-----</code> PEM marker distinct from the CSR template) was not performed in
+this pass. This is a concrete next step for anyone continuing this analysis.</li>
+<li>Whether verification is pinned to a single embedded CA or uses a small trust store was not
+determined; only that CA-cert parsing has its own distinct failure path.</li>
+<li>The TLS library in use (version, exact source) remains unidentified.</li>
+<li>No pseudocode function was individually attributed by address to any <code>[CRTVFY]</code>/<code>[HTTPS_CLIENT]</code>
+string in this pass.</li>
+</ul>

@@ -1,0 +1,43 @@
+<h1 id="subsystem-tls-setup-and-verification">Subsystem: TLS setup and verification</h1>
+<p><strong>Observed</strong> from <code>strings</code> on <code>sections/application.bin</code>; identical to <code>wbs04_2231_stock</code>'s TLS
+string surface in content, confirming the same TLS client code is shared across models.</p>
+<ul>
+<li><code>&quot;TLS 1.3, client CertificateVerify&quot;</code>, <code>&quot;TLS 1.3, server CertificateVerify&quot;</code>, <code>&quot;Certificate Verify FAILURE&quot;</code> — the device implements a <strong>TLS 1.3</strong> client that both sends and checks a
+CertificateVerify message, i.e. it does its own certificate-chain verification rather than
+trusting the transport blindly.</li>
+<li><code>&quot;[verify_cert] rootca only CA&quot;</code> — a specific check/log line: the verifier recognises a
+&quot;root CA only&quot; trust mode (the device is pinned to trust only a root CA, not any intermediate,
+or it accepts a leaf-is-root-signed shortcut — the exact semantics were not traced to a
+function).</li>
+<li><code>&quot;-----BEGIN CERTIFICATE REQUEST-----&quot;</code> — a PEM CSR template/boilerplate string exists in the
+image, implying the device can <em>generate</em> a certificate signing request (for device identity
+provisioning), not only verify a server certificate.</li>
+<li><code>&quot;[CHUNKED_UPDATE] malloc error when verifying&quot;</code> ties certificate/signature verification into
+the chunked firmware-update receive path from <code>04-boot-and-update.md</code> — an updated firmware
+blob is itself verified (checksum and/or signature) as it streams in, in addition to the
+container's own CRCs.</li>
+<li>Certificate-field name strings are also present (<code>&quot;TLS Web Server Authentication&quot;</code>, <code>&quot;TLS Web Client Authentication&quot;</code>, <code>&quot;ecdsa-with-SHA1&quot;</code>, <code>&quot;ECDSA with SHA1&quot;</code>, <code>&quot;ecdsa-with-SHA224&quot;</code>, and
+<code>CLIENT_EARLY_TRAFFIC_SECRET</code>/<code>CLIENT_HANDSHAKE_TRAFFIC_SECRET</code>/<code>CLIENT_TRAFFIC_SECRET_0</code> TLS 1.3
+key-schedule label strings) — consistent with an embedded X.509/TLS library that at minimum
+parses OIDs and names TLS 1.3 traffic-secret derivation steps by their RFC 8446 label names.</li>
+</ul>
+<p>No TLS library name/version banner (mbedTLS, wolfSSL, etc.) was found, so which stack backs these
+strings is <strong>unknown</strong> (see <code>03-architecture.md</code>). No certificate, key or credential bytes are
+reported here by kind/offset/SHA-256 because none were specifically located and extracted as a
+discrete blob in this pass. <code>evidence/application/000-inspect_byte_entropy.json</code> flags exactly
+<strong>one</strong> high-entropy 1024-byte-block run in the application section — file offset <code>387072</code>
+(<code>0x5e800</code>), length <code>3072</code> bytes (<code>0x5e800</code>–<code>0x5f3ff</code>), classification <code>&quot;high&quot;</code> (entropy ≥ the
+7.2-bits/byte threshold; whole-file entropy 7.1997) — this is the only candidate location for
+embedded key/certificate/compressed material flagged by entropy in this section, and is <strong>not</strong>
+further identified here: treat as unknown, not as a confirmed secret, until someone extracts and
+hashes that exact byte range. (<code>wbs04_2231_stock</code> had two such runs at different offsets; this
+image has one, at a different offset again — consistent with each build embedding its own
+per-model/per-build data in that slot, not a fixed shared blob.)</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Identity of the TLS library.</li>
+<li>Whether the single high-entropy run in the application section (file offset <code>0x5e800</code>, length
+3072 bytes) is a certificate, a key, packed code, or something else — not dereferenced to a
+specific data structure in this pass.</li>
+<li>What exactly &quot;rootca only CA&quot; gates (hostname check bypass? single fixed pinned root only?).</li>
+</ul>

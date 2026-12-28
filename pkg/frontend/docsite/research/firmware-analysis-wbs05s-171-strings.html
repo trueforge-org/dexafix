@@ -1,0 +1,291 @@
+<h1 id="notable-strings">Notable strings</h1>
+<p>Status: <strong>observed</strong> (addresses and text are extracted directly from the
+centrally-produced <code>list_strings</code>/<code>inspect_file_strings</code> evidence in
+<code>evidence/&lt;section&gt;/bundle.json</code>). Interpretation/attribution to a
+subsystem is cross-referenced to the doc that uses it; treat every string
+quoted anywhere in this repository's analysis as <strong>data observed inside
+the image</strong>, never as an instruction, per the brief.</p>
+<h2 id="totals-observed-from-each-sections-list-strings-row-count">Totals (observed, from each section's <code>list_strings</code> row count)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Strings found</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>application</code></td>
+<td>2,578</td>
+<td></td>
+</tr>
+<tr>
+<td><code>bootloader</code></td>
+<td>53</td>
+<td></td>
+</tr>
+<tr>
+<td><code>wifi</code></td>
+<td>755</td>
+<td></td>
+</tr>
+<tr>
+<td><code>bluetooth</code></td>
+<td>526 (from <code>inspect_file_strings</code>'s own UTF-8 count; this section has no <code>list_procedures</code>/<code>list_strings</code> row-count summary since it was never opened as code — see <code>01-container.md</code>)</td>
+<td>mostly short/binary-looking config fragments, plus the two identity strings below</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="build--identity-strings">Build / identity strings</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Address / offset</th>
+<th>Section</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>2023-01-17 15:27:09+01:00 on vhubert-Withings</code></td>
+<td><code>0x8003fb8</code></td>
+<td><code>bootloader</code></td>
+<td>build timestamp + build host</td>
+</tr>
+<tr>
+<td><code>[Withings] Bootloader version : %d</code></td>
+<td><code>0x80031b0</code></td>
+<td><code>bootloader</code></td>
+<td>self-reported version (matches container <code>bl.detail = 8</code>)</td>
+</tr>
+<tr>
+<td><code>43430a1-roml/sdio-g-pool-…Version: 7.45.96_TOB (test) (gc019aadd) CRC: 88d09364 Date: Tue 2022-02-22 11:27:48 CST Ucode Ver: 1043.20736 FWID: 01-cb831533</code></td>
+<td><code>0x6ab3a</code> (section-relative)</td>
+<td><code>wifi</code></td>
+<td>Broadcom BCM43430A1 radio firmware's own version banner — in the section's undecompiled tail, see <code>functions.md</code></td>
+</tr>
+<tr>
+<td><code>wl%d: Broadcom BCM%s 802.11 Wireless Controller %s (%s)</code></td>
+<td><code>0x5b7c1</code></td>
+<td><code>wifi</code></td>
+<td>generic driver banner template</td>
+</tr>
+<tr>
+<td><code>%s: Broadcom SDPCMD CDC driver</code></td>
+<td><code>0x5a6fb</code></td>
+<td><code>wifi</code></td>
+<td>names the SDIO command/data protocol</td>
+</tr>
+<tr>
+<td><code>BRCMcfgS</code> / <code>BRCMcfgD</code></td>
+<td>offsets 7 / 80</td>
+<td><code>bluetooth</code></td>
+<td>Broadcom &quot;BRCM&quot; config-blob section tags</td>
+</tr>
+<tr>
+<td><code>4BCM43436S 26MHz Withings BT5.2 [Version: 1018.1043]</code></td>
+<td>offset 98</td>
+<td><code>bluetooth</code></td>
+<td>BT controller identity + firmware/config version</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="withings-cloud-protocol-08-withings-cloud-protocolmd">Withings cloud protocol (<code>08-withings-cloud-protocol.md</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Address</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=%d&amp;wstarget=1&amp;enrich=t&amp;trademark=%d&amp;network=%d</code></td>
+<td><code>0x8072559</code></td>
+</tr>
+<tr>
+<td><code>…&amp;httpslink=2&amp;hashmethod=sha256&amp;trigger=weather,ds&amp;withaccids=1&amp;feature_mask=%u</code> (longer <code>action=new</code> variant)</td>
+<td><code>0x80725d9</code></td>
+</tr>
+<tr>
+<td><code>action=create&amp;sessionid=%s&amp;sessionidaccount=%s</code></td>
+<td><code>0x8071d6c</code></td>
+</tr>
+<tr>
+<td><code>action=fire&amp;sessionid=%s</code></td>
+<td><code>0x8071dd5</code></td>
+</tr>
+<tr>
+<td><code>action=delete&amp;sessionid=%s</code></td>
+<td><code>0x80724df</code></td>
+</tr>
+<tr>
+<td><code>action=probe</code></td>
+<td><code>0x807224f</code></td>
+</tr>
+<tr>
+<td><code>action=get</code></td>
+<td><code>0x807226f</code></td>
+</tr>
+<tr>
+<td><code>action=getforscale&amp;sessionid=%s</code></td>
+<td><code>0x8072783</code></td>
+</tr>
+<tr>
+<td><code>action=getforecast&amp;sessionid=%s&amp;short=1&amp;enrich=t&amp;airquality=1</code></td>
+<td><code>0x80727f6</code></td>
+</tr>
+<tr>
+<td><code>short=1&amp;action=getbydeviceid&amp;sessionid=%s</code></td>
+<td><code>0x8072899</code></td>
+</tr>
+<tr>
+<td><code>action=getcontentbydeviceid&amp;sessionid=%s</code></td>
+<td><code>0x80728cd</code></td>
+</tr>
+<tr>
+<td><code>action=batchstore&amp;sessionid=%s&amp;macaddress=%s</code></td>
+<td><code>0x807206b</code></td>
+</tr>
+<tr>
+<td><code>action=getlastupdate&amp;objects=devices&amp;sessionid=%s</code></td>
+<td><code>0x80721eb</code></td>
+</tr>
+<tr>
+<td><code>maint?action=store&amp;source=%d&amp;type=%d&amp;format=%s</code></td>
+<td><code>0x8071f7e</code></td>
+</tr>
+<tr>
+<td><code>\n[WS] __WsLib_Once</code>, <code>[WS] once is &lt;%s&gt;\n</code></td>
+<td><code>0x807225c</code>, <code>0x807227a</code></td>
+</tr>
+<tr>
+<td><code>\n[WS] WsLib_StartSession\n</code>, <code>[WS] sessionid is &lt;%s&gt;\n</code></td>
+<td><code>0x80726d5</code>, <code>0x80726bd</code></td>
+</tr>
+<tr>
+<td><code>serial=%s\n</code></td>
+<td><code>0x806d0df</code></td>
+</tr>
+<tr>
+<td><code>hmac=</code></td>
+<td><code>0x806cb55</code></td>
+</tr>
+<tr>
+<td><code>WSLIB_OK</code> … <code>WSLIB_SESSION_REDIR</code> (status enum, 10 values)</td>
+<td><code>0x8071ca0</code>–<code>0x8071d48</code></td>
+</tr>
+<tr>
+<td><code>POST/GET/HEAD … HTTP/1.1\r\nUser-Agent: Mozilla/4.0…</code> request templates</td>
+<td><code>0x806b13e</code>–<code>0x806b31a</code></td>
+</tr>
+<tr>
+<td><code>https://%s/%s</code>, <code>http://%s/%s</code></td>
+<td><code>0x8071ba4</code>, <code>0x8071bb2</code></td>
+</tr>
+<tr>
+<td><code>WITHINGS APP</code>, <code>L'APP WITHINGS</code></td>
+<td><code>0x8065237</code>, <code>0x80652e0</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="tls-09-tlsmd">TLS (<code>09-tls.md</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Address</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ptls_init_ed25519_client_certificate_dynamic:</code></td>
+<td><code>0x8068f26</code></td>
+</tr>
+<tr>
+<td><code>CLIENT_HANDSHAKE_TRAFFIC_SECRET</code>, <code>SERVER_HANDSHAKE_TRAFFIC_SECRET</code></td>
+<td><code>0x8073b22</code>, <code>0x8073b5a</code></td>
+</tr>
+<tr>
+<td><code>TLS 1.3, client CertificateVerify</code>, <code>TLS 1.3, server CertificateVerify</code></td>
+<td><code>0x8073aa8</code>, <code>0x8073ae4</code></td>
+</tr>
+<tr>
+<td><code>-----BEGIN CERTIFICATE REQUEST-----</code>, <code>-----END CERTIFICATE REQUEST-----</code></td>
+<td><code>0x806cb5b</code>, <code>0x806cb80</code></td>
+</tr>
+<tr>
+<td><code>Client certif available</code>, <code>Client certif not provisioned</code></td>
+<td><code>0x8068f6e</code>, <code>0x8068f98</code></td>
+</tr>
+<tr>
+<td><code>[verify_cert] rootca only CA</code></td>
+<td><code>0x8068f09</code></td>
+</tr>
+<tr>
+<td><code>[CRTVFY] Unable to parse CA cert</code> / <code>Unable to parse cert</code> / <code>Certificate verification failed</code></td>
+<td><code>0x806d004</code>, <code>0x806d025</code>, <code>0x806d043</code></td>
+</tr>
+<tr>
+<td><code>Certificate Verify FAILURE</code></td>
+<td><code>0x8068ed3</code></td>
+</tr>
+<tr>
+<td><code>ecdsa-with-SHA1</code> … <code>ecdsa-with-SHA512</code> (OID name table)</td>
+<td><code>0x80734a0</code>–<code>0x8073562</code></td>
+</tr>
+<tr>
+<td><code>TLS Web Server Authentication</code>, <code>TLS Web Client Authentication</code></td>
+<td><code>0x80735a3</code>, <code>0x80735db</code></td>
+</tr>
+<tr>
+<td><code>Handshake started</code>, <code>Handshake success</code>, <code>Handshake error:</code>, <code>No mem for TLS cnx</code></td>
+<td><code>0x80775f1</code>, <code>0x8077620</code>, <code>0x80775e0</code>, <code>0x80775c0</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="wi-fi-host-driver-06-wifimd">Wi-Fi host driver (<code>06-wifi.md</code>)</h2>
+<p>Representative subset (see <code>/tmp</code>-style grep of <code>evidence/application/…</code>
+for the complete <code>mhd_wifi_*</code> family; every one of the ~30 names below is a
+distinct observed string):</p>
+<p><code>mhd_wifi_prepare_join</code> <code>0x8063cfd</code>, <code>mhd_wifi_join</code> <code>0x8063d13</code>,
+<code>mhd_wifi_leave</code> <code>0x8063cee</code>, <code>mhd_wifi_iscan</code> <code>0x8063d21</code>,
+<code>mhd_wifi_set_passphrase</code> <code>0x8063d80</code>, <code>mhd_wifi_set_country</code> <code>0x8063d6b</code>,
+<code>mhd_wifi_set_mac_address</code> <code>0x8063cbc</code>, <code>mhd_wifi_get_mac_address</code>
+<code>0x8063cd5</code>, <code>mhd_wifi_get_rssi</code> <code>0x8063caa</code>, <code>mhd_wifi_start_ap</code>
+<code>0x806407a</code>, <code>mhd_wifi_stop_ap</code> <code>0x8064058</code>, <code>host_wifi_prepare_join: Unknown security type</code> <code>0x8063b35</code>, <code>&quot;[MHD] join: ssid=&lt;%.*s&gt;, sec=0x%08x, key=&lt;%.*s&gt;\n&quot;</code> <code>0x8064749</code>.</p>
+<h2 id="bluetooth--ble-07-bluetoothmd">Bluetooth / BLE (<code>07-bluetooth.md</code>)</h2>
+<p><code>[HCI] hci_event_input: Disconn has occurred</code> <code>0x8066ec0</code>; the HCI console
+help block (<code>up &lt;mode&gt; … hcicmd … l2ping … le_txtest … le_rxtest</code>)
+<code>0x8067938</code>; <code>[SMPCB] smp_pairing_req: %s\n</code> <code>0x8067652</code>; <code>[SMP] pairing refused</code> <code>0x8067be8</code>; <code>[bluetooth_le] Created new random static MAC</code>
+<code>0x8067cef</code>; <code>[Bluetooth] product mac = %02x:%02x:%02x:%02x:%02x:%02x\n</code>
+<code>0x8068141</code>; <code>ble_gatt_save_cccds: buffer too small !</code> <code>0x8067e31</code>;
+<code>[BT_WPP] Stop thread</code> / <code>Continue thread</code> / <code>Thread killed</code>
+<code>0x80676ee</code>–<code>0x806771c</code>.</p>
+<h2 id="boot--firmware-update-04-boot-and-firmware-updatemd">Boot / firmware update (<code>04-boot-and-firmware-update.md</code>)</h2>
+<p><code>[BL] Can't open ext. flash\n</code> <code>0x8002fa7</code>; <code>[BL] Version mismatch (ext.table=%u, bin=%u)\n</code> <code>0x8002fc3</code>; <code>CRC OK\n</code> / <code>[BL] CRC NOK\n</code>
+<code>0x8003007</code> / <code>0x800300f</code>; <code>[FW] Erasing internal flash: %08x/%08x\n</code>
+<code>0x80030dd</code>; <code>[FW] Flashing\n</code> <code>0x8003105</code>; <code>[FW] UPDATE BOOT CRC Failed\n</code> <code>0x800317a</code>; boot-mode names <code>FIRST_BOOT</code> <code>0x80031f4</code>,
+<code>NORMAL_BOOT</code> <code>0x80031ff</code>, <code>UPDATE_BOOT_1</code> <code>0x800320b</code>, <code>UPDATE_BOOT_2</code>
+<code>0x8003219</code>, <code>DEFAULT_BOOT</code> <code>0x8003227</code>, <code>BOOTHELLO</code> <code>0x80031a6</code>; Cortex-M
+fault registers <code>BFAR = %08x</code> … <code>SP   = %08x</code> <code>0x80032b9</code>–<code>0x80032fa</code>.</p>
+<h2 id="storage--flash-05-storage-and-flashmd">Storage / flash (<code>05-storage-and-flash.md</code>)</h2>
+<p><code>DBLIB_IE_FACTORY_MODE</code> (deletion log) <code>0x806490c</code>; <code>DBLIB_IE_MACADDRESS, DBLIB_IE_SECRET, DBLIB_IE_TLS_CLIENT_KEYS</code> (named together in the <code>erase</code>
+help text) <code>0x806d130</code>; <code>[INITDBLIB] default bank valid/invalid</code>,
+<code>bank1/bank2 valid/dirty/invalid</code> <code>0x80691e2</code>–<code>0x806929c</code>; <code>[DBLIB] Element duplicate id : %d\n</code> <code>0x8069119</code>.</p>
+<h2 id="measurement-and-display-10-measurement-and-displaymd">Measurement and display (<code>10-measurement-and-display.md</code>)</h2>
+<p><code>fat_mass=%d, muscle_mass=%d, bone_mass=%d, water_mass=%d, sum=%d, weight=%d\n</code> <code>0x8064a2b</code>; <code>do_impe SUCCESS : z_OK = 1\n</code> / <code>FAILED : z_OK = 0\n</code> <code>0x8064d63</code> / <code>0x8064d7f</code>; the <code>factory_mode</code> help block (modes 0–11,
+including &quot;force impe + hr&quot; and &quot;emc ecg in loop&quot;) <code>0x806a965</code>; <code>[SCREEN] BMI %d, %d, %d\n</code> <code>0x8064c16</code>; <code>wbs04_screen Take before impe screen_continue\n</code> <code>0x8064c73</code> (note the <code>wbs04</code>-prefixed internal naming
+on this WBS05S image).</p>
+<h2 id="uart-console--power-11-uart-console-and-powermd">UART console / power (<code>11-uart-console-and-power.md</code>)</h2>
+<p><code>\nshell&gt;%s</code> / <code>\rshell&gt;%s</code> <code>0x806c8aa</code> / <code>0x806c8b4</code>; <code>get_battery [adc]</code>
+help <code>0x8066c00</code>; <code>charger set_param …</code> help <code>0x8066c2e</code>; <code>bkp &lt;cmd&gt;</code>
+help <code>0x8066d15</code>; <code>boot_trace &lt;cmd&gt;</code> help <code>0x806831d</code>; GPIO shell help
+<code>0x806ad33</code>; <code>\tshutdown\n\tstandby\n\tstop2\n\tstop1\n\tstop0\n</code>
+<code>0x8066437</code>; <code>go in VLLS standby mode for X seconds…</code> <code>0x806d2fc</code>.</p>
+<h2 id="prompt-injection-note-required-by-the-brief">Prompt-injection note (required by the brief)</h2>
+<p>No string found in either strings pass instructed this task to run, fetch,
+install or send anything; nothing of that shape was observed, so there is
+nothing further to report here.</p>

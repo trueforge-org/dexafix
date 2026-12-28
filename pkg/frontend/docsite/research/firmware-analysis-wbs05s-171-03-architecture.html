@@ -1,0 +1,163 @@
+<h1 id="architecture-overview">Architecture overview</h1>
+<p>Status: mostly <strong>inferred</strong> from strings and library identity; the call
+graph itself could not be built for the subsystems that matter most, because
+of the Ghidra auto-analysis coverage gap documented in
+<code>02-memory-and-boot.md</code> (&quot;Open questions — coverage gap&quot;). Read that section
+first: everything below the &quot;libraries&quot; heading is grounded in strings, not
+in decompiled call paths.</p>
+<h2 id="rtos--task-structure">RTOS / task structure</h2>
+<p><strong>Inferred, not identified by name.</strong> The <code>application</code> section clearly runs
+multiple cooperating threads/tasks under <em>some</em> lightweight RTOS or
+cooperative scheduler:</p>
+<ul>
+<li><code>tcpip_thread</code> (<code>0x80753ad</code>) — lwIP's own standard thread name, strong
+evidence lwIP's TCP/IP stack runs as one scheduled task among others.</li>
+<li><code>wpp_thread</code> / <code>WPP_THREAD_RUNNING</code> / <code>[WPP] wpp_thread task created</code> —
+a task for &quot;WPP&quot; (see <code>08-withings-cloud-protocol.md</code>; WPP packets also
+appear in the Bluetooth path as <code>BT_WPP</code>, so this looks like a shared
+framing/session layer used over more than one transport, not an
+HTTP-only concept).</li>
+<li><code>lwbtThread</code> (<code>0x80673be</code>) — the Bluetooth stack's own thread.</li>
+<li><code>Weight detector task</code>, <code>[SCREEN] AnimTask</code>, <code>event thread</code>
+(<code>evt thread</code>), and a packet thread (<code>pkt thread already stopped</code> /
+<code>already running</code>) round out a handful of further tasks for measurement,
+display animation and an internal event dispatcher.</li>
+<li><code>Quit scheduler</code> (<code>0x80649d8</code>) is the only string that names &quot;scheduler&quot;
+directly.</li>
+</ul>
+<p>No string in either <code>application.strings.txt</code> or <code>bootloader.strings.txt</code>
+names a specific RTOS (no <code>ChibiOS</code>, <code>FreeRTOS</code>, <code>ThreadX</code>, <code>embOS</code>, …
+identifier was found — see <code>strings.md</code> for the full extracted lists this
+was checked against). <strong>Unknown</strong>: which RTOS (or in-house scheduler) this
+is. The task-naming style (&quot;X task created&quot;, &quot;Fail to create X task&quot;) is
+generic and not conclusive either way.</p>
+<h2 id="libraries-and-versions-found-observed-from-strings-see-stringsmd-for-every-address">Libraries and versions found (observed, from strings; see <code>strings.md</code> for every address)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Library</th>
+<th>Evidence</th>
+<th>Version observed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>lwIP</strong> (TCP/IP stack)</td>
+<td><code>tcpip_thread</code>, <code>lwip_netconn_do_writemore: invalid length!</code>, <code>lwip_recvfrom_udp_raw: invalid arguments</code>, <code>lwip_bind</code>/<code>lwip_connect</code>/<code>lwip_sendto: invalid address</code>, <code>Timeout time too long, max is LWIP_UINT32_MAX/4 msecs</code></td>
+<td>not printed anywhere found; <strong>unknown</strong></td>
+</tr>
+<tr>
+<td><strong>picotls</strong> (TLS 1.3)</td>
+<td><code>ptls_init_ed25519_client_certificate_dynamic:</code>, <code>[ed25519] %s\n</code>, <code>CLIENT_HANDSHAKE_TRAFFIC_SECRET</code>, <code>SERVER_HANDSHAKE_TRAFFIC_SECRET</code>, <code>TLS 1.3, client CertificateVerify</code>, <code>TLS 1.3, server CertificateVerify</code>, <code>tls13 </code> — these are picotls's own internal label strings (the project is open source; these exact strings and the <code>ptls_init_ed25519_client_certificate_dynamic</code> function name are picotls API/internal naming)</td>
+<td>not printed; <strong>unknown</strong> exact picotls release</td>
+</tr>
+<tr>
+<td><strong>Cypress/Broadcom WICED Wi-Fi host driver</strong> (<code>mhd_*</code>, <code>WDM</code>, <code>MHD</code>)</td>
+<td>dozens of <code>mhd_wifi_*</code> command names (<code>mhd_wifi_join</code>, <code>mhd_wifi_set_passphrase</code>, <code>mhd_wifi_iscan</code>, …), <code>[WDM] join: …</code>, <code>[MHD] init error %d\n</code>, <code>host_wifi_prepare_join</code></td>
+<td>not printed directly in <code>application</code>; the paired <strong>radio</strong> firmware blob (the <code>wifi</code> container section) reports itself as <code>Version: 7.45.96_TOB (test) (gc019aadd) … Ucode Ver: 1043.20736 FWID: 01-cb831533</code> for a <strong>BCM43430A1</strong> chip — this is the radio-side firmware version, not the host driver's; the host driver (in <code>application</code>) is unversioned in the strings found</td>
+</tr>
+<tr>
+<td><strong>Broadcom BCM43436S Bluetooth controller config</strong> (<code>bt</code> container section)</td>
+<td><code>'4BCM43436S 26MHz Withings BT5.2 [Version: 1018.1043]'</code></td>
+<td>Bluetooth config/patch version <code>1018.1043</code></td>
+</tr>
+<tr>
+<td>A small in-house <strong>HTTP client</strong> (not a named third-party library)</td>
+<td>raw request templates: <code>'POST %.*s?%.*s HTTP/1.1\r\nUser-Agent: Mozilla/4.0\r\n…'</code>, <code>'GET %.*s?%.*s HTTP/1.1\r\n…'</code>, <code>'HEAD %.*s?%.*s HTTP/1.1\r\n…'</code></td>
+<td>n/a</td>
+</tr>
+<tr>
+<td><strong>DbLib</strong> — in-house flash key/value store (see <code>05-storage-and-flash.md</code>)</td>
+<td><code>[DBLIB] …</code>, <code>[INITDBLIB] …</code></td>
+<td>n/a</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Observed</strong>, the User-Agent the device's own HTTP client sends is literally
+<code>Mozilla/4.0</code> (from the request templates above) — i.e. the scale
+masquerades as an old browser on every cloud request; this is <strong>data
+observed in the image</strong>, reported here as a fact about the firmware, not
+acted on.</p>
+<h2 id="call-graph-overview">Call-graph overview</h2>
+<p><strong>Not produced in this pass.</strong> The brief asks for a call-graph overview, but
+building one meaningfully for the subsystems of interest (cloud protocol,
+Wi-Fi host driver, BLE, TLS, display) would require decompiling the ~94 KiB
+tail of <code>application</code> that Ghidra's auto-analysis never turned into
+functions (see <code>02-memory-and-boot.md</code>) — out of scope for this static pass,
+which was told not to re-run the bulk decompile. For the ~372 KiB of
+<code>application</code> (and the bulk of <code>bootloader</code> and <code>wifi</code>) that <em>was</em>
+decompiled, the functions found there are low-level primitives (string/
+memory routines, small arithmetic/bit-twiddling helpers, and the two
+section entry points covered in <code>02-memory-and-boot.md</code>) with no symbol
+names, so a call graph over them would show topology without semantic
+meaning. See <code>functions.md</code> for the grouped inventory of what <em>is</em>
+decompiled.</p>
+<h2 id="subsystem-map-what-exists-from-the-container--strings">Subsystem map (what exists, from the container + strings)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Subsystem</th>
+<th>Lives in</th>
+<th>Confirmed by</th>
+<th>Doc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Boot / firmware update</td>
+<td><code>bootloader</code> (+ <code>application</code> as the update target)</td>
+<td><code>[BL]</code>/<code>[FW]</code> strings, boot-mode names, CRC gates</td>
+<td><code>04-boot-and-firmware-update.md</code></td>
+</tr>
+<tr>
+<td>Flash key/value store</td>
+<td><code>application</code></td>
+<td><code>DBLIB</code>/<code>INITDBLIB</code> strings, dual-bank recovery</td>
+<td><code>05-storage-and-flash.md</code></td>
+</tr>
+<tr>
+<td>Wi-Fi host driver + radio firmware</td>
+<td><code>application</code> (<code>mhd_*</code>/WICED) + <code>wifi</code> container section (BCM43430A1 radio firmware)</td>
+<td><code>mhd_wifi_*</code> command names; <code>wifi</code> section's own version banner</td>
+<td><code>06-wifi.md</code></td>
+</tr>
+<tr>
+<td>Bluetooth / BLE</td>
+<td><code>application</code> (<code>[BT_WPP]</code>, <code>[SMP]</code>, <code>[BLE][GATT]</code>, <code>lwbtThread</code>) + <code>bt</code> container section (BCM43436S BT5.2 config)</td>
+<td>HCI/SMP/GATT strings; <code>bt</code> section's own version banner</td>
+<td><code>07-bluetooth.md</code></td>
+</tr>
+<tr>
+<td>Withings/owner cloud protocol</td>
+<td><code>application</code> (<code>WsLib_*</code>, <code>action=…</code>)</td>
+<td>the <code>action=</code> URL-parameter strings, <code>once</code>/session strings</td>
+<td><code>08-withings-cloud-protocol.md</code></td>
+</tr>
+<tr>
+<td>TLS</td>
+<td><code>application</code> (picotls)</td>
+<td>certificate/TLS1.3 strings</td>
+<td><code>09-tls.md</code></td>
+</tr>
+<tr>
+<td>Measurement &amp; display</td>
+<td><code>application</code> (<code>_handle_weight</code>, <code>[SCREEN]</code>, <code>factory_mode</code>)</td>
+<td>weight/impedance strings, screen-state strings, the factory self-test menu</td>
+<td><code>10-measurement-and-display.md</code></td>
+</tr>
+<tr>
+<td>UART console / power</td>
+<td><code>application</code> + <code>bootloader</code></td>
+<td><code>shell&gt;</code> prompt, dozens of CLI command-help strings, <code>charger</code>/<code>get_battery</code>/<code>standby</code> strings</td>
+<td><code>11-uart-console-and-power.md</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>No distinct subsystem evidence was found for <strong>user recognition</strong> (matching
+scale readings to a specific household member) as a standalone string
+cluster; <code>_handle_weight</code>'s strings mention &quot;Multiple users (%d) for
+measure&quot; and &quot;measure assigned to one user..but Cannot find him&quot;
+(<code>0x8064ab6</code>, <code>0x8064aff</code>), which is covered under measurement in
+<code>10-measurement-and-display.md</code> rather than as its own page, since no
+further dedicated string cluster (e.g. a footstep/stance-recognition
+algorithm name) was found beyond those two lines.</p>

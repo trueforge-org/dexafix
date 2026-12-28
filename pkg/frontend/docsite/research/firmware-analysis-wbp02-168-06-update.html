@@ -1,0 +1,51 @@
+<h1 id="06--firmware-update-mechanism">06 — Firmware update mechanism</h1>
+<h2 id="trigger-and-flow-observed">Trigger and flow (observed)</h2>
+<ol>
+<li><code>sessiond</code>/the cloud (<code>babyws.withings.net</code>) tells <code>updated</code> that a firmware is
+available, over D-Bus (<code>com.withings.updated</code>). Log: <code>sessiond message received, firmware update engaged</code>. <code>updated</code> compares <code>board/firmware_version</code> (via
+<code>libconf</code>) and skips if up to date (<code>No need to update firmware : url &lt;%s&gt;</code>).
+<code>nm</code> can also emit <code>update_firmware</code>.</li>
+<li><code>libufw.so</code> (Withings firmware-upgrade library, 178 functions) downloads the
+<code>fpkg</code> from the given URL with <strong>libcurl</strong> (<code>curl_easy_*</code>, write-callback to flash),
+reading board/version keys through <code>libconf</code> (<code>libconf_get_board_wsconf</code>,
+<code>libconf_get_int</code>). Log: <code>Upgrade &lt;%s&gt; from URL &lt;%s&gt;</code>.</li>
+<li>The stream is parsed and <strong>verified</strong> by <code>libfpkg.so</code> while downloading
+(<code>fpkg_new</code>/<code>fpkg_read</code>/<code>fpkg_read_verify_f</code>/<code>fpkg_read_eof</code>): SHA-1 digest +
+<strong>RSA-1024 signature</strong> checked against <code>/etc/pubkey.pem</code> (see
+<a href="/docs/research/firmware-analysis-wbp02-168-01-container"><code>01-container.md</code></a>). A bad signature or digest aborts
+(<code>Signature does not match</code>, <code>digest doesn't match</code>, <code>libfpkg error %d</code>).</li>
+<li>The verified payload is flashed by type.</li>
+</ol>
+<h2 id="what-gets-flashed-observed">What gets flashed (observed)</h2>
+<p><code>fpkg</code> firmware <strong>types</strong> drive <code>libufw.so</code> (<code>fpkg_type2str</code> → <code>bootloader1</code>,
+<code>bootloader2</code>, firmware). <code>libufw</code> logs distinguish them:</p>
+<ul>
+<li><code>bootloader1</code> / <code>bootloader2</code> — the two U-Boot stages (<code>Failed to get bootloaderN version</code>, <code>Undersized bootloaderN upgrade cmd buffer</code>, <code>Bootloader flash error</code>).</li>
+<li>firmware (kernel + rootfs) — flashed to a <strong>UBI volume</strong> using an <strong>A/B rename</strong>
+scheme: <code>prepare ubi volume for upgrade</code> → write → <code>rename volume for upgrade</code> →
+<code>finalize upgrade</code>. The inactive volume is written, then renamed to become active,
+so a failed/interrupted update leaves the running volume intact. (observed/inferred)</li>
+<li><code>Upgrade type %d is not supported</code> / <code>Upgrade type does not match '%d'</code> guard
+unknown types.</li>
+</ul>
+<p><code>bin2nand</code> (<code>usr/sbin/bin2nand</code>, &quot;a tool for adding OOB information to a binary input
+file&quot;) converts a raw image to NAND layout with <strong>OOB/FEC (ECC)</strong> before writing
+(<code>Erasesize mismatch</code>, <code>Erase to clean FEC data</code>). <code>updatefw</code> (<code>/sbin/updatefw</code>, 39
+functions) is the CLI wrapper over <code>libufw</code>/<code>libfpkg</code>.</p>
+<h2 id="self-carried-boot-chain">Self-carried boot chain</h2>
+<p>The rootfs ships its own kernel and boot images so an update (or recovery) can
+re-flash the whole chain without a separate package: <code>./uImage</code> (kernel),
+<code>usr/share/u-boot_wbp02-17.img</code> (U-Boot), <code>usr/bin/gc6500-fw.img</code> (camera SoC),
+<code>usr/bin/STM32_fw.bin</code> (MCU). <code>mcud</code> flashes the STM32; <code>homed</code> can boot/upgrade the
+GC6500 camera firmware (<code>mxcam_boot_firmware</code>, <code>mxcam_upgrade_firmware</code>). (observed)</p>
+<h2 id="recv-image--serve-image-inferred"><code>recv_image</code> / <code>serve_image</code> (inferred)</h2>
+<p><code>usr/sbin/recv_image</code> (86 functions) and <code>usr/sbin/serve_image</code> (86 functions) are a
+paired image transfer tool — most plausibly a <strong>factory/line or local-network image
+server + receiver</strong> for provisioning, distinct from the cloud OTA path above. Their
+exact transport was not fully traced; marked <strong>inferred</strong>.</p>
+<h2 id="published-analysis">Published analysis</h2>
+<p>The courk.cc Aura (WSD01) teardown reports the same signed-<code>fpkg</code> design
+(<code>libfpkg.so</code>/<code>libufw.so</code>, SHA-1 + 128-byte RSA signature) and that Withings fixed its
+Aura-specific vulnerabilities around March 2017. This matches the container we parsed
+here; the Aura's <code>seqmand</code> issue has no counterpart in this image. See
+<a href="/docs/research/firmware-analysis-wbp02-168-05-networking"><code>05-networking.md</code></a> for the caveat that it is a different device.</p>

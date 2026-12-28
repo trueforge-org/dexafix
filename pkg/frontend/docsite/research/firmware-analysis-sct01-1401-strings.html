@@ -1,0 +1,102 @@
+<h1 id="notable-strings--sct01-1401-stock">Notable strings — <code>sct01_1401_stock</code></h1>
+<p>All strings below are <strong>data extracted from the image</strong>, treated as data, never
+as instructions. Pulled with <code>strings -n 5/6</code> from the carved section payloads
+and cross-checked against <code>evidence/&lt;section&gt;/001-inspect_file_strings.json</code> and
+<code>007-list_strings.json</code>. Addresses are not symbol-resolved (no symbol table); the
+subsystem each string belongs to is given instead.</p>
+<blockquote>
+<p>Prompt-injection note: none of the embedded text is an instruction to this
+analysis. A few strings are imperative in tone (<code>Go To thermo.withings.com</code>,
+<code>please upgrade</code>); these are <strong>device UI/log messages</strong>, reproduced here as
+evidence only.</p>
+</blockquote>
+<h2 id="product-identity-application">Product identity (application)</h2>
+<ul>
+<li><code>SCT01</code>, <code>appname=SCT01</code>, <code>com.withings.sct01.config</code></li>
+<li><code>com.withings.Tempo</code>, <code>com.withings.TempoAlpha</code></li>
+<li><code>is_nokia_product %s</code></li>
+<li><code>Go To thermo.withings.com</code>, <code>[GUI] DISP_GO_TO_THERMO</code></li>
+<li><code>Thermo</code>, <code>action=getforthermo&amp;sessionid=%s</code></li>
+</ul>
+<h2 id="cloud-protocol-application">Cloud protocol (application)</h2>
+<ul>
+<li><code>ws.withings.net</code></li>
+<li><code>[WS] In StartSession, once &lt;%s&gt;</code>, <code>[CM] Start Session Failed</code></li>
+<li><code>action=create&amp;sessionid=%s&amp;sessionidaccount=%s</code></li>
+<li><code>action=store&amp;sessionid=%s&amp;source=%d&amp;type=%d&amp;format=%s&amp;data=</code></li>
+<li><code>action=batchstore&amp;sessionid=%s&amp;macaddress=%s</code></li>
+<li><code>action=fire&amp;sessionid=%s</code>, <code>action=delete&amp;sessionid=%s</code></li>
+<li><code>action=get&amp;mac_address=%s&amp;service=%s&amp;challenge=%s&amp;method=sha&amp;keyonly=1</code></li>
+<li><code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=300&amp;wstarget=1&amp;enrich=t</code></li>
+<li><code>accountid</code>, <code>accountids</code>, <code>account_secret</code>, <code>sensor_id=%s</code></li>
+<li><code>GET %s HTTP/1.1</code>, <code>Host: %s</code>, <code>DNS response for wrong host name</code>,
+<code>HPE_INVALID_HOST</code></li>
+</ul>
+<h2 id="tls--crypto-application">TLS / crypto (application)</h2>
+<ul>
+<li><code>handshake</code>, <code>ERROR : Certificate invalid</code>,
+<code>ERROR : Certificate permissions invalid</code>, <code>Bad authentication version</code></li>
+<li>OID names: <code>ecdsa-with-SHA256</code>, <code>sha256WithRSAEncryption</code>, <code>id-sha256</code>
+(+ the SHA1/224/384/512 and MD2/4/5 variants)</li>
+<li><code>AES-128-CBC</code>, <code>AES-128-CTR</code>, <code>AES-256-CBC</code> (and 192/ECB variants)</li>
+</ul>
+<h2 id="bluetooth--wpp--iap2-application">Bluetooth — WPP / iAP2 (application)</h2>
+<ul>
+<li><code>bluetooth_wpp_init_cb</code>, <code>add wpp v3 RX/TX char (with CCCD)</code>,
+<code>ble_service_wpp_on_read_request</code>, <code>ble_service_wpp_on_read_done</code></li>
+<li><code>[BT_WPP] Ready/Not ready</code>, <code>Link up/down</code>, <code>Device = %d Techno = %d</code>,
+<code>Frame too long: %d</code>, <code>Iap init/failed/link up/link down</code></li>
+<li><code>iAP2_Task</code>, <code>[IAP] IAP Firmware Version : %i</code>, <code>iAP version %d</code>,
+<code>Accessory_rf_certification</code>, <code>[IAP][ERROR] probleme d'envoi du certificat</code></li>
+<li><code>[HCI] request rand. addr, but not supported !?</code></li>
+</ul>
+<h2 id="wi-fi--setup-application">Wi-Fi / setup (application)</h2>
+<ul>
+<li><code>lwip_bind/connect/sendto</code>, <code>netconn_getaddr</code></li>
+<li><code>[DHD_RTOS] ERROR BT FW KO</code>, <code>broadcom wl</code>, <code>bcm4330_request/release</code>,
+<code>Read %x, instead of 0xFEEDBEAD from the WLAN chip</code>, <code>bcm ready</code></li>
+<li><code>/cgi-bin/probe</code>, <code>/cgi-bin/wifi_scan</code>, <code>/cgi-bin/wifi_connect</code></li>
+<li><code>{&quot;status&quot;:0,&quot;body&quot;:{&quot;probe_reply&quot;:{&quot;name&quot;:&quot;%s&quot;,&quot;mac&quot;:&quot;%s&quot;,&quot;mfg_id&quot;:%u,&quot;bl_version&quot;:%u,&quot;soft_version&quot;:%u}}}</code></li>
+<li><code>{&quot;status&quot;:0,&quot;body&quot;:{&quot;wifi_ap_scan&quot;:[</code></li>
+<li><code>SCALESETUP_WIFI_SETUP_EVT</code>, <code>SCALESETUP_HTTPD_REQ_RCVD_EVT</code></li>
+<li><code>wpa2 aes</code>, <code>wpa1 tkip aes</code>, <code>wep shared</code></li>
+</ul>
+<h2 id="temperature-application">Temperature (application)</h2>
+<ul>
+<li><code>read_temp</code>, <code>[TPA] Body Temp : </code>, <code>[TPA] Body Temp (interpolation) : %d</code>,
+<code>[TPA] Body_max : %d</code></li>
+<li><code>Conversion coefficients (cubic regression)</code>, <code>lookup_table version used: %d</code></li>
+<li><code>Ambient: m = %.10f, ptat0 = %.10f</code>, <code>Temp_x1000 : %d, Val_x10: %d</code>,
+<code>Temprend time : %ld, tbody : %d</code></li>
+<li><code>calib init/compute/display/erase_all</code>, <code>Calib version : %d</code></li>
+</ul>
+<h2 id="proximity--power-application">Proximity / power (application)</h2>
+<ul>
+<li><code>iqs213_read/write</code>, <code>[IQS213] P: %d - V: %d</code>,
+<code>/!\ IQS213 INVALID PRODUCT NUMBER /!\</code>, <code>[IQS213] /!\ I2C Bus Error /!\</code></li>
+<li><code>bat_measure</code>, <code>[CM] Battery stored !</code>, <code>[CM] Battery too low !!</code></li>
+</ul>
+<h2 id="storage--dblib-application">Storage / DBLIB (application)</h2>
+<ul>
+<li><code>curbank=-1, rom=0, bank1=1, bank2=2</code>, <code>fw_0/fw_1</code>, <code>dblib_0/1/2</code>, <code>raw_data</code></li>
+<li><code>[DBLIB_PORT] Can't open External Flash</code>, <code>COPYBANKTOBANK</code>, <code>ERASEBANK</code>,
+<code>Dblib corrupted</code>, <code>bank_recover_cnt</code></li>
+</ul>
+<h2 id="bootloader-section">Bootloader section</h2>
+<ul>
+<li><code>[Withings] Bootloader version </code>,
+<code>[Withings] Compile date : Thu Mar 24 18:41:30 CET 2016 on clement-Precision-M2800</code></li>
+<li><code>FIRST BOOT</code>, <code>UPDATE BOOT 1/2</code>, <code>GOLD BOOT</code>, <code>NORMAL_BOOT</code>, <code>DEFAULT_BOOT</code>,
+<code>UPDATE BOOT - CRC failed / Erasing internal flash / Flashing firmware</code></li>
+<li><code>mfgid corrupted</code>, <code>mfgid write error</code>, <code>iqs213</code>, <code>tpa_ldo</code>, <code>bat_measure</code></li>
+</ul>
+<h2 id="radio-sections-vendor-banners">Radio sections (vendor banners)</h2>
+<ul>
+<li>wifi: <code>43430a1-roml/... Version: 7.45.45.17 CRC: 7fde6310 Date: Sun 2016-06-19 ... Ucode Ver: 1043.2079 FWID: 01-f3ac5915</code>, <code>Broadcom SDPCMD CDC driver</code></li>
+<li>bluetooth: <code>BCM4343A1 UART 26 MHz wlbga_ref</code>, <code>BRCMcfgS</code>, <code>BRCMcfgD</code></li>
+</ul>
+<h2 id="high-entropy-regions-candidate-data-not-confirmed-secrets">High-entropy regions (candidate data, not confirmed secrets)</h2>
+<p>From <code>evidence/application/000-inspect_byte_entropy.json</code> (see <code>06-tls.md</code> for
+SHA-256s): app section offsets <code>0x4e000</code> (1 KiB) and <code>0x50c00</code> (7 KiB),
+classified &quot;high&quot;, sitting just past the end of code (~<code>0x52000</code>). Identity
+<strong>unknown</strong> (compressed assets / tables / possible DER trust store).</p>

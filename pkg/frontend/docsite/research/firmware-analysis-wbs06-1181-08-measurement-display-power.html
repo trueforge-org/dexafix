@@ -1,0 +1,82 @@
+<h1 id="subsystem-measurement-display-power-console">Subsystem: measurement, display, power, console</h1>
+<p><strong>Observed</strong> from <code>strings</code> on <code>sections/application.bin</code> unless marked otherwise.</p>
+<h2 id="measurement-weight-only--no-on-device-body-composition-formula-found">Measurement (weight only — no on-device body-composition formula found)</h2>
+<p>Unlike <code>wbs04_2231_stock</code>, this image's strings contain <strong>no</strong> <code>fat_mass=</code>/<code>muscle_mass=</code>/
+<code>bone_mass=</code>/<code>hydration=</code> log line, and <strong>no</strong> <code>calc &lt;sex&gt; &lt;mod_z&gt; &lt;weight&gt; &lt;size&gt; &lt;age&gt; &lt;mode&gt; &lt;version&gt;</code> body-composition shell command (both searched for verbatim and absent). What <em>is</em>
+present is the weight-measurement pipeline itself:</p>
+<ul>
+<li><code>weight_kg[%d]=</code> / <code>weight_kg[%d]=%d.%.3d</code> — per-slot weight storage with 3 decimal places.</li>
+<li><code>LOADCELL HS</code>, <code>bridge_weight</code>/<code>Bridge weight</code>, <code>detect_weight</code>, <code>first_weight_adc=%d</code>,
+<code>[AFFINE] %03.3f kg &lt;-&gt; %.1f adc</code> — a load-cell-based weight pipeline: raw ADC samples are
+converted to kilograms through an affine (linear) calibration mapping, not a bioimpedance
+bridge network.</li>
+<li>Shell/debug commands <code>1: full weight verif</code>, <code>7: corner weight verif</code>,
+<code>[WEIGHTCORNER] Create IE factory weight verif</code>, <code>[WEIGHTCORNER] Del and Create IE factory weight verif</code>, <code>[WEIGHTCORNER] Keep IE factory weight verif</code> — a <strong>per-corner load-cell
+calibration/verification</strong> procedure (consistent with a 4-corner load-cell weighing platform,
+the standard mechanical design for a bathroom scale), distinct from any impedance-based
+composition calibration.</li>
+<li><code>cal_adc_zero:%d, cal_target:%d, cal_adc:%d</code>, <code>CALIB 100 TM</code>, <code>CALIB 150 TM</code>, <code>CALIB  50 TM</code>,
+<code>&quot;calib failed at %d kg&quot;</code>, <code>[CALIB] mem error</code>, <code>CALIBRATION</code> — weight calibration against
+known test masses (100/150/50 kg reference points, &quot;TM&quot; = test mass).</li>
+<li><code>&quot;error getting MCU temp calibration&quot;</code> / <code>&quot;success getting MCU temp calibration&quot;</code> — the scale
+also calibrates against <strong>MCU temperature</strong>, i.e. temperature compensation is part of the
+weight calibration here too, as on <code>wbs04_2231_stock</code>.</li>
+<li><code>{&quot;meastime&quot;:%ld,&quot;measures&quot;:[</code> — a JSON-shaped measurement record is built somewhere in the
+pipeline (ties to the <code>[WS] Json parse Error</code> note in <code>05-network-protocol.md</code>).</li>
+<li>A single <code>muscle</code> string exists in this image with no surrounding <code>fat</code>/<code>bone</code>/<code>hydration</code>
+context found; it was not resolved to a function or a format string in this pass and may be an
+unrelated identifier (e.g. a leftover symbol/constant name) rather than evidence of a hidden
+composition feature — see Open questions.</li>
+</ul>
+<p>This is consistent with <strong>WBS06 (&quot;Withings Body&quot;) being a weight-and-BMI-only scale</strong>: it keeps
+the full load-cell/ADC/temperature calibration machinery (necessary for any precision scale) but
+does not carry the fat/muscle/bone/water computation and reporting code that <code>wbs04_2231_stock</code>
+(&quot;Withings Body Cardio&quot;) has.</p>
+<h2 id="display--screens">Display / screens</h2>
+<ul>
+<li>Two LCD controller drivers are named with an explicit fallback: <code>LCD_ST7567A</code>, <code>LCD_UC1601</code>,
+and <code>&quot;[LCD] fallback to old one uc1601&quot;</code> — the firmware supports (at least) two LCD controller
+ICs and falls back to the UC1601 driver when the newer one's init fails
+(<code>&quot;[LCD] ERROR : lcd_get_display_driver == NULL&quot;</code>, <code>&quot;[LCD] ERROR : lcd_start_cb == NULL&quot;</code>) —
+identical to <code>wbs04_2231_stock</code>.</li>
+<li><code>backlight</code> is a separate subsystem with its own init/release pair and shell commands
+(<code>&quot;init : initialize the backlight system&quot;</code>, <code>&quot;release : uninitialize the backlight system&quot;</code>,
+<code>&quot;[BACKLIGHT] set backlight value to %d&quot;</code>).</li>
+<li><code>&quot;[SCREEN] AnimTask task created&quot;</code> / <code>&quot;[SCREEN] Fail to create AnimTask task&quot;</code> /
+<code>&quot;[SCREEN] Can't create more task !&quot;</code> — screens are driven by a small per-screen animation task
+pool with a fixed capacity; <code>screen_device_setup: display screen id=%d</code> dispatches by numeric
+screen id. <code>POST_SETUP_SCREENS_FINISHED</code> / <code>POST_SETUP_SYNCHRO_DONE</code> mark stages of the
+first-time setup UI flow.</li>
+</ul>
+<h2 id="power">Power</h2>
+<ul>
+<li><code>5: battery charger</code> (a numbered subsystem/test id), <code>charger\tset_param &lt;target%&gt; &lt;hyst%&gt; [mv]</code> — charger has a configurable target/hysteresis percentage and optional millivolt
+override.</li>
+<li><code>CM_ERROR_BATTERY</code> / <code>&quot;[err][CM] Battery too low for update!&quot;</code> — a &quot;CM&quot; (charge manager)
+component blocks firmware updates below a battery threshold, directly relevant to
+<code>04-boot-and-update.md</code>'s update path.</li>
+<li><code>&quot;go in VLLS standby mode for X seconds : &lt;nb_seconds&gt; &lt;button&gt; (0:no it, 1:it)&quot;</code> — <strong>VLLS</strong>
+(Very-Low-Leakage Stop) is an NXP Kinetis Cortex-M power-mode name; this is the strongest single
+clue toward the MCU family (<strong>inferred</strong>, not confirmed by a part-number string), matching
+<code>wbs04_2231_stock</code>'s same finding and corroborating <code>02-memory-and-boot.md</code>'s hypothesis that
+the two models share an MCU part.</li>
+<li><code>standby</code>, <code>standby=ok</code>, <code>standby_delay=%d</code> — shell-controllable standby entry/delay.</li>
+</ul>
+<h2 id="console--uart">Console / UART</h2>
+<ul>
+<li><code>shell&gt;</code> / <code>shell&gt;%s</code> prompt, <code>&quot;*****************UART IS CONNECTED***************&quot;</code> banner —
+a live interactive debug shell exists over UART with a large command surface (Wi-Fi, Bluetooth,
+LCD, backlight, battery, weight calibration, flash cache — effectively every subsystem above has
+a shell command, which is how most of this document's evidence was found).</li>
+<li><code>&quot;back to shell&quot;</code>, argument-error messages (<code>&quot;bad address&quot;</code>, <code>&quot;bad secret&quot;</code>, <code>&quot;bad mac&quot;</code>, …) —
+a shared argument-parsing/error-reporting convention across shell commands, identical wording to
+<code>wbs04_2231_stock</code>.</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Whether the single <code>muscle</code> string is a dead/leftover identifier or evidence of a disabled
+composition code path was not resolved to a specific function or data reference in this pass.</li>
+<li>Exact units/scale of the load-cell ADC-to-kilogram affine mapping (<code>[AFFINE]</code> constants).</li>
+<li>Whether VLLS is corroborated by any other Kinetis-specific peripheral address (no SVD was
+supplied to REA, as with <code>wbs04_2231_stock</code>).</li>
+</ul>

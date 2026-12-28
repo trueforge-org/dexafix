@@ -1,0 +1,50 @@
+<h1 id="bluetooth--wpp-and-iap2--sct01-1401-stock">Bluetooth — WPP and iAP2 — <code>sct01_1401_stock</code></h1>
+<p>Observed from application strings; the BT controller firmware itself is the
+opaque <code>bluetooth</code> section (<code>11-radio-coprocessors.md</code>).</p>
+<h2 id="two-ble-link-protocols-observed">Two BLE link protocols (observed)</h2>
+<p>The Thermo exposes the <strong>Withings WPP</strong> GATT service and, for iOS, the <strong>Apple
+iAP2 (MFi)</strong> accessory protocol — both over the same Broadcom radio.</p>
+<h3 id="wpp-withings-wire-protocol-over-gatt">WPP (Withings wire protocol) over GATT</h3>
+<ul>
+<li>Init / service: <code>bluetooth_wpp_init_cb</code>, <code>add wpp v3 RX/TX char (with CCCD)</code>,
+<code>ble_service_wpp_on_read_request</code>, <code>ble_service_wpp_on_read_done</code>,
+<code>)ble_gatt_restore_cccds: version mismatch</code> — a GATT service with RX/TX
+characteristics and CCCD notifications; <strong>WPP v3</strong>.</li>
+<li>Transport thread (observed <code>[BT_WPP]</code>): <code>Open ok</code> / <code>Close ok</code>, <code>Ready</code> /
+<code>Not ready</code>, <code>Link up</code> / <code>Link down</code>, <code>Device = %d Techno = %d</code>, <code>Link = %d</code>,
+<code>Send: %d</code> / <code>Sent packets %d</code>, <code>Frame too long: %d</code>, <code>rxpacket no mem !</code>,
+<code>skip packet, not ready</code>, <code>Continue/Stop thread</code>, <code>Thread killed</code>.</li>
+<li>GATT/host plumbing: <code>Attempt to set a length larger than the MTU of the link</code>,
+<code>[HCI] request rand. addr, but not supported !?</code>.</li>
+</ul>
+<p><code>Techno = %d</code> and <code>[BT_WPP] Iap ...</code> lines show the same WPP transport can run
+over either plain BLE or the iAP link (<code>Techno</code> selects the bearer) — <strong>inferred</strong>.</p>
+<h3 id="iap2-apple-mfi">iAP2 (Apple MFi)</h3>
+<ul>
+<li>Task/driver: <code>iAP2_Task</code>, <code>[iAP][ERROR] Cannot create IAP Task</code>,
+<code>[IAP] IAP Firmware Version : %i</code>, <code>[IAP] IAP Hardware Version : %i</code>,
+<code>[IAP] Product Firmware Version : %s</code>, <code>[IAP] Product Hardware Version : %s</code>,
+<code>iAP version %d</code>, <code>[iAP][ERROR] Transport not found</code>.</li>
+<li>MFi authentication: <code>Accessory_rf_certification</code>,
+<code>[IAP][ERROR] probleme d'envoi du certificat</code> (French: &quot;problem sending the
+certificate&quot;) — the Apple MFi auth coprocessor certificate exchange.</li>
+<li>WPP-over-iAP bridge: <code>[BT_WPP] Iap init/failed/link up/link down</code>.</li>
+</ul>
+<p><strong>Inferred</strong>: on iOS the Withings app reaches the Thermo through iAP2 (MFi) and
+tunnels WPP frames; on Android/other it uses the plain BLE WPP GATT service.</p>
+<h2 id="command-dispatcher">Command dispatcher</h2>
+<p>A WPP command dispatcher clearly exists (RX characteristic → parse → act), but
+with <strong>no symbols</strong> the individual <code>WPP_CMD_*</code> opcodes are not enumerable from
+strings in this image (unlike some scale images). The dispatcher function(s) are
+among the unnamed <code>FUN_*</code> reachable from <code>bluetooth_wpp_init_cb</code> /
+<code>ble_service_wpp_on_read_request</code> — left to per-function pseudocode. <strong>Observed</strong>
+that a WPP v3 RX/TX + CCCD service exists; the opcode table is <strong>unknown</strong> here.</p>
+<h2 id="setup-over-bt">Setup over BT</h2>
+<p><code>device_setup btconnect &lt;reason&gt;</code> (reasons: <code>user_request=0x01, device_request=0x02, firmware_update=0x03</code>) and <code>device_setup listen</code> show the
+device can be provisioned over BT as well as Wi-Fi (<code>08-wifi-setup.md</code>).</p>
+<h2 id="unknowns">Unknowns</h2>
+<ul>
+<li>The WPP v3 opcode/command table (no symbols, no opcode strings).</li>
+<li>iAP2 message IDs handled.</li>
+<li>The MFi auth coprocessor part.</li>
+</ul>

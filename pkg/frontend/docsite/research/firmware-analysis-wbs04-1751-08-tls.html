@@ -1,0 +1,61 @@
+<h1 id="08--tls--x509-stack">08 — TLS / X.509 stack</h1>
+<p>This is the most significant <strong>difference from the v2231 baseline</strong>. App addresses
+= file offset + 0x4000; cipher/OID strings <strong>observed</strong>, negotiated behaviour
+<strong>inferred</strong>.</p>
+<h2 id="what-is-in-v1751-observed">What is in v1751 (observed)</h2>
+<p>A classic <strong>RSA/ECDSA X.509</strong> TLS stack with an mbedTLS-style ciphersuite naming:</p>
+<ul>
+<li>Offered/supported ciphersuites (@app 0x7d8af–0x7d90c):
+<ul>
+<li><code>TLS-RSA-WITH-AES-128-CBC-SHA256</code></li>
+<li><code>TLS-RSA-WITH-AES-256-CBC-SHA256</code></li>
+<li><code>TLS-RSA-WITH-AES-128-CBC-SHA</code></li>
+<li><code>TLS-RSA-WITH-AES-256-CBC-SHA</code></li>
+</ul>
+</li>
+<li>A full X.509 signature-algorithm / OID table (@0x7d243–0x7d631):
+<code>rsaEncryption</code>, <code>md5WithRSAEncryption</code>, <code>sha-1/224/256/384/512WithRSAEncryption</code>,
+<code>ecdsa-with-SHA1/224/256/384/512</code>, digest OIDs <code>id-md5/sha1/sha224/256/384/512</code>,
+name OIDs <code>id-at-commonName / countryName / organizationName</code>.</li>
+<li>Verification hooks: <code>ERROR : Certificate invalid</code> (@0x75875), <code>ERROR : Certificate permissions invalid</code> (@0x75891), <code>verify</code> / <code>reverify</code> (@0x78b62).</li>
+<li>Key handling: <code>[WITHINGS] swap rsa keys</code> (@0x7bf8f), <code>pubkey=</code> (@0x78420),
+<code>[WSLIB] Cannot get server public key in DBLIB</code> (@0x7be8d), <code>[WSLIB] Load key failed</code>. The connect error code is <code>WSLIB_CURLE_SSL_CONNECT_ERROR</code> (@0x7bd11) —
+a <strong>curl-style</strong> error namespace.</li>
+</ul>
+<p><strong>No Ed25519 / X25519 / curve-25519 string exists anywhere in the image</strong>
+(confirmed by exhaustive string search). The only elliptic references are the
+ECDSA OID table entries.</p>
+<h2 id="what-it-means-inferred">What it means (inferred)</h2>
+<ul>
+<li>The v1751 server-authentication path is <strong>RSA-based</strong>: the scale fetches/holds
+the Withings <strong>server public key</strong> in DBLIB/external flash (&quot;Cannot get server
+public key in DBLIB&quot;, &quot;swap rsa keys&quot;, endpoint <code>v2/certificate</code>) rather than
+carrying a single compiled-in CA cert. The RSA/ECDSA OID table is consistent
+with parsing a conventional X.509 certificate.</li>
+<li>DexaFix's <code>docs/developer/31-stock-tls-verification.md</code> analysed WBS04 at
+<strong>v2231</strong> and found an <strong>Ed25519-only</strong> ClientHello verifying against a single
+compiled-in, self-issued Ed25519 <strong>model CA</strong> (~230-byte DER). <strong>This v1751
+image has none of that</strong> — so <strong>Withings migrated WBS04's TLS from an RSA/ECDSA
+X.509 path (v1751) to the Ed25519 model-CA scheme (v2231)</strong> at some point between
+these versions. This should be factored into any TLS-interoperability plan for
+older-firmware WBS04 units.</li>
+</ul>
+<h2 id="caveats--limits">Caveats / limits</h2>
+<ul>
+<li>The X.509 OID/name table is a <strong>library table</strong>; its presence proves the parser
+<em>can</em> handle those algorithms, not which the server presents. The <strong>ciphersuite</strong>
+strings (<code>TLS-RSA-WITH-AES-*</code>) are the concrete offered suites and are the
+stronger evidence that the actual path is RSA + AES-CBC.</li>
+<li>The verifier's inner checks (hostname/SAN, validity dates, chain depth) were
+<strong>not traced</strong> (stripped, literal-pool string refs not retained) — <strong>unknown</strong>.</li>
+<li>Record-buffer sizes were <strong>not measured</strong> here (the v2231 doc found ~800-byte
+caps; not re-derived for v1751) — <strong>unknown</strong>.</li>
+</ul>
+<h2 id="key--certificate-material">Key / certificate material</h2>
+<p>Per the brief, any key/cert is recorded as <strong>kind + offset + SHA-256 only</strong>. A DER
+scan of <code>sections/application.bin</code> for ASN.1 <code>30 82</code> SEQUENCE headers found <strong>5
+coincidental matches, none a valid certificate</strong> (declared lengths exceed the
+section or are code bytes). <strong>No embedded X.509 certificate, CA or private/public
+key was found in the image.</strong> The server public key appears to be provisioned at
+runtime into DBLIB/external flash (not present in this static image), so there is
+nothing to hash. (observed absence.)</p>

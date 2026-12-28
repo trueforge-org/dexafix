@@ -1,0 +1,197 @@
+<h1 id="01--the-fpkg-container">01 — The <code>fpkg</code> container</h1>
+<p><code>fpkg</code> is Withings' signed firmware-package wrapper. The parser/producer is
+<code>usr/lib/libfpkg.so</code> (65 decompiled functions in
+<code>elf-decompiled/libfpkg.so/functions/</code>). The field names below are the literal
+format strings inside that library (observed):</p>
+<pre><code>[FPKG] magic = &lt;%s&gt;          [FPKG] digest type = %d
+[FPKG] product = &lt;%s&gt;        [FPKG] digest size = %d
+[FPKG] firmware type = %d    [FPKG] sig type = %d
+[FPKG] firmware version = %d [FPKG] sig len = %d
+[FPKG] fw size = %d          [FPKG] firmware offset = %d
+</code></pre>
+<h2 id="header-of-this-image-offset-0">Header of this image (offset 0)</h2>
+<p>First 34 bytes, observed:</p>
+<pre><code>00000000  66 70 6b 67 06 57 42 50 30 32 00 01 a8 00 00 00   fpkg.WBP02......
+00000010  00 30 ea 01 01 14 00 00 00 01 80 00 00 00 31 18
+00000020  10 06 ...                                          &lt;- UBIFS at 0x1E
+</code></pre>
+<p>Decoded (field order from <code>fpkg_read@0x11b54</code>; semantics observed where the value
+is unambiguous, otherwise inferred):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Off</th>
+<th>Bytes</th>
+<th>Field</th>
+<th>Value</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x00</td>
+<td><code>66 70 6b 67</code></td>
+<td>magic</td>
+<td><code>&quot;fpkg&quot;</code></td>
+<td>observed; <code>memcmp</code> against <code>fpkg</code> in <code>fpkg_read</code>; mismatch → error <code>0xfffffffb</code></td>
+</tr>
+<tr>
+<td>0x04</td>
+<td><code>06</code></td>
+<td>product-string length</td>
+<td>6</td>
+<td>inferred (length-prefixed string: 5 chars + NUL)</td>
+</tr>
+<tr>
+<td>0x05</td>
+<td><code>57 42 50 30 32 00</code></td>
+<td>product</td>
+<td><code>&quot;WBP02&quot;</code></td>
+<td>observed</td>
+</tr>
+<tr>
+<td>0x0B</td>
+<td><code>01</code></td>
+<td>firmware type</td>
+<td>1</td>
+<td>observed (one byte at struct +0x10)</td>
+</tr>
+<tr>
+<td>0x0C</td>
+<td><code>a8 00 00 00</code></td>
+<td>firmware version</td>
+<td><strong>168</strong> (LE)</td>
+<td>observed — matches file name and <code>/etc/issue</code></td>
+</tr>
+<tr>
+<td>0x10</td>
+<td><code>00 30 ea 01</code></td>
+<td>fw size</td>
+<td>0x01ea3000 = 32,125,440</td>
+<td>inferred (whole-image size, erase-block padded; file is 32,125,106)</td>
+</tr>
+<tr>
+<td>0x14</td>
+<td><code>01 14 00 00 00 01 80 00 00 00</code></td>
+<td>type/digest/offset descriptors</td>
+<td>—</td>
+<td>inferred; includes digest type/size and the firmware offset</td>
+</tr>
+<tr>
+<td>0x1E</td>
+<td><code>31 18 10 06 …</code></td>
+<td><strong>payload (UBIFS)</strong></td>
+<td>—</td>
+<td>observed — the <code>firmware offset</code> points here</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>fpkg_type2str@0x13740</code> maps firmware types 1–4 to names; the recovered type
+strings include <strong><code>bootloader1</code></strong> and <strong><code>bootloader2</code></strong> (and firmware). (observed)</p>
+<h2 id="digest-and-signature-trailer">Digest and signature (trailer)</h2>
+<p>The 128-byte RSA signature cannot fit in the 30-byte prefix, so the digest and
+signature are stored as a <strong>trailer at EOF</strong>, after a run of 0xFF flash padding
+(observed): the last <strong>148 bytes</strong> are non-padding.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Region</th>
+<th>Offset</th>
+<th>Length</th>
+<th>Kind</th>
+<th>SHA-256 of the bytes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SHA-1 digest</td>
+<td>0x01EA2EDE (32,124,958)</td>
+<td>20</td>
+<td>package digest</td>
+<td><code>0504d19d41fda596eeb7d19f60b5cc3c39c24b0cda2cc4f7aaf91b5689d680a2</code></td>
+</tr>
+<tr>
+<td>RSA signature</td>
+<td>0x01EA2EF2 (32,124,978)</td>
+<td>128</td>
+<td>RSA-1024 signature</td>
+<td><code>11267891936945bcb670c052c74081f442cb6391093f54180a540c716a7cc435</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Verification path (observed in <code>libfpkg.so</code>): <code>SHA1_Init/Update/Final</code> over the
+package → <code>RSA_verify</code> with a public key parsed by <code>PEM_read_RSA_PUBKEY</code>. The
+device's verification key is <code>/etc/pubkey.pem</code> (<code>-----BEGIN PUBLIC KEY-----</code>, RSA,
+272 bytes; <strong>kind + SHA-256 only</strong>: <code>16b1c77e89d46a47827a8ff73ec0ef67f43ea27ab331797ea88145bc73543a7a</code>).
+Messages <code>Signature matches !</code> / <code>Signature does not match</code> confirm the check.
+The 128-byte signature ⇒ <strong>1024-bit RSA</strong>, matching the 272-byte public key.</p>
+<h2 id="whole-image-byte-map">Whole-image byte map</h2>
+<p>The 32 MB file is <strong>one outer <code>fpkg</code> + one UBIFS rootfs</strong>. The other <code>uimage</code>/<code>fpkg</code>
+magic hits in <code>evidence/signatures.json</code> are <strong>regular files stored (uncompressed)
+inside the UBIFS</strong>, kept so the device can re-flash its own boot chain — not
+separate partitions. Confirmed by matching sizes to rootfs files:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Signature-map offset</th>
+<th>Marker</th>
+<th>ih_size</th>
+<th>Matching rootfs file</th>
+<th>Size</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x0</td>
+<td>fpkg <code>WBP02</code></td>
+<td>—</td>
+<td>(the image itself)</td>
+<td>—</td>
+<td>outer container</td>
+</tr>
+<tr>
+<td>0x1E</td>
+<td>UBIFS SB</td>
+<td>—</td>
+<td><code>extracted/ubi/</code></td>
+<td>—</td>
+<td>root filesystem (LEB 0x1F000)</td>
+</tr>
+<tr>
+<td>0x2AC52F</td>
+<td>uImage &quot;U-Boot 2013.10&quot;</td>
+<td>343,468</td>
+<td><code>usr/share/u-boot_wbp02-17.img</code></td>
+<td>343,532</td>
+<td>U-Boot bootloader image</td>
+</tr>
+<tr>
+<td>0x60D1AF</td>
+<td>uImage &quot;…6.3.6&quot;</td>
+<td>3,814,320</td>
+<td><code>usr/bin/gc6500-fw.img</code></td>
+<td>3,814,384</td>
+<td>GC6500 camera-SoC firmware</td>
+</tr>
+<tr>
+<td>0x18BE95E</td>
+<td>uImage &quot;Linux-3.14.0&quot;</td>
+<td>3,364,637</td>
+<td><code>./uImage</code></td>
+<td>3,364,701</td>
+<td>Linux kernel (gzip payload)</td>
+</tr>
+<tr>
+<td>0x97CFD7</td>
+<td>uImage &quot;…6.3.6&quot;</td>
+<td>33,804</td>
+<td>(camera/MCU aux blob)</td>
+<td>—</td>
+<td>inferred aux image</td>
+</tr>
+</tbody>
+</table></div>
+<p>(<code>STM32_fw.bin</code>, 10,004 bytes, is the STM32 MCU firmware, carried for <code>mcud</code> to flash.)</p>
+<p><code>squashfs_le</code>/<code>cramfs_le</code>/<code>jffs2_node</code>/<code>lzop</code> hits in the map are false positives
+(the UBIFS note already flags <code>hsqs</code>); the rootfs is UBIFS, not JFFS2/SquashFS.</p>

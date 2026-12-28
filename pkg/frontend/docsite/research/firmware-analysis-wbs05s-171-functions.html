@@ -1,0 +1,215 @@
+<h1 id="function-inventory">Function inventory</h1>
+<p>Status: <strong>observed</strong> counts/addresses/sizes, from
+<code>decompiled/&lt;section&gt;/decompile-index.json</code>; <strong>purpose columns are
+inferred or unknown</strong>, as marked. No function in any of the three code
+sections carries an original symbol — Ghidra's auto-analysis found only
+unnamed <code>FUN_&lt;addr&gt;</code> entries (and the two reset handlers it could name
+<code>entry</code> by matching the seeded entry point, see <code>02-memory-and-boot.md</code>).
+<strong>Do not read &quot;grouped&quot; below as &quot;every function in this range does X&quot;</strong> —
+it means &quot;this range contains no functions with resolvable identity beyond
+what's stated; representative samples were spot-checked where noted.&quot;</p>
+<p>Per the brief, large ranges are grouped rather than listed one row per
+function; the full one-row-per-function data (address, exact size, SHA-256
+of its pseudocode) is in each section's own <code>decompile-index.json</code>, not
+duplicated here.</p>
+<h2 id="coverage-summary-all-three-code-bearing-sections">Coverage summary (all three code-bearing sections)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Functions (Ghidra-recognised)</th>
+<th>Address range covered</th>
+<th>Section's real end</th>
+<th>Uncovered tail</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>application</code></td>
+<td>2,416</td>
+<td><code>0x8004630</code>–<code>0x805e100</code></td>
+<td><code>0x8075a80</code></td>
+<td>~94 KiB (see <code>02-memory-and-boot.md</code>, &quot;coverage gap&quot;)</td>
+</tr>
+<tr>
+<td><code>bootloader</code></td>
+<td>136 real + 7 <code>EXTERNAL:</code> stubs into RAM (<code>0x20000078</code> etc., not code in this image)</td>
+<td><code>0x8000198</code>–<code>0x8002d08</code></td>
+<td><code>0x8004000</code></td>
+<td>~5 KiB</td>
+</tr>
+<tr>
+<td><code>wifi</code></td>
+<td>1,531</td>
+<td><code>0x21d0</code>–<code>0x5efda</code></td>
+<td><code>0x6ad14</code></td>
+<td>~11 KiB</td>
+</tr>
+<tr>
+<td><code>bluetooth</code></td>
+<td>0 (no <code>decompiled/bluetooth/</code>, expected — vendor radio config/patch blob, not code; see <code>01-container.md</code>/<code>02-memory-and-boot.md</code>)</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+</tr>
+</tbody>
+</table></div>
+<p>Decompile-journal status (<code>decompile-journal.jsonl</code>, one line per attempted
+function plus one header line):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Journal rows (excl. header)</th>
+<th>Written (success)</th>
+<th>Non-written</th>
+<th>Detail</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>application</code></td>
+<td>2,416</td>
+<td>2,415</td>
+<td>1</td>
+<td>status unexamined in this pass beyond counting (one row carries no <code>status: written</code>; not individually triaged here)</td>
+</tr>
+<tr>
+<td><code>bootloader</code></td>
+<td>143</td>
+<td>136</td>
+<td>7</td>
+<td>all 7 are <code>status: external</code> — <code>EXTERNAL:0x1</code>…<code>0x7</code>, <code>&lt;EXTERNAL&gt;::EXT_FUN_*</code> targets in the RAM range <code>0x20000078</code>–<code>0x200002xx</code>; these are thunk targets Ghidra could not resolve into this image's own code (expected, not failures: <code>01-container.md</code>/<code>02</code> note the bootloader calls into RAM at points — e.g. a reset trampoline into the application)</td>
+</tr>
+<tr>
+<td><code>wifi</code></td>
+<td>1,531</td>
+<td>1,530</td>
+<td>1</td>
+<td>one genuine decompiler failure: <code>0x200e0</code> (<code>FUN_000200e0</code>), non-contiguous body (<code>0x200e0</code>–<code>0x20341</code> + <code>0x20348</code>–<code>0x2039f</code>), <code>failure.code: execution_failure</code>, message starts <code>&quot;Ghidra decompilation failed: Low-level Error: Bad instruction count exceeded: ... No pcode could be generated at address: r0x008477f0. The effective native decompiler payload allowance is 50 MiB...&quot;</code> — a genuine decompiler resource limit, not a data/code misclassification this task could resolve without re-running analysis</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="application--grouped-by-4-kib-window-observed-function-counts-per-window"><code>application</code> — grouped by 4 KiB window (observed function counts per window)</h2>
+<p>The lower ~372 KiB (<code>0x8004000</code>–<code>0x805e100</code>) is covered; everything above
+<code>0x805e100</code> has zero Ghidra-recognised functions (see
+<code>02-memory-and-boot.md</code>).</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Window</th>
+<th>Functions</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x8004000</code>–<code>0x8004fff</code></td>
+<td>5</td>
+<td>includes the reset handler <code>entry</code> @ <code>0x801010c</code> (see <code>02-memory-and-boot.md</code>) and <code>FUN_08004630</code> @ <code>0x8004630</code>, a <code>memchr</code>-shaped byte-search loop (spot-checked; <strong>inferred</strong> libc-style primitive, no symbol)</td>
+</tr>
+<tr>
+<td><code>0x8005000</code>–<code>0x800ffff</code></td>
+<td>142</td>
+<td>small (median ~51 bytes), mostly ≤500-byte helper routines; <strong>unknown</strong> purpose beyond &quot;runtime-support-sized&quot; without per-function tracing</td>
+</tr>
+<tr>
+<td><code>0x8010000</code>–<code>0x801ffff</code></td>
+<td>326</td>
+<td>same character as above</td>
+</tr>
+<tr>
+<td><code>0x8020000</code>–<code>0x802ffff</code></td>
+<td>310</td>
+<td>same character as above</td>
+</tr>
+<tr>
+<td><code>0x8030000</code>–<code>0x803ffff</code></td>
+<td>237</td>
+<td>same character as above</td>
+</tr>
+<tr>
+<td><code>0x8040000</code>–<code>0x804ffff</code></td>
+<td>230</td>
+<td>same character as above</td>
+</tr>
+<tr>
+<td><code>0x8050000</code>–<code>0x805dfff</code></td>
+<td>1,166</td>
+<td>denser cluster (up to 99 functions in one 4 KiB window, e.g. <code>0x805c000</code>–<code>0x805cfff</code>); <strong>unknown</strong> which subsystem this is, since no string cluster used elsewhere in this report's docs 04–11 falls in this address range — it precedes, but is distinct from, the string-only (undecompiled) cloud/Wi-Fi/BLE/display code described from <code>0x8063000</code> up</td>
+</tr>
+<tr>
+<td><code>0x805e000</code>–<code>0x805e100</code></td>
+<td>4</td>
+<td>the last functions before the coverage gap begins</td>
+</tr>
+<tr>
+<td><em>(gap, no functions)</em> <code>0x805e100</code>–<code>0x8075a80</code></td>
+<td>0</td>
+<td>contains, by string evidence only, the Wi-Fi host driver, BLE/HCI stack, Withings cloud protocol, TLS/picotls, measurement and display code described in <code>06</code>–<code>10</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Across the whole section: 2,416 functions, sizes from 1 to 1,345 bytes
+(median 51, mean 95.3); 442 functions are ≤16 bytes (thunk/trampoline-sized)
+and 69 exceed 500 bytes. No function name, library identity, or call-graph
+edge was established for any of them beyond the one spot-checked <code>memchr</code>-
+shaped routine and the two reset handlers — this task did not attempt to
+name the remaining ~2,410 functions individually; doing so would need
+either symbol recovery against a known libc/RTOS build, or substantially
+more decompiled-function reading than this pass performed.</p>
+<h2 id="bootloader--grouped-by-4-kib-window"><code>bootloader</code> — grouped by 4 KiB window</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Window</th>
+<th>Functions</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x8000000</code>–<code>0x8000fff</code></td>
+<td>33</td>
+<td>includes the reset handler <code>entry</code> @ <code>0x8000918</code> (full body quoted in <code>02-memory-and-boot.md</code>)</td>
+</tr>
+<tr>
+<td><code>0x8001000</code>–<code>0x8001fff</code></td>
+<td>31</td>
+<td>unnamed helpers</td>
+</tr>
+<tr>
+<td><code>0x8002000</code>–<code>0x8002d08</code></td>
+<td>72</td>
+<td>unnamed helpers; the section's actual flash/CRC/update logic (strings quoted in <code>04-boot-and-firmware-update.md</code>) lives <strong>above</strong> <code>0x8002d08</code>, in the uncovered tail</td>
+</tr>
+<tr>
+<td><em>(gap)</em> <code>0x8002d08</code>–<code>0x8004000</code></td>
+<td>0</td>
+<td>the firmware-update state machine, by string evidence</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="wifi--grouped-by-4-kib-window-abbreviated-see-the-index-for-the-full-map"><code>wifi</code> — grouped by 4 KiB window (abbreviated; see the index for the full map)</h2>
+<p>Covered range <code>0x21d0</code>–<code>0x5efda</code> is dense and fairly even (mostly 10–65
+functions per 4 KiB window, with a few denser clusters at <code>0x2a000</code>
+(42), <code>0x30000</code>–<code>0x32000</code> (54/34/61) and <code>0x3a000</code>–<code>0x3b000</code> (65/54)).
+This section's own identity string
+(<code>&quot;43430a1-roml/sdio-g-pool-…Version: 7.45.96_TOB…&quot;</code>, see <code>06-wifi.md</code>)
+sits at <code>0x6ab3a</code>, in this section's uncovered tail
+(<code>0x5efda</code>–<code>0x6ad14</code>), so even the radio firmware's self-reported version
+banner is outside what Ghidra turned into functions. The single genuine
+decompile failure is at <code>0x200e0</code> (see the journal table above). No
+function name or purpose beyond &quot;unnamed, BCM43430A1 radio-firmware
+routine&quot; was established for any of the 1,531 functions in this pass.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li><em>Unknown</em>: which, if any, of the 2,416 <code>application</code> functions correspond
+to named WICED/<code>mhd_wifi_*</code>, <code>WsLib_*</code>, picotls, or screen-state-machine
+entry points described in <code>06</code>–<code>10</code> — none of those names' call sites are
+decompiled, so no address could be attributed to them in this pass.</li>
+<li><em>Unknown</em>: whether the dense <code>0x8050000</code>–<code>0x805dfff</code> cluster in
+<code>application</code> (1,166 functions) is itself one coherent subsystem (e.g.
+a statically-linked library) or several; this task did not sample enough
+individual functions there to tell.</li>
+</ul>

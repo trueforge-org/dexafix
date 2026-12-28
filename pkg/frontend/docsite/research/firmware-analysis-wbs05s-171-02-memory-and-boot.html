@@ -1,0 +1,244 @@
+<h1 id="memory-map-and-boot-path">Memory map and boot path</h1>
+<p>Status: mixed observed/inferred, marked per claim.</p>
+<h2 id="cpu-isa-load-base--application">CPU, ISA, load base — <code>application</code></h2>
+<p><strong>Observed</strong> (<code>evidence/application/003-inspect_firmware_vector_table.json</code>,
+and by hand-reading the first 0x70 bytes of <code>sections/application.bin</code>):</p>
+<ul>
+<li><code>architecture</code>: <code>armv7e-m</code> (Ghidra's raw-binary loader decoded it as
+<code>ARM:LE:32:Cortex</code> in Thumb state — the tool's own limitation note says it
+&quot;does not refuse instructions that this profile lacks&quot;, so this is the
+caller-supplied profile, not an independently derived ISA; it is however
+<em>consistent</em> with every observed instruction and with the STM32 peripheral
+strings/addresses below).</li>
+<li><code>base_address</code>: <code>0x8004000</code> (the application does not start at <code>0x0</code>; this
+matches the container's <code>app.start</code> field <em>plus the vendor's own flash
+offset</em>, i.e. the images are built to run from a fixed flash address, not
+position-independent).</li>
+<li><code>initial_stack_pointer</code> (vector[0]): <code>0x20030000</code>.</li>
+<li><code>reset_code_address</code> (vector[1], Thumb bit stripped): <code>0x801010c</code>. The raw
+word at file offset <code>0x6c</code> (= load address <code>0x8004000+0x6c</code>, vector[1]) is
+<code>0x0801010d</code> (odd — Thumb bit set), confirmed by hand from the raw bytes.</li>
+<li><code>vtor_aligned</code>: true; <code>examined_entries</code>: 256 (first 1024 bytes only —
+the tool does not interpret anything past the first 256-entry table).</li>
+<li><code>active_arm_entry_count</code>: 220 of 256 slots non-zero; 33 &quot;anomalies&quot; are
+flagged by the vector-table tool but not itemised in the summary view used
+here — <strong>unknown</strong> in detail without pulling the full (non-summary) vector
+dump, which this task did not do.</li>
+<li>The decompiled <strong>reset handler is at <code>0x801010c</code></strong> itself
+(<code>decompiled/application/functions/0x801010c.c</code>, named <code>entry</code> by Ghidra
+because it matches the seeded entry point). It is long (continues past
+what is reproduced in the excerpt below) and ends with a sequence of calls
+into <code>thunk_FUN_0802604c</code>, <code>FUN_080581cc</code> (twice, on two different data
+pointers), three calls into <code>FUN_08056fe6</code> (an init routine taking small
+integer flags — looks like a staged subsystem bring-up, consistent with
+&quot;init driver A, then B, then C&quot; patterns), a call into
+<code>FUN_0805b6d4</code> with seven arguments including a <code>0x900</code>-byte-sized
+parameter (plausibly a buffer/stack size for a thread or heap region —
+<strong>inferred</strong>, not confirmed), then <code>FUN_0803de6c</code> and finally
+<code>FUN_0804d604</code>. None of these eight callees carry any debug symbol; their
+purpose is <strong>unknown</strong> beyond &quot;boot-time subsystem init calls&quot; without
+deeper analysis this task did not perform.</li>
+</ul>
+<p><strong>RAM note</strong>: <code>0x20030000</code> as the initial stack pointer, combined with STM32
+peripheral addresses observed in MMIO evidence (<code>0x402e0000</code>, <code>0x40310000</code>,
+both in the <code>cortex_m_peripheral</code> region per
+<code>evidence/application/004-inspect_firmware_mmio.json</code>), is <strong>inferred</strong> to
+point at an STM32 part with SRAM ending near <code>0x20030000</code> (i.e. ~192 KiB of
+SRAM below that address) and an APB/AHB peripheral bus in the
+<code>0x4000 0000</code>–<code>0x5FFF FFFF</code> Cortex-M peripheral region — standard for an
+STM32L4/F4-class device. <strong>Unknown</strong>: the exact STM32 part number; this task
+did not attempt to resolve <code>0x402e0000</code>/<code>0x40310000</code> to specific named
+peripherals (RCC, QUADSPI, …) because no SVD/peripheral profile was supplied
+to the MMIO tool (<code>&quot;svd_xml profile was supplied: false&quot;</code> is implied by the
+absence of <code>peripheral_name</code> on every access record it returned).</p>
+<h2 id="cpu-isa-load-base--bootloader">CPU, ISA, load base — <code>bootloader</code></h2>
+<p><strong>Observed</strong>: same <code>armv7e-m</code> profile, <code>base_address: 0x8000000</code>,
+<code>initial_stack_pointer: 0x20030000</code> (identical SRAM top to the application —
+consistent with both images running on the same physical MCU, the
+bootloader simply occupying flash below the application), <code>reset_code_address: 0x8000918</code>. The bootloader's reset handler <strong>is</strong> in the decompiled set,
+named <code>entry</code> (<code>decompiled/bootloader/functions/0x8000918.c</code>):</p>
+<pre><code class="language-c">undefined1 * entry(void)
+{
+  undefined1 uStack00000000;
+  *DAT_08000950 = 0;
+  enableIRQinterrupts();
+  FUN_08000b74();
+  FUN_080005dc();
+  FUN_08000afc();
+  FUN_08000b20();
+  FUN_08000fdc();
+  FUN_08000a0c();
+  FUN_0800069c();
+  return &amp;uStack00000000;
+}
+</code></pre>
+<p>This is a textbook CMSIS/ChibiOS-style Reset_Handler: clear one flag word
+(<code>*DAT_08000950 = 0</code>, <strong>inferred</strong> to be zeroing a status/boot-mode flag,
+not confirmed), unmask IRQs, then a chain of seven init calls — the last of
+which, by convention and by the fact nothing follows it, is almost certainly
+the jump into <code>main()</code> (<strong>inferred</strong>, unconfirmed: none of the seven callees
+carry a name). Flash/CRC/update logic (see below) is <strong>not</strong> among the 136
+functions Ghidra found in this section (see the coverage gap noted under
+&quot;Open questions — coverage gap&quot;, below), so the actual boot-mode decision
+and firmware-update application logic could not be traced function-by-function
+in this pass; it is inferred entirely from strings.</p>
+<h2 id="cpu-isa-load-base--wifi">CPU, ISA, load base — <code>wifi</code></h2>
+<p><strong>Observed, but the tool's own numbers should be read skeptically here</strong>:
+<code>evidence/sections.json</code> reports <code>assumed_variant: armv7-m</code> and
+<code>assumed_base: 0x0</code>, and the vector-table tool reports
+<code>initial_stack_pointer: 0x0</code>, <code>reset_code_address: 0x2258</code>. A stack pointer
+of <code>0x0</code> is not a plausible real boot vector for a running Cortex-M core —
+combined with the section's own strings (<code>'wl%d: Broadcom BCM%s 802.11 Wireless Controller %s (%s)\n'</code>, <code>'43430a1-roml/sdio-g-pool-…Version: 7.45.96_TOB … Ucode Ver: 1043.20736 FWID: 01-cb831533\n'</code>,
+<code>'Broadcom-0.0'</code>), this is <strong>inferred</strong> to be firmware for the <em>separate</em>
+Broadcom <strong>BCM43430A1</strong> Wi-Fi/combo radio chip, loaded into that chip's own
+RAM by the WICED/<code>mhd_*</code> host driver running on the STM32 (see
+<code>04-wifi-and-ble.md</code>), not a directly bootable image at a fixed flash
+address on the main MCU. The &quot;armv7-m&quot; ISA call and &quot;<code>0x0</code>&quot; base in
+<code>sections.json</code> reflect only what the raw-binary loader was told to assume
+when it opened this blob headerlessly — <strong>this task did not independently
+verify the WLAN core's actual ISA</strong> (Broadcom's wlan cores in this chip
+family are commonly an internal ARM Cortex-R4/ARM7TDMI-class CPU with their
+own relocation/trampoline scheme, which this task did not reverse). Treat
+<code>assumed_base</code>/<code>assumed_variant</code> for <code>wifi</code> as <strong>unconfirmed convenience
+values</strong>, not as evidence the section boots like the application/bootloader
+sections do.</p>
+<h2 id="bluetooth--not-a-bootable-image"><code>bluetooth</code> — not a bootable image</h2>
+<p><strong>Observed</strong>: the blob begins with ASCII tags <code>BRCMcfgS</code> (offset 7) and
+<code>BRCMcfgD</code> (offset 80), and contains the string
+<code>'4BCM43436S 26MHz Withings BT5.2 [Version: 1018.1043]'</code> at offset 98 — this
+is a Broadcom &quot;BRCM&quot; configuration/patch structure for a <strong>BCM43436S</strong>
+Bluetooth 5.2 controller, the format Broadcom/Cypress ships as a <code>.hcd</code>-style
+config+patchram blob that a host loads into the BT controller over
+UART/HCI at startup; it is not a standalone Cortex-M firmware image, has no
+vector table of its own, and (per the brief's expectation) has no
+<code>decompiled/bluetooth/</code> directory. Its architecture-candidate scan
+(<code>evidence/bluetooth/002-inspect_firmware_architecture_candidates.json</code>)
+found only a low-confidence Thumb opcode census across the whole blob, which
+the tool itself flags as insufficient evidence of a real M-profile image
+(<code>raw_binary_support.admitted_today: false</code>) — consistent with &quot;not
+independently executable code&quot;, i.e. the hits are coincidental byte
+patterns inside what is mostly binary config/patch data, not a disassembled
+program.</p>
+<h2 id="flash-layout-inferred-from-container-offsets--load-addresses">Flash layout (inferred from container offsets + load addresses)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Region</th>
+<th>Flash address (observed where an app/bl base is known)</th>
+<th>Size</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Bootloader</td>
+<td><code>0x8000000</code>–<code>0x8003FFF</code></td>
+<td>16 KiB</td>
+</tr>
+<tr>
+<td>(gap/reserved)</td>
+<td><code>0x8004000</code> boundary is exactly where <code>application</code> starts</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Application</td>
+<td><code>0x8004000</code>–<code>0x80799FF</code>*</td>
+<td>469.5 KiB (481,728 B)</td>
+</tr>
+<tr>
+<td>—</td>
+<td><em>end address computed as base+size; not independently confirmed by a second vector table or linker-script artifact</em></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<p>The bootloader's own strings make the update story explicit (<strong>observed</strong>,
+<code>evidence/bootloader/…</code>, see <code>strings.md</code> for full addresses):
+<code>[BL] Can't open ext. flash</code>, <code>[BL] Version mismatch (ext.table=%u, bin=%u)</code>,
+<code>[FW] Erasing internal flash: %08x/%08x</code>, <code>[FW] Flashing</code>,
+<code>[FW] INTERNAL FLASH WRITING error</code>, <code>[FW] UPDATE BOOT CRC Failed</code>, and the
+boot-mode names <code>FIRST_BOOT</code>, <code>NORMAL_BOOT</code>, <code>UPDATE_BOOT_1</code>,
+<code>UPDATE_BOOT_2</code>, <code>DEFAULT_BOOT</code>, <code>BOOTHELLO</code>. This describes a classic
+A/B-style updater: a new application image is staged on <strong>external</strong> flash
+(<code>Can't open ext. flash</code> implies a SPI/QSPI external flash chip the
+bootloader also talks to), its version and CRC are checked against the
+internal copy (<code>[CRC] FWBLK%d CRC %s</code>, <code>[CRC] Internal vs FWBLK%d</code>), the
+internal flash is erased and rewritten, and a post-write compare/CRC gate
+(<code>[FW] INTERNAL FLASH COMPARING error</code>, <code>[FW] UPDATE BOOT CRC Failed</code>) must
+pass before the new image is trusted. The boot-mode string set
+(<code>FIRST_BOOT</code>/<code>NORMAL_BOOT</code>/<code>UPDATE_BOOT_1</code>/<code>UPDATE_BOOT_2</code>/<code>DEFAULT_BOOT</code>)
+is <strong>inferred</strong> to be a persisted state machine (most likely itself an entry
+in the <code>DBLIB</code>/flash key-value store described in <code>05-storage-and-flash.md</code>)
+that survives reboots across an update attempt, but this task did not trace
+the actual mode-selection code because it falls in the undiscovered tail of
+the bootloader's function space (see below).</p>
+<p><code>[Withings] Bootloader version : %d</code> and the version-mismatch check both
+corroborate the container's own <code>bl.detail = 8</code> field from <code>01-container.md</code>
+— i.e. &quot;bootloader version 8&quot; is both the container metadata and a value
+this exact bootloader image prints about itself.</p>
+<p>The hard-fault/NMI strings in the bootloader
+(<code>UNHANDLED NMI EXCEPTION</code>, <code>[Hard fault handler: %p]</code>, <code>BFAR = %08x</code>,
+<code>CFSR = %08x</code>, <code>HFSR = %08x</code>, <code>DFSR = %08x</code>, <code>AFSR = %08x</code>, <code>SP   = %08x</code>)
+are the standard Cortex-M fault-register names, which is further (weak,
+corroborating) <strong>observed</strong> evidence this is a genuine Cortex-M core, not
+just a caller-asserted profile.</p>
+<h2 id="open-questions--coverage-gap-important-read-before-trusting-any-no-x-was-found-claim">Open questions — coverage gap (important, read before trusting any &quot;no X was found&quot; claim)</h2>
+<p><strong>Observed</strong>: the centrally-produced Ghidra auto-analysis did not find
+functions across the <em>entire</em> code range of any of the three ARM/Thumb
+sections. The highest-addressed function Ghidra recognised, versus the
+section's real end address:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Highest recognised function</th>
+<th>Section's real end</th>
+<th>Gap</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>application</code></td>
+<td><code>0x805e100</code></td>
+<td><code>0x8075a80</code> (<code>0x8004000+0x759c0</code>... i.e. <code>0x68</code>-relative end of the app payload)</td>
+<td>~94 KiB of the ~470 KiB application never got a Ghidra function</td>
+</tr>
+<tr>
+<td><code>bootloader</code></td>
+<td><code>0x8002d08</code></td>
+<td><code>0x8004000</code></td>
+<td>~5 KiB of the 16 KiB bootloader never got a function</td>
+</tr>
+<tr>
+<td><code>wifi</code></td>
+<td><code>0x5efda</code></td>
+<td><code>0x6ad14</code></td>
+<td>~11 KiB tail never got a function</td>
+</tr>
+</tbody>
+</table></div>
+<p>This was cross-checked two ways: the <code>decompile-index.json</code> function list
+(2416/143*/1531 functions respectively; *136 real + 7 <code>EXTERNAL:</code> stub
+entries into RAM addresses <code>0x20000078</code> etc., which are not code in this
+image at all) and the raw <code>list_procedures</code> evidence both stop at the same
+addresses, so this is Ghidra's own auto-analysis function search giving up,
+not a <code>decompile_all</code> selection limit.</p>
+<p>This matters because essentially every string this task used to ground the
+Withings cloud protocol, the WICED Wi-Fi host driver, TLS/picotls, the BLE
+GATT/SMP code and the on-device screen state machine (<code>04</code>–<code>09</code>) sits in
+<code>application</code> at addresses <strong>above</strong> <code>0x805e100</code> — i.e. <strong>the code that
+implements those subsystems was never decompiled in the central run</strong>, and
+could not be attributed to specific function addresses in this pass. The
+<code>functions.md</code> table for <code>application</code> therefore only covers the lower
+~62% of the section (startup, libc-style primitives, and whatever
+higher-level code Ghidra's linear/recursive sweep did reach before stopping);
+everything this document and <code>04</code>–<code>09</code> say about cloud/Wi-Fi/BLE/display
+<em>behaviour</em> is grounded in <strong>strings and library-identity evidence only</strong>,
+not in decompiled call graphs, and is marked as such throughout.</p>
+<p><em>Unknown</em>: why Ghidra's auto-analysis stopped at those specific addresses in
+all three sections (a plausible, unconfirmed guess is that a large
+data-dominated run — e.g. a string/constant table, a certificate store, or a
+lookup table — sits right at each boundary and defeated the linear sweep's
+resumption into the following code region; this was not independently
+verified, and doing so would require a fresh, targeted disassembly pass the
+brief asks not to re-run in bulk). Resolving it was out of scope for this
+pass.</p>

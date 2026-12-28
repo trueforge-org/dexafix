@@ -1,0 +1,84 @@
+<h1 id="withings-cloud-protocol--sct01-1401-stock">Withings cloud protocol — <code>sct01_1401_stock</code></h1>
+<p>The Thermo talks to the Withings cloud over HTTPS using the same session-based
+protocol family as the scales. All strings <strong>observed</strong> in
+<code>sections/application.bin</code> (<code>strings.md</code>); field semantics <strong>inferred</strong> from the
+templates.</p>
+<h2 id="host-and-transport-observed">Host and transport (observed)</h2>
+<ul>
+<li>Backend host: <strong><code>ws.withings.net</code></strong> (observed string). DNS safety check:
+<code>DNS response for wrong host name</code>, <code>HPE_INVALID_HOST</code>.</li>
+<li>Requests are plain HTTP/1.1 over a TLS socket: <code>GET %s HTTP/1.1</code>, <code>Host: %s</code>,
+<code>HTTP/1.0 %d</code>, <code>invalid HTTP version</code>. See <code>06-tls.md</code> for the TLS layer.</li>
+<li>A connection manager chooses the bearer: <code>[CNLIB] Try to connect via wifi</code>,
+<code>[CNLIB] Connect BT OK/FAILED</code>, <code>[CNLIB] Connect wifi OK</code> — i.e. the cloud
+session can run over Wi-Fi <strong>or</strong> be relayed over BT/iAP2 through a paired phone
+app.</li>
+</ul>
+<h2 id="session--login-observed-templates">Session / login (observed templates)</h2>
+<ul>
+<li>Session start / &quot;once&quot; nonce: <code>[WS] In StartSession, once &lt;%s&gt;</code>,
+<code>[CM] Start Session Failed</code>. The <code>once</code> value is the server-issued nonce used
+to authenticate the session (<strong>inferred</strong>, same role as the scales' <code>/once</code>).</li>
+<li>A keyed challenge request:
+<code>action=get&amp;mac_address=%s&amp;service=%s&amp;challenge=%s&amp;method=sha&amp;keyonly=1</code> —
+a SHA-based challenge/response keyed to the device MAC and a named service
+(<strong>inferred</strong>: this fetches a per-service key or proves possession of the
+device secret).</li>
+<li>Identity material referenced: <code>accountid</code>, <code>accountids</code>, <code>account_secret</code>,
+<code>sensor_id=%s</code>, and the per-unit <code>mfgid</code>.</li>
+</ul>
+<h2 id="datasession-actions-observed">Data/session actions (observed)</h2>
+<p>Query-string templates, all <code>&amp;sessionid=%s</code>:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Template</th>
+<th>Inferred purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>action=create&amp;sessionid=%s&amp;sessionidaccount=%s</code></td>
+<td>open an upload session for an account</td>
+</tr>
+<tr>
+<td><code>action=store&amp;sessionid=%s&amp;source=%d&amp;type=%d&amp;format=%s&amp;data=</code></td>
+<td>store one measurement record</td>
+</tr>
+<tr>
+<td><code>action=batchstore&amp;sessionid=%s&amp;macaddress=%s</code></td>
+<td>batch-upload buffered records</td>
+</tr>
+<tr>
+<td><code>action=fire&amp;sessionid=%s</code></td>
+<td>commit / finalize the session</td>
+</tr>
+<tr>
+<td><code>action=delete&amp;sessionid=%s</code></td>
+<td>drop a session</td>
+</tr>
+<tr>
+<td><code>action=getforthermo&amp;sessionid=%s</code></td>
+<td><strong>Thermo-specific</strong> pull (settings/user roster for the thermometer)</td>
+</tr>
+</tbody>
+</table></div>
+<p>The connection manager (<code>[CM]</code>) buffers records in DBLIB and uploads them:
+<code>[CM] AM stored !</code>, <code>Battery stored !</code>, <code>Bkp stored !</code>, <code>Boot trace stored !</code>,
+<code>RamBkp stored !</code>, <code>[CNLIB] New measures !</code>, <code>[CNLIB] No measure stored don't connect...</code>. So the device stores measurements locally and only connects when it
+has something to send or an update to check.</p>
+<h2 id="relation-to-dexafix">Relation to DexaFix</h2>
+<p>DexaFix's scale support targets the scale models (WBS/WS families); <strong>SCT01 is a
+thermometer and is not a DexaFix-supported model</strong> (<code>04-...</code>/<code>01-container.md</code>).
+The cloud protocol shape is the same family (<code>once</code>, <code>sessionid</code>, create/store/
+fire), but the <code>getforthermo</code> action and the temperature record types are
+product-specific. This image is useful to DexaFix only as a <strong>reference for the
+shared Withings cloud/container conventions</strong>, not as a flashable target.</p>
+<h2 id="unknowns">Unknowns</h2>
+<ul>
+<li>The exact construction of the <code>once</code>/<code>challenge</code> hash (inputs, salt) — named,
+not traced.</li>
+<li>Record <code>type</code>/<code>format</code>/<code>source</code> code values for temperature measurements.</li>
+<li>Whether <code>getforthermo</code> carries a user/household roster (plausible by analogy to
+the scales, but <strong>unknown</strong> here).</li>
+</ul>

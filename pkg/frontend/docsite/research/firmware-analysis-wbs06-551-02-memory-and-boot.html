@@ -1,0 +1,196 @@
+<h1 id="memory-map-and-boot-path--wbs06-v551">Memory map and boot path — WBS06 v551</h1>
+<p>Status: observed/inferred/unknown marked per item. Evidence files cited are
+under <code>evidence/&lt;section&gt;/</code>.</p>
+<h2 id="cpu--isa">CPU / ISA</h2>
+<ul>
+<li><strong>CPU:</strong> ARM Cortex-M, Thumb-2 instruction stream (observed,
+<code>evidence/application/002-inspect_firmware_architecture_candidates.json</code>:
+<code>instruction-signature-census</code> → &quot;Top profile arm-thumb-le (3676 hits)&quot; for
+<code>application</code>, matching the <code>armv7-m</code> variant REA's central pass assumed in
+<code>evidence/sections.json</code>). No ELF/u-Image headers anywhere in the file
+(all four <code>*-header</code> / <code>embedded-elf-census</code> detectors report <code>no_match</code>
+for every section) — this is a <strong>raw, headerless</strong> flash image, consistent
+with the legacy four-section container documented in <code>01-container.md</code>
+being the only structure.</li>
+<li><code>cortex-m-vector-table</code> detector: <strong>matched</strong> for <code>application</code> (1
+candidate, 65,536-byte scan window) and for <code>bootloader</code> (1 candidate,
+full 16,384-byte section). <strong>no_match</strong> for <code>wifi</code> (&quot;No qualifying
+128-byte aligned Cortex-M vector table found&quot;) — see &quot;Wi-Fi/Bluetooth are
+not Cortex-M code the MCU executes&quot; below.</li>
+</ul>
+<h2 id="application-section-the-wbs06-mcu-firmware">Application section (the WBS06 MCU firmware)</h2>
+<ul>
+<li><strong>Load base:</strong> <code>0x4000</code> (observed/confirmed). <code>evidence/sections.json</code>
+assumes this; the vector-table evidence
+(<code>evidence/application/003-inspect_firmware_vector_table.json</code>) confirms it
+independently: <code>vector_table_address: 0x4000</code>, <code>vtor_aligned: true</code>
+(128-byte minimum VTOR alignment holds for <code>0x4000</code>).</li>
+<li><strong>Initial SP (vector slot 0, file offset <code>0x84</code> = <code>0x4000+0x84</code>):</strong>
+<code>0x20010000</code> (observed). This is SRAM — a 64 KiB RAM top
+(<code>0x20000000</code>-based Cortex-M SRAM region, top at <code>+0x10000</code>) is the
+simplest reading, but the exact SRAM size was not independently confirmed
+from MMIO/peripheral evidence (<strong>inferred</strong>, consistent with a part in the
+&quot;WBS06 is a 512 KB [flash] part&quot; class per <code>pkg/yow/patch/legacy.go</code>'s
+<code>defaultFlashLimit = 0x80000</code> comment).</li>
+<li><strong>Reset vector (slot 1, file offset <code>0x88</code>):</strong> raw word <code>0x00016E55</code>
+(Thumb bit set) → reset handler at <strong><code>0x16E54</code></strong>. The vector-table
+evidence's own computed <code>reset_code_address</code> is <code>0x16E54</code> — <strong>matches</strong>.
+Ghidra's own auto-analysis also names the function at <code>0x16E54</code> plain
+<code>entry</code> (the only function in <code>decompile-index.json</code> with a
+human-readable, non-<code>FUN_</code>/non-thunk name besides the <code>&lt;EXTERNAL&gt;</code> stub),
+i.e. Ghidra's own seeded-entry heuristics converge on the same address
+three independent ways (reset vector math, REA's vector-table summary, and
+the symbolicated function name).
+<ul>
+<li>REA's own <code>decompile-index.json</code> limitations note: &quot;Headerless
+raw-binary analysis maps file offset 0 at 0x4000 and seeds the entry
+0x16e54&quot; — this was the <strong>seed</strong>, so it is not independent evidence by
+itself; the computed <code>reset_code_address</code> from the vector-table bytes
+(above) is what actually confirms the seed was correct.</li>
+</ul>
+</li>
+<li><strong>Active vector slots:</strong> <code>arm_entry_count: 256</code>, <code>active_arm_entry_count: 201</code>, <code>anomaly_count: 32</code> (observed,
+<code>003-inspect_firmware_vector_table.json</code>). 201 of 256 possible
+Cortex-M3/M4 exception/IRQ slots hold a plausible handler pointer; the
+other slots and the 32 flagged anomalies were not individually resolved
+here (<strong>unknown</strong> in detail — REA flags only that an anomaly exists per
+slot, e.g. an address outside the mapped window, not what it means).</li>
+<li><strong>Reset-code bounds check (confirmed against <code>legacy.go</code>):</strong> the container
+parser requires <code>0x4000 &lt;= (reset_vector &amp; ~1) &lt; app.size + 0x4000</code>.
+<code>440796 + 0x4000 = 0x6F9DC</code>; <code>0x16E54</code> falls inside <code>[0x4000, 0x6F9DC)</code> —
+<strong>confirmed in range</strong>.</li>
+</ul>
+<h3 id="ramflash-map-as-the-container-and-the-vector-table-imply">RAM/flash map (as the container and the vector table imply)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Region</th>
+<th>Base</th>
+<th>Size</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Internal flash, application image</td>
+<td><code>0x4000</code></td>
+<td>up to <code>defaultFlashLimit = 0x80000</code> (512 KiB) minus <code>0x4000</code></td>
+<td><code>pkg/yow/patch/legacy.go</code> (<code>defaultFlashLimit</code>), container header</td>
+</tr>
+<tr>
+<td>Internal flash, bootloader</td>
+<td>unknown absolute base (section itself is stored at base <code>0x0</code> in the evidence bundle, i.e. analysed standalone) — on the real MCU it occupies the <strong>low</strong> flash region below <code>0x4000</code>, since the application's own vector table starts exactly at <code>0x4000</code> and the reset-vector bound check treats <code>0x4000</code> as the first address the application may legitimately branch into (<strong>inferred</strong>, not independently confirmed from a separate bootloader-relocation table)</td>
+<td>16,384 bytes</td>
+<td><code>evidence/sections.json</code> (<code>assumed_base: 0x0</code> is REA's standalone-analysis convention for a section with no sibling layout info, not a claim about the real SoC map)</td>
+</tr>
+<tr>
+<td>SRAM</td>
+<td><code>0x20000000</code>-class, top used as initial SP <code>0x20010000</code></td>
+<td>≥ 64 KiB (inferred from the SP value only)</td>
+<td>vector table <code>0x84</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The console command strings <code>iflash</code>, <code>mcuflash</code>, <code>get_size : Print the flash size</code>, <code>flash_size=0x%x</code> (application strings, <code>evidence</code> +
+<code>strings.md</code>) show the firmware itself has a debug-console path that prints
+the <strong>real</strong> internal flash size and offsets at runtime; that printed value
+was not captured here (static image only), so the exact flash part size
+beyond the 512 KiB legacy ceiling is <strong>unknown</strong>, not just inferred.</p>
+<h2 id="bootloader-section">Bootloader section</h2>
+<ul>
+<li><strong>Entry / reset vector:</strong> <code>reset_code_address: 0x9D8</code> (observed,
+<code>evidence/bootloader/003-inspect_firmware_vector_table.json</code>), initial SP
+<code>0x20010000</code> — the <strong>same</strong> SP as the application, consistent with the
+bootloader and application sharing one SRAM map and the bootloader simply
+handing off to the application's own vector table after it validates and
+jumps (see &quot;Boot path&quot; below).
+<code>active_arm_entry_count: 92</code>, <code>anomaly_count: 5</code> of 256 vector slots.</li>
+<li><strong>Identity strings</strong> (observed, <code>strings.md</code>): <code>'[Withings] Bootloader version : %d'</code>, <code>'[Withings] Compile info : 2018-11-27 17:51:39+01:00 on laptop-GCO'</code> — the bootloader prints its own build
+date/host at boot, giving an approximate build date (2018-11-27) for this
+bootloader revision (version 4, per the container's <code>detail</code> field and
+<code>pkg/yow/profile/profile.go</code>'s <code>Bootloader: 4</code> for WBS06).</li>
+<li><strong>Update verbs</strong> (observed, strings): <code>'[FLASH FIRMWARE]'</code>, `'UPDATE BOOT
+<ul>
+<li>Erasing internal flash'<code>, </code>'UPDATE BOOT - Flashing firmware'<code>, </code>'UPDATE BOOT - Ready to boot'<code>, and a parallel </code>'GOLD BOOT'<code> path (</code>'GOLD BOOT - Erasing internal flash'<code>/</code>'...Flashing firmware'<code>/</code>'...Ready to boot'<code>) plus </code>'[GET GOLD] Getting firmwares info'<code>, </code>'[GET GOLD] Choosing firmware'<code>, </code>'[GET GOLD] Update boot 1'<code>/</code>'Update
+boot 2'<code>, </code>'[GET GOLD] No gold Update boot 1/2'<code>. This shows (**inferred** from the verb pairing, bootloader pseudocode not individually walked function-by-function in this pass) a **dual-bank / golden-image recovery scheme**: the bootloader can flash a new application from an external-flash staged firmware block (&quot;UPDATE BOOT&quot;), and separately can fall back to a known-good &quot;gold&quot; image reading firmware info from external flash and choosing between two boot banks (&quot;GOLD BOOT&quot;), reading/writing &quot;boot 1&quot; and &quot;boot 2&quot; slots. This mirrors the application-side strings </code>'update
+bootmode <!-- raw HTML omitted -->: set the specified bootmode in bkp'<code>and</code>'update
+test_choice: test which bank would be used in case of update'<code> — the dual bank selection is tracked in a backup/battery-backed register (</code>bkp`),
+not purely in flash content.</li>
+</ul>
+</li>
+<li><code>[GET GOLD] Can't open ext. flash</code> / application's <code>[FWBLK] Can't open ext. flash</code> show the staged firmware blocks for both the MCU application
+update <strong>and</strong> the Wi-Fi firmware block (<code>'[WIFIMFW] Opening flash'</code> /
+<code>'Firmware block %x : CORRUPTED'</code> / <code>'...OK'</code>) live in an <strong>external</strong>
+(SPI, per application string <code>'spiflash'</code>) flash chip, separate from
+internal MCU flash. (observed: strings; <strong>inferred</strong>: the external chip
+is SPI NOR specifically, from the <code>spiflash</code> console-command string and
+<code>'Err open flash'</code>/<code>'Fail to open flash'</code> pairing with <code>spiflash</code>, rather
+than from a bus-level trace.)</li>
+</ul>
+<h2 id="boot-path-inferred-from-the-above-no-live-trace-was-taken--static-only">Boot path (inferred from the above; no live trace was taken — static only)</h2>
+<ol>
+<li>Cortex-M reset vector of the <strong>whole device</strong> points into the
+<strong>bootloader</strong> (flash offset below <code>0x4000</code>); its own reset vector at
+<code>0x9D8</code> runs first.</li>
+<li>The bootloader reads its backup-register bootmode / &quot;gold&quot; selection,
+picks a bank, optionally stages a firmware update from external SPI
+flash into internal flash (<code>'UPDATE BOOT'</code> / <code>'GOLD BOOT'</code> sequences),
+and then jumps to the <strong>application</strong>'s reset vector at <code>0x16E54</code>
+(relocating <code>VTOR</code>/<code>SP</code> to the application's own vector table at
+<code>0x4000</code>, consistent with <code>vtor_aligned: true</code> for the application
+section and the shared initial SP <code>0x20010000</code>).</li>
+<li>The application brings up Wi-Fi (<code>'Init wifi'</code>, <code>'wifi_chip_enable'</code>)
+and Bluetooth (BCM4343A1, see <code>04-bluetooth.md</code>) coprocessors by loading
+their firmware blobs — the <code>wifi</code> and <code>bluetooth</code> container sections —
+into those chips' own RAM over whatever bus connects them (not
+established here; WICED/<code>wwd_*</code> strings point at a standard
+Broadcom WICED SDIO/SPI host interface, <strong>inferred</strong>, not confirmed from
+a bus trace).</li>
+<li>The application itself can later re-run a firmware update in the field:
+strings <code>'[UPDATE] Set boot mode: %d'</code>, <code>'update state: check external flash firmware block status'</code>, <code>'update bootloader_from_external: update internal bootloader with the one in external flash'</code> show the
+<strong>running application</strong> can also stage a new bootloader/application into
+external flash and set the bootmode, for the bootloader to pick up on the
+next reset — this is the OTA update path referenced from the cloud
+protocol (<code>'[WS] FW update needed at &lt;%s&gt;'</code>, see <code>05-cloud-protocol.md</code>).</li>
+</ol>
+<h2 id="wi-fi--bluetooth-sections-are-not-cortex-m-code-the-mcu-executes-directly">Wi-Fi / Bluetooth sections are not Cortex-M code the MCU executes directly</h2>
+<ul>
+<li><strong>Wi-Fi section:</strong> <code>cortex-m-vector-table</code> detector returns <code>no_match</code>
+(&quot;No qualifying 128-byte aligned Cortex-M vector table found&quot;); the raw
+first words (<code>00000000 00002085</code>) are <strong>not</strong> a valid SP/reset pair (SP=0
+is not a legal Cortex-M stack pointer). Combined with the strings evidence
+(<code>wl%d: Broadcom BCM%s 802.11 Wireless Controller</code>, <code>'RTE (%s-%s%s%s) %s on BCM%s r%d @ ...MHz'</code>, and a full Broadcom ucode/ROM
+banner <code>'43430a1-roml/sdio-g-pool-p2p-idsup-idauth-pno-pktfilter- keepalive-aoe-lpc-swdiv-srfast-fuart Version: 7.45.45.17 CRC: 7fde6310 Date: Sun 2016-06-19 22:42:14 PDT Ucode Ver: 1043.2079 FWID: 01-f3ac5915'</code>
+— observed, <code>strings.md</code>), this section is a <strong>Broadcom BCM43430A1 Wi-Fi
+coprocessor RAM-overlay image</strong> (&quot;roml&quot; = ROM+RAM-overlay), dated
+2016-06-19, downloaded by the MCU into the combo chip at bring-up, not
+something the Cortex-M itself branches into. <code>assumed_base: 0x0</code> in
+<code>evidence/sections.json</code> is REA's placeholder for &quot;unknown base&quot;, not an
+asserted real load address; Ghidra's instruction census still recognises
+ARM-Thumb code inside it (the BCM43430A1's own internal CPU is itself an
+ARM core), but there is no meaningful &quot;boot path&quot; for this blob from the
+scale MCU's point of view — it is fed over the WICED host bus, not
+mapped into the MCU's address space.</li>
+<li><strong>Bluetooth section:</strong> 17,405 bytes, only one string recovered
+(<code>' BCM4343A1 UART 26 MHz wlbga_ref'</code>, at offset <code>0x62</code>) — a classic
+Broadcom Bluetooth &quot;patch RAM&quot;/HCD blob naming convention (reference
+design string for a WLBGA-package part on a 26 MHz crystal, loaded over
+UART at bring-up via an <code>hcicmd</code>-style vendor download, consistent with
+the application's own <code>'hcicmd &lt;ogf&gt; &lt;ocf&gt; ...'</code> console command). No
+<code>decompiled/bluetooth/</code> directory exists because this is flagged a
+data/radio blob kind, not disassembled code (confirmed: no
+<code>008-decompile_all.json</code> step in <code>evidence/bluetooth/</code>, unlike the three
+code sections).</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>The bootloader's own absolute flash base and the external SPI flash's
+exact layout (firmware-block IDs, <code>FWBLK_IE_WIFI</code>, backup bootmode
+register address) were not walked function-by-function; this pass
+confirms their <em>existence and names</em> from console strings, not their
+exact offsets.</li>
+<li>Whether the Wi-Fi/Bluetooth blobs are pushed over SDIO, SPI, or a mix
+(WICED supports both) was not independently confirmed; the <code>spiflash</code>
+string belongs to the <em>external storage</em> path, not necessarily the
+Wi-Fi/BT <em>download</em> bus.</li>
+</ul>

@@ -1,0 +1,113 @@
+<h1 id="architecture--sct01-1401-stock">Architecture — <code>sct01_1401_stock</code></h1>
+<p>What the main application is built from, grounded in strings and the decompiled
+inventory. All function names are <code>FUN_&lt;addr&gt;</code> — <strong>there is no symbol table</strong>
+(every decompiled <code>.c</code> carries a <code>FUN_</code>/<code>entry</code> name only), so subsystem
+attribution below comes from <strong>strings</strong>, not symbols. Marked <strong>observed /
+inferred / unknown</strong>.</p>
+<h2 id="product-identity-observed">Product identity (observed)</h2>
+<p><strong>SCT01 = the Withings / Nokia &quot;Thermo&quot; smart temporal thermometer</strong>, internal
+codename <strong>&quot;Tempo&quot;</strong>. Evidence (application strings, <code>strings.md</code>):</p>
+<ul>
+<li><code>appname=SCT01</code>, <code>com.withings.sct01.config</code>, bare <code>SCT01</code>.</li>
+<li><code>com.withings.Tempo</code>, <code>com.withings.TempoAlpha</code> (BLE/accessory identifiers).</li>
+<li><code>Go To thermo.withings.com</code>, <code>[GUI] DISP_GO_TO_THERMO</code>,
+<code>action=getforthermo&amp;sessionid=%s</code>.</li>
+<li><code>is_nokia_product %s</code> (the Nokia-era branding toggle).</li>
+<li>A thermopile temperature pipeline: <code>read_temp</code>, <code>[TPA] Body Temp</code>,
+<code>Temprend time</code>, <code>calib pixel/ambient</code>, <code>Conversion coefficients (cubic regression)</code>.</li>
+</ul>
+<p>This is <strong>not a weighing scale</strong>; it shares the Withings cloud container and
+cloud protocol with the scales but measures <strong>body temperature</strong> via an
+infrared thermopile array swept across the temporal artery. The firmware
+version is <strong>1401</strong>.</p>
+<h2 id="task--rtos-structure-observed-tasks-rtos-inferred">Task / RTOS structure (observed tasks, RTOS inferred)</h2>
+<p>Named execution contexts (observed strings):</p>
+<ul>
+<li><code>MAINTASK</code> ( <code>------&gt; ENTERING MAINTASK &lt;-------</code> ) — top-level app loop.</li>
+<li><code>AnimTask</code> — display animation.</li>
+<li><code>iAP2_Task</code> — Apple MFi accessory protocol worker (<code>[iAP]</code>/<code>iAP2_Task</code>).</li>
+<li>A measurement task (<code>[GUI] Previous measure task not killed</code>, <code>[MAIN] Measure task success/failed</code>, <code>[GUI] Do Measure</code>).</li>
+<li><code>WiFi Update thread</code> / <code>[MAIN] WIFI RECONNECT</code>.</li>
+<li>A BLE/WPP thread (<code>[BT_WPP] Continue thread</code> / <code>Stop thread</code> / <code>Thread killed</code>).</li>
+</ul>
+<p>The RTOS itself is <strong>unknown</strong>: no <code>FreeRTOS</code>/<code>vTask</code>/<code>tskIDLE</code> marker string was
+found. The task + queue + <code>malloc</code> vocabulary (<code>can't malloc %dB</code>, &quot;queue set&quot;,
+dedicated tasks) is consistent with a small preemptive RTOS but the specific
+kernel is not identified (<strong>inferred: task-based RTOS; identity unknown</strong>).</p>
+<h2 id="libraries-and-components-observed">Libraries and components (observed)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Evidence (string)</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>lwIP</strong> TCP/IP stack</td>
+<td><code>lwip_bind</code>, <code>lwip_connect</code>, <code>lwip_sendto</code>, <code>netconn_getaddr</code></td>
+<td>IP networking over Wi-Fi</td>
+</tr>
+<tr>
+<td><strong>Broadcom DHD</strong> (Dongle Host Driver)</td>
+<td><code>[DHD_RTOS]</code>, <code>broadcom wl</code>, <code>Read %x, instead of 0xFEEDBEAD from the WLAN chip</code>, <code>bcm4330_request/release</code></td>
+<td>host-side driver for the WLAN chip</td>
+</tr>
+<tr>
+<td><strong>Apple iAP2 / MFi</strong></td>
+<td><code>iAP2_Task</code>, <code>[IAP] IAP Firmware/Hardware Version</code>, <code>Accessory_rf_certification</code></td>
+<td>accessory link to iOS</td>
+</tr>
+<tr>
+<td><strong>Withings WPP</strong></td>
+<td><code>[BT_WPP]</code>, <code>bluetooth_wpp_init_cb</code>, <code>add wpp v3 RX/TX char (with CCCD)</code></td>
+<td>Withings BLE wire protocol</td>
+</tr>
+<tr>
+<td><strong>A TLS/x509 crypto library</strong></td>
+<td><code>handshake</code>, <code>ERROR : Certificate invalid</code>, OID strings (<code>ecdsa-with-SHA256</code>, <code>md5/sha1/...WithRSAEncryption</code>, <code>id-sha256</code>), AES mode names</td>
+<td>HTTPS to the cloud (see <code>06-tls.md</code>)</td>
+</tr>
+<tr>
+<td><strong>DBLIB</strong> (Withings DB)</td>
+<td><code>dblib commands</code>, <code>DbLib_init</code>, <code>[DBLIB_PORT] ... External Flash</code></td>
+<td>record/measure store in external flash</td>
+</tr>
+<tr>
+<td><strong>IQS213 driver</strong> (Azoteq)</td>
+<td><code>iqs213_read/write</code>, <code>IQS213 INVALID PRODUCT NUMBER</code></td>
+<td>capacitive proximity/touch</td>
+</tr>
+<tr>
+<td><strong>Thermopile (TPA) driver</strong></td>
+<td><code>[TPA]</code>, <code>calib pixel/ambient</code>, <code>tpa_ldo</code></td>
+<td>IR temperature sensor</td>
+</tr>
+<tr>
+<td><strong>An HTTP server + client</strong></td>
+<td><code>[HTTPD]</code>, <code>/cgi-bin/...</code>, <code>GET %s HTTP/1.1</code>, <code>HTTP/1.0 %d</code></td>
+<td>Wi-Fi setup server + cloud client</td>
+</tr>
+</tbody>
+</table></div>
+<p>The TLS library is <strong>not positively identified</strong>; the OID/cipher string set is
+generic (compatible with many stacks). No <code>mbedtls</code>/<code>wolfssl</code>/<code>openssl</code> banner
+string was found. <strong>Unknown</strong>.</p>
+<h2 id="call-graph-overview-inferred">Call-graph overview (inferred)</h2>
+<p>With no symbols, exact call structure is left to the per-function pseudocode
+(<code>decompiled/application/functions/</code>). The high-level shape inferred from strings:</p>
+<ul>
+<li><code>entry</code> (<code>0x172a4</code>) → C runtime → <code>MAINTASK</code>.</li>
+<li><code>MAINTASK</code> drives a state machine across: device setup (<code>device_setup listen</code>,
+<code>SCALESETUP_*</code> events), measurement (<code>GUI DISP_MEASURE_*</code> → TPA read → cubic
+conversion → store in DBLIB), connectivity (<code>[CNLIB]</code> chooses Wi-Fi or BT),
+cloud sync (<code>[CM]</code>/<code>[WS]</code> session create/store/fire), and firmware update
+(<code>[CNLIB] Firmware uptodate</code> / <code>Could not download firmware</code>).</li>
+<li>Connectivity fans out to two radios: Wi-Fi (lwIP over the Broadcom DHD/WLAN
+chip) and BLE/iAP2/WPP (over the Broadcom BT controller).</li>
+</ul>
+<h2 id="coverage">Coverage</h2>
+<p>See <code>functions.md</code> and <code>README.md</code>. Application: 2142 functions decompiled, 1
+external thunk, 0 failed. Wifi (radio co-processor): 1411 decompiled, 1 failed.
+Bootloader: 86 decompiled. Bluetooth: opaque blob, not decompiled (expected).</p>

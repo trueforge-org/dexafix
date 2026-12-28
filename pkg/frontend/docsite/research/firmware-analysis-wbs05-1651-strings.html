@@ -1,0 +1,284 @@
+<h1 id="notable-strings--wbs05-1651-stock">Notable strings — <code>wbs05_1651_stock</code></h1>
+<p>This page indexes the notable strings cited across this report's other pages, with their file
+offset (within the carved section, from <code>strings -n &lt;N&gt; -t x sections/&lt;section&gt;.bin</code>) and the
+page that discusses them. Every entry here is <strong>observed</strong>; the subsystem interpretation is in
+the linked page, not repeated here. <code>evidence/&lt;section&gt;/001-inspect_file_strings.json</code> holds the
+raw, tool-captured string-extraction evidence (a 64-row page per section); the fuller lists below
+were read directly off the carved section files with <code>strings</code>, which is why some offsets are
+given and others are not (not every string below was re-located byte-exactly in this pass — see
+each one's note).</p>
+<h2 id="applicationbin-8483-strings-total-per-the-tools-extraction-curated-subset-below"><code>application.bin</code> (8483 strings total per the tool's extraction; curated subset below)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String (abbreviated where long)</th>
+<th>File offset</th>
+<th>Section (this report)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>[CRTVFY] Certificate verification failed</code></td>
+<td><code>0x71a3f</code></td>
+<td><code>08-tls.md</code></td>
+</tr>
+<tr>
+<td><code>ws.withings.net</code></td>
+<td><code>0x75c82</code></td>
+<td><code>07-cloud-protocol.md</code></td>
+</tr>
+<tr>
+<td><code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=...</code> (short form)</td>
+<td><code>0x760d6</code></td>
+<td><code>07-cloud-protocol.md</code></td>
+</tr>
+<tr>
+<td><code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=...&amp;hashmethod=sha256...</code> (long form)</td>
+<td><code>0x76156</code></td>
+<td><code>07-cloud-protocol.md</code></td>
+</tr>
+<tr>
+<td><code>FW UPDATE URL %s</code></td>
+<td><code>0x762a7</code></td>
+<td><code>07-cloud-protocol.md</code>, <code>04-boot-and-update.md</code></td>
+</tr>
+<tr>
+<td><code>NO FW UPDATE URL</code></td>
+<td><code>0x762b9</code></td>
+<td><code>07-cloud-protocol.md</code></td>
+</tr>
+<tr>
+<td><code>EC key for ECDH</code>, <code>Generic EC key</code>, <code>ecdsa-with-SHA1/256</code></td>
+<td>not individually offset-located</td>
+<td><code>08-tls.md</code></td>
+</tr>
+<tr>
+<td><code>-----BEGIN/END CERTIFICATE REQUEST-----</code></td>
+<td>not individually offset-located</td>
+<td><code>08-tls.md</code></td>
+</tr>
+<tr>
+<td><code>Client certif not provisioned</code>, <code>Client keys not provisioned</code></td>
+<td>not individually offset-located</td>
+<td><code>08-tls.md</code></td>
+</tr>
+<tr>
+<td><code>[WS] __WsLib_Once</code>, <code>[WS] once is &lt;%s&gt;</code>, <code>[WS] WsLib_StartSession</code>, <code>[WS] sessionid is &lt;%s&gt;</code></td>
+<td>not individually offset-located</td>
+<td><code>07-cloud-protocol.md</code></td>
+</tr>
+<tr>
+<td><code>action=getforscale|batchstore|create|delete|fire|getforecast&amp;sessionid=%s...</code> (query-action family)</td>
+<td>not individually offset-located</td>
+<td><code>07-cloud-protocol.md</code></td>
+</tr>
+<tr>
+<td><code>[WS] Adding/Change in/No change in DBLIB_IE_USERS</code>, <code>[WS] %d user(s) parsed</code></td>
+<td>not individually offset-located</td>
+<td><code>07-cloud-protocol.md</code></td>
+</tr>
+<tr>
+<td><code>WSLIB_OK</code> .. <code>WSLIB_WS_ERROR</code> (10-code error vocabulary)</td>
+<td>not individually offset-located</td>
+<td><code>07-cloud-protocol.md</code></td>
+</tr>
+<tr>
+<td><code>com.withings.wbs05.data</code>, <code>com.withings.wiScaleNG[7]</code></td>
+<td>not individually offset-located</td>
+<td><code>07-cloud-protocol.md</code></td>
+</tr>
+<tr>
+<td><code>bcm43438_release</code>, <code>bcm43438_request</code></td>
+<td>not individually offset-located</td>
+<td><code>02-memory-and-boot.md</code>, <code>05-wifi.md</code></td>
+</tr>
+<tr>
+<td><code>[WWD] join: wiced_res=%d, wifim_res=%d</code>, <code>Could not start WWD thread</code></td>
+<td>not individually offset-located</td>
+<td><code>03-architecture.md</code>, <code>05-wifi.md</code></td>
+</tr>
+<tr>
+<td><code>lwip_bind/connect/sendto: invalid ...</code>, <code>tcpip_thread</code></td>
+<td>not individually offset-located</td>
+<td><code>03-architecture.md</code>, <code>05-wifi.md</code></td>
+</tr>
+<tr>
+<td><code>[HTTPD] ...</code> (http_parser/HPE_* family)</td>
+<td>not individually offset-located</td>
+<td><code>03-architecture.md</code></td>
+</tr>
+<tr>
+<td><code>connect [ssid] [key] [&lt;ip&gt; &lt;mask&gt; &lt;gw&gt; &lt;dns&gt;]</code></td>
+<td>not individually offset-located</td>
+<td><code>05-wifi.md</code>, <code>11-uart-console.md</code></td>
+</tr>
+<tr>
+<td><code>wpa1 aes</code>, <code>wpa1 tkip aes</code>, <code>wpa2 aes</code>, <code>wpa2 tkip aes</code></td>
+<td>not individually offset-located</td>
+<td><code>05-wifi.md</code></td>
+</tr>
+<tr>
+<td><code>[LWBT] current_fw = FW0/FW1</code>, <code>FWBLK_IE_BT not found (take current_bank/other_bank)</code></td>
+<td>not individually offset-located</td>
+<td><code>06-bluetooth.md</code>, <code>04-boot-and-update.md</code></td>
+</tr>
+<tr>
+<td><code>[BLE][GATT] ble_gatt_restore_cccds/save_cccds ...</code></td>
+<td>not individually offset-located</td>
+<td><code>06-bluetooth.md</code></td>
+</tr>
+<tr>
+<td><code>[RFCOMM CB] rfcomm_disconnected</code>, <code>[SDP CB] Trying ... UUID</code>, <code>iAP2_Task</code></td>
+<td>not individually offset-located</td>
+<td><code>06-bluetooth.md</code></td>
+</tr>
+<tr>
+<td><code>calib &lt;Rcal&gt; &lt;u_in&gt; ... &lt;freq&gt; ... &lt;ampli&gt;</code>, <code>measure &lt;freq&gt; ... &lt;nb_average&gt;</code>, <code>parallel &lt;samples&gt; ...</code></td>
+<td>not individually offset-located</td>
+<td><code>09-measurement.md</code>, <code>11-uart-console.md</code></td>
+</tr>
+<tr>
+<td><code>fat_mass=%d, muscle_mass=%d, bone_mass=%d, hydration=%d, sum=%d, weight=%d</code></td>
+<td>not individually offset-located</td>
+<td><code>09-measurement.md</code></td>
+</tr>
+<tr>
+<td><code>timestamp=%ld, nbid=%d, user_id=%d</code></td>
+<td>not individually offset-located</td>
+<td><code>09-measurement.md</code>, <code>10-display.md</code></td>
+</tr>
+<tr>
+<td><code>LCD_ST7567A</code>, <code>LCD_UC1601</code>, <code>[SCREEN] AnimTask task created</code></td>
+<td>not individually offset-located</td>
+<td><code>10-display.md</code></td>
+</tr>
+<tr>
+<td><code>*****UART IS CONNECTED*****</code>, <code>shell&gt;</code>, <code>Connection Manager Shell Command</code></td>
+<td>not individually offset-located</td>
+<td><code>11-uart-console.md</code></td>
+</tr>
+<tr>
+<td><code>Kinetis address 0x%x</code>, <code>Kinetis CRC 0x%x</code>, <code>Kinetis size 0x%x</code></td>
+<td>not individually offset-located</td>
+<td><code>02-memory-and-boot.md</code></td>
+</tr>
+<tr>
+<td><code>pmc &lt;MODE&gt; &lt;SEC&gt;: switch in MODE mode during SEC</code>, <code>vlls</code>, <code>go in VLLS standby mode for X seconds ...</code></td>
+<td>not individually offset-located</td>
+<td><code>02-memory-and-boot.md</code>, <code>11-uart-console.md</code></td>
+</tr>
+<tr>
+<td><code>charger set_param &lt;target%&gt; &lt;hyst%&gt; [mv]</code>, <code>get_battery [adc]</code>, <code>CM_ERROR_BATTERY</code></td>
+<td>not individually offset-located</td>
+<td><code>11-uart-console.md</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Only the first six rows above had their exact file offset located (via <code>strings -n 6 -t x</code>,
+recorded in <code>01-container.md</code>'s and <code>07-cloud-protocol.md</code>'s cross-checks); the remainder were
+confirmed present (via <code>strings -n &lt;N&gt;</code> without <code>-t x</code>) but not individually byte-offset-located
+in this pass — getting every one of the ~300 strings cited across this report to an exact offset
+was not pursued further given the time budget; anyone continuing this work can re-run
+<code>strings -n 4 -t x sections/application.bin | grep -F '&lt;string&gt;'</code> for any entry above.</p>
+<h2 id="wifibin-4609-strings-total-curated-subset"><code>wifi.bin</code> (4609 strings total; curated subset)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Broadcom-0.0</code></td>
+<td><code>05-wifi.md</code></td>
+</tr>
+<tr>
+<td><code>RTE (%s-%s%s%s) %s on BCM%s r%d @ ...MHz</code></td>
+<td><code>05-wifi.md</code> — Broadcom build/revision banner</td>
+</tr>
+<tr>
+<td><code>%s: Broadcom SDPCMD CDC driver</code></td>
+<td><code>05-wifi.md</code></td>
+</tr>
+<tr>
+<td><code>wl%d: Broadcom BCM%s 802.11 Wireless Controller %s</code></td>
+<td><code>05-wifi.md</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>No AT-command, URL, or credential-shaped strings were found in <code>wifi.bin</code> (checked).</p>
+<h2 id="bluetoothbin-367-strings-total-not-code--see-06-bluetoothmd"><code>bluetooth.bin</code> (367 strings total; not code — see <code>06-bluetooth.md</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Offset</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>BRCMcfgS</code></td>
+<td><code>0x7</code></td>
+<td><code>06-bluetooth.md</code></td>
+</tr>
+<tr>
+<td><code>BRCMcfgD</code></td>
+<td><code>0x50</code></td>
+<td><code>06-bluetooth.md</code></td>
+</tr>
+<tr>
+<td><code>0BCM4343A1 UART 26 MHz Withings WSM02 BT4.2-0119</code></td>
+<td><code>0x62</code></td>
+<td><code>06-bluetooth.md</code> — chip identity, bus, crystal, BT version, Withings module name/revision</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="bootloaderbin-175-strings-total-curated-subset"><code>bootloader.bin</code> (175 strings total; curated subset)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>[Withings] Compile info : 2018-11-27 17:43:29+01:00 on laptop-GCO</code></td>
+<td><code>02-memory-and-boot.md</code> — build timestamp</td>
+</tr>
+<tr>
+<td><code>[Withings] Bootloader version : %d</code></td>
+<td><code>02-memory-and-boot.md</code></td>
+</tr>
+<tr>
+<td><code>BOOTHELLO</code>, <code>******** FIRST BOOT ********</code></td>
+<td><code>04-boot-and-update.md</code></td>
+</tr>
+<tr>
+<td><code>UPDATE_BOOT_1</code>, <code>UPDATE_BOOT_2</code>, <code>GOLD_BOOT</code>, <code>NORMAL_BOOT</code>, <code>DEFAULT_BOOT</code>, <code>Unknown mode</code></td>
+<td><code>04-boot-and-update.md</code></td>
+</tr>
+<tr>
+<td><code>[CRC] FWBLK%d CRC %s</code>, <code>[CRC] EXTERNAL FW1/FW2 CHECKING</code>, <code>[CRC] INTERNAL FW CHECKING</code></td>
+<td><code>04-boot-and-update.md</code></td>
+</tr>
+<tr>
+<td><code>mfgid corrupted</code>, <code>mfgid write error</code></td>
+<td><code>04-boot-and-update.md</code></td>
+</tr>
+<tr>
+<td><code>[Hard fault handler: %p]</code>, <code>BFAR = %08x</code>, <code>CFSR = %08x</code>, <code>HFSR = %08x</code>, <code>DFSR = %08x</code>, <code>AFSR = %08x</code></td>
+<td><code>02-memory-and-boot.md</code> — fault-handler register dump</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="credentials--keys--explicitly-checked-none-found-to-record">Credentials / keys — explicitly checked, none found to record</h2>
+<p>Per the brief's rule (&quot;record only kind, offset, and a SHA-256 of the bytes — never the value&quot;),
+this pass looked for embedded private keys, certificates, or fixed credentials (PEM/DER headers,
+long hex/base64 runs near the &quot;Client certif/keys not provisioned&quot; strings in <code>08-tls.md</code>) and
+did <strong>not</strong> locate a parseable embedded certificate or private key blob to report by offset/hash.
+This is reported as <strong>unknown/not found</strong>, not as a confirmed absence — a byte-level scan for DER
+<code>30 82</code> SEQUENCE headers or PEM markers distinct from the CSR template string was not exhaustively
+performed across all four sections.</p>

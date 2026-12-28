@@ -1,0 +1,140 @@
+<h1 id="02--filesystems">02 — Filesystems</h1>
+<h2 id="root-filesystem-ubifs-not-jffs2squashfs">Root filesystem: UBIFS (not JFFS2/SquashFS)</h2>
+<p>The rootfs is a <strong>bare UBIFS</strong> image (no UBI device layer) placed directly after the
+30-byte <code>fpkg</code> prefix.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>UBIFS parameter</th>
+<th>Value</th>
+<th>Source</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Start offset</td>
+<td>0x1E (30)</td>
+<td><code>fpkg</code> firmware offset; SB magic <code>31 18 10 06</code> at 0x1E (observed)</td>
+</tr>
+<tr>
+<td>Node magic</td>
+<td>0x06101831</td>
+<td>superblock common header, node_type = 6 (SB) (observed)</td>
+</tr>
+<tr>
+<td>LEB / erase-block size</td>
+<td>0x1F000 (126,976)</td>
+<td>SB <code>leb_size</code> at 0x3D (observed)</td>
+</tr>
+<tr>
+<td>Min-I/O size</td>
+<td>0x800 (2,048)</td>
+<td>per the batch brief; consistent with the SB</td>
+</tr>
+<tr>
+<td>Compression</td>
+<td>LZO</td>
+<td>per the batch brief</td>
+</tr>
+<tr>
+<td>Format version</td>
+<td>4</td>
+<td>per the batch brief</td>
+</tr>
+</tbody>
+</table></div>
+<p>Byte 62+ of the file (<code>00 08 00 00 / 00 f0 01 00 / fd 00 00 00 / e8 03 00 00</code>)
+decodes as min_io/leb_size(0x1F000)/leb_cnt(253)/max_leb_cnt(1000) (observed).</p>
+<h3 id="extraction-already-performed">Extraction (already performed)</h3>
+<pre><code class="language-sh">dd if=wbp02_168_stock.bin bs=1 skip=30 of=rootfs.ubifs     # strip the 0x1E prefix
+ubireader_extract_files -k -o out rootfs.ubifs             # ubi_reader (unblob venv)
+</code></pre>
+<p>The result is on disk at <strong><code>extracted/ubi/</code></strong>. The &quot;Operation not permitted&quot; DEV-node
+warnings during extraction are harmless. No JFFS2 reader was needed — the signature
+map's <code>jffs2_node</code> (0x1985) hits inside the image are coincidental matches in
+compressed/binary data, not a JFFS2 layer.</p>
+<h3 id="file-inventory-summary">File inventory (summary)</h3>
+<ul>
+<li><strong>671 regular files, 338 symlinks, ~59 MB</strong> uncompressed. Datestamp <code>Jul 1 2015</code>
+throughout, matching the <code>/etc/issue</code> build stamp.</li>
+</ul>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Files</th>
+<th>Links</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/bin</code></td>
+<td>8</td>
+<td>83</td>
+<td>BusyBox + applet symlinks</td>
+</tr>
+<tr>
+<td><code>/sbin</code></td>
+<td>2</td>
+<td>65</td>
+<td>BusyBox applet symlinks + <code>updatefw</code>, <code>syslogd_withings</code></td>
+</tr>
+<tr>
+<td><code>/usr/bin</code></td>
+<td>96</td>
+<td>148</td>
+<td>Withings daemons/CLIs + stock tools + firmware blobs</td>
+</tr>
+<tr>
+<td><code>/usr/sbin</code></td>
+<td>79</td>
+<td>37</td>
+<td><code>netlink</code> (<code>nl-*</code>) tools, <code>recv_image</code>/<code>serve_image</code>, <code>bin2nand</code>, <code>pddcustomize</code></td>
+</tr>
+<tr>
+<td><code>/usr/lib</code></td>
+<td>86</td>
+<td>0</td>
+<td>shared libraries (own + stock OSS + OpenCV + libav)</td>
+</tr>
+<tr>
+<td><code>/lib</code></td>
+<td>117</td>
+<td>2</td>
+<td>C runtime, <code>libstdc++</code>, firmware/power libs</td>
+</tr>
+<tr>
+<td><code>/lib/modules/3.14.0</code></td>
+<td>102</td>
+<td>2</td>
+<td>kernel modules (Wi-Fi, camera, audio, crypto, w1, xfrm)</td>
+</tr>
+<tr>
+<td><code>/etc</code></td>
+<td>82</td>
+<td>2</td>
+<td>init scripts, service config, certs, keys</td>
+</tr>
+</tbody>
+</table></div>
+<p>A full per-file list with sizes/SHA-256 is best produced on demand
+(<code>find extracted/ubi -type f -exec sha256sum {} +</code>); it is not reproduced here to
+keep the document readable. The ELF subset (344 files) is already hashed in
+<code>elf-evidence/elf-inventory.json</code>.</p>
+<h3 id="config-partitions-runtime-not-in-the-image">Config partitions (runtime, not in the image)</h3>
+<p><code>/etc/config/{board,runtime,user}</code> are <strong>empty mount points</strong>; <code>rcS</code> mounts tmpfs
+over <code>board</code> and <code>runtime</code>, and <code>userfs</code> mounts <code>user</code>. Persistent device config
+(MAC, firmware version, Wi-Fi slots, VOC calibration) lives in a separate NAND
+area read through <code>libconf.so</code>/<code>confutil</code> (e.g. <code>confutil -g board/mac_addr</code>,
+<code>board/firmware_version</code>), not in this rootfs image. (observed)</p>
+<h2 id="embedded-images-carried-in-the-rootfs">Embedded images carried in the rootfs</h2>
+<p>Stored as ordinary files for the self-update path (see <a href="/docs/research/firmware-analysis-wbp02-168-06-update"><code>06-update.md</code></a>):</p>
+<ul>
+<li><code>./uImage</code> (3,364,701 B) — the running Linux kernel.</li>
+<li><code>usr/share/u-boot_wbp02-17.img</code> (343,532 B) — U-Boot image; <code>usr/share/u-boot.issue</code>
+names it.</li>
+<li><code>usr/bin/gc6500-fw.img</code> (3,814,384 B) — GEO Semiconductor GC6500 camera-SoC firmware.</li>
+<li><code>usr/bin/STM32_fw.bin</code> (10,004 B) — STM32 MCU firmware.</li>
+</ul>
+<p>These four are opaque blobs (not Linux ELFs) and were not decompiled.</p>

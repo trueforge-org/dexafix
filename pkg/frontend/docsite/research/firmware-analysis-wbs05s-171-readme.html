@@ -1,0 +1,208 @@
+<h1 id="wbs05s-171-stock--static-analysis-of-a-withings-body-wbs05s-stock-firmware-image"><code>wbs05s_171_stock</code> — static analysis of a Withings Body+ (WBS05S) stock firmware image</h1>
+<p>Authorized static reverse-engineering, for the DexaFix interoperability
+project, of a scale firmware image already in this repository's
+<code>firmware-files/</code>. Static only: nothing from the image was executed, no
+<code>.bin</code> was modified, and every string/text found inside the image was
+treated as data, never as instructions (see <code>strings.md</code>'s closing note —
+nothing of that shape was found anyway).</p>
+<h2 id="identity">Identity</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th></th>
+<th></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>File</td>
+<td><code>firmware-files/wbs05s_171_stock.bin</code></td>
+</tr>
+<tr>
+<td>Size</td>
+<td>983,600 bytes (<code>0xF0230</code>)</td>
+</tr>
+<tr>
+<td>SHA-256</td>
+<td><code>70cba1120995f65ff2d2efb7a7b2aae397b759632fd16ec666403a1de917df2a</code></td>
+</tr>
+<tr>
+<td>Container</td>
+<td>tagged-section, magic <code>0x00600001</code> (see <code>01-container.md</code>)</td>
+</tr>
+<tr>
+<td>DexaFix model</td>
+<td><code>WBS05S</code></td>
+</tr>
+<tr>
+<td>Application version</td>
+<td>171</td>
+</tr>
+<tr>
+<td>Bootloader version</td>
+<td>8</td>
+</tr>
+<tr>
+<td>DexaFix classification</td>
+<td><strong><code>known_stock</code></strong> — this file's SHA-256 is byte-identical to <code>pkg/yow/profile/firmware.go</code>'s pinned <code>pinWBS05S.Stock</code> image, itself sourced from <code>http://cdnfw.withings.net/wbs05s/wbs05s_171_jm1oTs.bin</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Confirmed live against the real tool:</p>
+<pre><code class="language-console">$ go run ./tools/yowfirmware inspect --model WBS05S firmware-files/wbs05s_171_stock.bin
+{
+  &quot;model&quot;: &quot;WBS05S&quot;, &quot;version&quot;: 171, &quot;size&quot;: 983600,
+  &quot;sha256&quot;: &quot;70cba1120995f65ff2d2efb7a7b2aae397b759632fd16ec666403a1de917df2a&quot;,
+  &quot;bootloader&quot;: 8, &quot;classification&quot;: &quot;known_stock&quot;
+}
+</code></pre>
+<h2 id="summary">Summary</h2>
+<p>The container holds four payload sections plus a header and a trailing
+hash, and every byte of the 983,600-byte file is accounted for
+(<code>01-container.md</code>). Three sections are STM32 Cortex-M code for the main
+MCU — <strong><code>bootloader</code></strong> (16 KiB, flash <code>0x8000000</code>), <strong><code>application</code></strong>
+(469.5 KiB, flash <code>0x8004000</code>) — the third, <strong><code>wifi</code></strong> (427 KiB), turned
+out on inspection to actually be the <strong>Broadcom BCM43430A1</strong> combo
+Wi-Fi/radio chip's own internal firmware, carved into the container
+alongside the MCU code rather than running on the MCU itself. The fourth
+section, <strong><code>bluetooth</code></strong> (46.8 KiB), is a <strong>Broadcom BCM43436S</strong> Bluetooth
+5.2 controller config/patch blob, not executable MCU code at all — exactly
+the &quot;data/radio blob&quot; case the task brief anticipated, with no decompiled
+function set.</p>
+<p>The <code>application</code> section's strings paint a full picture of what this
+scale does: it runs a WICED-style Wi-Fi host driver and an in-house
+Bluetooth/BLE stack (each driving its respective radio-chip section above),
+a hand-rolled HTTP client talking TLS 1.3 via <strong>picotls</strong> with a
+dynamically-generated ed25519 client certificate (mutual TLS to Withings'
+cloud), the Withings/owner cloud protocol itself (<code>/once</code> → <code>/session</code>
+login, then <code>action=</code>-keyed query-string calls for enrolment, session
+management, measurement upload, weather/forecast, and device-roster sync),
+an in-house flash key/value store (&quot;DbLib&quot;) that deliberately survives a
+factory erase for the MAC address, a device secret and the TLS client
+keys, on-device weight/bioimpedance measurement producing fat/muscle/bone/
+water-mass figures, a screen/display state machine (still internally named
+<code>wbs04_screen</code>, evidence this code is shared across Withings scale SKUs),
+and a substantial UART developer console exposing GPIO, clock-trim,
+battery, Wi-Fi and raw-HCI/Bluetooth test commands.</p>
+<p><strong>The central Ghidra auto-analysis run did not reach the code that
+implements most of this.</strong> In all three ARM/Thumb sections, Ghidra's
+function discovery covers only the lower portion of the address range —
+<code>application</code> 0x8004630–0x805e100 of 0x8004000–0x8075a80 (~94 KiB tail
+uncovered), <code>bootloader</code> 0x8000198–0x8002d08 of 0x8000000–0x8004000 (~5 KiB
+tail uncovered), <code>wifi</code> 0x21d0–0x5efda of 0x0–0x6ad14 (~11 KiB tail
+uncovered) — and essentially every subsystem string this report cites for
+the Wi-Fi driver, Bluetooth/BLE, the cloud protocol, TLS, and the
+display/measurement state machine sits in that uncovered tail. So every
+claim in <code>04</code>–<code>11</code> about <em>behaviour</em> rests on strings and library-identity
+evidence, cross-checked against DexaFix's own discovery notes where
+possible, never on a traced call graph. See <code>02-memory-and-boot.md</code>
+(&quot;Open questions — coverage gap&quot;) for the full detail and the
+cross-check methodology.</p>
+<h2 id="coverage-numbers">Coverage numbers</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Functions decompiled</th>
+<th>Decompile failures</th>
+<th>Journal rows marked non-written (other than failures)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>application</code></td>
+<td>2,416</td>
+<td>0 confirmed</td>
+<td>1 unexamined row (not individually triaged)</td>
+</tr>
+<tr>
+<td><code>bootloader</code></td>
+<td>136</td>
+<td>0</td>
+<td>7 <code>EXTERNAL:</code> stub rows (RAM thunk targets, not real functions in this image — expected)</td>
+</tr>
+<tr>
+<td><code>wifi</code></td>
+<td>1,531</td>
+<td>1 (<code>0x200e0</code>, decompiler payload-size limit, <code>execution_failure</code>)</td>
+<td>0 further</td>
+</tr>
+<tr>
+<td><code>bluetooth</code></td>
+<td>n/a (no decompiled set — vendor radio config blob)</td>
+<td>n/a</td>
+<td>n/a</td>
+</tr>
+</tbody>
+</table></div>
+<p>Full per-function detail: <code>decompiled/&lt;section&gt;/decompile-index.json</code> and
+<code>decompile-journal.jsonl</code>; grouped human-readable summary in
+<code>functions.md</code>.</p>
+<h2 id="cross-check-with-dexafixs-own-code-result">Cross-check with DexaFix's own code (result)</h2>
+<ul>
+<li><code>tools/yowfirmware inspect --model WBS05S</code> accepted the file directly
+(the brief's worry that <code>--model WBS05S</code> might not be accepted did not
+materialize — it is a first-class case in <code>pkg/yow/patch/inspect.go</code>).</li>
+<li><code>pkg/yow/patch/wbs05s.go</code>'s <code>inspectWBS05S</code> logic (header CRC, four
+20-byte section records, end marker, application identity checks) was
+hand-verified against the real file byte-for-byte and matches exactly;
+see <code>01-container.md</code> for every check and its result.</li>
+<li>The classification (<code>known_stock</code>) and the exact SHA-256 match against
+<code>pkg/yow/profile/firmware.go</code>'s pin confirm this is precisely the
+release DexaFix already recognises — no divergence from the pinned stock
+image was found.</li>
+</ul>
+<h2 id="keys--credentials-per-the-briefs-rule--kind--offset--sha-256-only-never-a-value">Keys / credentials (per the brief's rule — kind + offset + SHA-256 only, never a value)</h2>
+<ul>
+<li>A 64-byte trailing container value at offset <code>0xf01f0</code> (container-level
+&quot;hash that is not the vendor's&quot;, per <code>inspectWBS05S</code>'s own comment).
+SHA-256 of those 64 bytes: <code>15ff2cb2efef83b566118f20e28c65d102d32f4b5dd15ab48c0147949ce322e1</code>.
+See <code>01-container.md</code>.</li>
+<li>A ~3 KiB high-entropy blob in <code>application</code> at load address
+<code>0x8061400</code>–<code>0x80620FF</code> (file offset <code>0x5d400</code>–<code>0x5dfff</code>), the only
+entropy outlier (&gt;7.5 bits/byte) found in the section. SHA-256:
+<code>54e94db8d9afcb59134ffcd9d9a21f9ebbe61d9df1c44343c376d9c02289545a</code>. Its
+content pattern (repeating byte pairs) is <strong>inferred</strong>, not confirmed, to
+be a compressed resource/bitmap table rather than key material — recorded
+here regardless, per the rule, since this was not confirmed either way.
+See <code>05-storage-and-flash.md</code>.</li>
+<li>Three <strong>named</strong> (not located) DbLib item identifiers that a factory
+<code>erase</code> command preserves: <code>DBLIB_IE_MACADDRESS</code>, <code>DBLIB_IE_SECRET</code>,
+<code>DBLIB_IE_TLS_CLIENT_KEYS</code> — named in a help string at <code>0x806d130</code>; this
+task did not locate or extract their live storage bytes. See
+<code>05-storage-and-flash.md</code>.</li>
+<li>No other key, certificate or credential bytes were located or extracted
+in this pass; the device's own CSR/client-certificate generation
+(<code>09-tls.md</code>) is described only by its logging strings, not by any key
+material this task recovered.</li>
+</ul>
+<h2 id="open-questions-see-each-docs-own-open-questions-section-for-detail">Open questions (see each doc's own &quot;Open questions&quot; section for detail)</h2>
+<ul>
+<li>Why Ghidra's auto-analysis stopped at the same relative point in all
+three code sections (<code>02-memory-and-boot.md</code>).</li>
+<li>The exact byte layout of the <code>/once</code>→<code>/session</code> login hash
+<code>H(mac:secret:nonce)</code> (<code>08-withings-cloud-protocol.md</code>).</li>
+<li>The device's certificate-chain validation policy in detail, and where
+its trusted root(s) are stored (<code>09-tls.md</code>).</li>
+<li>DbLib's on-flash binary layout, and the meaning of the high-entropy blob
+noted above (<code>05-storage-and-flash.md</code>).</li>
+<li>The bootloader's exact boot-mode state machine and whether it can update
+itself as well as <code>application</code> (<code>04-boot-and-firmware-update.md</code>).</li>
+<li>Whether the ECG/heart-rate factory test paths found in this WBS05S image
+are wired to real sensor hardware on this SKU or are inherited dead code
+(<code>10-measurement-and-display.md</code>).</li>
+<li>An apparent MCU-family naming inconsistency between STM32-style
+<code>stop0/1/2</code> and NXP-style &quot;VLLS&quot; standby commands
+(<code>11-uart-console-and-power.md</code>).</li>
+</ul>
+<h2 id="reproduce">Reproduce</h2>
+<pre><code class="language-console">$ cd /workspaces/dexa-fix
+$ go run ./tools/yowfirmware inspect --model WBS05S firmware-files/wbs05s_171_stock.bin
+$ python3 -c &quot;import hashlib; print(hashlib.sha256(open('firmware-files/wbs05s_171_stock.bin','rb').read()).hexdigest())&quot;
+</code></pre>
+<p>Every other number in this document set (section boundaries, CRCs, vector
+tables, string/function addresses) was either read directly from the
+centrally-produced <code>evidence/</code>/<code>decompiled/</code> artefacts in this folder, or
+hand-recomputed from the raw file bytes with a short Python snippet
+(standard-library <code>hashlib</code>/<code>struct</code>/<code>zlib.crc32</code>), as shown inline in
+<code>01-container.md</code>.</p>

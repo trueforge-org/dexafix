@@ -1,0 +1,99 @@
+<h1 id="subsystem-bluetooth-command-dispatcher-wpp-and-blegatt">Subsystem: Bluetooth command dispatcher (WPP) and BLE/GATT</h1>
+<p><strong>Observed</strong> from <code>strings</code> on <code>sections/application.bin</code> (the main-MCU application, which hosts
+the WPP protocol logic; the separate <code>bluetooth</code> <em>section</em> is only the BCM4343A1 radio-chip
+firmware blob it talks through — see <code>03-architecture.md</code>).</p>
+<h2 id="wpp-command-set-ble-control-channel">WPP command set (BLE control channel)</h2>
+<p>Commands named directly as <code>WPP_CMD_*</code> constants/log strings:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Command</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>WPP_CMD_CONNECT_REASON</code></td>
+<td>Why the phone app connected.</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_DISCONNECT</code></td>
+<td>Explicit disconnect.</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_PROBE</code></td>
+<td>Reachability/handshake probe (parallels the cloud <code>action=probe</code>).</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_MTU_EXCH</code></td>
+<td>MTU exchange (BLE ATT MTU negotiation).</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_FEATURE_MASK_GET</code> / <code>WPP_CMD_FEATURE_MASK_SET</code></td>
+<td>Read/write a device feature-mask (same <code>feature_mask=%d</code> parameter seen in the cloud login query in <code>05-network-protocol.md</code>).</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_EVENTS_GET_V2</code> / <code>WPP_CMD_EVENTS_DEL</code></td>
+<td>Pull/clear queued device events over BLE (local alternative to a cloud round-trip).</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_SETUP_OK</code></td>
+<td>Marks first-time setup complete.</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_WUP_DEVICE_SET</code></td>
+<td>Sets a &quot;wake-up&quot; device association (likely which associated phone/app can wake it).</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_REBOOT</code></td>
+<td>Remote reboot.</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_DEBUG_DUMP</code></td>
+<td>Debug dump, with a <code>read_mode</code>/<code>WPP_RAW_DATA_READ_NOT_SENT</code> default.</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_ACCOUNT_SECRET_SET</code></td>
+<td>Provisions an account secret over BLE (pairing step feeding the cloud login's <code>auth</code>/<code>hash</code>).</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_APP_CAPABILITIES</code></td>
+<td>Phone app reports its capabilities.</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_CUSTO_SCREEN_SET</code></td>
+<td>Sets custom screen/UI content from the app.</td>
+</tr>
+<tr>
+<td><code>process_cmd_scale_session</code></td>
+<td>Log line around dispatching scale-session-related commands (name suggests it starts a cloud session as a side effect of a BLE command, tying WPP to <code>05-network-protocol.md</code>).</td>
+</tr>
+</tbody>
+</table></div>
+<p>This matches the brief's &quot;Bluetooth command dispatcher and its commands&quot; lead directly — WPP is
+that dispatcher, confirmed by name (<code>WPP_CMD_...</code>) rather than only inferred.</p>
+<h2 id="gatt--ble-link-layer">GATT / BLE link layer</h2>
+<ul>
+<li><code>&quot;[BLE][GATT] ble_gatt_restore_cccds: restore hdl=0x%02x%02x val=0x%02x%02x&quot;</code> /
+<code>&quot;[BLE][GATT] ble_gatt_save_cccds: save hdl=0x%02x%02x val=0x%02x%02x&quot;</code> — the device persists
+GATT Client Characteristic Configuration Descriptor (CCCD, i.e. notify/indicate enable) state
+across reboots/reconnects, with its own small versioned buffer format
+(<code>&quot;version mismatch, expected %lu, got %lu&quot;</code>, <code>&quot;buffer too small&quot;</code>, <code>&quot;buffer not read completely&quot;</code>).</li>
+<li><code>&quot;add wpp v3 RX/TX char (with CCCD)&quot;</code> — the custom WPP GATT service exposes (at least) one
+RX and one TX characteristic with CCCD, i.e. a classic vendor-defined &quot;serial over BLE&quot;
+characteristic pair carrying the <code>WPP_CMD_*</code> protocol above, versioned (<code>v3</code>).</li>
+<li><code>&quot;[SDP CB] Trying default android UUID&quot;</code>, <code>&quot;[SDP CB] Trying IAP UUID&quot;</code>, <code>&quot;[SDP CB] Trying new android UUID&quot;</code> — <strong>Bluetooth Classic SDP</strong> probing of known profile UUIDs for Android's default
+SPP-like service and Apple's iAP (iPod Accessory Protocol), i.e. the device also tries Bluetooth
+Classic association for phones that need it, separate from the primary BLE/WPP path.</li>
+<li><code>&quot;[bluetooth_le] Advertise bdaddr type = %d&quot;</code>, <code>&quot;Bluetooth adv params: GENERAL_DISC_MODE&quot;</code> /
+<code>&quot;LIMITED_DISC_MODE&quot;</code>, <code>&quot;[bluetooth_le] Random addr will be %s MAC address: ...&quot;</code>,
+<code>&quot;[Bluetooth] product mac = %02x:%02x:%02x:%02x:%02x:%02x&quot;</code> — standard BLE advertising
+configuration, with an option for a random (vs. the fixed &quot;product mac&quot;) advertising address.</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>The WPP command IDs (numeric opcodes) and their payload layouts were not extracted — only the
+symbolic names the firmware itself logs.</li>
+<li>Exact relationship between <code>WPP_CMD_ACCOUNT_SECRET_SET</code> and the <code>auth</code>/<code>hash</code> fields of the
+cloud login query was not traced to shared storage/a specific function in this pass.</li>
+</ul>

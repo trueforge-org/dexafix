@@ -1,0 +1,54 @@
+<h1 id="subsystem-boot--firmware-update">Subsystem: boot &amp; firmware update</h1>
+<p>See <code>02-memory-and-boot.md</code> for the base/entry confirmation; this page collects the
+update-specific evidence. All identical to <code>wbs04_2231_stock</code>'s equivalent page in mechanism (the
+two bootloaders were built the same day from, evidently, the same source), differing only in the
+embedded version number (4 here vs. 12 there).</p>
+<h2 id="bootloader-observed-from-sectionsbootloaderbin-strings">Bootloader (observed, from <code>sections/bootloader.bin</code> strings)</h2>
+<p>States named directly in the image: <code>DEFAULT_BOOT</code>, <code>NORMAL_BOOT</code>, <code>GOLD_BOOT</code>, <code>UPDATE_BOOT_1</code>,
+<code>UPDATE_BOOT_2</code>, plus a <code>&quot;******** FIRST BOOT ********&quot;</code> path. Each prints a banner
+(<code>&quot;******** GOLD BOOT ********&quot;</code> etc.) and the general version banner
+<code>&quot;[Withings] Bootloader version : %d&quot;</code> (= 4, matches <code>evidence/sections.json</code>'s <code>version</code> for this
+record and <code>pkg/yow/profile/profile.go</code>'s pinned <code>Bootloader: 4</code> for the WBS06 profile).</p>
+<p>Update flow (<strong>observed</strong> strings, control flow between them not traced instruction-by-instruction
+in this pass):</p>
+<ol>
+<li><code>UPDATE_BOOT_1</code>/<code>UPDATE_BOOT_2</code> — two-phase update: erase internal flash
+(<code>&quot;UPDATE BOOT - Erasing internal flash&quot;</code>), write the new application
+(<code>&quot;UPDATE BOOT - Flashing firmware&quot;</code>), verify (<code>&quot;UPDATE BOOT - CRC failed&quot;</code> on failure), then
+mark ready (<code>&quot;UPDATE BOOT - Ready to boot&quot;</code>).</li>
+<li>On failure, <code>GOLD_BOOT</code> restores a factory/recovery image, itself read from <strong>external</strong>
+flash (<code>&quot;[GET GOLD] Can't open ext. flash&quot;</code>, <code>&quot;[GET GOLD] No gold Update boot 1&quot;</code>,
+<code>&quot;[GET GOLD] No gold Update boot 2&quot;</code>) — the golden image is not baked into the bootloader
+section itself but lives in a separate (external SPI?) flash part.</li>
+<li><code>FLASH FIRMWARE</code> strings in the application section (<code>&quot;[FLASH FIRMWARE]&quot;</code>,
+<code>&quot;[FLASH FIRMWARE] Can't open ext. flash&quot;</code>) show the <strong>application</strong> also participates in
+staging an update into external flash before handing off to the bootloader — the application
+receives/writes the new image (over Wi-Fi/BLE from the cloud, see <code>05-network-protocol.md</code>'s
+<code>&quot;[WS] Dl failed, reboot to FIRST BOOT&quot;</code> / <code>&quot;[WS] Dl OK, use the new fw&quot;</code>), and the bootloader
+performs the actual internal-flash replace+verify.</li>
+<li><code>CHUNKED_UPDATE</code> (<code>&quot;[CHUNKED_UPDATE] malloc error when verifying&quot;</code>) names the transfer
+mechanism for receiving the new container over the network in pieces.</li>
+<li>A battery/power gate exists before flashing: <code>CM_ERROR_BATTERY</code> and
+<code>&quot;[err][CM] Battery too low for update!&quot;</code> (<strong>observed</strong>, verbatim match with
+<code>wbs04_2231_stock</code>) — a &quot;CM&quot; (charge manager) component blocks firmware updates below a battery
+threshold, directly gating the update path above (see <code>08-measurement-display-power.md</code>).</li>
+</ol>
+<h2 id="container-validity-at-update-time">Container validity at update time</h2>
+<p>The container format in <code>01-container.md</code> is exactly what <code>pkg/yow/patch/legacy.go</code> parses for
+<em>any</em> WBS06 image, stock or patched; nothing in the static evidence here contradicts that the
+scale checks the same header/record CRCs and the whole-file trailer CRC before accepting an
+update (the trailer CRC existing at all strongly implies an end-to-end integrity check before the
+bootloader trusts a staged image — consistent with <code>&quot;UPDATE BOOT - CRC failed&quot;</code>). This is
+<strong>inferred</strong> from the container's own self-describing checks, not from a decompiled comparison
+instruction at a specific address in this pass.</p>
+<p><code>pkg/yow/profile/profile.go</code>'s WBS06 profile lists <code>EnrolledFirmware: []int{1181, 123, 124, 125, 126, 127}</code> and <code>OwnerFirmware: []int{123, 124, 125, 126, 127}</code> — i.e. <strong>1181 is the only stock
+firmware version accepted at first enrolment</strong> (the &quot;out of the box&quot; version this image is), after
+which the device is expected to run one of YOW's own patched versions (123–127); the recipe's
+<code>pinWBS06.Patched.Version</code> is <code>127</code>, the newest of that range. This is <strong>observed</strong> from DexaFix's
+own code, corroborating (not derived from) the static image evidence above.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Which component (application vs. bootloader) actually walks the CRC fields during an update,
+and at which address, was not pinned down function-by-function.</li>
+<li>Location/format of the external-flash &quot;gold&quot; image and the firmware-block status structures.</li>
+</ul>

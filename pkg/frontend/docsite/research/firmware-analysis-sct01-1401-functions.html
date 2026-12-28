@@ -1,0 +1,179 @@
+<h1 id="function-inventory-and-coverage--sct01-1401-stock">Function inventory and coverage — <code>sct01_1401_stock</code></h1>
+<p>Derived from each section's <code>decompiled/&lt;section&gt;/decompile-index.json</code> and
+<code>decompile-journal.jsonl</code>. <strong>There is no symbol table in any section</strong>: every
+function is named <code>FUN_&lt;address&gt;</code> (the sole exceptions are Ghidra's synthetic
+<code>entry</code> for the reset handler and one <code>&lt;EXTERNAL&gt;</code> thunk). Inferred names below
+are therefore <strong>subsystem attributions from strings</strong>, not recovered symbols.</p>
+<h2 id="coverage-from-the-journals">Coverage (from the journals)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Total</th>
+<th><code>written</code></th>
+<th><code>failed</code></th>
+<th><code>external</code></th>
+<th>Decompiled dir</th>
+<th>Addr range (written)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td>2143</td>
+<td>2142</td>
+<td>0</td>
+<td>1</td>
+<td><code>decompiled/application/</code></td>
+<td><code>0x4558</code>–<code>0x522c0</code></td>
+</tr>
+<tr>
+<td>wifi (radio)</td>
+<td>1412</td>
+<td>1411</td>
+<td>1</td>
+<td>0</td>
+<td><code>decompiled/wifi/</code></td>
+<td><code>0x1ffc</code>–<code>0x4cce6</code></td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td>86</td>
+<td>86</td>
+<td>0</td>
+<td>0</td>
+<td><code>decompiled/bootloader/</code></td>
+<td><code>0x410</code>–<code>0x2618</code></td>
+</tr>
+<tr>
+<td>bluetooth</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>none (opaque Broadcom patch blob)</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>Application: <strong>2142/2143 decompiled (99.95%)</strong>; the one non-decompiled entry is
+an <code>&lt;EXTERNAL&gt;</code> thunk to <code>0x1fff05c8</code> (a boot-ROM address, body unavailable by
+definition). <strong>No application function failed.</strong></li>
+<li>Wifi: <strong>1411/1412 (99.93%)</strong>; one failure, <code>FUN_00019a98</code>
+(<code>decompile-journal.jsonl</code>), a non-contiguous function Ghidra aborted on
+(&quot;Bad instruction count exceeded&quot;). This is vendored Broadcom code
+(<code>11-radio-coprocessors.md</code>), not product logic.</li>
+<li>Bootloader: <strong>86/86 (100%)</strong>.</li>
+<li>Counts verified by tallying <code>status</code> in each <code>decompile-journal.jsonl</code>
+(<code>written</code>/<code>failed</code>/<code>external</code>, excluding the one <code>header</code> line).</li>
+</ul>
+<h2 id="application--subsystem-map-inferred-from-strings">Application — subsystem map (inferred from strings)</h2>
+<p>With no symbols, functions are grouped by the subsystem their referenced strings
+belong to, not by exact address ownership. Entry points and anchors:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Anchor</th>
+<th>Address / string</th>
+<th>Subsystem</th>
+<th>Confidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>entry</code></td>
+<td><code>0x172a4</code></td>
+<td>reset / C runtime → <code>MAINTASK</code></td>
+<td>observed (reset vector)</td>
+</tr>
+<tr>
+<td><code>MAINTASK</code></td>
+<td>string <code>ENTERING MAINTASK</code></td>
+<td>top-level app state machine</td>
+<td>observed string; function unnamed</td>
+</tr>
+<tr>
+<td>WPP GATT</td>
+<td><code>bluetooth_wpp_init_cb</code>, <code>ble_service_wpp_on_read_request</code></td>
+<td>BLE WPP v3 (<code>07-...</code>)</td>
+<td>observed strings</td>
+</tr>
+<tr>
+<td>iAP2</td>
+<td><code>iAP2_Task</code> strings</td>
+<td>Apple MFi link (<code>07-...</code>)</td>
+<td>observed strings</td>
+</tr>
+<tr>
+<td>HTTPD/CGI</td>
+<td><code>[HTTPD]</code>, <code>/cgi-bin/*</code></td>
+<td>Wi-Fi setup server (<code>08-...</code>)</td>
+<td>observed strings</td>
+</tr>
+<tr>
+<td>Cloud CM/WS</td>
+<td><code>[CM]</code>, <code>[WS]</code>, <code>action=*&amp;sessionid=</code></td>
+<td>cloud sync (<code>05-...</code>)</td>
+<td>observed strings</td>
+</tr>
+<tr>
+<td>TLS/x509</td>
+<td>OID + <code>handshake</code> strings</td>
+<td>TLS client (<code>06-...</code>)</td>
+<td>observed strings</td>
+</tr>
+<tr>
+<td>TPA/calib</td>
+<td><code>[TPA]</code>, <code>calib *</code>, <code>cubic regression</code></td>
+<td>temperature (<code>09-...</code>)</td>
+<td>observed strings</td>
+</tr>
+<tr>
+<td>IQS213</td>
+<td><code>iqs213_*</code></td>
+<td>proximity (<code>10-...</code>)</td>
+<td>observed strings</td>
+</tr>
+<tr>
+<td>lwIP</td>
+<td><code>lwip_*</code>, <code>netconn_*</code></td>
+<td>IP stack</td>
+<td>observed strings</td>
+</tr>
+<tr>
+<td>DHD/WLAN</td>
+<td><code>[DHD_RTOS]</code>, <code>bcm*</code>, <code>FEEDBEAD</code></td>
+<td>WLAN host driver (<code>08-...</code>)</td>
+<td>observed strings</td>
+</tr>
+<tr>
+<td>DBLIB</td>
+<td><code>dblib*</code>, <code>DBLIB_PORT</code></td>
+<td>external-flash store (<code>04-...</code>)</td>
+<td>observed strings</td>
+</tr>
+</tbody>
+</table></div>
+<p>Per-function detail (addresses, pseudocode) is in
+<code>decompiled/application/functions/&lt;address&gt;.c</code>. A per-<code>FUN_</code> purpose table is not
+attempted: without symbols it would be guesswork, which the brief forbids. The
+grouping above plus the string cross-references in <code>strings.md</code> is the inferred
+layer; the raw per-function truth is the pseudocode.</p>
+<h2 id="wifi--bootloader">wifi / bootloader</h2>
+<ul>
+<li><strong>wifi</strong>: vendored Broadcom BCM43430A1 WLAN firmware
+(<code>11-radio-coprocessors.md</code>). 1411 ARM functions decompiled but out of scope
+for behavioural attribution; not individually named.</li>
+<li><strong>bootloader</strong>: 86 functions implementing the boot/update state machine
+(<code>02-memory-and-boot.md</code>, <code>04-boot-and-update.md</code>), anchored by the
+<code>FIRST/UPDATE/GOLD/NORMAL_BOOT</code> strings. Unnamed; see
+<code>decompiled/bootloader/functions/</code>.</li>
+</ul>
+<h2 id="how-to-reproduce-the-counts">How to reproduce the counts</h2>
+<pre><code class="language-bash">cd firmware-files/sct01_1401_stock
+for s in application wifi bootloader; do
+  grep -c '&quot;status&quot;:&quot;written&quot;' decompiled/$s/decompile-journal.jsonl
+  grep -c '&quot;status&quot;:&quot;failed&quot;'  decompiled/$s/decompile-journal.jsonl
+done
+</code></pre>

@@ -1,0 +1,192 @@
+<h1 id="notable-strings">Notable strings</h1>
+<p>Byte offsets are within the named rootfs file (<code>grep -abo</code>). All strings are <strong>data
+extracted from the image</strong>, never instructions. No secret values are reproduced.</p>
+<h2 id="identity--build">Identity / build</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Where</th>
+<th>Offset</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Withings &quot;WBP02&quot; version 168</code></td>
+<td><code>etc/issue</code></td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>Compiled on al-ubuntu by aleroux Wed Jul 1 18:01:17 CEST 2015</code></td>
+<td><code>etc/issue</code></td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>/home/aleroux/release/linux-wbp/Projects/wbp02/out/system/libs/opencv</code></td>
+<td><code>libopencv_core.so.2.4</code></td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>/home/aleroux/release/linux-wbp/system/libs/withings/node.c</code></td>
+<td><code>libwithings.so</code></td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>_withings-sbm._tcp</code> (built from <code>&quot;_withings-&quot;&quot;sbm&quot;&quot;._tcp&quot;</code>)</td>
+<td><code>etc/init.d/avahi-wbp</code></td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>withings_wbm.service -&gt; /tmp/.withings_wbm.service</code></td>
+<td><code>etc/avahi/services/</code></td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="cloud--network">Cloud / network</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Where</th>
+<th>Offset</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>babyws.withings.net:80/cgi-bin</code></td>
+<td><code>sessiond</code> / <code>libws.so</code></td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>/etc/ssl/certs/xmpp.withings.net.pem</code></td>
+<td><code>homed</code></td>
+<td>4816680</td>
+</tr>
+<tr>
+<td><code>xmpp.corp.withings.net.pem</code></td>
+<td><code>homed</code></td>
+<td>4816735</td>
+</tr>
+<tr>
+<td><code>stun.l.google.com:19302</code></td>
+<td><code>homed</code></td>
+<td>4719721</td>
+</tr>
+<tr>
+<td><code>com.withings.homed</code></td>
+<td><code>homed</code></td>
+<td>4723696</td>
+</tr>
+<tr>
+<td><code>https://%s-%s</code> + <code>s3.amazonaws.com</code></td>
+<td><code>libamazon.so</code></td>
+<td>71504 / 71518</td>
+</tr>
+<tr>
+<td><code>get_wsd_last_measure_stored</code></td>
+<td><code>libws.so</code></td>
+<td>4925 / 96496</td>
+</tr>
+<tr>
+<td><code>ds_sessionv2</code></td>
+<td><code>libws.so</code></td>
+<td>96905</td>
+</tr>
+<tr>
+<td><code>urn:xmpp:jingle:apps:rtp:1</code>, <code>urn:xmpp:jingle:transports:ice-udp:1</code></td>
+<td><code>homed</code></td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>www.google.com/transport/p2p</code></td>
+<td><code>homed</code></td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="homed-subsystem-tags-log-prefixes">homed subsystem tags (log prefixes)</h2>
+<p><code>[HOMED_MAIN]</code> <code>[CAMERA_MANAGER]</code> <code>[WEBRTC_MANAGER]</code> <code>[WEBRTC_CLIENT]</code> <code>[WEBRTC]</code>
+<code>[SNAPSHOT]</code> <code>[TIMELAPSE]</code> <code>[CVR]</code> <code>[MOVEMENT]</code> <code>[IMGPROC]</code> <code>[DAYNIGHT]</code>
+<code>[SND_METRICS]</code> <code>[HOMED_WS]</code> <code>[THRESHOLDS]</code> <code>[DBUS]</code> — all in <code>usr/bin/homed</code>.</p>
+<h2 id="camera-firmware-entry-points">Camera firmware entry points</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Where</th>
+<th>Offset</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>mxcam_upgrade_firmware</code></td>
+<td><code>homed</code></td>
+<td>119989</td>
+</tr>
+<tr>
+<td><code>mxcam_boot_firmware</code></td>
+<td><code>homed</code></td>
+<td>120301</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="sensors--mcu-mcud">Sensors / MCU (mcud)</h2>
+<p><code>could not get VOC Rs value</code>, <code>could not start VOC heater control loop</code>,
+<code>could not write voc_kp parameter</code>, <code>could not write voc_rh_cal parameter</code>,
+<code>read humidity failed</code>, <code>read temperature failed</code>, <code>[MCU_LIGHT] … ir/visible light</code>,
+<code>convert_color_type from RGBW to %d</code>, <code>could not set led 0x%x</code>, <code>Failed updating MCU firmware</code> — all in <code>usr/bin/mcud</code>.</p>
+<h2 id="sound-detection-soundet">Sound detection (soundet)</h2>
+<p><code>[LIBSOUNDDET] cannot malloc crydata</code>, <code>get_trigger: no crydata</code>,
+<code>set_trigger: no crydata given</code>, <code>no cry structure given</code>,
+<code>[SOUNDET] cannot init soundlevel structure</code> — <code>usr/bin/soundet</code>,
+<code>usr/lib/libsounddet.so</code>. (baby-cry detection)</p>
+<h2 id="fpkg-container-libfpkgso">fpkg container (libfpkg.so)</h2>
+<p><code>[FPKG] magic = &lt;%s&gt;</code>, <code>[FPKG] product = &lt;%s&gt;</code>, <code>[FPKG] firmware type = %d</code>,
+<code>[FPKG] firmware version = %d</code>, <code>[FPKG] fw size = %d</code>, <code>[FPKG] digest type/size</code>,
+<code>[FPKG] sig type/len</code>, <code>[FPKG] firmware offset = %d</code>, <code>[FPKG] Signature matches !</code>,
+<code>[FPKG] Signature does not match</code>, <code>[FPKG] digest doesn't match</code>,
+<code>bootloader1</code>, <code>bootloader2</code> — <code>usr/lib/libfpkg.so</code>.</p>
+<h2 id="update-libufwso--bin2nand">Update (libufw.so / bin2nand)</h2>
+<p><code>[LIBUFW] Upgrade &lt;%s&gt; from URL &lt;%s&gt;</code>, <code>Failed to prepare ubi volume for upgrade</code>,
+<code>Failed to rename volume for upgrade</code>, <code>Failed to get bootloaderN version</code>,
+<code>Upgrade type %d is not supported</code>, <code>Upgrade success !</code> — <code>usr/lib/libufw.so</code>.
+<code>bin2nand - a tool for adding OOB information to a binary input file</code>,
+<code>Erase to clean FEC data from flash failed</code> — <code>usr/sbin/bin2nand</code>.</p>
+<h2 id="keys--certs-recorded-by-reference-only">Keys / certs (recorded by reference only)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Path</th>
+<th>Kind</th>
+<th>SHA-256 of bytes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Firmware verification key</td>
+<td><code>etc/pubkey.pem</code></td>
+<td>RSA public key (PEM)</td>
+<td><code>16b1c77e89d46a47827a8ff73ec0ef67f43ea27ab331797ea88145bc73543a7a</code></td>
+</tr>
+<tr>
+<td>XMPP pinned cert</td>
+<td><code>etc/ssl/certs/xmpp.withings.net.pem</code></td>
+<td>server certificate</td>
+<td>not hashed (symlink target empty in this extract)</td>
+</tr>
+<tr>
+<td>fpkg trailer digest (SHA-1)</td>
+<td>bin @0x01EA2EDE, 20 B</td>
+<td>package digest</td>
+<td><code>0504d19d41fda596eeb7d19f60b5cc3c39c24b0cda2cc4f7aaf91b5689d680a2</code></td>
+</tr>
+<tr>
+<td>fpkg trailer signature</td>
+<td>bin @0x01EA2EF2, 128 B</td>
+<td>RSA-1024 signature</td>
+<td><code>11267891936945bcb670c052c74081f442cb6391093f54180a540c716a7cc435</code></td>
+</tr>
+</tbody>
+</table></div>

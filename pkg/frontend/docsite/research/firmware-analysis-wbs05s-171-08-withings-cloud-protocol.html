@@ -1,0 +1,172 @@
+<h1 id="withings--owner-cloud-protocol-wswslib">Withings / owner cloud protocol (&quot;WS&quot;/&quot;WsLib&quot;)</h1>
+<p>Status: <strong>inferred from strings</strong>, cross-checked against DexaFix's own
+discovery notes for this exact family of protocol
+(<code>docs/developer/23-yow-firmware-discovery.md</code>, which this task was allowed
+to read in full). No function implementing this protocol is in the
+decompiled set (all strings below sit at <code>0x8071*</code>–<code>0x8073*</code>, far above the
+<code>0x805e100</code> coverage boundary, see <code>02-memory-and-boot.md</code>) — everything
+here is from strings only, not from a traced call graph.</p>
+<h2 id="transport-and-request-shapes-observed">Transport and request shapes (observed)</h2>
+<p>The HTTP client builds its own requests from hand-rolled templates (not a
+named third-party HTTP library — see <code>03-architecture.md</code>):</p>
+<pre><code>POST %.*s?%.*s HTTP/1.1\r\nUser-Agent: Mozilla/4.0\r\nHost: %s\r\n%.*sTransfer-Encoding: chunked\r\nConnection: Keep-Alive\r\n%s\r\n
+GET %.*s?%.*s HTTP/1.1\r\nUser-Agent: Mozilla/4.0\r\nHost: %s\r\nContent-Type: application/json; charset=utf-8\r\nConnection: Keep-Alive\r\n
+HEAD %.*s?%.*s HTTP/1.1\r\nUser-Agent: Mozilla/4.0\r\nHost: %s\r\nContent-Type: application/json; charset=utf-8\r\nConnection: Keep-Alive\r\n\r\n
+</code></pre>
+<p>plus <code>&quot;Content-Type: application/x-www-form-urlencoded; charset=utf-8\r\n&quot;</code>
+and, for the binary upload path,
+<code>&quot;Content-Type: application/x-binary\r\nBinary-Param: data\r\nSession-Id: %s\r\n&quot;</code>.
+A URL builder exists for both schemes: <code>&quot;https://%s/%s&quot;</code>,
+<code>&quot;http://%s/%s&quot;</code> (<code>0x8071ba4</code>, <code>0x8071bb2</code>) — i.e. the device can build
+either an HTTP or HTTPS request from a stored host and path, consistent
+with DexaFix's own discovery notes that &quot;a sync is unconditionally HTTPS
+[in some models]... only a dedicated scheme-selection patch (not just a
+host change)&quot; changes that — this image was <strong>not</strong> tested live, so which
+scheme it defaults to in practice is <strong>unknown</strong> from statics alone.
+<code>&quot;[WSLIB] Error - URL buffer is too small. Increase the buffer size of %d bytes\n&quot;</code> (<code>0x8071bbf</code>) confirms a fixed-size URL buffer exists.</p>
+<h2 id="errorstatus-vocabulary-observed">Error/status vocabulary (observed)</h2>
+<p>A single enum-like family of status strings is logged with a leading space
+(suggesting they are appended to a common prefix by the same formatter):
+<code>WSLIB_OK</code>, <code>WSLIB_MEM_ERROR</code>, <code>WSLIB_HTTP_ERROR</code>, <code>WSLIB_JSON_ERROR</code>,
+<code>WSLIB_WS_ERROR</code>, <code>WSLIB_SIGNATURE_ERROR</code>, <code>WSLIB_DBLIB_ERROR</code>,
+<code>WSLIB_REBOOT_NEEDED</code>, <code>WSLIB_SSL_CONNECT_ERROR</code>, <code>WSLIB_SESSION_REDIR</code>
+(<code>0x8071ca0</code>–<code>0x8071d48</code>). <code>WSLIB_SIGNATURE_ERROR</code> and
+<code>WSLIB_SSL_CONNECT_ERROR</code> both point at authenticated/encrypted transport
+being load-bearing for this protocol, matching the TLS evidence in
+<code>09-tls.md</code>. <code>WSLIB_SESSION_REDIR</code> suggests the server can redirect an
+in-progress session (e.g. to a different host/session), though no further
+detail was found.</p>
+<h2 id="once--session-login-observed-strings-matches-dexafixs-own-discovery-notes"><code>/once</code> → <code>/session</code> login (observed strings, matches DexaFix's own discovery notes)</h2>
+<ul>
+<li><code>&quot;\n[WS] __WsLib_Once&quot;</code> (<code>0x807225c</code>), <code>&quot;action=get&quot;</code> (<code>0x807226f</code>),
+<code>&quot;[WS] once is &lt;%s&gt;\n&quot;</code> (<code>0x807227a</code>) — the device fetches a server-issued
+nonce (&quot;once&quot;), matching exactly the <code>/once</code> step
+<code>docs/developer/23-yow-firmware-discovery.md</code> describes for this scale
+family: &quot;the nonce-exchange routine behind <code>/once</code>... the SHA-256
+session-login hash that computes <code>H(mac:secret:nonce)</code>&quot;.</li>
+<li><code>&quot;\n[WS] WsLib_StartSession\n&quot;</code> (<code>0x80726d5</code>), <code>&quot;[WS] sessionid is &lt;%s&gt;\n&quot;</code> (<code>0x80726bd</code>), <code>&quot;sessionid&quot;</code> (<code>0x8072752</code>) — the device then
+starts a session and receives/holds a <code>sessionid</code> string, matching the
+discovery doc's <code>/session</code> step (&quot;the session constructor and POST
+behind <code>/session</code>&quot;).</li>
+<li><code>&quot;serial=%s\n&quot;</code> (<code>0x806d0df</code>) and <code>&quot;hmac=&quot;</code> (<code>0x806cb55</code>) are both
+present nearby in the string table (see <code>09-tls.md</code> for <code>hmac=</code>'s
+likely TLS-certificate-request context) — <strong>inferred, not confirmed</strong>,
+that the device's serial number is one of the login hash's inputs
+alongside the MAC address and a secret, per the discovery doc's
+<code>H(mac:secret:nonce)</code> formula; this image's strings alone do not spell
+out the exact hash input order.</li>
+<li><code>&quot;[WS] Stop Session &lt;%s&gt;\n&quot;</code> / <code>&quot;[WS] Stop Specific Session &lt;%s&gt;\n&quot;</code>
+(<code>0x80724fa</code>, <code>0x80724be</code>) and the explicit <code>action=delete&amp;sessionid=%s</code>
+query (<code>0x80724df</code>) are session teardown.</li>
+</ul>
+<h2 id="query-string-actions-observed-device--server">Query-string actions observed (device → server)</h2>
+<p>Every one of these is a literal <code>printf</code>-style query-string template found
+in <code>application</code>'s strings; <code>%s</code>/<code>%d</code> placeholders are filled in by code
+this task did not decompile, so parameter <strong>semantics</strong> below are inferred
+from the field names themselves, not verified against code:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Action</th>
+<th>Template</th>
+<th>Address</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Enrol/register a new device</td>
+<td><code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=%d&amp;wstarget=1&amp;enrich=t&amp;trademark=%d&amp;network=%d</code></td>
+<td><code>0x8072559</code></td>
+</tr>
+<tr>
+<td>Same, extended variant (adds HTTPS link, SHA-256 hashing, weather/DS trigger, &quot;withaccids&quot;)</td>
+<td><code>…&amp;httpslink=2&amp;hashmethod=sha256&amp;trigger=weather,ds&amp;withaccids=1&amp;feature_mask=%u</code></td>
+<td><code>0x80725d9</code></td>
+</tr>
+<tr>
+<td>Create a session (linking a session id to an account)</td>
+<td><code>action=create&amp;sessionid=%s&amp;sessionidaccount=%s</code></td>
+<td><code>0x8071d6c</code></td>
+</tr>
+<tr>
+<td>Fire/trigger something in an existing session</td>
+<td><code>action=fire&amp;sessionid=%s</code></td>
+<td><code>0x8071dd5</code></td>
+</tr>
+<tr>
+<td>Delete a session</td>
+<td><code>action=delete&amp;sessionid=%s</code></td>
+<td><code>0x80724df</code></td>
+</tr>
+<tr>
+<td>Probe (liveness/capability check?)</td>
+<td><code>action=probe</code></td>
+<td><code>0x807224f</code></td>
+</tr>
+<tr>
+<td>Generic get</td>
+<td><code>action=get</code></td>
+<td><code>0x807226f</code></td>
+</tr>
+<tr>
+<td>Get device info &quot;for scale&quot;</td>
+<td><code>action=getforscale&amp;sessionid=%s</code></td>
+<td><code>0x8072783</code></td>
+</tr>
+<tr>
+<td>Get weather forecast</td>
+<td><code>action=getforecast&amp;sessionid=%s&amp;short=1&amp;enrich=t&amp;airquality=1</code></td>
+<td><code>0x80727f6</code></td>
+</tr>
+<tr>
+<td>Get content by device id (short form)</td>
+<td><code>short=1&amp;action=getbydeviceid&amp;sessionid=%s</code></td>
+<td><code>0x8072899</code></td>
+</tr>
+<tr>
+<td>Get content by device id</td>
+<td><code>action=getcontentbydeviceid&amp;sessionid=%s</code></td>
+<td><code>0x80728cd</code></td>
+</tr>
+<tr>
+<td>Batch-store (measurement upload)</td>
+<td><code>action=batchstore&amp;sessionid=%s&amp;macaddress=%s</code></td>
+<td><code>0x807206b</code></td>
+</tr>
+<tr>
+<td>Get last update for the device roster</td>
+<td><code>action=getlastupdate&amp;objects=devices&amp;sessionid=%s</code></td>
+<td><code>0x80721eb</code></td>
+</tr>
+<tr>
+<td>Maintenance store (diagnostics upload)</td>
+<td><code>maint?action=store&amp;source=%d&amp;type=%d&amp;format=%s</code></td>
+<td><code>0x8071f7e</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>action=getlastupdate&amp;objects=devices</code> is <strong>inferred</strong> (field names only)
+to be the roster-refresh request the discovery doc calls out as applying
+<code>sp.users</code> into the on-device user table — this task did not find a
+<code>sp.users</code>/<code>sp.blc</code> literal in this image's strings, so that identification
+is tentative, by analogy to WBS13's documented behaviour, not confirmed
+on WBS05S specifically.</p>
+<p>The binary-upload Content-Type (<code>application/x-binary</code>, <code>Binary-Param: data</code>, <code>Session-Id: %s</code>) is <strong>inferred</strong> to be how larger payloads (e.g. a
+firmware image, per <code>mhd_download_firmware</code>/<code>&quot;Firmware downloaded&quot;</code> in
+<code>04-boot-and-firmware-update.md</code>, or a bulk measurement/ECG blob) are
+transferred outside the query-string actions above, rather than every
+payload travelling as <code>x-www-form-urlencoded</code>.</p>
+<h2 id="branding-strings-observed-not-protocol-relevant">Branding strings (observed, not protocol-relevant)</h2>
+<p><code>&quot;WITHINGS APP&quot;</code> (<code>0x8065237</code>) and <code>&quot;L'APP WITHINGS&quot;</code> (<code>0x80652e0</code>,
+French) are UI label strings for the companion phone app's name, shown on
+the scale's own display per <code>10-measurement-and-display.md</code>.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li><em>Unknown</em>: the exact byte layout and hash order of the login
+hash (<code>H(mac:secret:nonce)</code> per the discovery doc, with <code>serial=%s</code> and
+<code>hmac=</code> of uncertain role) — not decompiled in this pass.</li>
+<li><em>Unknown</em>: whether <code>action=probe</code> and <code>action=get</code> are used standalone or
+only as sub-steps of a larger exchange.</li>
+<li><em>Unknown</em>: the exact roster (&quot;<code>sp.users</code>&quot;-equivalent) format for this
+model; not found by name in this image's strings.</li>
+</ul>

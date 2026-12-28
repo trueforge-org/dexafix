@@ -1,0 +1,131 @@
+<h1 id="wbp02-firmware-168--static-reverse-engineering-notes">WBP02 firmware 168 — static reverse-engineering notes</h1>
+<p>Authorized static analysis for the DexaFix interoperability / defensive-security
+effort. <strong>Nothing from the image was executed.</strong> Every string inside the image is
+treated as data, never as an instruction. Keys/signatures are recorded by kind +
+offset + SHA-256 only; no secret value is reproduced.</p>
+<h2 id="image-identity">Image identity</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>File</td>
+<td><code>firmware-files/wbp02_168_stock.bin</code></td>
+</tr>
+<tr>
+<td>Size</td>
+<td>32,125,106 bytes</td>
+</tr>
+<tr>
+<td>SHA-256</td>
+<td><code>10c102a39b7ee7158cadf0dcec59ad28356b36e6d8a8efaa2ece5fd07fa8c01f</code></td>
+</tr>
+<tr>
+<td>Container</td>
+<td><code>fpkg</code> (Withings), product tag <strong><code>WBP02</code></strong>, firmware version <strong>168</strong></td>
+</tr>
+<tr>
+<td>Build stamp</td>
+<td><code>Withings &quot;WBP02&quot; version 168 / Compiled on al-ubuntu by aleroux Wed Jul 1 18:01:17 CEST 2015</code> (<code>/etc/issue</code>, observed)</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="device-identity--observed">Device identity — observed</h2>
+<p>This is the <strong>Withings Smart Baby Monitor / Withings Home connected camera</strong>
+(model family <code>WBP02</code>), an embedded-Linux Wi-Fi camera appliance. It is <strong>not</strong> a
+blood-pressure monitor (the earlier guess) and <strong>not</strong> a scale. Evidence:</p>
+<ul>
+<li>mDNS/Bonjour service type <strong><code>_withings-sbm._tcp</code></strong> advertised by <code>avahi-wbp</code>
+(<code>etc/init.d/avahi-wbp</code>), where <strong>sbm = Smart Baby Monitor</strong>; the service file is
+<code>etc/avahi/services/withings_wbm.service</code> (<strong>wbm = Withings Baby Monitor</strong>). (observed)</li>
+<li>Cloud web-service host <strong><code>babyws.withings.net:80/cgi-bin</code></strong> (&quot;baby web
+service&quot;) embedded in the own binaries. (observed)</li>
+<li>Vendor build path <strong><code>/home/aleroux/release/linux-wbp/Projects/wbp02/...</code></strong> in
+every own binary (e.g. OpenCV config string). (observed)</li>
+<li>A camera stack: <code>uvcvideo.ko</code>, the GEO Semiconductor <strong>GC6500 &quot;Condor&quot;</strong> camera
+SoC (<code>usr/bin/gc6500-fw.img</code>, <code>libmxuvc.so</code>/<code>libmxcam.so</code>/<code>mxuvc</code>/<code>mxcam</code> — the
+Maxim/GEO <code>mxuvc</code> camera SDK), <code>initcamera</code> init script. (observed)</li>
+<li>Baby/home-monitor features in <code>homed</code>: live video over WebRTC, SNAPSHOT upload,
+TIMELAPSE, CVR (continuous video recording), MOVEMENT (motion detection),
+DAYNIGHT (IR night vision), and <code>soundet</code>/<code>libsounddet.so</code> <strong>baby-cry detection</strong>
+(&quot;crydata&quot;). (observed)</li>
+<li>An STM32 MCU (<code>mcud</code>, <code>STM32_fw.bin</code>) driving a <strong>VOC air-quality sensor</strong>
+(heater control loop), <strong>temperature + humidity</strong>, <strong>IR + visible ambient-light</strong>
+sensors, and an <strong>RGB/RGBW night light</strong> with animations/lullabies. (observed)</li>
+<li>Two-way audio: ALSA config names &quot;MIC Condor 2&quot; and a <code>pushToTalk</code> mixer
+(<code>etc/asound.conf</code>). (observed)</li>
+<li>iOS onboarding via an Apple <strong>MFi</strong> coprocessor: <code>iapd</code>/<code>libiapd.so</code>/<code>libaple.so</code>
+<ul>
+<li>Wireless Accessory Configuration (WAC) Wi-Fi scan hooks in <code>nm</code>. (observed)</li>
+</ul>
+</li>
+</ul>
+<h2 id="headline-findings">Headline findings</h2>
+<ol>
+<li><strong>Signed firmware.</strong> The <code>fpkg</code> envelope is <strong>RSA-1024 + SHA-1</strong> signed
+(<code>libfpkg.so</code>: <code>RSA_verify</code>, <code>SHA1_*</code>, <code>fpkg_read_verify_f</code>), verified against
+<code>/etc/pubkey.pem</code> (RSA public key). The digest (20 B) + signature (128 B) sit as
+a trailer at EOF after 0xFF padding. See <a href="/docs/research/firmware-analysis-wbp02-168-01-container"><code>01-container.md</code></a>.</li>
+<li><strong>Single outer container + one UBIFS rootfs.</strong> 30-byte <code>fpkg</code> prefix, then bare
+UBIFS at <code>0x1E</code> (LEB 0x1F000). The &quot;extra&quot; uImage/fpkg markers in the signature
+map are <strong>files stored inside the rootfs</strong> (kernel <code>/uImage</code>, <code>u-boot_wbp02-17.img</code>,
+<code>gc6500-fw.img</code>, <code>STM32_fw.bin</code>) kept for self-flashing — not separate partitions.
+See <a href="/docs/research/firmware-analysis-wbp02-168-01-container"><code>01-container.md</code></a>, <a href="/docs/research/firmware-analysis-wbp02-168-02-filesystems"><code>02-filesystems.md</code></a>.</li>
+<li><strong><code>homed</code> is the brain</strong> (5.8 MB, 8,679 functions): a D-Bus orchestrator that
+statically links <strong>Google WebRTC/libjingle</strong> and <strong>OpenSSL</strong> and uses <strong>OpenCV
+2.4.9</strong> for image-based motion detection. It runs the camera, snapshots, CVR,
+timelapse, motion/day-night logic, and the WebRTC media pipeline.
+See <a href="/docs/research/firmware-analysis-wbp02-168-04-userspace"><code>04-userspace.md</code></a>.</li>
+<li><strong>Cloud design (observed):</strong> XMPP signaling to <code>xmpp.withings.net</code> (TLS cert
+pinned at <code>/etc/ssl/certs/xmpp.withings.net.pem</code>) carries <strong>Jingle</strong> offers;
+live A/V flows over <strong>WebRTC</strong> with Google STUN (<code>stun.l.google.com:19302</code>);
+snapshots/clips are pushed to <strong>AWS S3</strong> (<code>libamazon.so</code>); app/account data via
+<code>babyws.withings.net</code>. See <a href="/docs/research/firmware-analysis-wbp02-168-05-networking"><code>05-networking.md</code></a>.</li>
+<li><strong>OTA update</strong> (<code>updated</code> + <code>libufw.so</code>): downloads an <code>fpkg</code> over libcurl,
+verifies it with <code>libfpkg</code>, then flashes with an <strong>A/B UBI-volume rename</strong> scheme;
+supports <code>bootloader1</code>/<code>bootloader2</code>/firmware images; <code>bin2nand</code> adds NAND
+OOB/FEC. See <a href="/docs/research/firmware-analysis-wbp02-168-06-update"><code>06-update.md</code></a>.</li>
+</ol>
+<h2 id="coverage">Coverage</h2>
+<ul>
+<li><strong>Container:</strong> fully parsed (header fields from <code>libfpkg.so</code>; trailer confirmed by bytes).</li>
+<li><strong>Filesystem:</strong> UBIFS rootfs already extracted to <code>extracted/ubi/</code> — 671 files,
+338 symlinks, ~59 MB. Inventoried.</li>
+<li><strong>Kernel:</strong> Linux <strong>3.14.0</strong>, <strong>little-endian MIPS32</strong> (MediaTek/Ralink <strong>MT7620</strong>).
+The uImage payload is gzip-compressed, so the in-kernel version banner was not read;
+identity is from module paths and driver names. See <a href="/docs/research/firmware-analysis-wbp02-168-03-kernel"><code>03-kernel.md</code></a>.</li>
+<li><strong>Userspace:</strong> 344 ELFs inventoried (<code>elf-evidence/elf-inventory.json</code>); 220
+decompiled to <code>elf-decompiled/&lt;label&gt;/functions/*.c</code>. Withings-own daemons/libs
+analyzed from decompiled C + strings. Stock OSS identified by name+version, not
+deep-analyzed.</li>
+<li><strong>Not analyzed / unknown:</strong> the compressed kernel image internals; the GC6500
+camera firmware blob (<code>gc6500-fw.img</code>) and <code>STM32_fw.bin</code> (opaque MCU/camera
+blobs, not Linux ELFs); the exact wire format of the pairing/WebRTC protocols
+beyond what strings and function names reveal.</li>
+</ul>
+<h2 id="reproduce">Reproduce</h2>
+<pre><code class="language-sh"># hash
+sha256sum firmware-files/wbp02_168_stock.bin
+
+# container prefix + payload (already done; rootfs is at extracted/ubi/)
+dd if=wbp02_168_stock.bin bs=1 skip=30 of=rootfs.ubifs            # 0x1E prefix
+ubireader_extract_files -k -o out rootfs.ubifs                    # ubi_reader venv
+
+# ELF inventory + headless-Ghidra decompile were produced by the central driver:
+#   elf-evidence/elf-inventory.json  and  elf-decompiled/&lt;label&gt;/functions/*.c
+</code></pre>
+<h2 id="file-map">File map</h2>
+<ul>
+<li><a href="/docs/research/firmware-analysis-wbp02-168-01-container"><code>01-container.md</code></a> — fpkg header, signature, byte map, partition map</li>
+<li><a href="/docs/research/firmware-analysis-wbp02-168-02-filesystems"><code>02-filesystems.md</code></a> — UBIFS params, extraction, file inventory</li>
+<li><a href="/docs/research/firmware-analysis-wbp02-168-03-kernel"><code>03-kernel.md</code></a> — kernel, SoC/arch, U-Boot, modules</li>
+<li><a href="/docs/research/firmware-analysis-wbp02-168-04-userspace"><code>04-userspace.md</code></a> — <code>homed</code> and the own binaries; stock OSS</li>
+<li><a href="/docs/research/firmware-analysis-wbp02-168-05-networking"><code>05-networking.md</code></a> — services, cloud, Bluetooth/Wi-Fi</li>
+<li><a href="/docs/research/firmware-analysis-wbp02-168-06-update"><code>06-update.md</code></a> — fpkg signing/verification and the OTA mechanism</li>
+<li><a href="/docs/research/firmware-analysis-wbp02-168-functions"><code>functions.md</code></a> — notable functions (addresses)</li>
+<li><a href="/docs/research/firmware-analysis-wbp02-168-strings"><code>strings.md</code></a> — notable strings and where referenced</li>
+</ul>

@@ -1,0 +1,80 @@
+<h1 id="subsystem-wi-fibluetooth-combo-chip-firmware-the-wifi-and-bluetooth-sections">Subsystem: Wi-Fi/Bluetooth combo-chip firmware (the <code>wifi</code> and <code>bluetooth</code> sections)</h1>
+<p>This page documents the two radio co-processor payloads themselves (as opposed to the main
+MCU's driver/protocol code for them, covered in <code>05-network-protocol.md</code> and
+<code>07-bluetooth-wpp.md</code>). <strong>Both sections are byte-identical (same SHA-256) to the sections already
+analysed in <code>wbs04_2231_stock</code></strong> (<code>evidence/wifi/copied-from.txt</code>,
+<code>evidence/bluetooth/copied-from.txt</code>): this is the same vendored radio firmware, verified here
+again directly against the raw bytes of <code>wbs06_1181_stock</code>, not merely assumed from the hash
+match.</p>
+<h2 id="wifi-section--broadcomcypress-wlan-ucode"><code>wifi</code> section — Broadcom/Cypress WLAN ucode</h2>
+<p><strong>Observed</strong> strings, re-read directly from <code>sections/wifi.bin</code> of this image:</p>
+<pre><code>43430a1-roml/sdio-g-pool-p2p-idsup-idauth-pno-pktfilter-keepalive-aoe-lpc-swdiv-srfast-fuart
+Version: 7.45.45.17 CRC: 7fde6310 Date: Sun 2016-06-19 22:42:14 PDT Ucode Ver: 1043.2079 FWID: 01-f3ac5915
+GSPI Dword Mode enabled
+</code></pre>
+<p>Decoded:</p>
+<ul>
+<li><code>43430a1</code> names the chip revision — <strong>BCM43430A1</strong> (the single-band 2.4 GHz Wi-Fi half of a
+Broadcom/Cypress Wi-Fi+BT combo chip; pairs naturally with the <code>bluetooth</code> section's
+<code>BCM4343A1</code> identification below — <code>43430</code> and <code>4343</code> are the WLAN and combo-die names for the
+same chip family).</li>
+<li><code>roml/sdio</code> — a <strong>ROM-extension (&quot;roml&quot;) image delivered over SDIO</strong>, i.e. firmware that
+patches/extends the chip's internal mask ROM, loaded by the host (this scale's main MCU) into
+the WLAN chip's own RAM at init, not code the main MCU executes directly. This is why REA found
+an ARMv7-M-shaped vector table (the WLAN chip's own internal ARM core has one) with
+<code>base_address 0x0</code>/SP <code>0x0</code> that makes no sense as a <em>main-MCU</em> boot image in
+<code>02-memory-and-boot.md</code> — it is a different CPU's address space.</li>
+<li>Capability flags visible in the same build string: <code>idsup</code>/<code>idauth</code> (identity
+suppress/authentication for some power-save idle mode), <code>pno</code> (Preferred Network Offload),
+<code>pktfilter</code>, <code>keepalive</code>, <code>aoe</code> (ARP Offload Engine), <code>lpc</code> (low power consumption), <code>swdiv</code>
+(software antenna diversity), <code>srfast</code>, <code>fuart</code> (full UART, relevant to the companion BT core
+sharing the die).</li>
+<li>Build: 2016-06-19, firmware 7.45.45.17, ucode 1043.2079, FWID <code>01-f3ac5915</code> — a third-party
+(Broadcom/Cypress) binary blob <strong>vendored</strong> into the Withings image, not Withings' own code;
+the same build as <code>wbs04_2231_stock</code> ships, five years before this WBS06 image's own
+application build date (2021-09-24) — the radio ucode has evidently not been refreshed across
+at least these two Withings scale releases.</li>
+<li><code>GSPI Dword Mode enabled</code> — confirms SDIO/gSPI as the host-to-chip transport.</li>
+<li>Driver IOVar-style strings also appear here that are shared with the host-side strings in
+<code>05-network-protocol.md</code> (<code>bsscfg:*</code>), because the host driver and the chip firmware agree on
+the same IOVar namespace — these are config knobs, not new protocol surface, and are not
+catalogued further here.</li>
+</ul>
+<h2 id="bluetooth-section--broadcom-bcm4343a1-bt-patch"><code>bluetooth</code> section — Broadcom BCM4343A1 BT patch</h2>
+<p><strong>Observed</strong>, the entire identifiable content of this 35769-byte section is one string, re-read
+directly from <code>sections/bluetooth.bin</code>:</p>
+<pre><code>0BCM4343A1 UART 26 MHz Withings WSM02 BT4.2-0119
+</code></pre>
+<p>This is a <strong>Bluetooth &quot;patch&quot; (HCI download) image</strong> for the combo chip's BT core: <code>BCM4343A1</code>
+(chip), <code>UART 26 MHz</code> (the BT core's host transport and crystal frequency), <code>Withings WSM02</code>
+(a Withings-specific board/customer id baked into the patch build — notably <strong>not</strong> &quot;WBS06&quot;:
+this patch blob was built for, and names, the Withings WS-50 smart scale (YOW key <code>WBS02</code>, our
+name <code>WS50</code>), and is reused unmodified in both the <code>wbs04_2231_stock</code> and this <code>wbs06_1181_stock</code>
+image — direct evidence this single BT patch build is shared firmware-wide across several scale
+SKUs that use the same combo chip, not something built per-model), <code>BT4.2</code> (Bluetooth 4.2,
+consistent with the BLE-only/BT4.2 feature set seen in <code>07-bluetooth-wpp.md</code> — no BT5 strings
+anywhere), <code>0119</code> (patch build id).</p>
+<p><code>evidence/bluetooth/002-inspect_firmware_architecture_candidates.json</code> found <strong>no</strong> qualifying
+Cortex-M vector table in this section (<code>cortex-m-vector-table: no_match</code>) despite ARM-Thumb
+instruction-shaped bytes being the leading signature-census match — consistent with a standard
+Broadcom HCI &quot;minidriver&quot; patch format (a sequence of HCI vendor-specific commands/launch
+instructions wrapping small code fragments, not a flat relocatable image with its own reset vector
+at a fixed offset). That is why <code>decompiled/bluetooth/</code> does not exist (per the brief, data/
+radio-blob sections are expected to have none) and why this section is treated here as an opaque,
+vendored radio blob, documented by its one identifying string rather than by function.</p>
+<h2 id="relationship-to-the-application">Relationship to the application</h2>
+<p>Both blobs are <strong>not possible to execute &quot;in place&quot;</strong> from the main MCU's perspective; the
+application (per <code>04-boot-and-update.md</code>/<code>05-network-protocol.md</code>) is expected to push them to the
+combo chip at init over SDIO (<code>wifi</code>) and UART (<code>bluetooth</code>) respectively. The exact application
+function(s) that perform this download were not located among the 2464 application functions in
+this review pass — see Open questions.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>The main-MCU function(s) that transfer <code>wifi.bin</code>/<code>bluetooth.bin</code> to the combo chip (not
+located in this pass; likely candidates are near the Wi-Fi/Bluetooth shell command handlers
+named in <code>05-network-protocol.md</code>/<code>07-bluetooth-wpp.md</code>).</li>
+<li>Whether the WLAN firmware (2016-06-19) and the BT patch (<code>0119</code>, <code>WSM02</code>-labelled) have ever
+been updated across any WBS04/WBS06 firmware version pair, or are fixed for the whole product
+line's lifetime — only two data points (this image and <code>wbs04_2231_stock</code>) were compared in
+this pass, and both carry the identical blob.</li>
+</ul>

@@ -1,0 +1,75 @@
+<h1 id="tls-and-certificate-handling--sct01-1401-stock">TLS and certificate handling — <code>sct01_1401_stock</code></h1>
+<p>Observed from application strings; library identity <strong>unknown</strong>.</p>
+<h2 id="what-is-present-observed">What is present (observed)</h2>
+<ul>
+<li>A TLS handshake path: <code>handshake</code>, <code>ERROR : Certificate invalid</code>,
+<code>ERROR : Certificate permissions invalid</code>, <code>Bad authentication version</code>.</li>
+<li>A full x509/ASN.1 OID string table, implying certificate parsing and signature
+verification:
+<ul>
+<li>Signature algorithms: <code>md2/md4/md5WithRSAEncryption</code>,
+<code>sha1/sha224/sha256/sha384/sha512WithRSAEncryption</code> (observed subset),
+<code>ecdsa-with-SHA1/224/256/384/512</code>.</li>
+<li>Digest OIDs: <code>id-sha1</code>, <code>id-sha224</code>, <code>id-sha256</code>, <code>id-sha384</code>, <code>id-sha512</code>.</li>
+</ul>
+</li>
+<li>Symmetric primitives: <code>AES-128/192/256</code> in <code>CBC</code>, <code>CTR</code>, <code>ECB</code>.</li>
+<li>MFi/accessory certification: <code>Accessory_rf_certification</code>,
+<code>[IAP][ERROR] probleme d'envoi du certificat</code> (certificate send failure on the
+iAP link — a separate Apple MFi authentication certificate, not the TLS one).</li>
+</ul>
+<h2 id="what-verifies-and-what-is-unknown">What verifies, and what is unknown</h2>
+<ul>
+<li>The device <strong>does</strong> validate the server certificate: the <code>Certificate invalid</code> / <code>Certificate permissions invalid</code> error paths exist and the OID
+table shows chain/signature checking. <strong>Observed</strong> that verification code is
+present; the exact policy (pinned root, hostname check depth, allowed sig algs)
+was <strong>not traced to a function</strong> here — the host-name guard
+(<code>DNS response for wrong host name</code>, <code>HPE_INVALID_HOST</code>, <code>05-cloud-protocol.md</code>)
+is the only verification detail confirmed.</li>
+<li>The <strong>TLS library is not identified</strong>: no <code>mbedtls</code>/<code>wolfssl</code>/<code>openssl</code>/<code>axtls</code>
+banner string. The OID/cipher vocabulary is generic. <strong>Unknown</strong>.</li>
+<li>No embedded PEM certificate or private-key block was found by string scan
+(<code>BEGIN CERTIFICATE</code> / <code>BEGIN ... KEY</code> absent). Any trusted root would be stored
+in DER form; see the high-entropy regions in <code>strings.md</code> /
+<code>09-...</code>-style data note below.</li>
+</ul>
+<h2 id="keys--certificates--credentials-per-brief--kind--offset--sha-256-only">Keys / certificates / credentials (per brief — kind + offset + SHA-256 only)</h2>
+<p>No discrete, offset-bounded key or certificate blob was positively located, so
+none is &quot;the certificate&quot;. Two <strong>unidentified high-entropy regions</strong> in the
+application section are recorded as candidates only (could be compressed display
+assets, a DER trust store, or packed tables — <strong>unknown</strong>):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Kind</th>
+<th>Location (section offset / file offset)</th>
+<th>Length</th>
+<th>SHA-256 of bytes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>unidentified high-entropy data</td>
+<td>app <code>0x4e000</code> / file <code>0x4e084</code></td>
+<td>1024</td>
+<td><code>2cc46f12815a295f1df544c04160bad11df953704590556cd3ff88cebb7bbeaa</code></td>
+</tr>
+<tr>
+<td>unidentified high-entropy data</td>
+<td>app <code>0x50c00</code> / file <code>0x50c84</code></td>
+<td>7168</td>
+<td><code>37aef1a85c782cebd81987c1fed831abb536feb5305049ec7c76837d01f81782</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Source: <code>evidence/application/000-inspect_byte_entropy.json</code> (<code>file_entropy 7.2096</code>, three runs; the two &quot;high&quot; runs above sit just past the end of the code
+at address <code>~0x52000</code>). <strong>No secret value is reproduced here</strong>, only these SHA-256
+digests of the regions, and no device-extraction procedure is given.</p>
+<h2 id="unknowns">Unknowns</h2>
+<ul>
+<li>TLS library and version; the exact certificate-verification policy and trust
+anchor.</li>
+<li>Identity/content of the two high-entropy regions (data vs. trust store).</li>
+<li>The iAP (MFi) authentication coprocessor/certificate details beyond the error
+string.</li>
+</ul>

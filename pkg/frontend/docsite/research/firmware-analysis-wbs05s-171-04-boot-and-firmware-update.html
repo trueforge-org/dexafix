@@ -1,0 +1,101 @@
+<h1 id="boot-and-firmware-update-path">Boot and firmware-update path</h1>
+<p>Status: <strong>inferred from strings</strong>; no function in the decompiled set could
+be attributed to this logic (see the coverage-gap note in
+<code>02-memory-and-boot.md</code> — every bootloader string quoted below sits above
+the highest address Ghidra turned into a function, <code>0x8002d08</code>; the
+bootloader section ends at <code>0x8004000</code>).</p>
+<h2 id="two-stage-boot">Two-stage boot</h2>
+<ol>
+<li><strong>Bootloader</strong> (<code>bl</code> container section, flash <code>0x8000000</code>–<code>0x8003FFF</code>,
+version <code>8</code> per both the container header and its own
+<code>[Withings] Bootloader version : %d</code> string) runs first, reset handler at
+<code>0x8000918</code> (see <code>02-memory-and-boot.md</code> for its seven-call init chain).</li>
+<li>It decides a <strong>boot mode</strong> — the exact persisted values are <code>FIRST_BOOT</code>,
+<code>NORMAL_BOOT</code>, <code>UPDATE_BOOT_1</code>, <code>UPDATE_BOOT_2</code>, <code>DEFAULT_BOOT</code>, printed
+through <code>'Rebooting to mode &lt;%s&gt;\n'</code> with <code>'UNKNOWN'</code> as a fallback label
+— and either continues straight into the application at <code>0x8004000</code>
+(<strong>inferred</strong>: nothing else is mapped there) or performs an update.</li>
+</ol>
+<h2 id="update-sequence-inferred-order-from-the-string-set">Update sequence (inferred order, from the string set)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>String evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Open the staging copy on external flash</td>
+<td><code>&quot;[BL] Can't open ext. flash\n&quot;</code> (<code>0x8002fa7</code>), <code>&quot;[FW] Can't open ext. flash\n&quot;</code> (<code>0x8003114</code>)</td>
+</tr>
+<tr>
+<td>Compare staged vs. running version</td>
+<td><code>&quot;[BL] Version mismatch (ext.table=%u, bin=%u)\n&quot;</code> (<code>0x8002fc3</code>), <code>&quot;[BL] Version OK\n&quot;</code> (<code>0x8002ff1</code>), <code>&quot;[FW] Same as internal\n&quot;</code> (<code>0x8003033</code>) — i.e. a no-op path exists when the staged image is identical to what is already installed</td>
+</tr>
+<tr>
+<td>CRC-verify the staged image</td>
+<td><code>&quot;CRC OK\n&quot;</code> (<code>0x8003007</code>), <code>&quot;[BL] CRC NOK\n&quot;</code> (<code>0x800300f</code>), <code>&quot;[CRC] FWBLK%d CRC %s\n&quot;</code> (<code>0x8003052</code>), <code>&quot;[CRC] Internal vs FWBLK%d\n&quot;</code> (<code>0x8003068</code>), <code>&quot;[CRC] Match FWBLK%d: %s\n&quot;</code> (<code>0x8003087</code>)</td>
+</tr>
+<tr>
+<td>Check available space / boot mode sanity</td>
+<td><code>&quot;[FW] WRONG BOOT MODE\n&quot;</code> (<code>0x80030a3</code>), <code>&quot;[FW] AVAILABLE APP SPACE TOO SMALL\n&quot;</code> (<code>0x80030b9</code>)</td>
+</tr>
+<tr>
+<td>Erase and flash internal flash</td>
+<td><code>&quot;[FW] Erasing internal flash: %08x/%08x\n&quot;</code> (<code>0x80030dd</code>), <code>&quot;[FW] Flashing\n&quot;</code> (<code>0x8003105</code>), <code>&quot;[BL] Flashing\n&quot;</code> (<code>0x8003197</code>)</td>
+</tr>
+<tr>
+<td>Verify the write</td>
+<td><code>&quot;[FW] INTERNAL FLASH WRITING error\n&quot;</code> (<code>0x8003130</code>), <code>&quot;[FW] INTERNAL FLASH COMPARING error\n&quot;</code> (<code>0x8003153</code>), <code>&quot;[FW] UPDATE BOOT CRC Failed\n&quot;</code> (<code>0x800317a</code>)</td>
+</tr>
+<tr>
+<td>External-table bookkeeping</td>
+<td><code>&quot;[FWBLK] Can't open ext. flash\n&quot;</code>, <code>&quot;error: exttable_data is NULL\n&quot;</code>, <code>&quot;[FWBLK] ext. table corrupted (crc computed=0x%x, extracted=0x%x)\n&quot;</code>, <code>&quot;error: fwblk_ptr is NULL\n&quot;</code>, <code>&quot;[FWBLK] unsupported ext. table ver=%d\n&quot;</code> (<code>0x800337a</code>–<code>0x8003413</code>) — a small external &quot;FWBLK&quot; table tracks one or more staged firmware blocks on the external flash chip, separately from the DbLib store in <code>application</code> (see <code>05-storage-and-flash.md</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<p>This is <strong>inferred</strong> to mean: new firmware is downloaded by the application
+over the cloud protocol (see <code>08-withings-cloud-protocol.md</code>, <code>mhd_download_firmware</code>,
+<code>&quot;Firmware downloaded&quot;</code>) and staged on an external SPI/QSPI flash chip; on
+the next reboot into an update boot mode, the bootloader reads a small
+&quot;ext. table&quot; describing the staged block(s), checks versions and CRCs, and
+only then erases and rewrites the internal flash holding <code>application</code>
+(and/or <code>bl</code> itself — the bootloader's own version-mismatch check runs on
+&quot;ext.table&quot; vs. &quot;bin&quot;, so the bootloader can plausibly update itself too,
+though this was not confirmed function-by-function).</p>
+<h2 id="connection-manager-gating-application-side-inferred">Connection-manager gating (application side, inferred)</h2>
+<p>The <code>application</code> section's Connection Manager shell command documents the
+same idea from the application's point of view
+(<code>'Connection Manager Shell Command\n\nUsage:\n  wifi &lt;wifi_sync_flags&gt;\n…'</code>,
+<code>0x8068b48</code>): a sync with the cloud carries a bitmask of flags including
+<code>0x01 (allow update)</code>, and separate <code>wifi_no_update</code>/<code>wifi_update</code>
+sub-commands exist to force or suppress firmware updates independent of
+that bitmask. A battery gate exists too: <code>&quot;[CM] Battery too low for update!\n&quot;</code> (<code>0x8068577</code>) / <code>CM_ERROR_BATTERY</code> (<code>0x8068a25</code>).</p>
+<h2 id="fault-handling-bootloader-observed">Fault handling (bootloader, observed)</h2>
+<p>Cortex-M hard-fault/NMI diagnostics are present and print the standard
+fault-status registers: <code>UNHANDLED NMI EXCEPTION</code>, <code>default_isr entered ICSR=0x%08x</code>, <code>[Hard fault handler: %p]</code>, <code>BFAR = %08x</code>, <code>CFSR = %08x</code>,
+<code>HFSR = %08x</code>, <code>DFSR = %08x</code>, <code>AFSR = %08x</code>, <code>SP   = %08x</code>
+(<code>0x8003258</code>–<code>0x80032fa</code>). <strong>Inferred</strong>: a genuine fault during boot is at
+least logged (over UART, see <code>11-uart-console-and-power.md</code>) rather than
+silently resetting, though whether it also forces a fallback boot mode was
+not traced.</p>
+<h2 id="build-provenance-observed">Build provenance (observed)</h2>
+<p>The bootloader carries its own build-host string,
+<code>&quot;2023-01-17 15:27:09+01:00 on vhubert-Withings&quot;</code> (<code>0x8003fb8</code>) — a literal
+build timestamp and build machine name baked into the binary, matching the
+kind of CI/build-host string vendors sometimes leave in firmware.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li><em>Unknown</em>: the exact boot-mode selection logic (which flash cell/DbLib
+item stores the current mode, and the precise state-transition rules
+between <code>FIRST_BOOT</code>/<code>NORMAL_BOOT</code>/<code>UPDATE_BOOT_1</code>/<code>UPDATE_BOOT_2</code>/
+<code>DEFAULT_BOOT</code>) — none of this is in the decompiled function set.</li>
+<li><em>Unknown</em>: whether the bootloader can update itself (<code>bl</code>) as well as
+<code>application</code>, or only the latter; the version-mismatch string's wording
+(&quot;ext.table=%u, bin=%u&quot;) is ambiguous between the two without the actual
+code.</li>
+<li><em>Unknown</em>: the external flash chip's identity/interface (SPI vs QSPI,
+part number) — inferred only from &quot;ext. flash&quot; phrasing, not confirmed
+against any MMIO/pin evidence.</li>
+</ul>

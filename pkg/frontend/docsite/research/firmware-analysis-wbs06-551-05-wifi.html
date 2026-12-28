@@ -1,0 +1,71 @@
+<h1 id="wi-fi-subsystem">Wi-Fi subsystem</h1>
+<p>Status: inferred from strings in both the <code>application</code> section (the host
+MCU's Wi-Fi driver/manager code) and the <code>wifi</code> container section itself
+(the Broadcom coprocessor's own firmware blob). No function-level
+pseudocode walk of the host driver was done beyond the cloud-protocol
+anchors in <code>07-cloud-protocol-and-tls.md</code>.</p>
+<h2 id="the-wi-fi-coprocessor">The Wi-Fi coprocessor</h2>
+<ul>
+<li><strong>Chip:</strong> Broadcom <strong>BCM43430A1</strong> (802.11 b/g/n + Bluetooth combo).
+Identity string recovered from the <code>wifi</code> container section itself:
+<code>'wl%d: Broadcom BCM%s 802.11 Wireless Controller %s'</code> and the full ROM
+banner <code>'43430a1-roml/sdio-g-pool-p2p-idsup-idauth-pno-pktfilter- keepalive-aoe-lpc-swdiv-srfast-fuart Version: 7.45.45.17 CRC: 7fde6310 Date: Sun 2016-06-19 22:42:14 PDT Ucode Ver: 1043.2079 FWID: 01-f3ac5915'</code> (observed, <code>evidence/wifi</code>, see <code>02-memory-and-boot.md</code> for
+why this blob has no Cortex-M vector table of its own).</li>
+<li><strong>Host-side stack:</strong> Broadcom <strong>WWD</strong> (WICED Wi-Fi Driver) on the MCU
+talks to the coprocessor; <code>lwIP</code> provides the host's own TCP/IP stack
+(<code>03-architecture.md</code>).</li>
+</ul>
+<h2 id="host-driver--manager-application-section-wwdwdmwifimwifimfw">Host driver / manager (application section, <code>[WWD]</code>/<code>[WDM]</code>/<code>[WIFIM]</code>/<code>[WIFIMFW]</code>)</h2>
+<ul>
+<li>Join/scan: <code>'[WWD] join: ssid=&lt;%.*s&gt;, sec=0x%08x, key=&lt;%.*s&gt;'</code>,
+<code>'[WWD] join: wiced_res=%d, wifim_res=%d'</code>, <code>'[WDM] wwdm_join_event_handler: leave. state=%d, wifim_err=%d, stopped=%d'</code>.</li>
+<li>A <strong>Wi-Fi manager</strong> layer (<code>[WIFIM]</code>) sits above WWD and owns connection
+state, DHCP, static-IP, and AP mode: <code>'[WIFIM] connect: use static ip'</code>,
+<code>'...no IP settings (use DHCP)'</code>, <code>'ap_start: bad state %d'</code>, <code>'ap_stop: bad state %d, apsta = %d'</code> (station+AP concurrent mode, &quot;apsta&quot;),
+<code>'[WIFIM] netif_up: use DHCP'</code>/<code>'use static ip'</code>/<code>'DHCP timeout'</code>.
+Country-code handling: <code>'[WIFIM] country IE not found, use default country'</code>, <code>'country &quot;%s&quot; is mapped to &quot;%s&quot;'</code>.</li>
+<li><strong>SSID/credential storage:</strong> console commands <code>set_ssid &lt;ssid&gt; &lt;auth&gt; [&lt;key&gt;]</code>, <code>get_ssid</code>, <code>del_ssid</code>, <code>get_bssid</code>, with a DB-backed default
+(<code>'Default SSID not set in DBLib. Use set_ssid command to save a SSID.'</code>) — &quot;DBLib&quot; is the firmware's small persistent key/value store
+(also used elsewhere in the firmware; not further traced here).
+<code>'2 : wep shared'</code> is one literal value of an authentication-type
+enumeration in the console help text; the other values were not
+recovered as strings (printed numerically).</li>
+<li><strong>Firmware block loader</strong> (<code>[WIFIMFW]</code>): loads the <code>wifi</code> container
+section into the coprocessor from a dual-bank external-flash store at
+bring-up — see <code>04-storage-and-flash.md</code> for the bank/CRC mechanism
+(<code>FWBLK_IE_WIFI</code>, <code>wifi_crc_1</code>/<code>wifi_crc_2</code>).</li>
+</ul>
+<h2 id="wpp-over-wi-fi-wpp">WPP over Wi-Fi (<code>[WPP]</code>)</h2>
+<p>The scale's own binary command protocol (&quot;WPP&quot;) runs over both Wi-Fi and
+Bluetooth transports (the Bluetooth side is in <code>06-bluetooth.md</code>). Over
+Wi-Fi the setup/AP-mode flow is explicit in strings:</p>
+<ul>
+<li><code>': start scale setup, waiting for wifi or bt incomming connections'</code></li>
+<li><code>SCALESETUP_WIFI_SETUP_EVT</code>, <code>SCALESETUP_WIFIAP_WIFI_CONNECT_EVT</code>,
+<code>SCALESETUP_WIFIAP_WIFI_CONNECT_DONE_EVT</code> — the scale puts itself into
+an <strong>AP mode with a DHCP server</strong> (<code>[DHCPD]</code>) during setup, which is what
+a phone/tablet connects to in order to hand it real Wi-Fi credentials.</li>
+<li>WPP packet handling: <code>'[WPP] CMD WIFI PARSED'</code>, <code>'[WPP] Process fw update, packet size [%d]'</code> (firmware updates can themselves be delivered
+over the WPP channel, not only via the cloud session), <code>'[WPP] wifim_wpp_connect failed rc = %d'</code>, <code>'[WPP] received WPP_TYPE_WIFI_ENABLE'</code>, <code>wifi_enable = %d</code>, <code>'[WPP_WIFI] /!\\ erasing WIFI conf !'</code> (a literal backslash-escaped warning in the source),
+<code>WPP_WIFI_COUNTRY_SET</code>/<code>_GET</code>/<code>_DEL</code>.</li>
+<li>Scan reporting: <code>'[WPP] Start scanning of all SSIDs'</code> / <code>'...of SSID &lt;%.*s&gt;'</code>, <code>'SSID: &lt;%.*s&gt;'</code>, <code>'BSSID: %02x:...'</code>, <code>'hidden SSID, skip'</code>.</li>
+<li><code>'[WPP] App version = %ld'</code> — the companion app reports its own version
+as part of the WPP handshake.</li>
+</ul>
+<h2 id="reconnect--recovery">Reconnect / recovery</h2>
+<p><code>'WIFI RECONNECT POST UP'</code>, <code>'WIFI RECONNECT'</code> plus the <code>[CM]</code> Connection
+Manager states <code>CM_STATE_WIFI_CONNECT</code>, <code>CM_STATE_WIFI_UPDATE</code>,
+<code>CM_ERROR_WIFI_FAILURE</code> (<code>03-architecture.md</code>) show Wi-Fi join failures are
+handled by a dedicated state machine with its own reconnect/backoff logic,
+separate from the WWD/WIFIM layers that actually perform the join.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>The authentication-type enumeration behind <code>set_ssid &lt;ssid&gt; &lt;auth&gt; [&lt;key&gt;]</code> was only partly recovered (<code>2 : wep shared</code> is the only named
+value found in strings); WPA/WPA2/open values are presumably numeric
+constants without accompanying help text.</li>
+<li>No function addresses for the host-side WWD/WIFIM code were resolved to
+specific pseudocode in this pass (the string-literal-pool cross-reference
+technique used for the cloud protocol in <code>07-cloud-protocol-and-tls.md</code>
+was not repeated for every Wi-Fi string; this page is string-evidence
+only).</li>
+</ul>

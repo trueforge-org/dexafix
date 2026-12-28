@@ -1,0 +1,136 @@
+<h1 id="function-inventory">Function inventory</h1>
+<p>Source: <code>decompiled/&lt;section&gt;/decompile-index.json</code> + <code>decompile-journal.jsonl</code>. This image ships
+<strong>no symbol table</strong> — every function decompiled is named <code>FUN_&lt;address&gt;</code> by Ghidra (or
+<code>thunk_FUN_&lt;target&gt;</code> / <code>thunk_EXT_FUN_&lt;target&gt;</code> for thunks/externals); no section had any function
+with an original name recovered. Per the brief's rule, names below are <strong>inferred</strong> at the
+granularity of address ranges (from the subsystem strings documented in <code>04</code>–<code>09</code>), not claimed
+per-function, and that is stated explicitly rather than guessed per-symbol.</p>
+<h2 id="coverage-all-addresses-in-each-sections-own-numbering-see-02-memory-and-bootmd-for-the">Coverage (all addresses in each section's own numbering; see <code>02-memory-and-boot.md</code> for the</h2>
+<p>load base of each)</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Total functions</th>
+<th><code>written</code> (pseudocode produced)</th>
+<th><code>failed</code></th>
+<th><code>external</code></th>
+<th>Entry</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td>2801</td>
+<td>2800</td>
+<td>0</td>
+<td>1 (<code>&lt;EXTERNAL&gt;::thunk_EXT_FUN_1fff0d7c</code>, a call into the main MCU's own boot ROM at <code>0x1fff0d7c</code> — a typical Cortex-M system-ROM address, not part of this image)</td>
+<td><code>0x1a9e4</code> (<code>entry</code>)</td>
+</tr>
+<tr>
+<td>wifi</td>
+<td>1412</td>
+<td>1411</td>
+<td>1</td>
+<td>0</td>
+<td><code>0x2084</code> (<code>entry</code>)</td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td>96</td>
+<td>95</td>
+<td>0</td>
+<td>1 (<code>&lt;EXTERNAL&gt;::EXT_FUN_1fff0898</code>, same boot-ROM pattern, address <code>0x1fff0898</code>)</td>
+<td><code>0xa24</code> (<code>entry</code>)</td>
+</tr>
+<tr>
+<td>bluetooth</td>
+<td>n/a — no function graph recovered (opaque radio blob, no Cortex-M vector table found; see <code>09-wifi-bluetooth-coprocessors.md</code>)</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>The single <code>wifi</code> function marked <code>failed</code> in <code>decompile-journal.jsonl</code> is one function Ghidra
+could not produce pseudocode for; it was not individually chased down in this pass (see Open
+questions in <code>03-architecture.md</code>). Both <code>application</code> and <code>bootloader</code> reference the same class
+of address (<code>0x1fff0xxx</code>) as an external thunk target — this is the Cortex-M <strong>system boot
+ROM</strong> region some vendors map there (e.g. bootloader/IAP routines baked into silicon), consistent
+with both the application and the bootloader calling into on-chip ROM rather than flash code for
+some low-level operation (candidate: flash erase/program primitives). This is <strong>inferred</strong> from
+the address convention only, not confirmed against a vendor ROM listing.</p>
+<h2 id="address-range-grouping-application-2800-functions-load-base-0x4000">Address-range grouping (application, 2800 functions, load base <code>0x4000</code>)</h2>
+<p>No section boundaries beyond the single application blob are recorded by the linker in this
+image (no <code>.map</code> file shipped), so the ranges below are purely a count-bucketing aid, not
+confirmed module boundaries:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Range (file-relative load addr)</th>
+<th>Function count</th>
+<th>Notable named thunks in range</th>
+<th>Likely area (from nearby strings, not per-function confirmed)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x4000–0xffff</code></td>
+<td>152</td>
+<td><code>thunk_FUN_00013924</code>, <code>&lt;EXTERNAL&gt;::thunk_EXT_FUN_1fff0d7c</code> (at <code>0x668ee</code>, actually in the 0x60000 range — see below; listed once here as the only external)</td>
+<td>Startup/runtime init, low-level drivers (closest to <code>entry</code> at <code>0x1a9e4</code>, which falls in the next bucket)</td>
+</tr>
+<tr>
+<td><code>0x10000–0x1ffff</code></td>
+<td>381</td>
+<td>several <code>thunk_FUN_*</code></td>
+<td>lwIP/network stack (arp/tcp/udp assertion strings cluster in this size of code), lcd/backlight</td>
+</tr>
+<tr>
+<td><code>0x20000–0x2ffff</code></td>
+<td>321</td>
+<td>—</td>
+<td>mixed drivers</td>
+</tr>
+<tr>
+<td><code>0x30000–0x3ffff</code></td>
+<td>324</td>
+<td><code>thunk_FUN_00037198</code>, <code>thunk_FUN_00037450</code></td>
+<td>mixed drivers / Wi-Fi glue</td>
+</tr>
+<tr>
+<td><code>0x40000–0x4ffff</code></td>
+<td>259</td>
+<td><code>thunk_FUN_00044cd4</code>, <code>thunk_FUN_00044ce0</code> (both thunked from two different call sites)</td>
+<td>Withings cloud client (&quot;WS&quot;/&quot;WsLib&quot;) — this is where the bulk of the <code>action=</code>/<code>[WS]</code> strings in <code>05-network-protocol.md</code> are referenced from, by proximity of the string table</td>
+</tr>
+<tr>
+<td><code>0x50000–0x5ffff</code></td>
+<td>611 (largest non-final bucket)</td>
+<td>many thunks, incl. <code>thunk_FUN_0005bf4c</code>, <code>thunk_FUN_0005b99c</code></td>
+<td>BLE/WPP command dispatcher and GATT (<code>07-bluetooth-wpp.md</code>'s <code>WPP_CMD_*</code>/<code>ble_gatt_*</code> strings)</td>
+</tr>
+<tr>
+<td><code>0x60000–0x6ca88</code></td>
+<td>752 (largest bucket)</td>
+<td><code>thunk_FUN_00067be6</code>, <code>thunk_FUN_00068870</code>/<code>...6884e</code></td>
+<td>Shell command table + measurement/calibration + screen/power (the dense <code>shell&gt;</code>-reachable debug surface in <code>08-measurement-display-power.md</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<p>These area labels are <strong>inferred</strong> from which strings' cross-references (not individually walked
+here) land in each bucket by rough proximity, not from reading every function body; they are a
+map for a deeper pass, not a final attribution. A rigorous version would use <code>find_xrefs_to_name</code>
+per string and intersect with these ranges — left as an open follow-up (the brief's &quot;deeper REA,
+optional&quot; track).</p>
+<h2 id="wifi-section-1412-functions-load-base-0x0-broadcom-wlan-ucode">wifi section (1412 functions, load base <code>0x0</code>, Broadcom WLAN ucode)</h2>
+<p>Not meaningfully attributable to subsystems by a DexaFix reviewer: this is <strong>third-party vendored
+code</strong> (<code>09-wifi-bluetooth-coprocessors.md</code>) with its own internal structure unrelated to the
+Withings application. No further breakdown attempted.</p>
+<h2 id="bootloader-section-96-functions-load-base-0x0-unconfirmed-see-02-memory-and-bootmd-16-kib">bootloader section (96 functions, load base <code>0x0</code> (unconfirmed, see <code>02-memory-and-boot.md</code>), 16 KiB)</h2>
+<p>Small enough to summarize directly: 96 functions implementing the boot-state machine named in
+<code>04-boot-and-update.md</code> (<code>NORMAL_BOOT</code>/<code>GOLD_BOOT</code>/<code>UPDATE_BOOT_1</code>/<code>UPDATE_BOOT_2</code>/<code>FIRST_BOOT</code>),
+flash erase/program/CRC-check routines, and the one external-ROM thunk noted above. Individual
+function-to-state attribution was not performed (would need per-function string/constant
+cross-reference, not done at this pass's depth).</p>

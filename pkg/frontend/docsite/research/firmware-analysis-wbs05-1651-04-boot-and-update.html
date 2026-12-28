@@ -1,0 +1,95 @@
+<h1 id="boot-and-firmware-update--wbs05-1651-stock">Boot and firmware update — <code>wbs05_1651_stock</code></h1>
+<p>This page expands the boot flow already summarised (with addresses) in <code>02-memory-and-boot.md</code>;
+see that page for the vector-table/entry evidence. This page focuses on the <strong>update</strong> mechanics
+observed in <code>bootloader.bin</code>'s strings and cross-references to the application section and
+<code>pkg/yow/patch</code>.</p>
+<h2 id="flash-layout-as-the-bootloader-sees-it-inferred-from-strings-only">Flash layout as the bootloader sees it (inferred from strings only)</h2>
+<ul>
+<li><strong>Internal MCU flash</strong>: holds the bootloader (based at <code>0x0</code>) and the application (based at
+<code>0x4000</code>), per the container layout in <code>01-container.md</code>. The bootloader's own strings
+distinguish <code>&quot;INTERNAL FLASH WRITING error&quot;</code> / <code>&quot;INTERNAL FLASH COMPARING error&quot;</code> /
+<code>&quot;[CRC] INTERNAL FW CHECKING&quot;</code> from an <strong>external</strong> flash chip (<code>&quot;[FLASH FIRMWARE] Can't open ext. flash&quot;</code>, <code>&quot;[GET GOLD] Can't open ext. flash&quot;</code>, <code>&quot;[CRC] EXTERNAL FW1/FW2 CHECKING&quot;</code>).</li>
+<li><strong>External flash</strong>: holds staged update images and/or the &quot;gold&quot; factory-recovery image, and
+at least two external firmware blocks (<code>&quot;[CRC] EXTERNAL FW1 CHECKING&quot;</code>,
+<code>&quot;[CRC] EXTERNAL FW2 CHECKING&quot;</code>, <code>&quot;[CRC] EXTERNAL FW UNSUPPORTED&quot;</code>). The same external flash (or
+a logically similar block store) holds numbered <code>FWBLK%d</code> blocks referenced both by the
+bootloader's CRC checker (<code>&quot;[CRC] FWBLK%d CRC %s&quot;</code>, <code>&quot;[CRC] match fwblk %d: %s&quot;</code>) and by the
+<strong>application</strong>'s own Bluetooth stack when it switches between two BT radio firmware banks
+(<code>&quot;[LWBT] FWBLK_IE_BT not found (take current_bank)&quot;</code> / <code>&quot;... (take other_bank)&quot;</code>,
+<code>&quot;[LWBT] current_fw = FW0&quot;</code> / <code>&quot;FW1&quot;</code>) — i.e. the external flash's <code>fwblk</code> block store is a
+<strong>shared mechanism</strong> used by both the MCU's own firmware update and the Bluetooth radio's
+firmware update, not two independent schemes. <strong>Inferred</strong> from the shared naming
+(<code>fwblk_init</code>, <code>FWBLK_IE_BT</code>); not traced through pseudocode to prove the exact same function
+implements both.</li>
+</ul>
+<h2 id="boot-mode-state-machine-strings-only-not-traced-in-pseudocode-this-pass">Boot-mode state machine (strings only; not traced in pseudocode this pass)</h2>
+<p>Observed boot-mode literals, in the order they appear in <code>bootloader.bin</code>:</p>
+<pre><code>UPDATE_BOOT_1
+UPDATE_BOOT_2
+GOLD_BOOT
+NORMAL_BOOT
+DEFAULT_BOOT
+Unknown mode
+</code></pre>
+<p>Paired with the narrative strings:</p>
+<pre><code>BOOTHELLO
+******** FIRST BOOT ********
+[Withings] Bootloader version : %d
+[Withings] Compile info : 2018-11-27 17:43:29+01:00 on laptop-GCO
+mfgid corrupted
+******** UPDATE BOOT 1 ********
+UPDATE BOOT - CRC failed
+UPDATE BOOT - Erasing internal flash
+UPDATE BOOT - Flashing firmware
+mfgid write error
+UPDATE BOOT - Ready to boot
+******** UPDATE BOOT 2 ********
+******** GOLD BOOT ********
+GOLD BOOT - Erasing internal flash
+GOLD BOOT - Flashing firmware
+GOLD BOOT - Ready to boot
+Reboot to
+</code></pre>
+<p><strong>Inferred</strong> sequence (never confirmed against actual pseudocode control flow in this pass — see
+<code>functions.md</code> coverage notes):</p>
+<ol>
+<li><code>BOOTHELLO</code> / <code>FIRST BOOT</code> — first-ever boot banner, printed once (likely gated on a
+first-boot flag, not re-derived).</li>
+<li>The bootloader reads a persisted mode selector. <code>NORMAL_BOOT</code> and <code>DEFAULT_BOOT</code> are the
+steady-state paths that simply jump to the application at <code>0x4000</code> after the version/CRC
+checks in <code>01-container.md</code> (the <em>bootloader's own</em> equivalent of what
+<code>pkg/yow/patch/legacy.go</code>'s <code>inspectLegacy</code> re-checks off-device).</li>
+<li><code>UPDATE_BOOT_1</code> then <code>UPDATE_BOOT_2</code> are a two-pass internal-flash update: pass 1 CRC-checks
+the staged image and, on success, erases and writes internal flash; pass 2 (on the next boot
+cycle, implied by the separate banner and <code>mfgid</code> re-check) verifies the written image and
+marks it <code>&quot;Ready to boot&quot;</code>. This two-cycle shape is the kind of design that survives a power
+loss mid-flash (the device always has a known-good mode to fall back to on the next reset),
+but that resilience property is <strong>inferred</strong>, not proven from pseudocode.</li>
+<li><code>GOLD_BOOT</code> is a separate, presumably rarer, factory-recovery path: <code>&quot;[GET GOLD] Getting firmwares info&quot;</code> → <code>&quot;Choosing firmware&quot;</code> → erase/flash internal flash from the external &quot;gold&quot;
+copy → <code>&quot;Ready to boot&quot;</code>. <code>&quot;No gold Update boot 1&quot;</code> / <code>&quot;No gold Update boot 2&quot;</code> are the
+fallback log lines when no gold image is staged for that slot, i.e. gold recovery can target
+either boot slot independently.</li>
+<li><code>mfgid</code> (manufacturing ID) is checked/written during the update path specifically
+(<code>&quot;mfgid corrupted&quot;</code>, <code>&quot;mfgid write error&quot;</code>), suggesting the bootloader re-provisions or
+validates a factory identity value as part of flashing — plausible as a tamper/mismatch guard,
+<strong>inferred</strong>, not confirmed.</li>
+<li>Any unmapped persisted value falls through to <code>&quot;Unknown mode&quot;</code>.</li>
+</ol>
+<h2 id="dexafixs-own-update-path-for-this-model">DexaFix's own update path for this model</h2>
+<p><code>pkg/yow/patch/legacy.go</code>'s <code>inspectLegacy</code> (see <code>01-container.md</code>) is read-only verification: it
+confirms a candidate image is genuine <code>WBS05</code> stock before DexaFix will patch it. <code>patch.Apply</code>
+(in <code>pkg/yow/patch/apply.go</code>, not read in depth this pass — out of this brief's per-image scope)
+is what actually produces a YOW-enabled image from stock; this report does not re-derive that
+logic, only confirms (via the successful <code>inspect</code> run in <code>01-container.md</code>) that this exact file
+is a valid input to it.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>No pseudocode function in <code>decompiled/bootloader/</code> was individually attributed to a specific
+boot-mode string in this pass (95 functions total, almost all still named <code>FUN_&lt;addr&gt;</code>, see
+<code>functions.md</code>); the sequence above is inferred from string order and naming only.</li>
+<li>Whether <code>UPDATE_BOOT_1</code>/<code>UPDATE_BOOT_2</code> map onto two physical flash banks (A/B) for the
+application image, or onto two sequential boot cycles of a single staging area, was not
+resolved.</li>
+<li>The external flash chip's type/bus (SPI NOR vs. SPI NAND vs. something else) was not
+identified; only that one exists and holds <code>FWBLK%d</code> entries and a gold-recovery image.</li>
+</ul>

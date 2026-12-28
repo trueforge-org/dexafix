@@ -1,0 +1,49 @@
+<h1 id="temperature-measurement--sct01-1401-stock">Temperature measurement — <code>sct01_1401_stock</code></h1>
+<p>This is the product's core function and replaces the &quot;body-composition&quot; subsystem
+of the scale images. Observed from application strings; algorithm <strong>inferred</strong>.</p>
+<h2 id="sensor-infrared-thermopile-array-tpa">Sensor: infrared thermopile array (TPA)</h2>
+<ul>
+<li>Driver tag <code>[TPA]</code>; the bootloader powers a <code>tpa_ldo</code> (thermopile LDO rail).</li>
+<li>Per-pixel and ambient readings: <code>calib pixel &lt;id&gt; &lt;temp_x1000&gt; (nb_point)</code>,
+<code>calib ambient &lt;id&gt; &lt;temp_x1000&gt; (nb_point)</code>, <code>calib ambient_value</code>,
+<code>Ambient id : %d</code>, <code>Ambient: m = %.10f, ptat0 = %.10f</code> (a linear ambient model
+with slope <code>m</code> and a PTAT zero <code>ptat0</code> — PTAT = proportional-to-absolute-
+temperature reference).</li>
+<li><code>Max ambient: %d, version: %d</code>, <code>read_temp (nb_point)</code>.</li>
+</ul>
+<p><strong>Inferred</strong>: the Thermo sweeps an IR thermopile array (multiple pixels) across
+the temporal artery; it reads each pixel and an ambient/PTAT reference, picks the
+peak, and corrects for ambient temperature — matching the product's &quot;16 infrared
+sensors, 2000 measurements per scan&quot; design.</p>
+<h2 id="conversion-pipeline-observed">Conversion pipeline (observed)</h2>
+<ul>
+<li><code>Conversion coefficients (cubic regression)</code> — a <strong>cubic polynomial</strong> maps the
+raw/compensated sensor value to a body temperature.</li>
+<li>Calibration store: <code>calib init &lt;version&gt;</code>, <code>calib compute (ambient|pixel)</code>,
+<code>calib display &lt;info|lookup|conversion|ambient|pixel|result&gt;</code>, <code>calib erase_all</code>, <code>Calib version : %d</code>, <code>lookup_table version used: %d</code>,
+<code>lookup</code> / <code>conversion</code> tables. So calibration has versioned <strong>lookup tables</strong>
+plus the cubic conversion, stored per device and adjustable from the console.</li>
+<li>Output: <code>[TPA] Body Temp : </code>, <code>[TPA] Body Temp (interpolation) : %d</code>,
+<code>[TPA] Body_max : %d</code>, <code>Temp_x1000 : %d, Val_x10: %d</code>, <code>Temprend time : %ld, tbody : %d</code> (temperatures carried as integer milli-degrees <code>_x1000</code>).</li>
+</ul>
+<h2 id="measurement-flow-observed-guitask-strings">Measurement flow (observed GUI/task strings)</h2>
+<ul>
+<li><code>[GUI] DISP_MEASURE_START</code> → <code>DISP_MEASURE_PROCESS</code> → result, or
+<code>DISP_MEASURE_ERROR</code>; <code>[GUI] Do Measure</code>.</li>
+<li><code>[MAIN] Measure task success/failed</code>, <code>[MAIN] Measure Calloc failed</code>,
+<code>the on_body callback failed</code>, <code>HPE_CB_body</code> (a &quot;body detected&quot; callback).</li>
+<li>Result stored via the connection manager (<code>[CM] ... stored !</code>) and later
+uploaded (<code>05-cloud-protocol.md</code>).</li>
+</ul>
+<h2 id="trigger--user-presence">Trigger / user presence</h2>
+<p>The <code>IQS213</code> Azoteq capacitive sensor (<code>10-display-proximity-power.md</code>) detects
+the device being placed against the temple and triggers a measurement
+(<strong>inferred</strong>): the <code>on_body</code> callback and <code>HPE_CB_body</code> tie presence to the
+measure task.</p>
+<h2 id="unknowns">Unknowns</h2>
+<ul>
+<li>The cubic conversion coefficients and lookup-table contents (per-device
+calibration data, not dumped).</li>
+<li>Pixel count / exact array geometry (not stated in strings).</li>
+<li>The temporal-artery peak-selection algorithm (in unnamed <code>FUN_*</code>).</li>
+</ul>

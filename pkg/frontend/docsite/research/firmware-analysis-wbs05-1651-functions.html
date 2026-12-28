@@ -1,0 +1,267 @@
+<h1 id="function-inventory--wbs05-1651-stock">Function inventory — <code>wbs05_1651_stock</code></h1>
+<p>Source of truth: <code>decompiled/&lt;section&gt;/decompile-index.json</code> (full per-function metadata: exact
+address, body byte ranges, decompile status, pseudocode file path) and
+<code>decompiled/&lt;section&gt;/decompile-journal.jsonl</code> (per-function run log, including every failure).
+This page summarises and groups that data; it does not reproduce all 4140 rows verbatim (the
+brief permits grouping large sections). Every number below was computed directly from those two
+files (commands not preserved as a script; counts are reproducible by replaying the same
+<code>python3 -I -c '...json.load(...)'</code> queries against the index/journal files).</p>
+<h2 id="coverage-summary">Coverage summary</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Total functions</th>
+<th><code>written</code> (pseudocode produced)</th>
+<th><code>external</code></th>
+<th><code>failed</code></th>
+<th>Entry</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td>2633</td>
+<td>2632</td>
+<td>1 (<code>&lt;EXTERNAL&gt;::EXT_FUN_1fff0cd4</code>)</td>
+<td>0</td>
+<td><code>0x19a4c</code></td>
+</tr>
+<tr>
+<td>wifi</td>
+<td>1412</td>
+<td>1411</td>
+<td>0</td>
+<td>1 (<code>FUN_00019a98</code>)</td>
+<td><code>0x2084</code></td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td>95</td>
+<td>93 (+1 <code>entry</code>, +1 <code>external</code>)</td>
+<td>1 (<code>&lt;EXTERNAL&gt;::EXT_FUN_1fff0898</code>)</td>
+<td>0</td>
+<td><code>0x9d8</code></td>
+</tr>
+<tr>
+<td>bluetooth</td>
+<td>0 (data section, not disassembled)</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>n/a</td>
+</tr>
+<tr>
+<td><strong>Total code functions</strong></td>
+<td><strong>4140</strong></td>
+<td><strong>4136</strong></td>
+<td><strong>2</strong></td>
+<td><strong>1</strong></td>
+<td></td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>The one <strong>failure</strong> (<code>wifi</code>, <code>FUN_00019a98</code>, body range <code>[0x19a98,0x19cf9)</code> +
+<code>[0x19d00,0x19d57)</code>, non-contiguous) failed with Ghidra's own
+<code>&quot;Bad instruction count exceeded&quot;</code> / decompiler payload-exhaustion error
+(<code>decompiled/wifi/decompile-journal.jsonl</code>) — a pathologically large/complex function for the
+decompiler's default payload allowance, not a sign of corrupt or obfuscated code by itself.
+Disassembly-level analysis of this function was not attempted in this pass.</li>
+<li>The two <strong>external</strong> entries (<code>application</code>'s <code>EXT_FUN_1fff0cd4</code>, <code>bootloader</code>'s
+<code>EXT_FUN_1fff0898</code>) are calls that land outside any mapped section, both in the <code>0x1FFF_0xxx</code>
+range — see <code>02-memory-and-boot.md</code>: this is consistent with both the application and the
+bootloader independently calling into the same on-chip boot-ROM region at two different
+entry offsets, most plausibly two different ROM API routines (<strong>inferred</strong>, not resolved to a
+named ROM API).</li>
+</ul>
+<h2 id="symbol-recovery">Symbol recovery</h2>
+<p>The image ships with <strong>no symbol table and no debug info</strong>. Of all <code>4140</code> code functions, only
+<code>61</code> carry a name other than Ghidra's synthetic <code>FUN_&lt;hex-address&gt;</code>:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th><code>entry</code></th>
+<th><code>thunk_FUN_&lt;addr&gt;</code> (direct-jump trampoline to another local function)</th>
+<th><code>&lt;EXTERNAL&gt;::...</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td>1</td>
+<td>57</td>
+<td>1</td>
+</tr>
+<tr>
+<td>wifi</td>
+<td>1</td>
+<td>16</td>
+<td>0</td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td>1</td>
+<td>11</td>
+<td>2 (1 <code>external</code>, 1 <code>thunk_EXT_FUN_...</code> appearing twice at <code>0x23fe</code>/<code>0x26e0</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Every <code>thunk_FUN_*</code> name is Ghidra's own detection of a tail-call/trampoline shape (a function
+whose body is just a jump to another local function), <strong>not</strong> a recovered original name. No
+function's real purpose/name is known; every attribution in this report's subsystem pages
+(<code>04</code>–<code>11</code>) comes from nearby string literals and cross-section naming conventions, never from a
+symbol.</p>
+<h2 id="address-range-grouping-where-the-functions-physically-sit">Address-range grouping (where the functions physically sit)</h2>
+<h3 id="application-base-0x4000-2633-functions-10-bucket-view-by-0x10000-byte-range"><code>application</code> (base <code>0x4000</code>, 2633 functions, 10-bucket view by 0x10000-byte range)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Range (file-relative, section starts at VA <code>0x4000</code>)</th>
+<th>Function count</th>
+<th>Notable correlated evidence (from this report's other pages)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x00000</code>–<code>0x10000</code></td>
+<td>155</td>
+<td>entry (<code>0x19a4c</code> lands just past this bucket), early init/startup</td>
+</tr>
+<tr>
+<td><code>0x10000</code>–<code>0x20000</code></td>
+<td>370</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>0x20000</code>–<code>0x30000</code></td>
+<td>341</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>0x30000</code>–<code>0x40000</code></td>
+<td>315</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>0x40000</code>–<code>0x50000</code></td>
+<td>252</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>0x50000</code>–<code>0x60000</code></td>
+<td><strong>921</strong> (densest bucket)</td>
+<td>this range contains the cloud-protocol/TLS/WsLib string cluster this report cites in <code>07-cloud-protocol.md</code>/<code>08-tls.md</code> (string file offsets <code>0x71a3f</code>–<code>0x762b9</code>, i.e. VA <code>0x75a3f</code>–<code>0x7a2b9</code>, fall inside <code>0x50000</code>–<code>0x70000</code>, spanning this bucket and the next)</td>
+</tr>
+<tr>
+<td><code>0x60000</code>–<code>0x70000</code></td>
+<td>278</td>
+<td>upper tail of the WsLib/TLS string cluster; application section ends at file offset <code>0x7ad28</code> (VA <code>0x7ad28+0x4000</code>... i.e. this section's last byte is at relative offset <code>0x7ad27</code>, just past this bucket)</td>
+</tr>
+</tbody>
+</table></div>
+<p>No attempt was made in this pass to resolve which <em>individual</em> function(s) in the <code>0x50000</code>–
+<code>0x70000</code> range reference each string cited in <code>07-cloud-protocol.md</code>/<code>08-tls.md</code>/<code>09-...</code>/
+<code>11-...</code> by address (see each page's &quot;Open questions&quot;); the bucket counts above only show that
+the densest concentration of small functions coincides with the same region of the file that
+holds the highest concentration of notable cloud/TLS/measurement/console strings — a correlation,
+not a proven call-site mapping.</p>
+<h3 id="wifi-base-0x0-1412-functions-10-bucket-view-by-0x8000-byte-range"><code>wifi</code> (base <code>0x0</code>, 1412 functions, 10-bucket view by 0x8000-byte range)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Range</th>
+<th>Function count</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x00000</code>–<code>0x08000</code></td>
+<td>153</td>
+<td>entry <code>0x2084</code> falls here</td>
+</tr>
+<tr>
+<td><code>0x08000</code>–<code>0x10000</code></td>
+<td>115</td>
+<td></td>
+</tr>
+<tr>
+<td><code>0x10000</code>–<code>0x18000</code></td>
+<td>102</td>
+<td></td>
+</tr>
+<tr>
+<td><code>0x18000</code>–<code>0x20000</code></td>
+<td>146</td>
+<td>contains the one <code>failed</code> function, <code>FUN_00019a98</code></td>
+</tr>
+<tr>
+<td><code>0x20000</code>–<code>0x28000</code></td>
+<td>244 (densest)</td>
+<td></td>
+</tr>
+<tr>
+<td><code>0x28000</code>–<code>0x30000</code></td>
+<td>189</td>
+<td></td>
+</tr>
+<tr>
+<td><code>0x30000</code>–<code>0x38000</code></td>
+<td>91</td>
+<td></td>
+</tr>
+<tr>
+<td><code>0x38000</code>–<code>0x40000</code></td>
+<td>132</td>
+<td></td>
+</tr>
+<tr>
+<td><code>0x40000</code>–<code>0x48000</code></td>
+<td>226</td>
+<td></td>
+</tr>
+<tr>
+<td><code>0x48000</code>–<code>0x50000</code></td>
+<td>14 (tail)</td>
+<td>section ends at <code>0x58d1d</code>; wait — section size is <code>363805</code> (<code>0x58d1d</code>) bytes, so this bucket view only reaches <code>0x50000</code>; the remaining <code>0x50000</code>–<code>0x58d1d</code> tail (36,125 bytes) holds the Broadcom build-banner strings documented in <code>05-wifi.md</code> but was not separately bucketed here</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="bootloader-base-0x0-95-functions--full-list-small-enough-to-enumerate"><code>bootloader</code> (base <code>0x0</code>, 95 functions — full list, small enough to enumerate)</h3>
+<p>All 95 functions sit in the narrow range <code>0x470</code>–<code>0x26e0</code> (the rest of the 16 KiB section, from
+<code>0x26e4</code> to <code>0x3fff</code>, holds no function — likely padding, literal/string data, or unreferenced
+code the auto-analysis did not create a function over). Representative addresses (first/last few;
+full list is every row of <code>decompiled/bootloader/decompile-index.json</code>):</p>
+<pre><code>0x470   FUN_00000470   (first function)
+0x558   FUN_00000558
+0x62c   FUN_0000062c
+0x720   FUN_00000720
+0x9d8   entry
+...
+0x2402  FUN_00002402
+0x241a  FUN_0000241a
+0x2472  FUN_00002472
+0x2556  FUN_00002556
+0x2576  FUN_00002576
+0x259a  FUN_0000259a
+0x25a6  FUN_000025a6
+0x25c0  FUN_000025c0
+0x25e4  FUN_000025e4
+0x262a  FUN_0000262a
+0x268c  FUN_0000268c
+0x26b8  FUN_000026b8
+0x26c4  FUN_000026c4
+0x26e0  &lt;EXTERNAL&gt;::thunk_EXT_FUN_1fff0898   (last function)
+EXTERNAL:0x1  &lt;EXTERNAL&gt;::EXT_FUN_1fff0898   (the external ROM target itself)
+</code></pre>
+<p>None of the 95 bootloader functions were individually attributed to a specific boot-mode string
+(<code>UPDATE_BOOT_1</code>, <code>GOLD_BOOT</code>, etc. — see <code>04-boot-and-update.md</code>) in this pass; with only 95
+functions this would be a tractable next step (far more tractable than the 2633/1412-function
+code sections), left as an open item.</p>
+<h2 id="how-to-get-the-exact-non-grouped-list">How to get the exact, non-grouped list</h2>
+<p>Every function's exact address, name, status, and pseudocode file path is in
+<code>decompiled/&lt;section&gt;/decompile-index.json</code>'s <code>functions</code> array; the corresponding pseudocode is
+at <code>decompiled/&lt;section&gt;/functions/&lt;address&gt;.c</code>. This report's grouping above is a navigation aid
+over that ground truth, not a replacement for it.</p>

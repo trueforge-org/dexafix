@@ -1,0 +1,147 @@
+<h1 id="sct01-1401-stock--static-analysis">sct01_1401_stock — static analysis</h1>
+<p><strong>Identity</strong>: Withings / Nokia <strong>&quot;Thermo&quot;</strong> smart temporal thermometer (model
+code <strong>SCT01</strong>, internal codename <strong>&quot;Tempo&quot;</strong>), firmware version <strong>1401</strong>, stock
+legacy four-section container. This is <strong>not a weighing scale</strong> — it is an
+infrared body-thermometer that shares the Withings cloud container/protocol with
+the scales.</p>
+<ul>
+<li>File: <code>firmware-files/sct01_1401_stock.bin</code>, <strong>813080 bytes</strong>.</li>
+<li>SHA-256: <code>ae9a70277da808808795d0f35073d7c845a3857c68daf76d42db8ed7d1054a85</code>.</li>
+<li>Container: legacy four-section (<code>0x500001</code> magic), the same format
+<code>pkg/yow/patch/legacy.go</code> (<code>inspectLegacy</code>) parses for the scales.</li>
+</ul>
+<h2 id="summary">Summary</h2>
+<p>Authorized <strong>static</strong> analysis only — nothing from the image was executed, no
+<code>.bin</code> was modified, and all embedded text was treated as data. The container
+holds four sections: a <strong>main-MCU application</strong> (ARMv7-M Cortex-M, load base
+<code>0x4000</code>, entry <code>0x172a4</code>, confirmed by reproducing the reset vector from the raw
+bytes), a <strong>Broadcom BCM43430A1 Wi-Fi co-processor firmware</strong> (<code>wifi</code>, vendored
+ucode/RTE for the radio chip's own CPU), a <strong>Broadcom BCM4343A1 Bluetooth
+controller patch</strong> (<code>bluetooth</code>, opaque UART HCD/patchram blob), and a <strong>16 KiB
+internal-flash bootloader</strong> (version 10, A/B update banks + a &quot;gold&quot; factory
+recovery path). The application implements: a Withings cloud sync client over
+HTTPS/TLS to <code>ws.withings.net</code> (session <code>once</code>/create/store/fire/<code>getforthermo</code>,
+firmware-update check); two BLE link protocols — the <strong>Withings WPP v3</strong> GATT
+service and <strong>Apple iAP2 (MFi)</strong> for iOS; a Wi-Fi client (lwIP over a Broadcom
+DHD driver) with a local HTTP <strong>setup server</strong> (<code>/cgi-bin/probe|wifi_scan| wifi_connect</code>); the device's core <strong>infrared-thermopile temperature measurement</strong>
+(per-pixel + ambient/PTAT calibration, cubic-regression conversion, versioned
+lookup tables); a display/animation subsystem; an <strong>Azoteq IQS213</strong> capacitive
+proximity sensor for triggering a scan; a battery/power path; an external-SPI-flash
+record store (<code>DBLIB</code>); and a <code>calib</code>/<code>device_setup</code> debug console.</p>
+<h2 id="headline-findings">Headline findings</h2>
+<ul>
+<li><strong>Container fully parsed, every byte accounted for</strong> (<code>01-container.md</code>): three
+container CRCs + four section CRCs, <strong>all independently re-verified</strong> against
+the raw bytes with standard CRC-32. The wifi and bluetooth section CRCs cover 3
+alignment-padding bytes each (<code>crc_matches_with_padding_bytes: [3]</code>).</li>
+<li><strong>SCT01 is a new family DexaFix does not support.</strong> <code>go run ./tools/yowfirmware inspect --model SCT01 ...</code> returns <code>Unsupported scale model or recipe</code> — there
+is no SCT01 recipe (only WBS02/03/04/05/05S/06/13). The image is nonetheless a
+<strong>structurally valid</strong> legacy container whose every checksum passes; it just
+cannot be classified stock/release because no recipe/profile exists to check
+the recipe-specific fields.</li>
+<li><strong>Load base confirmed, not assumed</strong>: <code>0x4000</code> is proven by the reset vector
+(<code>0x172a4</code>, Thumb) and SP (<code>0x20010000</code>) landing inside the app's code range,
+and by the <code>entry</code> function decompiling as a standard C-runtime startup.</li>
+<li><strong>No symbol table anywhere</strong>: all application/wifi/bootloader functions are
+<code>FUN_&lt;addr&gt;</code>; every subsystem attribution comes from <strong>strings</strong>, not symbols.</li>
+<li><strong><code>wifi</code> and <code>bluetooth</code> are vendored Broadcom radio firmware</strong>, confirmed by
+their own banners (BCM43430A1 WLAN v7.45.45.17 dated 2016-06-19; BCM4343A1 BT
+UART patch), not main-MCU boot images (<code>11-radio-coprocessors.md</code>).</li>
+<li><strong>No key, certificate or credential value was extracted.</strong> None was located as
+a discrete offset-bounded blob. Two unidentified high-entropy regions in the
+application section are recorded by <strong>kind + offset + SHA-256 only</strong>
+(<code>06-tls.md</code>), as candidates, not as &quot;the certificate&quot;.</li>
+</ul>
+<h2 id="coverage">Coverage</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Functions</th>
+<th>Decompiled</th>
+<th>Failed</th>
+<th>External</th>
+<th>Decompiled dir</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td>2143</td>
+<td>2142</td>
+<td>0</td>
+<td>1</td>
+<td><code>decompiled/application/</code></td>
+</tr>
+<tr>
+<td>wifi (radio)</td>
+<td>1412</td>
+<td>1411</td>
+<td>1</td>
+<td>0</td>
+<td><code>decompiled/wifi/</code></td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td>86</td>
+<td>86</td>
+<td>0</td>
+<td>0</td>
+<td><code>decompiled/bootloader/</code></td>
+</tr>
+<tr>
+<td>bluetooth</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>none (opaque radio blob, expected)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Source: <code>decompiled/*/decompile-journal.jsonl</code> status counts (<code>functions.md</code>).
+The one wifi failure is <code>FUN_00019a98</code> (Ghidra &quot;bad instruction count&quot; on a
+non-contiguous vendor function); the one application <code>external</code> is a thunk to
+boot-ROM <code>0x1fff05c8</code>.</p>
+<h2 id="document-index">Document index</h2>
+<ol>
+<li><code>01-container.md</code> — header, section records, CRC scheme, byte accounting, parser cross-check.</li>
+<li><code>02-memory-and-boot.md</code> — CPU/ISA, load base, RAM/flash map, boot state machine.</li>
+<li><code>03-architecture.md</code> — product identity, task/RTOS structure, libraries, call-graph overview.</li>
+<li><code>04-boot-and-update.md</code> — bootloader, external-flash storage/banks, firmware-update flow.</li>
+<li><code>05-cloud-protocol.md</code> — Withings cloud session protocol and host.</li>
+<li><code>06-tls.md</code> — TLS/x509 handling, certificate verification, high-entropy data note.</li>
+<li><code>07-bluetooth-wpp-iap.md</code> — BLE WPP v3 GATT service and Apple iAP2 (MFi).</li>
+<li><code>08-wifi-setup.md</code> — Wi-Fi client (lwIP/DHD) and the local setup HTTP server.</li>
+<li><code>09-temperature-measurement.md</code> — thermopile sensor, calibration, conversion.</li>
+<li><code>10-display-proximity-power.md</code> — display/GUI, IQS213 proximity, battery, console.</li>
+<li><code>11-radio-coprocessors.md</code> — the vendored Broadcom WLAN and BT firmware blobs.</li>
+<li><code>functions.md</code> — function inventory and coverage.</li>
+<li><code>strings.md</code> — notable strings by subsystem.</li>
+</ol>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>No SCT01 recipe exists, so DexaFix's recipe-specific checks (<code>StackPointer</code>,
+<code>ExpansionAt</code>, <code>FlashLimit</code>, radio/bootloader baseline, stock/release class)
+are untested for this model.</li>
+<li>Host MCU part/vendor and exact flash/RAM sizes (no SVD, no part string).</li>
+<li>TLS library identity and the exact certificate-verification policy / trust
+anchor; identity of the two high-entropy application regions.</li>
+<li>The <code>once</code>/<code>challenge</code> and firmware <code>auth</code>/<code>hash</code> constructions (named, not
+traced to functions).</li>
+<li>The WPP v3 opcode table (no symbols, no opcode strings).</li>
+<li>Per-<code>FUN_</code> purpose within the string-grouped subsystem buckets (left to the
+per-function pseudocode).</li>
+</ul>
+<h2 id="how-to-reproduce">How to reproduce</h2>
+<pre><code class="language-bash">cd /workspaces/dexa-fix
+sha256sum firmware-files/sct01_1401_stock.bin
+go run ./tools/yowfirmware inspect --model SCT01 firmware-files/sct01_1401_stock.bin  # -&gt; Unsupported model
+strings -n 6 firmware-files/sct01_1401_stock/sections/application.bin | grep -i '&lt;pattern&gt;'
+strings -n 6 firmware-files/sct01_1401_stock/sections/wifi.bin | head        # BCM43430A1 banner
+</code></pre>
+<p>Container/section CRCs were re-verified with Python <code>zlib.crc32</code> over the ranges
+<code>inspectLegacy</code> checks (<code>01-container.md</code>). All evidence JSON is under
+<code>evidence/&lt;section&gt;/</code>; all pseudocode under
+<code>decompiled/&lt;section&gt;/functions/&lt;address&gt;.c</code>. No <code>.bin</code> was modified; nothing
+from the image was executed.</p>

@@ -1,0 +1,165 @@
+<h1 id="software-architecture--wbs06-v551-application">Software architecture — WBS06 v551 application</h1>
+<p>All findings in this page are <strong>inferred</strong> from string evidence and a
+sample of decompiled pseudocode (<code>decompiled/application/functions/</code>); no
+symbol table or debug info is present, so nothing here is a confirmed
+library version unless a version string is quoted.</p>
+<h2 id="platform-stack-inferred-from-strings-stringsmd">Platform stack (inferred from strings, <code>strings.md</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Evidence</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>RTOS / SDK</td>
+<td><code>'Could not initialize WWD thread'</code>, <code>'[WWD] join: ...'</code>, <code>'wifim_res'</code></td>
+<td><strong>WWD</strong> = WICED Wi-Fi Driver, Broadcom/Cypress's WICED SDK. The scale's whole application sits on WICED, which bundles a small RTOS, <code>lwIP</code>, and the WWD hardware abstraction for BCM43xxx combo chips.</td>
+</tr>
+<tr>
+<td>TCP/IP</td>
+<td><code>'lwip_bind: invalid address'</code>, <code>'lwip_connect: invalid address'</code>, <code>'lwip_sendto: ...'</code>, <code>'tcpip_thread'</code>, <code>'failed to create tcpip_thread mbox'</code></td>
+<td><code>lwIP</code>, the TCP/IP stack WICED ships by default.</td>
+</tr>
+<tr>
+<td>Scheduler</td>
+<td>Named tasks in strings: <code>tcpip_thread</code>, <code>lwbtThread</code>, <code>event thread</code>, <code>iAP2_Task</code>, <code>AnimTask</code>, <code>ScreenTask</code>, <code>wpp_thread</code>, plus <code>'in thread mode. LR = '</code> (a Cortex-M fault/stack dump string)</td>
+<td>A preemptive RTOS with named tasks (WICED's default is FreeRTOS on this chip family); the exact RTOS was not pinned down from any <code>FreeRTOS</code>/<code>ThreadX</code> banner string — <strong>unknown</strong> by name, <strong>inferred</strong> to be FreeRTOS from WICED's usual bundling.</td>
+</tr>
+<tr>
+<td>TLS / crypto</td>
+<td><code>'AES-256-CTR'</code> … <code>'AES-128-ECB'</code>, <code>'id-md5'</code>, <code>'id-sha1'</code>/<code>'SHA-1'</code>, <code>'id-sha224'</code>…<code>'id-sha512'</code>, <code>'md5WithRSAEncryption'</code>, <code>'sha256WithRSAEncryption'</code>, <code>'ecdsa-with-SHA256'</code>, <code>'TLS-RSA-WITH-AES-128-CBC-SHA256'</code>, <code>'TLS-RSA-WITH-AES-256-CBC-SHA256'</code>, <code>'TLS-RSA-WITH-AES-128-CBC-SHA'</code>, <code>'TLS-RSA-WITH-AES-256-CBC-SHA'</code>, <code>'invalid HTTP version'</code></td>
+<td>A bundled TLS/crypto library with its own OID name table (the <code>id-*</code>/<code>*WithRSAEncryption</code>/<code>ecdsa-with-*</code> strings read like a classic mbedTLS/PolarSSL OID-to-name table) and an HTTP client (<code>'WSLIB_CURLE_SSL_CONNECT_ERROR'</code> — the constant name pattern <code>WSLIB_CURLE_*</code> mirrors libcurl's <code>CURLE_*</code> error codes, so the Withings cloud client (&quot;WSLIB&quot;) layers an HTTP(S) client with curl-style error codes over the bundled TLS stack). No version banner string was found for the TLS library — <strong>unknown</strong> exact version.</td>
+</tr>
+<tr>
+<td>Console / debug shell</td>
+<td>Dozens of <code>&lt;verb&gt; &lt;args&gt; : &lt;help text&gt;</code> strings (<code>iflash</code>, <code>mcuflash</code>, <code>write &lt;offset&gt; &lt;size&gt; &lt;data&gt;</code>, <code>adc</code>, <code>lcd</code>, <code>reset</code>, <code>update</code>, <code>wifi</code>, <code>hcicmd</code>, <code>boot_trace</code>, ...)</td>
+<td>A built-in UART debug console/CLI exists with per-command help text; see <code>06-uart-console.md</code>.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="task--subsystem-map-from-named-threads-and-subsystem-log-tag-prefixes">Task / subsystem map (from named threads and subsystem log tag prefixes)</h2>
+<p>Log-tag prefixes in square brackets are a reliable proxy for subsystem
+boundaries in this firmware (observed throughout <code>strings.md</code>):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Tag prefix</th>
+<th>Subsystem</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>[WWD]</code>, <code>[WDM]</code>, <code>[WIFIM]</code>, <code>[WIFIMFW]</code></td>
+<td>Wi-Fi driver / Wi-Fi manager / Wi-Fi firmware-block loader</td>
+</tr>
+<tr>
+<td><code>[WPP]</code>, <code>[WLT]</code></td>
+<td><strong>WPP</strong> = the scale's own binary command protocol spoken over both Wi-Fi and Bluetooth (<code>'[WPP] CMD WIFI PARSED'</code>, <code>'[WPP] CMD SESSION PARSED'</code>, Wi-Fi-config and session-management packet types) — see <code>04-bluetooth.md</code> and <code>05-cloud-protocol.md</code>.</td>
+</tr>
+<tr>
+<td><code>[SMP]</code>, <code>[SMPCB]</code>, <code>[BT_UP]</code>, <code>[BT_WPP]</code>, <code>[LWBT]</code></td>
+<td>Bluetooth LE security-manager / connection-state / BLE WPP transport</td>
+</tr>
+<tr>
+<td><code>[CM]</code></td>
+<td><strong>C</strong>onnection <strong>M</strong>anager — the state machine that decides Wi-Fi connect vs. update vs. reboot (<code>CM_STATE_WIFI_CONNECT</code>, <code>CM_STATE_WIFI_UPDATE</code>, <code>CM_ERROR_WIFI_FAILURE</code>, <code>CM_ERROR_SESSION_FAILURE</code>)</td>
+</tr>
+<tr>
+<td><code>[WS]</code>, <code>[USLIB]</code>, <code>[CNLIB]</code></td>
+<td><strong>WS</strong> = Withings cloud session client (&quot;WsLib&quot;); <strong>USLIB</strong> = user-measurement storage library; <strong>CNLIB</strong> = connection-establishment library (decides Wi-Fi vs BT path for a measurement upload)</td>
+</tr>
+<tr>
+<td><code>[IFLASH]</code>, <code>[FWBLK]</code></td>
+<td>Internal-flash writer / external-flash firmware-block reader</td>
+</tr>
+<tr>
+<td><code>[iAP]</code></td>
+<td>Apple &quot;Made for iPhone&quot; accessory protocol (<code>iAP2_Task</code>, <code>Accessory_fw_version</code>, <code>Accessory_hw_version</code>, <code>Accessory_rf_certification</code>) — the scale can pair as an MFi accessory, presumably for a direct-to-iPhone measurement path predating the Wi-Fi/cloud path becoming primary.</td>
+</tr>
+<tr>
+<td><code>[SCREEN]</code>, <code>AnimTask</code>, <code>ScreenTask</code></td>
+<td>LCD screen state machine and animation task</td>
+</tr>
+<tr>
+<td><code>[LCD]</code></td>
+<td>Low-level display driver (<code>LCD_ST7567A</code>, <code>LCD_UC1601</code> — two LCD controller ICs supported, with a fallback path: <code>'[LCD] fallback to old one uc1601'</code>)</td>
+</tr>
+<tr>
+<td><code>[WEIGHT]</code>, <code>[WEIGHTCORNER]</code></td>
+<td>Weight-measurement state machine, including a 4-corner/per-load-cell calibration/verification mode (<code>'full weight verif'</code>, <code>'corner weight verif'</code>)</td>
+</tr>
+<tr>
+<td><code>[ACTEST]</code></td>
+<td>A factory/production self-test path involving a register called &quot;AC&quot; (<code>'AC20B probe after reset'</code>, <code>'AC register already empty before reset'</code>) — likely the body-impedance analog front-end's test mode; exact chip identity <strong>unknown</strong>.</td>
+</tr>
+<tr>
+<td><code>[PDB]</code></td>
+<td>A clock/PLL or ADC/DAC rate-planning module (<code>'adc_freq'</code>, <code>'dac_freq'</code>, <code>presc</code>, <code>mult</code>) feeding the weight/impedance measurement chain.</td>
+</tr>
+<tr>
+<td><code>[DHCPD]</code>, <code>[EVT]</code></td>
+<td>A built-in DHCP server (the scale can act as a Wi-Fi AP during setup: <code>'ap_start [ssid] [channel]'</code>) and a generic event-dispatch thread.</td>
+</tr>
+<tr>
+<td><code>[GET GOLD]</code>, <code>UPDATE BOOT</code> / <code>GOLD BOOT</code></td>
+<td>Bootloader-side update/recovery logic (see <code>02-memory-and-boot.md</code>).</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="call-graph-overview-coarse-from-the-task-list--no-full-call-graph-walk-was-done">Call-graph overview (coarse, from the task list — no full call-graph walk was done)</h2>
+<pre><code>entry (0x16E54, reset handler)
+  -&gt; RTOS/WICED init -&gt; spawns named tasks:
+       tcpip_thread (lwIP)
+       event thread            --[EVT]--&gt; Connection Manager [CM] state machine
+       WWD thread               --[WWD]/[WDM]--&gt; Wi-Fi join/scan/AP
+       wpp_thread               --[WPP]--&gt; binary command protocol (Wi-Fi + BT transports)
+       lwbtThread                --[LWBT]/[BT_UP]/[SMP]--&gt; Bluetooth LE stack
+       iAP2_Task                 --[iAP]--&gt; MFi accessory protocol
+       ScreenTask / AnimTask      --[SCREEN]/[LCD]--&gt; display
+       Weight detector task       --[WEIGHT]/[WEIGHTCORNER]--&gt; measurement chain
+       DHCPD thread (only in AP/setup mode)
+</code></pre>
+<p><code>[CM]</code> (Connection Manager) is the hub: it owns <code>CM_STATE_WIFI_CONNECT</code> /
+<code>CM_STATE_WIFI_UPDATE</code> and triggers <code>[WS]</code> (cloud session) calls once Wi-Fi
+is up, and can itself trigger a reboot/update (<code>'[info][CM] UPDATE -&gt; Trigger system reset'</code>). This matches the cloud protocol: the firmware
+checks for an update (<code>'[WS] FW update needed at &lt;%s&gt;'</code>) as part of a normal
+measurement-upload session, not as a separate standalone flow.</p>
+<h2 id="libraries-and-versions-actually-found-observed-strings-only">Libraries and versions actually found (observed strings only)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Version / identity string</th>
+<th>Where</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wi-Fi coprocessor firmware (BCM43430A1)</td>
+<td><code>43430a1-roml/sdio-g-pool-p2p-idsup-idauth-pno-pktfilter-keepalive-aoe-lpc-swdiv-srfast-fuart Version: 7.45.45.17 CRC: 7fde6310 Date: Sun 2016-06-19 22:42:14 PDT Ucode Ver: 1043.2079 FWID: 01-f3ac5915</code></td>
+<td><code>evidence/wifi</code> (offset <code>0x58c52</code>)</td>
+</tr>
+<tr>
+<td>Bluetooth controller reference design</td>
+<td><code>BCM4343A1 UART 26 MHz wlbga_ref</code></td>
+<td><code>evidence/bluetooth</code> (offset <code>0x62</code>)</td>
+</tr>
+<tr>
+<td>Bootloader</td>
+<td><code>[Withings] Bootloader version : 4</code>, built <code>2018-11-27 17:51:39+01:00 on laptop-GCO</code></td>
+<td><code>evidence/bootloader</code></td>
+</tr>
+<tr>
+<td>Application</td>
+<td>version 551 (container header); no separate internal build-date string was found in the application section's recovered strings.</td>
+<td><code>01-container.md</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>No version string was found for WICED/lwIP/the TLS library themselves in
+the application section's string list — their presence is established by
+API/error-string naming conventions only (table above), not a printed
+version.</p>

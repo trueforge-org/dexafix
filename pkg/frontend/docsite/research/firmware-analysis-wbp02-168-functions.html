@@ -1,0 +1,221 @@
+<h1 id="notable-functions">Notable functions</h1>
+<p>Addresses are the decompiled-dump labels in
+<code>elf-decompiled/&lt;label&gt;/functions/&lt;name&gt;@&lt;addr&gt;.c</code>. Where two addresses exist for a
+name (PLT thunk + body) the body is listed. All are little-endian MIPS32.</p>
+<h2 id="homed-cameramedia-brain"><code>homed</code> (camera/media brain)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Address</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>InitializeWebrtc</code></td>
+<td>0x46f8e8</td>
+<td>sets up the Google WebRTC/libjingle stack</td>
+</tr>
+<tr>
+<td><code>ResetWebrtc</code></td>
+<td>0x468c6c (also 0x471cd0)</td>
+<td>tears down / resets a WebRTC session</td>
+</tr>
+<tr>
+<td><code>GetSupportedVideoCryptoSuites</code></td>
+<td>0x721d30</td>
+<td>SRTP suites offered for video</td>
+</tr>
+<tr>
+<td><code>GetSupportedAudioCryptoSuites</code></td>
+<td>0x721b58</td>
+<td>SRTP suites offered for audio</td>
+</tr>
+<tr>
+<td><code>GetSupportedDataCryptoSuites</code></td>
+<td>0x721d18</td>
+<td>SRTP suites for the data channel</td>
+</tr>
+<tr>
+<td><code>GetSupportedDefaultCryptoSuites</code></td>
+<td>0x721c74</td>
+<td>default crypto suite set</td>
+</tr>
+<tr>
+<td><code>CameraWatchdog</code></td>
+<td>0x47cba0</td>
+<td>camera liveness watchdog</td>
+</tr>
+<tr>
+<td><code>SetCameraDelay</code></td>
+<td>0x63b84c</td>
+<td>camera timing/delay control</td>
+</tr>
+<tr>
+<td><code>AlsaSoundSystem</code></td>
+<td>0x5ac930</td>
+<td>ALSA sound backend for WebRTC</td>
+</tr>
+<tr>
+<td><code>CreatePlatformSoundSystem</code></td>
+<td>0x5a7118</td>
+<td>audio device factory</td>
+</tr>
+<tr>
+<td><code>PlatformSoundSystemFactory</code></td>
+<td>0x5a6ba0</td>
+<td>audio device factory entry</td>
+</tr>
+<tr>
+<td><code>CreateSoundclip</code></td>
+<td>0x58b4e0</td>
+<td>load a sound clip</td>
+</tr>
+<tr>
+<td><code>ClearSoundDeviceLocatorList</code></td>
+<td>0x5a6c38</td>
+<td>audio device enumeration</td>
+</tr>
+<tr>
+<td><code>TimeToNextUpdate</code></td>
+<td>0x673278</td>
+<td>schedules periodic work (e.g. timelapse/CVR)</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>homed</code> also references the camera-firmware entry points <code>mxcam_boot_firmware</code> and
+<code>mxcam_upgrade_firmware</code> (string xrefs; see <a href="/docs/research/firmware-analysis-wbp02-168-strings"><code>strings.md</code></a>).</p>
+<h2 id="libfpkgso-signed-container"><code>libfpkg.so</code> (signed container)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Address</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fpkg_read</code></td>
+<td>0x11b54</td>
+<td>streaming header parser (magic→product→type→version→size→offset)</td>
+</tr>
+<tr>
+<td><code>fpkg_read_verify_f</code></td>
+<td>0x13334</td>
+<td>read + verify digest/signature against a key</td>
+</tr>
+<tr>
+<td><code>fpkg_read_eof</code></td>
+<td>0x12ed4</td>
+<td>checks trailing digest/sig; flags truncation/extra bytes</td>
+</tr>
+<tr>
+<td><code>fpkg_type2str</code></td>
+<td>0x13740</td>
+<td>maps firmware type → name (<code>bootloader1</code>/<code>bootloader2</code>/…)</td>
+</tr>
+<tr>
+<td><code>fpkg_str2type</code></td>
+<td>0x13808</td>
+<td>inverse mapping</td>
+</tr>
+<tr>
+<td><code>fpkg_create</code></td>
+<td>0x10d14</td>
+<td>build+sign a package (uses <code>RSA_sign</code>, <code>PEM_read_RSAPrivateKey</code>)</td>
+</tr>
+<tr>
+<td><code>read_elt</code></td>
+<td>0x1174c</td>
+<td>read one length-typed element from the stream</td>
+</tr>
+</tbody>
+</table></div>
+<p>Crypto imports used by the above: <code>SHA1_Init/Update/Final</code>, <code>RSA_verify</code>, <code>RSA_sign</code>,
+<code>PEM_read_RSA_PUBKEY</code>, <code>RSA_size</code>.</p>
+<h2 id="libufwso-firmware-upgrade"><code>libufw.so</code> (firmware upgrade)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Address</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fpkg_read_verify_f</code> (thunk)</td>
+<td>0x16710</td>
+<td>drives verified download</td>
+</tr>
+<tr>
+<td><code>curl_easy_perform</code> (thunk)</td>
+<td>0x16770</td>
+<td>performs the HTTP(S) download</td>
+</tr>
+<tr>
+<td><code>libconf_get_board_wsconf</code> (thunk)</td>
+<td>0x16780</td>
+<td>reads board web-service config</td>
+</tr>
+<tr>
+<td><code>libconf_get_int_default</code> (thunk)</td>
+<td>0x16740</td>
+<td>reads version/int keys</td>
+</tr>
+</tbody>
+</table></div>
+<p>(Bodies are the vendor upgrade routines that open the UBI volume, write, rename and
+finalize — see <a href="/docs/research/firmware-analysis-wbp02-168-06-update"><code>06-update.md</code></a>.)</p>
+<h2 id="libpairingso-onboarding"><code>libpairing.so</code> (onboarding)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Address</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FRAGFsmInit</code></td>
+<td>0x47350</td>
+<td>init the fragmentation FSM</td>
+</tr>
+<tr>
+<td><code>FRAGFsmOpen</code></td>
+<td>0x47524</td>
+<td>open a fragmented link</td>
+</tr>
+<tr>
+<td><code>FRAGFsmSendPacket</code></td>
+<td>0x47b8c</td>
+<td>send a packet (fragmented)</td>
+</tr>
+<tr>
+<td><code>FRAGFsmReportRxFrame</code></td>
+<td>0x48464</td>
+<td>feed a received frame to the FSM</td>
+</tr>
+<tr>
+<td><code>FRAGFsmReportLinkDown</code></td>
+<td>0x47c30</td>
+<td>handle link loss</td>
+</tr>
+<tr>
+<td><code>FRAGFsmClose</code>/<code>FRAGFsmDestroy</code></td>
+<td>0x476b8 / 0x474b8</td>
+<td>teardown</td>
+</tr>
+</tbody>
+</table></div>
+<p>Helpers: <code>fdump_array_uint8/uint32/int32</code>, <code>fdump_string</code> (0x1efac–0x1f1f0) —
+debug dumpers for the pairing frames.</p>
+<h2 id="count-overview">Count overview</h2>
+<p>Largest own code units by decompiled-function count: <code>homed</code> 8679, <code>nm</code> 1305,
+<code>libpairing.so</code> 1184, <code>libws.so</code> 551, <code>iapd</code> 547, <code>libimg.so</code> 495, <code>libmxuvc.so</code> 490,
+<code>logevent</code> 384, <code>mmid</code> 347, <code>libwithings.so</code> 343, <code>xmppd</code> 317, <code>mcud</code> 289,
+<code>libamazon.so</code> 257, <code>libencode.so</code> 234, <code>statd</code> 216, <code>libufw.so</code> 178, <code>soundet</code> 170,
+<code>libconf.so</code> 154, <code>updated</code> 153, <code>sessiond</code> 124, <code>libaple.so</code> 111.</p>

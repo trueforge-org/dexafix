@@ -1,0 +1,136 @@
+<h1 id="wbs04-2231-stock--static-analysis">wbs04_2231_stock — static analysis</h1>
+<p><strong>Identity</strong>: Withings <strong>WBS04</strong> (&quot;Withings Body Cardio&quot;) scale firmware, version <strong>2231</strong>,
+stock legacy four-section container.</p>
+<ul>
+<li>File: <code>firmware-files/wbs04_2231_stock.bin</code>, 973212 bytes.</li>
+<li>SHA-256: <code>9668a637640bc031019148a8259c1f740d1517cc61eabbf66a88c549c97d58e1</code>.</li>
+<li>Matches byte-for-byte the stock image pinned by DexaFix's own <code>pkg/yow/profile/firmware.go</code>
+(<code>pinWBS04.Stock</code>), originally served from
+<code>http://cdnfw.withings.net/wbs04/wbs04_2231_1xHtQN.bin</code>; confirmed with
+<code>go run ./tools/yowfirmware inspect --model WBS04 firmware-files/wbs04_2231_stock.bin</code> →
+<code>&quot;classification&quot;: &quot;known_stock&quot;</code> (see <code>01-container.md</code>).</li>
+</ul>
+<h2 id="summary">Summary</h2>
+<p>This is authorized static analysis only — nothing from the image was executed. The container
+holds four sections: a <strong>main-MCU application</strong> (ARMv7-M, Cortex-M, load base <code>0x4000</code>, entry
+<code>0x1a9e4</code>, confirmed by reproducing the reset vector from the raw bytes), a <strong>Broadcom
+BCM43430A1 Wi-Fi co-processor ucode blob</strong> (<code>wifi</code>, third-party vendored firmware for a separate
+CPU inside the combo radio chip), a <strong>Broadcom BCM4343A1 Bluetooth patch blob</strong> (<code>bluetooth</code>,
+opaque HCI download image, no function graph recoverable), and a <strong>16 KiB internal-flash
+bootloader</strong> (version 12, with an A/B update path and a &quot;gold&quot; factory-recovery fallback). The
+application implements: a Withings cloud sync client over HTTPS/TLS 1.3 to <code>ws.withings.net</code>
+(login/&quot;once&quot; hash, session create/store/fire, firmware-update polling); a custom BLE &quot;WPP&quot;
+command/GATT service (<code>WPP_CMD_*</code>) plus Bluetooth Classic SDP probing for iAP/Android; a Wi-Fi
+client with its own local HTTP setup server (<code>/cgi-bin/wifi_connect</code> etc.); on-device
+body-composition computation (fat/muscle/bone/water mass) with MCU-temperature-compensated
+calibration; a dual-LCD-controller display/screen/backlight subsystem; a battery-charger/update
+gate; and a large interactive debug shell over UART that was the single richest source of
+subsystem names in this review (<code>shell&gt;</code>).</p>
+<h2 id="headline-findings">Headline findings</h2>
+<ul>
+<li><strong>Container</strong>: fully parsed, every byte accounted for (<code>01-container.md</code>); four nested CRC-32
+checks plus a whole-file trailer CRC.</li>
+<li><strong>Load base confirmed, not assumed</strong>: the application's <code>0x4000</code> base was independently
+verified by reproducing the exact reset-vector bytes from the raw file at the section's own
+offset (<code>02-memory-and-boot.md</code>); the bootloader's <code>0x0</code> base remains an unconfirmed, merely
+plausible, REA default.</li>
+<li><strong>No symbol table anywhere</strong>: all 2800/1412/96 application/wifi/bootloader functions are
+<code>FUN_&lt;addr&gt;</code>; subsystem attribution throughout this document set comes from <strong>strings</strong>, not
+symbols (<code>functions.md</code>).</li>
+<li><strong><code>wifi</code> and <code>bluetooth</code> are vendored Broadcom radio-chip firmware</strong>, not main-MCU boot images,
+despite one of them superficially matching a Cortex-M vector-table shape
+(<code>09-wifi-bluetooth-coprocessors.md</code>) — this resolves what would otherwise look like an
+anomalous <code>base=0x0, SP=0x0</code> boot image.</li>
+<li><strong>TLS 1.3 client with its own certificate verification</strong> (<code>06-tls.md</code>) and a <strong>CSR template
+string</strong>, but the TLS library itself is unidentified; two short high-entropy byte runs in the
+application section are flagged as candidate embedded-data locations but not further identified
+(recorded as unknown, not as a confirmed secret, per the brief's rule on keys/certs).</li>
+<li><strong>No key, certificate or credential value was extracted or hashed</strong> in this pass: none was
+confidently located as a discrete, offset-bounded blob (the two high-entropy runs noted above
+are the only candidates, and are reported as unidentified, not as &quot;the certificate&quot;).</li>
+</ul>
+<h2 id="coverage">Coverage</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Functions</th>
+<th>Written</th>
+<th>Failed</th>
+<th>External thunks</th>
+<th>Decompiled dir</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td>2801</td>
+<td>2800</td>
+<td>0</td>
+<td>1</td>
+<td><code>decompiled/application/</code></td>
+</tr>
+<tr>
+<td>wifi</td>
+<td>1412</td>
+<td>1411</td>
+<td>1</td>
+<td>0</td>
+<td><code>decompiled/wifi/</code></td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td>96</td>
+<td>95</td>
+<td>0</td>
+<td>1</td>
+<td><code>decompiled/bootloader/</code></td>
+</tr>
+<tr>
+<td>bluetooth</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>none (opaque radio blob, as expected)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Source: <code>decompiled/*/decompile-journal.jsonl</code> status counts (<code>functions.md</code>).</p>
+<h2 id="document-index">Document index</h2>
+<ol>
+<li><code>01-container.md</code> — container header, section records, CRCs, byte accounting, parser cross-check.</li>
+<li><code>02-memory-and-boot.md</code> — CPU/ISA, load bases, RAM/flash map, boot &amp; update path.</li>
+<li><code>03-architecture.md</code> — RTOS/task structure, libraries, call-graph overview.</li>
+<li><code>04-boot-and-update.md</code> — bootloader state machine, update/gold-recovery flow.</li>
+<li><code>05-network-protocol.md</code> — Wi-Fi client, Withings cloud (&quot;WS&quot;) query protocol.</li>
+<li><code>06-tls.md</code> — TLS 1.3 setup and certificate verification.</li>
+<li><code>07-bluetooth-wpp.md</code> — BLE WPP command dispatcher, GATT, Bluetooth Classic SDP.</li>
+<li><code>08-measurement-display-power.md</code> — body-composition calc, display, power, console shell.</li>
+<li><code>09-wifi-bluetooth-coprocessors.md</code> — the vendored Broadcom radio firmware blobs.</li>
+<li><code>functions.md</code> — function inventory and coverage, grouped by address range.</li>
+<li><code>strings.md</code> — notable strings with offsets.</li>
+</ol>
+<h2 id="open-questions-collected-from-all-pages">Open questions (collected from all pages)</h2>
+<ul>
+<li>Exact MCU part/vendor (no SVD or part-number string found; <code>go in VLLS standby mode</code> hints at
+NXP Kinetis, unconfirmed).</li>
+<li>Bootloader's true load base (<code>0x0</code> is REA's unconfirmed default, not independently verified
+the way the application's <code>0x4000</code> was).</li>
+<li>TLS library identity; meaning of &quot;<code>rootca only CA</code>&quot;; identity of the two high-entropy byte
+runs in the application section.</li>
+<li><code>/once</code>/<code>/session</code> login-hash construction (fields, salt) — named but not traced to a specific
+function.</li>
+<li>The main-MCU function(s) that push the <code>wifi</code>/<code>bluetooth</code> blobs into the combo chip.</li>
+<li>Per-function attribution within the large address-range buckets in <code>functions.md</code> (left for a
+deeper, optional REA pass per the brief).</li>
+</ul>
+<h2 id="how-to-reproduce">How to reproduce</h2>
+<pre><code class="language-bash">cd /workspaces/dexa-fix
+go run ./tools/yowfirmware inspect --model WBS04 firmware-files/wbs04_2231_stock.bin
+strings -n 6 firmware-files/wbs04_2231_stock/sections/application.bin | grep -i '&lt;pattern&gt;'
+</code></pre>
+<p>All evidence JSON referenced above is under
+<code>firmware-files/wbs04_2231_stock/evidence/&lt;section&gt;/</code>; all pseudocode is under
+<code>firmware-files/wbs04_2231_stock/decompiled/&lt;section&gt;/functions/&lt;address&gt;.c</code>. No section's
+<code>.bin</code> was modified; nothing from the image was executed.</p>

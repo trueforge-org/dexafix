@@ -1,0 +1,117 @@
+<h1 id="bluetooth--wbs05-1651-stock">Bluetooth — <code>wbs05_1651_stock</code></h1>
+<p>Scope: the <code>bluetooth.bin</code> radio data section and the <code>application</code> section's Bluetooth
+stack/command dispatch.</p>
+<h2 id="bluetoothbin-is-a-broadcom-bt-configfirmware-blob-not-mcu-code"><code>bluetooth.bin</code> is a Broadcom BT config/firmware blob, not MCU code</h2>
+<ul>
+<li><code>evidence/sections.json</code> marks this as <code>kind: 0x100003</code>; <code>evidence/bluetooth/</code> has <strong>no</strong>
+<code>003-inspect_firmware_vector_table.json</code> and <code>decompiled/</code> has <strong>no</strong> <code>bluetooth/</code> directory at
+all — confirmed consistent with the brief's note that data/radio-blob sections are not
+decompiled.</li>
+<li><code>strings -n 7 sections/bluetooth.bin</code> gives, at the very start of the file:
+<pre><code>BRCMcfgS
+BRCMcfgD
+0BCM4343A1 UART 26 MHz Withings WSM02 BT4.2-0119
+</code></pre>
+<code>BRCMcfgS</code>/<code>BRCMcfgD</code> are Broadcom's own tags for a BT &quot;config&quot; blob (the format BRCM/Cypress
+tooling calls a <code>.hcd</code>/config patch for their BT controllers, applied over HCI at boot).
+<strong>Observed</strong>: the chip is a <strong>BCM4343A1</strong>, connected over <strong>UART</strong> with a <strong>26 MHz</strong> crystal,
+running <strong>Bluetooth 4.2</strong>. <code>Withings WSM02</code> is the project/board identifier Withings assigned
+to this module, and <code>0119</code> is a build/config revision tag embedded by Broadcom's config tool.</li>
+<li>Byte 0 of the file is <code>0x4c</code> (<code>'L'</code>? no — raw byte dump: <code>4c fc 46 10 18 21 00 42 52 43 4d 63 66 67 53 00</code>
+— i.e. <code>4c fc</code> then a length byte <code>46</code>, then what looks like an HCI vendor-specific command
+header, followed immediately by <code>BRCMcfgS\0</code>). This matches the known shape of Broadcom's BT
+&quot;config blob&quot; container: a short HCI vendor command/length prefix, then a config-tag string,
+then a table of register-write records. This report did not fully parse the record table
+(<strong>inferred</strong> container shape from the header bytes and tag strings only, not a byte-exact
+field map the way <code>01-container.md</code> has for the outer DexaFix container).</li>
+<li>The <strong>BCM43438</strong> combo-chip identity used elsewhere in this report (from <code>application.bin</code>'s
+<code>bcm43438_release</code>/<code>bcm43438_request</code> strings, see <code>05-wifi.md</code>) and the <strong>BCM4343A1</strong> identity
+found here are consistent: BCM4343A1 is the specific silicon revision of the BCM43438 Wi-Fi+BT
+combo family that Broadcom's own tooling names in its BT config blob header. Both names refer
+to the same physical chip (<strong>inferred</strong>, standard Broadcom part-numbering convention: the
+&quot;4343&quot; family die is marketed as &quot;BCM43438&quot; and its BT-side config blob self-identifies by the
+more specific <code>4343A1</code> die revision).</li>
+<li>This file is <strong>byte-identical</strong> to <code>wbs04_2231_stock/bluetooth.bin</code> (SHA-256
+<code>6520052631dbb0a27219f7c5518c20c0333cf6f94e4cb3b9756140de42f36b74</code>,
+<code>evidence/bluetooth/copied-from.txt</code>), so this exact BT radio configuration is shared, unchanged,
+between at least these two Withings scale models/firmware captures.</li>
+</ul>
+<h2 id="the-application-mcus-bluetooth-command-dispatcher-lwbt-stack">The application MCU's Bluetooth command dispatcher (&quot;LWBT&quot; stack)</h2>
+<p>Observed strings in <code>application.bin</code> (<code>strings -n 5</code>), under the <code>[LWBT]</code> log prefix (a Withings-
+internal &quot;LW-BT&quot; — likely &quot;lightweight Bluetooth&quot; — glue layer over the BCM BT controller's own
+HCI/GATT firmware, name inferred from prefix only):</p>
+<pre><code>lwbtThread
+[LWBT] thread killed
+[LWBT] != UP_STATE
+[LWBT] bt_crc_1: %d
+[LWBT] bt_crc_2: %d
+[LWBT] current_fw = FW0
+[LWBT] current_fw = FW1
+[LWBT] do id = %d
+[LWBT] drop id = %d
+[LWBT] FWBLK_IE_BT not found (take current_bank)
+[LWBT] FWBLK_IE_BT not found (take other_bank)
+[LWBT] fwblk_init error (take current_bank)
+[LWBT] fwblk_init error (take other_bank)
+[LWBT] l = %d, iap = %d, fsm = %d
+[LWBT] override id = %d
+[LWBT] set lwbt_ble_gap_on_peer_os_identification to %s
+[LWBT] stack id = %d
+[LWBT] unstack ble id = %d
+[LWBT] unstack id = %d
+</code></pre>
+<ul>
+<li>A dedicated <code>lwbtThread</code> runs the Bluetooth stack's own event loop/state machine
+(<code>fsm</code> is referenced directly, <code>&quot;l = %d, iap = %d, fsm = %d&quot;</code>).</li>
+<li><strong>Dual-bank BT firmware</strong>: <code>FW0</code>/<code>FW1</code> plus <code>FWBLK_IE_BT</code>/<code>fwblk_init</code> (<code>current_bank</code> /
+<code>other_bank</code>) show the application keeps <em>two</em> candidate copies of the BT controller's own
+firmware/config in the external flash block store described in <code>04-boot-and-update.md</code>, and
+picks one at init time, falling back to the other bank on error. This is consistent with an
+A/B update strategy for the radio's own firmware, independent of the MCU application/bootloader
+A/B logic (<strong>inferred</strong>: the two schemes share only the underlying <code>fwblk</code> block-store
+mechanism, not necessarily the same bank state).</li>
+<li><code>lwbt_ble_gap_on_peer_os_identification</code> names a BLE GAP peer-OS-detection hook (used by many
+BLE stacks to tweak connection parameters per detected OS — iOS vs. Android).</li>
+</ul>
+<h3 id="ble-gatt">BLE GATT</h3>
+<pre><code>[BLE][GATT] ble_gatt_restore_cccds: restore hdl=0x%02x%02x val=0x%02x%02x
+[BLE][GATT] ble_gatt_save_cccds: save hdl=0x%02x%02x val=0x%02x%02x
+ble_gatt_restore_cccds: buffer not read completely ?
+ble_gatt_restore_cccds: buffer too small !
+ble_gatt_restore_cccds: version mismatch, expected %lu, got %lu
+ble_gatt_save_cccds: buffer too small !
+[BLE][GATT] Unexpected service type %04x
+[BLE][GATT] value handle 0x%04x have cccd handle 0x%04x
+</code></pre>
+<p>CCCD (Client Characteristic Configuration Descriptor) state is persisted across
+connections/reboots (<code>save_cccds</code>/<code>restore_cccds</code>, with its own versioned buffer format), typical
+of a BLE peripheral that wants to remember subscribed notifications per bonded phone.</p>
+<h3 id="classic-bluetooth-spprfcomm-and-iap2-apple-accessory-protocol">Classic Bluetooth: SPP/RFCOMM and iAP2 (Apple accessory protocol)</h3>
+<pre><code>[RFCOMM CB] rfcomm_disconnected: CN = %d
+[SDP CB] Trying default android UUID
+[SDP CB] Trying IAP UUID
+[SDP CB] Trying new android UUID
+iAP2_Task
+[iAP][ERROR] Cannot create IAP Task
+[iAP][ERROR] Task cannot create queue set
+</code></pre>
+<ul>
+<li>The device advertises/accepts <strong>SPP over RFCOMM</strong> for Android companion-app connections, with
+SDP probing a default Android UUID, a new/alternate Android UUID, and an <strong>iAP (Apple &quot;Made
+for iPhone&quot;) UUID</strong> depending on the connecting peer — i.e. one physical BT Classic channel is
+shared between an Android-specific SPP profile and Apple's proprietary iAP2 accessory protocol,
+selected by which SDP record the phone looks up.</li>
+<li><code>iAP2_Task</code> is a dedicated RTOS task for the Apple iAP2 session; it is distinct from the generic
+<code>lwbtThread</code>.</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>The exact record format of <code>bluetooth.bin</code>'s Broadcom config blob (register-write table) was
+not parsed byte-by-byte in this pass; only its header/tag strings were confirmed.</li>
+<li>No pseudocode function in <code>decompiled/application/</code> was individually attributed by address to
+any of the <code>[LWBT]</code>/<code>[BLE][GATT]</code>/<code>[RFCOMM CB]</code>/<code>iAP2</code> strings above (string-literal-to-function
+cross-referencing was attempted for a handful of other subsystems — see <code>07-cloud-protocol.md</code>'s
+notes — and was inconclusive there too; the same limitation applies here).</li>
+<li>Whether the Android SPP service exposed here is the one DexaFix's own bridge/session code
+(<code>pkg/yow/bridge/scale</code>) already models for WBS05/WBS05S was not cross-checked in this pass.</li>
+</ul>

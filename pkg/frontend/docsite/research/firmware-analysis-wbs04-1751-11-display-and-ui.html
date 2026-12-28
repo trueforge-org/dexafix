@@ -1,0 +1,78 @@
+<h1 id="11--display-and-ui">11 — Display and UI</h1>
+<p>The WBS04 Body Cardio has a monochrome LCD driven by a <code>ScreenTask</code>/<code>AnimTask</code>
+pair. App addresses = file offset + 0x4000; all strings <strong>observed</strong>, flow
+<strong>inferred</strong> (stripped).</p>
+<h2 id="lcd-driver-observed">LCD driver (observed)</h2>
+<p>Two LCD controller drivers are compiled in, selected at runtime:</p>
+<ul>
+<li><code>LCD_ST7567A</code> (@0x70f74) and <code>LCD_UC1601</code> (@0x70f80) — the two supported
+128×<em>n</em> monochrome controllers.</li>
+<li><code>[LCD] fallback to old one uc1601</code> (@0x75ea4) — if the primary (ST7567A)
+controller is not detected, it falls back to the UC1601.</li>
+<li><code>[LCD] ERROR : lcd_start_cb == NULL</code>, <code>[LCD] ERROR : lcd_get_display_driver == NULL</code> (@0x75e54/0x75e77) — driver-registration guards.</li>
+<li>Drawing helpers: <code>[LCD] be carefull, lcd_clear_block x + width args don't fit lcd size!!!</code> (@0x75dc4), raw-image blit <code>img &lt;w&gt; &lt;h&gt; &lt;raw.....&gt;: display raw image</code> (@0x75f8b), test pictures <code>showtest &lt;id&gt;</code> (@0x75f5d).</li>
+<li>Console group <code>lcd &lt;cmds&gt;</code> (@0x75ede) with <code>init</code> / <code>showtest</code> / <code>img</code> /
+<code>release</code>.</li>
+</ul>
+<h2 id="backlight-observed">Backlight (observed)</h2>
+<p>A separate backlight subsystem (<code>backlight</code> console group @0x6fb44):</p>
+<ul>
+<li><code>[BACKLIGHT] set backlight value to %d</code> (@0x6fb1d), <code>set &lt;value&gt;</code>, <code>init</code>,
+<code>release</code>.</li>
+</ul>
+<h2 id="screen--animation-engine-observed">Screen / animation engine (observed)</h2>
+<ul>
+<li><code>ScreenTask</code> (@0x77ede) and <code>AnimTask</code> (@0x77d35) — the display and
+animation FreeRTOS tasks. <code>[SCREEN] AnimTask task created</code> (@0x77d65),
+<code>[SCREEN] Fail to create AnimTask task</code>, <code>[SCREEN] Can't create more task !</code>
+(@0x77d12) — a per-animation task is spawned.</li>
+<li><code>[SCREEN] Start anim %p</code> (@0x77cfa), <code>[SCREEN] Stop all anims</code> (@0x77d85),
+<code>[SCREEN] Init</code> / <code>Already initialized</code> / <code>Already uninitialized</code>.</li>
+<li><code>screen_device_setup: display screen id=%d</code> (@0x77dae) and <code>setup &lt;id&gt; [&lt;msg&gt;] : display wifi setup screen &lt;id&gt;</code> (@0x77fe1) — the Wi-Fi onboarding screens are
+addressed by numeric id.</li>
+<li><code>[ANIM JAUGE] off = %d, %d, %d, %d</code> (@0x77f03) — a &quot;jauge&quot; (gauge) animation,
+likely the weight/measurement progress bar.</li>
+</ul>
+<h2 id="named-display-states-observed">Named display states (observed)</h2>
+<p>Tag <code>WBS04SCREEN</code> (@0x6eaaf) groups device-specific screen states, driven through
+a <code>display_sem</code> semaphore (<code>xSemaphoreGive(display_sem)</code>):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>State string</th>
+<th>Addr</th>
+<th>Shown when (inferred)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>DISP_OFF</code></td>
+<td>0x6eb31</td>
+<td>display off</td>
+</tr>
+<tr>
+<td><code>DISP_BT_PAIRING</code></td>
+<td>0x6eb56</td>
+<td>Bluetooth pairing in progress (<code>06-bluetooth-wpp.md</code>)</td>
+</tr>
+<tr>
+<td><code>DISP_FACTORY_CHECK</code></td>
+<td>0x6ebe2</td>
+<td>factory self-check</td>
+</tr>
+<tr>
+<td><code>DISP_MENU</code></td>
+<td>0x6ec0c</td>
+<td>menu</td>
+</tr>
+<tr>
+<td><code>BT_UP_SCREEN_EVT</code></td>
+<td>0x7436b</td>
+<td>Bluetooth firmware-update screen (<code>04</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>start endsetup screen timer (%u ms)</code> (@0x6fc5a) marks the end-of-setup screen.
+The forecast/weather screen is fed by the cloud <code>action=getforecast</code>
+(<code>07-cloud-protocol.md</code>). The exact bitmap assets and glyph tables were <strong>not</strong>
+extracted (<strong>unknown</strong>); only the driver and state machinery are evidenced here.</p>

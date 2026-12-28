@@ -1,0 +1,84 @@
+<h1 id="05--networking-and-cloud">05 — Networking and cloud</h1>
+<p>All statements observed from strings/decompiled code unless marked. Hostnames are
+device-contacted endpoints, not secrets.</p>
+<h2 id="link-layer-and-onboarding">Link layer and onboarding</h2>
+<ul>
+<li><strong>Wi-Fi:</strong> MT7620 SoC Wi-Fi via <code>rt2800soc</code>; associated by <code>wpa_supplicant</code>
+(<code>/etc/wpa_supplicant.conf</code>, control socket <code>/var/run/wpa_supplicant</code>). <code>nm</code> owns
+the interface (<code>layer_wifi</code>) and can run an <strong>AP/setup mode</strong> (<code>layer_wifiap</code>).</li>
+<li><strong>Ethernet:</strong> <code>nm</code> <code>cmd_eth_connect</code> path (RJ45 present on the hardware). (observed)</li>
+<li><strong>DHCP:</strong> <code>nm</code>'s own DHCP client (<code>dhcp_new</code>, <code>nm-dhcp-script</code>); <code>/etc/resolv.conf</code>
+is a symlink to <code>/tmp/resolv.conf</code> (written at runtime).</li>
+<li><strong>Bluetooth:</strong> BlueZ 5 (<code>libbluetooth</code>, <code>hciattach</code>, <code>withings-bluez-agent</code>) plus an
+Apple <strong>MFi</strong> coprocessor driven by <code>iapd</code>/<code>libiapd.so</code> (reset over GPIO33). Used for
+first-boot pairing and Apple <strong>WAC</strong> (Wireless Accessory Configuration) Wi-Fi
+handoff; <code>nm</code> triggers <code>iapd_scan_start</code> during onboarding.</li>
+<li><strong>Pairing:</strong> <code>libpairing.so</code> runs a fragmentation FSM over the BT transport, then
+<code>pairing_cmd</code> joins Wi-Fi/Ethernet and opens the first cloud session (<code>connect_ws</code>,
+reading <code>board/wsconfig</code>). (observed)</li>
+</ul>
+<h2 id="service-discovery">Service discovery</h2>
+<p><code>avahi-daemon</code> (mDNS) advertises the device as <strong><code>_withings-sbm._tcp</code></strong> — the
+service file <code>/tmp/.withings_wbm.service</code> is generated at boot by
+<code>/etc/init.d/avahi-wbp</code> with TXT records <code>mac=&lt;board/mac_addr&gt;</code> and
+<code>version=&lt;board/firmware_version&gt;</code> (via <code>confutil</code>). <code>sbm</code> = Smart Baby Monitor.
+(observed)</p>
+<h2 id="cloud-endpoints-observed">Cloud endpoints (observed)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Endpoint</th>
+<th>Purpose</th>
+<th>Seen in</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>xmpp.withings.net</code> (TLS, pinned cert <code>/etc/ssl/certs/xmpp.withings.net.pem</code>)</td>
+<td>XMPP signaling / presence; carries Jingle session setup</td>
+<td><code>xmppd</code>; cert path in <code>homed</code> @0x497E68</td>
+</tr>
+<tr>
+<td><code>babyws.withings.net:80/cgi-bin</code></td>
+<td>account/app web service (HTTP)</td>
+<td><code>sessiond</code>/<code>libws.so</code> (<code>ds_sessionv2.c</code>)</td>
+</tr>
+<tr>
+<td><code>https://&lt;prefix&gt;-&lt;region&gt;.s3.amazonaws.com/&lt;…&gt;/&lt;…&gt;</code></td>
+<td>snapshot / video-clip upload</td>
+<td><code>libamazon.so</code> @0x11750 (<code>https://%s-%s</code>)</td>
+</tr>
+<tr>
+<td><code>stun:stun.l.google.com:19302</code></td>
+<td>WebRTC STUN (NAT traversal)</td>
+<td><code>homed</code> @0x47FD69</td>
+</tr>
+</tbody>
+</table></div>
+<p>Live audio/video to the phone app uses <strong>WebRTC</strong> (Google libjingle statically linked
+in <code>homed</code>): XMPP <strong>Jingle</strong> (<code>urn:xmpp:jingle:apps:rtp:1</code>,
+<code>urn:xmpp:jingle:transports:ice-udp:1</code>) for negotiation, ICE/STUN for connectivity,
+SRTP for media (<code>GetSupportedVideoCryptoSuites</code>/<code>…AudioCryptoSuites</code>). <code>homed</code>
+&quot;asks xmppd for its peer list&quot; to find the connecting client. (observed)</p>
+<p><code>/etc/ssl/certs/</code> contains the single pinned cert <code>xmpp.withings.net.pem</code>
+(a second path, <code>xmpp.corp.withings.net.pem</code>, is referenced for internal/dev use).
+Record only: the pinned cert is a server certificate, not reproduced here.</p>
+<h2 id="local-services">Local services</h2>
+<ul>
+<li><strong>SSH:</strong> <code>dropbear</code> (<code>/etc/init.d/sshd</code>), host keys generated at runtime into the
+(empty here) <code>/etc/dropbear/</code>.</li>
+<li><strong>telnetd</strong> is wired in <code>runlevels.conf</code> and <code>/etc/init.d/telnetd</code> (debug; enabled
+per runlevel). (observed — note for the security model)</li>
+<li><strong>D-Bus</strong> system bus is the IPC backbone (<code>com.withings.*</code>).</li>
+</ul>
+<h2 id="published-analysis-external-different-device">Published analysis (external, different device)</h2>
+<p>The courk.cc teardown <em>&quot;Reverse Engineering and Exploitation of a Connected Clock&quot;</em>
+analyzes the Withings <strong>Aura WSD01</strong> (an ARM sleep dock), <strong>not</strong> this camera. It is
+cited only for the <strong>shared Withings framework</strong> that recurs here: the <code>fpkg</code>
+signed-container format with <code>libfpkg.so</code>/<code>libufw.so</code>, the <code>nm</code> network manager, the
+<code>libpairing.so</code> Bluetooth pairing protocol, and runit service supervision. Those match
+our bytes (same library names and roles). Its device-specific findings — <code>seqmand</code>
+audio-sequence traversal, the <code>cmd_perso 0x205</code> overflow in <code>wpp_unpack_perso</code>, RFCOMM
+channels 3/9 — are Aura-specific and <strong>not confirmed on WBP02</strong>: this image has no
+<code>seqmand</code>, and its own daemon is the camera <code>homed</code>. Treat the reference as a
+third-party claim about a sibling product, not proof about this one.</p>

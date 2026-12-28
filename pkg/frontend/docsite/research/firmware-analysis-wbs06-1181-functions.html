@@ -1,0 +1,128 @@
+<h1 id="function-inventory">Function inventory</h1>
+<p>Source: <code>decompiled/&lt;section&gt;/decompile-index.json</code> + <code>decompile-journal.jsonl</code>. This image ships
+<strong>no symbol table</strong> — every function decompiled is named <code>FUN_&lt;address&gt;</code> by Ghidra (or
+<code>&lt;EXTERNAL&gt;::EXT_FUN_&lt;target&gt;</code> for the one external thunk per section); no section had any
+function with an original name recovered. Per the brief's rule, names below are <strong>inferred</strong> at
+the granularity of address ranges (from the subsystem strings documented in <code>04</code>–<code>09</code>), not
+claimed per-function, and that is stated explicitly rather than guessed per-symbol.</p>
+<h2 id="coverage-all-addresses-in-each-sections-own-numbering-see-02-memory-and-bootmd-for-the">Coverage (all addresses in each section's own numbering; see <code>02-memory-and-boot.md</code> for the</h2>
+<p>load base of each)</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Total functions</th>
+<th><code>written</code> (pseudocode produced)</th>
+<th><code>failed</code></th>
+<th><code>external</code></th>
+<th>Entry</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td>2465</td>
+<td>2464</td>
+<td>0</td>
+<td>1 (<code>&lt;EXTERNAL&gt;::EXT_FUN_1fff0cb4</code>, a call into the main MCU's own boot ROM at <code>0x1fff0cb4</code> — a typical Cortex-M system-ROM address, not part of this image)</td>
+<td><code>0x175c0</code> (<code>entry</code>)</td>
+</tr>
+<tr>
+<td>wifi</td>
+<td>1412</td>
+<td>1411</td>
+<td>1 (<code>FUN_00019a98</code>, Ghidra decompilation failed: &quot;Bad instruction count exceeded&quot; / decoder payload-exhaustion error)</td>
+<td>0</td>
+<td><code>0x2084</code> (<code>entry</code>)</td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td>95</td>
+<td>94</td>
+<td>0</td>
+<td>1 (<code>&lt;EXTERNAL&gt;::EXT_FUN_1fff0898</code>, same boot-ROM pattern, address <code>0x1fff0898</code>)</td>
+<td><code>0x9d8</code> (<code>entry</code>)</td>
+</tr>
+<tr>
+<td>bluetooth</td>
+<td>n/a — no function graph recovered (opaque radio blob, no Cortex-M vector table found; see <code>09-wifi-bluetooth-coprocessors.md</code>)</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>Both <code>application</code> and <code>bootloader</code> reference the same class of address (<code>0x1fff0xxx</code>) as an
+external thunk target — the Cortex-M <strong>system boot ROM</strong> region some vendors map there (e.g.
+bootloader/IAP routines baked into silicon), consistent with both the application and the
+bootloader calling into on-chip ROM rather than flash code for some low-level operation
+(candidate: flash erase/program primitives). This is <strong>inferred</strong> from the address convention
+only, not confirmed against a vendor ROM listing. These counts and the single <code>wifi</code> failure match
+<code>wbs04_2231_stock</code>'s <code>wifi</code> journal exactly (same section, byte-identical), down to the same
+failing function address and the same failure reason, confirming the <code>wifi</code> blob analysed there
+and here is the same artefact.</p>
+<h2 id="address-range-grouping-application-2464-functions-load-base-0x4000">Address-range grouping (application, 2464 functions, load base <code>0x4000</code>)</h2>
+<p>No section boundaries beyond the single application blob are recorded by the linker in this
+image (no <code>.map</code> file shipped), so the ranges below are purely a count-bucketing aid, not
+confirmed module boundaries. This application is 481072 bytes, smaller than <code>wbs04_2231_stock</code>'s
+557112-byte application, so it has one fewer 64 KiB bucket (6 vs. 7):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Range (file-relative load addr)</th>
+<th>Function count</th>
+<th>Likely area (from nearby strings, not per-function confirmed)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x4000–0xffff</code></td>
+<td>183</td>
+<td>Startup/runtime init, low-level drivers (closest to <code>entry</code> at <code>0x175c0</code>, which falls in the next bucket)</td>
+</tr>
+<tr>
+<td><code>0x10000–0x1ffff</code></td>
+<td>345</td>
+<td>lwIP/network stack, LCD/backlight</td>
+</tr>
+<tr>
+<td><code>0x20000–0x2ffff</code></td>
+<td>316</td>
+<td>mixed drivers</td>
+</tr>
+<tr>
+<td><code>0x30000–0x3ffff</code></td>
+<td>318</td>
+<td>mixed drivers / Wi-Fi glue</td>
+</tr>
+<tr>
+<td><code>0x40000–0x4ffff</code></td>
+<td>403</td>
+<td>Withings cloud client (&quot;WS&quot;/&quot;WsLib&quot;) — the bulk of the <code>action=</code>/<code>[WS]</code> strings in <code>05-network-protocol.md</code> cluster in/near this size range, by rough proximity, not an individually-walked cross-reference</td>
+</tr>
+<tr>
+<td><code>0x50000–0x5fb30</code></td>
+<td>899 (largest bucket)</td>
+<td>BLE/WPP command dispatcher and GATT, shell command table, weight measurement/calibration, screen/power (the dense <code>shell&gt;</code>-reachable debug surface in <code>08-measurement-display-power.md</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<p>These area labels are <strong>inferred</strong> from which strings' cross-references (not individually walked
+here) land in each bucket by rough proximity, not from reading every function body; they are a
+map for a deeper pass, not a final attribution. A rigorous version would use <code>find_xrefs_to_name</code>
+per string and intersect with these ranges — left as an open follow-up (the brief's &quot;deeper REA,
+optional&quot; track), same caveat as <code>wbs04_2231_stock</code>'s equivalent table.</p>
+<h2 id="wifi-section-1411-functions-written-load-base-0x0-broadcom-wlan-ucode">wifi section (1411 functions written, load base <code>0x0</code>, Broadcom WLAN ucode)</h2>
+<p>Not meaningfully attributable to subsystems by a DexaFix reviewer: this is <strong>third-party vendored
+code</strong> (<code>09-wifi-bluetooth-coprocessors.md</code>), byte-identical to (and therefore carrying the same
+internal structure as) <code>wbs04_2231_stock</code>'s <code>wifi</code> section. No further breakdown attempted.</p>
+<h2 id="bootloader-section-94-functions-written-load-base-0x0-unconfirmed-see">bootloader section (94 functions written, load base <code>0x0</code> (unconfirmed, see</h2>
+<p><code>02-memory-and-boot.md</code>), 16 KiB)</p>
+<p>Small enough to summarize directly: 94 functions implementing the boot-state machine named in
+<code>04-boot-and-update.md</code> (<code>NORMAL_BOOT</code>/<code>GOLD_BOOT</code>/<code>UPDATE_BOOT_1</code>/<code>UPDATE_BOOT_2</code>/<code>FIRST_BOOT</code>),
+flash erase/program/CRC-check routines, and the one external-ROM thunk noted above. Individual
+function-to-state attribution was not performed (would need per-function string/constant
+cross-reference, not done at this pass's depth). This bootloader has one fewer function than
+<code>wbs04_2231_stock</code>'s 96-function (version 12) bootloader — consistent with the two being separate
+compiles of the same source with small per-model differences, not the identical binary.</p>

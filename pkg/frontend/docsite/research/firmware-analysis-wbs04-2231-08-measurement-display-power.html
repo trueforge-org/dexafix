@@ -1,0 +1,69 @@
+<h1 id="subsystem-measurement-display-power-console">Subsystem: measurement, display, power, console</h1>
+<p><strong>Observed</strong> from <code>strings</code> on <code>sections/application.bin</code> unless marked otherwise.</p>
+<h2 id="measurement--body-composition">Measurement &amp; body composition</h2>
+<ul>
+<li><code>fat_mass=%d, muscle_mass=%d, bone_mass=%d, hydration=%d, sum=%d, weight=%d</code> and
+<code>fat_mass=%d\twater_mass=%d\tmuscle_mass=%d\tbone_mass=%d\tsum=%d\tweight=%d</code> — two log-line
+variants of the same computed set: fat mass, muscle mass, bone mass, hydration/water mass,
+their sum, and weight. Matches <code>AGENTS.md</code>'s description of what a Withings scale computes
+(fat-free mass, fat, muscle, bone, water) vs. what it measures (weight, impedance): this is the
+<strong>on-device</strong> computation of the same family of derived values the DexaFix body service later
+re-derives/corrects server-side (<code>pkg/estimate</code>), not a new code path to document further here.</li>
+<li><code>weight_kg[%d]=</code> / <code>weight_kg[%d]=%d.%.3d</code> — per-slot (multi-user?) weight storage with 3
+decimal places.</li>
+<li><code>shell calc &lt;sex&gt; &lt;mod_z&gt; &lt;weight&gt; &lt;size&gt; &lt;age&gt; &lt;mode&gt; &lt;version&gt;</code> — a debug shell command that
+runs the body-composition formula directly from the console with explicit sex/weight/height
+(size)/age/mode/version inputs, i.e. the formula is parameterised by a <code>mode</code> and <code>version</code>
+(consistent with Withings changing the formula between firmware/algorithm versions, which is
+exactly what DexaFix's own Withings-model-fit feature (<code>AGENTS.md</code> table) tries to reconstruct
+from the outside).</li>
+<li><code>battery_cal</code>, <code>bcg_ph [%lu]=%d.%03d</code>, <code>bridge_left_dac/_z</code>, <code>bridge_right_dac/_z</code> — low-level
+analog front-end (impedance bridge) calibration debug values; <code>bcg</code> likely abbreviates a
+bioimpedance/&quot;body composition&quot; measurement channel. Exact formula/units not decoded further.</li>
+<li><code>CALIBRATION</code> / <code>error getting MCU temp calibration</code> / <code>success getting MCU temp calibration</code> /
+<code>cal &lt;point_nb&gt; &lt;temp_ref (mdegC)&gt; [&lt;version&gt;]</code> — the scale calibrates against <strong>MCU
+temperature</strong>, per calibration point, versioned — i.e. temperature compensation is part of the
+weight/impedance calibration, not merely informational.</li>
+</ul>
+<h2 id="display--screens">Display / screens</h2>
+<ul>
+<li>Two LCD controller drivers are named with an explicit fallback: <code>LCD_ST7567A</code>, <code>LCD_UC1601</code>,
+and <code>&quot;[LCD] fallback to old one uc1601&quot;</code> — the firmware supports (at least) two LCD controller
+ICs and falls back to the UC1601 driver when the newer one's init fails
+(<code>&quot;[LCD] ERROR : lcd_get_display_driver == NULL&quot;</code>, <code>&quot;[LCD] ERROR : lcd_start_cb == NULL&quot;</code>).</li>
+<li><code>backlight</code> is a separate subsystem with its own init/release pair and shell commands
+(<code>&quot;init : initialize the backlight system&quot;</code>, <code>&quot;release : uninitialize the backlight system&quot;</code>,
+<code>&quot;[BACKLIGHT] set backlight value to %d&quot;</code>).</li>
+<li><code>&quot;[SCREEN] AnimTask task created&quot;</code> / <code>&quot;[SCREEN] Fail to create AnimTask task&quot;</code> /
+<code>&quot;[SCREEN] Can't create more task !&quot;</code> — screens are driven by a small per-screen animation task
+pool with a fixed capacity; <code>screen_device_setup: display screen id=%d</code> dispatches by numeric
+screen id. <code>POST_SETUP_SCREENS_FINISHED</code> marks the end of the first-time setup UI flow.</li>
+</ul>
+<h2 id="power">Power</h2>
+<ul>
+<li><code>5: battery charger</code> (a numbered subsystem/test id), <code>charger\tset_param &lt;target%&gt; &lt;hyst%&gt; [mv]</code> — charger has a configurable target/hysteresis percentage and optional millivolt
+override.</li>
+<li><code>CM_ERROR_BATTERY</code> / <code>&quot;[err][CM] Battery too low for update!&quot;</code> — a &quot;CM&quot; (charge manager?)
+component blocks firmware updates below a battery threshold, directly relevant to
+<code>04-boot-and-update.md</code>'s update path (a safety gate before flashing).</li>
+<li><code>&quot;go in VLLS standby mode for X seconds&quot;</code> — <strong>VLLS</strong> (Very-Low-Leakage Stop) is an NXP Kinetis
+Cortex-M power-mode name; this is the strongest single clue toward the MCU family
+(<strong>inferred</strong>, not confirmed by a part-number string) — worth folding back into
+<code>02-memory-and-boot.md</code>'s &quot;unknown MCU&quot; question if corroborated further.</li>
+<li><code>standby</code>, <code>standby=ok</code>, <code>standby_delay=%d</code> — shell-controllable standby entry/delay.</li>
+</ul>
+<h2 id="console--uart">Console / UART</h2>
+<ul>
+<li><code>shell&gt;</code> / <code>shell&gt;%s</code> prompt, <code>&quot;*****************UART IS CONNECTED***************&quot;</code> banner —
+a live interactive debug shell exists over UART with a large command surface (Wi-Fi, Bluetooth,
+LCD, backlight, battery, flash cache, boot trace, calibration — effectively every subsystem
+above has a shell command, which is how most of this document's evidence was found).</li>
+<li><code>&quot;back to shell&quot;</code>, argument-error messages (<code>&quot;bad address&quot;</code>, <code>&quot;bad secret&quot;</code>, <code>&quot;bad mac&quot;</code>, …) —
+a shared argument-parsing/error-reporting convention across shell commands.</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Exact numeric units/scale of the bioimpedance (<code>bcg_ph</code>, bridge DAC/Z) debug values.</li>
+<li>Whether VLLS is corroborated by any other Kinetis-specific peripheral address (not checked
+against an NXP Kinetis SVD in this pass — no SVD was supplied to REA).</li>
+</ul>

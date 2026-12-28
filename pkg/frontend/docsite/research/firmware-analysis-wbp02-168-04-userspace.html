@@ -1,0 +1,211 @@
+<h1 id="04--userspace">04 — Userspace</h1>
+<p>The system is a set of single-purpose daemons talking over the <strong>D-Bus system bus</strong>
+(<code>com.withings.*</code> names), supervised runit-style (<code>exec sv $1 &lt;name&gt;</code>). <code>homed</code> is
+the application brain; the rest are device/IO services it drives.</p>
+<p>Classification note: the inventory marks 220 ELFs <code>own</code>/<code>withings-marker</code>, but the
+&quot;withings-marker&quot; tag is just the vendor build path (<code>/home/aleroux/release/linux-wbp/…</code>)
+baked into every binary. Below, genuinely Withings-authored code is separated from
+stock OSS that merely carries that path.</p>
+<h2 id="withings-own-daemons-and-libraries-analyzed">Withings-own daemons and libraries (analyzed)</h2>
+<p>Function counts are files in <code>elf-decompiled/&lt;label&gt;/functions/</code>.</p>
+<h3 id="homed--cameramedia-brain-58-mb-8679-functions--observed"><code>homed</code> — camera/media brain (5.8 MB, 8,679 functions) — observed</h3>
+<p>The central daemon (<code>com.withings.homed</code>). It <strong>statically links Google
+WebRTC/libjingle and OpenSSL</strong>, and uses <strong>OpenCV 2.4.9</strong> for image analysis, which
+accounts for its size. Subsystems, from its log tags (count = occurrences):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Tag</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>[CAMERA_MANAGER]</code> (94)</td>
+<td>opens the GC6500/UVC camera, registers video + audio (ALSA) channels</td>
+</tr>
+<tr>
+<td><code>[WEBRTC_MANAGER]</code>/<code>[WEBRTC_CLIENT]</code>/<code>[WEBRTC]</code> (180)</td>
+<td>live A/V to the app; asks <code>xmppd</code> for its peer list, builds Jingle/ICE sessions</td>
+</tr>
+<tr>
+<td><code>[SNAPSHOT]</code> (152)</td>
+<td>JPEG snapshots; uploads to AWS S3 via <code>libamazon.so</code> (&quot;amazon send&quot;, &quot;amazon bucket&quot;)</td>
+</tr>
+<tr>
+<td><code>[TIMELAPSE]</code> (80)</td>
+<td>periodic timelapse capture</td>
+</tr>
+<tr>
+<td><code>[CVR]</code> (92)</td>
+<td>continuous video recording; own video/audio callbacks</td>
+</tr>
+<tr>
+<td><code>[MOVEMENT]</code> (78) + <code>[IMGPROC]</code> (364)</td>
+<td>motion detection from encoder motion-vectors + OpenCV image processing; <code>[THRESHOLDS]</code></td>
+</tr>
+<tr>
+<td><code>[DAYNIGHT]</code> (78)</td>
+<td>day/night switching (IR-cut / night vision)</td>
+</tr>
+<tr>
+<td><code>[SND_METRICS]</code> (18)</td>
+<td>sound-level metrics from the mic</td>
+</tr>
+<tr>
+<td><code>[HOMED_WS]</code> (18)</td>
+<td>cloud web-service calls (<code>babyws.withings.net</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Notable functions (addresses in the decompiled dump):
+<code>InitializeWebrtc@0x46f8e8</code>, <code>ResetWebrtc@0x468c6c</code>,
+<code>GetSupportedVideoCryptoSuites@0x721d30</code>, <code>GetSupportedAudioCryptoSuites@0x721b58</code>
+(libjingle/WebRTC, SRTP suites); <code>CameraWatchdog@0x47cba0</code>, <code>SetCameraDelay@0x63b84c</code>
+(camera control); <code>AlsaSoundSystem@0x5ac930</code>, <code>CreateSoundclip@0x58b4e0</code>,
+<code>PlatformSoundSystemFactory@0x5a6ba0</code> (audio). It also calls the camera firmware
+loader (<code>mxcam_boot_firmware</code>, <code>mxcam_upgrade_firmware</code>).</p>
+<h3 id="nm--network-manager-457-kb-1305-functions--observed"><code>nm</code> — network manager (457 KB, 1,305 functions) — observed</h3>
+<p><code>com.withings.nm</code>. Brings up Wi-Fi (<code>layer_wifi</code>), a Wi-Fi AP mode (<code>layer_wifiap</code>,
+for setup), Ethernet, and DHCP; stores Wi-Fi credentials in board config
+(<code>cfg_set_wifi_slot</code>, <code>cfg_get_wifi</code>). Integrates <code>iapd</code> for Apple WAC Wi-Fi scanning
+(<code>iapd_scan_start</code>, <code>layer_wifi</code> <code>iapd_timer_cb</code>). Drives first-boot <strong>pairing</strong>
+through <code>libpairing.so</code> (<code>main: failed to init pairing</code>, <code>pairing_cmd</code> <code>cmd_wifi_connect</code>,
+<code>cmd_eth_connect</code>, <code>connect_ws</code>). Signals <code>update_firmware</code> to <code>updated</code>.</p>
+<h3 id="libpairingso-294-kb-1184-functions--observed"><code>libpairing.so</code> (294 KB, 1,184 functions) — observed</h3>
+<p>The device-onboarding/pairing protocol. Implements a <strong>fragmentation finite-state
+machine</strong> (<code>FRAGFsmInit/Open/SendPacket/ReportRxFrame/ReportLinkDown</code>) over the
+pairing transport (Bluetooth RFCOMM / BLE); <code>pairing_cmd</code> handlers set Wi-Fi country,
+join a network, and open the first cloud session. (Same <code>libpairing.so</code> role that the
+published Aura/WSD01 analysis describes — see <a href="/docs/research/firmware-analysis-wbp02-168-05-networking"><code>05-networking.md</code></a>.)</p>
+<h3 id="xmppd--xmpp-client-64-kb-317-functions--observed"><code>xmppd</code> — XMPP client (64 KB, 317 functions) — observed</h3>
+<p><code>com.withings.xmppd</code>. Connects to <code>xmpp.withings.net</code> (TLS cert pinned at
+<code>/etc/ssl/certs/xmpp.withings.net.pem</code>) using <code>libiksemel</code>; maintains the connection
+(ping timeout, retry backoff), exposes a peer list to <code>homed</code> for WebRTC signaling,
+and relays to <code>homed</code>/<code>sessiond</code> over D-Bus.</p>
+<h3 id="sessiond-25-kb-124-functions--libwsso-130-kb-551-functions--observed"><code>sessiond</code> (25 KB, 124 functions) + <code>libws.so</code> (130 KB, 551 functions) — observed</h3>
+<p><code>com.withings.sessiond</code> owns the cloud <strong>session</strong> and web-service client (<code>libws.so</code>,
+<code>ds_sessionv2.c</code>, <code>http://%s/%s</code> against <code>babyws.withings.net</code>). It dispatches cloud
+commands (e.g. tells <code>updated</code> a firmware URL is available). <code>libws.so</code> also carries
+sleep-session structures (<code>get_wsd_last_measure_stored</code>, <code>wsdid</code>,
+<code>wakeupduration/lightsleepduration/deepsleepduration/remsleepduration</code>) — a <strong>shared
+Withings cloud library</strong> reused across devices, not evidence of sleep sensing on this
+camera. (inferred)</p>
+<h3 id="mcud--mcu-cli--libwithingsso--stm32-mcu--sensors--observed"><code>mcud</code> + <code>mcu_cli</code> + <code>libwithings.so</code> — STM32 MCU / sensors — observed</h3>
+<p><code>com.withings.mcu</code>. Talks to the STM32 over a serial/GPIO link and exposes:
+<strong>VOC air-quality</strong> (Rs reading, heater control loop, <code>voc_kp</code>/<code>voc_rh_cal</code>
+calibration, persisted via <code>libconf</code>), <strong>temperature + humidity</strong>, <strong>IR + visible
+ambient light</strong> (<code>[MCU_LIGHT]</code>, median-filtered, calibrated), and the <strong>RGB/RGBW LED</strong>
+night light (<code>convert_color_type RGB/RGBW</code>, <code>set led</code>, animations). Also flashes the
+MCU (<code>Failed updating MCU firmware</code>). <code>libwithings.so</code> is the shared runtime
+(event loop, D-Bus helpers, node/thread utilities — <code>node.c</code>, <code>thread.c</code>).</p>
+<h3 id="soundet--libsounddetso--baby-cry-detection--observed"><code>soundet</code> + <code>libsounddet.so</code> — baby-cry detection — observed</h3>
+<p>Opens the ALSA capture device, filters the audio, and runs a cry detector
+(<code>crydata</code>, <code>get_trigger</code>/<code>set_trigger</code>, sound-level). This is the Smart Baby
+Monitor cry-alert feature. (observed)</p>
+<h3 id="other-own-binaries--observed--inferred">Other own binaries — observed / inferred</h3>
+<ul>
+<li><code>cloud</code> (launcher), <code>mmid</code> (<code>com.withings.mmi</code>, man-machine/multimedia interface),
+<code>statd</code>/<code>statd_cli</code> (<code>com.withings.statd</code>, metrics/telemetry), <code>logevent</code>
+(<code>com.withings.logevent</code>, event logging), <code>watchdog</code> (<code>application_watchdog</code>),
+<code>syslogd_withings</code>, <code>mfgid</code> (manufacturing id), <code>pddcustomize</code>,
+<code>withings-bluez-agent</code> (BlueZ pairing agent).</li>
+<li><code>iapd</code>/<code>libiapd.so</code>/<code>iap_charge</code>/<code>libaple.so</code> — Apple <strong>MFi/iAP</strong> + WAC; resets the
+MFi coprocessor over GPIO33 (<code>/etc/init.d/iapd</code>) and assists Wi-Fi onboarding.</li>
+<li>Update: <code>updated</code>, <code>updatefw</code>, <code>libufw.so</code>, <code>libfpkg.so</code>, <code>recv_image</code>,
+<code>serve_image</code>, <code>bin2nand</code> — see <a href="/docs/research/firmware-analysis-wbp02-168-06-update"><code>06-update.md</code></a>.</li>
+<li><code>libimg.so</code> (131 KB, JPEG/image helpers over libjpeg), <code>libencode.so</code>,
+<code>libconf.so</code>/<code>confutil</code> (board/runtime config access), <code>libws.so</code>, <code>libamazon.so</code>
+(AWS S3 upload), <code>libroute.so</code>, <code>libmxuvc.so</code>/<code>libmxcam.so</code> (GC6500 camera SDK).</li>
+</ul>
+<h2 id="stock-open-source-components-identified-not-deep-analyzed">Stock open-source components (identified, not deep-analyzed)</h2>
+<p>Identified by name + version; the &quot;withings-marker&quot; tag on several is only the build
+path. Versions observed from strings:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Version</th>
+<th>Files</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>BusyBox</td>
+<td><strong>1.22.1</strong> (built 2015-07-01)</td>
+<td><code>bin/busybox</code> (91 applets)</td>
+</tr>
+<tr>
+<td>OpenCV</td>
+<td><strong>2.4.9</strong></td>
+<td><code>libopencv_core/imgproc/objdetect.so.2.4</code> (used by <code>homed</code>, not Withings code)</td>
+</tr>
+<tr>
+<td>Libav (ffmpeg fork)</td>
+<td>lib series 55/53/4/1</td>
+<td><code>libavcodec/avformat/avutil/avfilter/avresample</code>, <code>avprobe</code></td>
+</tr>
+<tr>
+<td>libcurl</td>
+<td><strong>7.42.1</strong></td>
+<td><code>libcurl.so.5</code></td>
+</tr>
+<tr>
+<td>SQLite</td>
+<td><strong>3.7.5</strong></td>
+<td><code>libsqlite3.so.0</code>, <code>sqlite3</code></td>
+</tr>
+<tr>
+<td>GEO/Maxim mxuvc camera SDK</td>
+<td>—</td>
+<td><code>libmxuvc.so</code>, <code>libmxcam.so</code>, <code>mxuvc</code>, <code>mxcam</code>, <code>gc6500-fw.img</code></td>
+</tr>
+<tr>
+<td>Avahi (mDNS)</td>
+<td>0.x</td>
+<td><code>libavahi-*</code>, <code>avahi-*</code> tools, <code>avahi-daemon</code></td>
+</tr>
+<tr>
+<td>BlueZ</td>
+<td>5.x</td>
+<td><code>libbluetooth.so.3</code>, <code>hciattach</code>, <code>ciptool</code>, <code>l2test</code>, <code>rctest</code>, <code>bccmd</code>, <code>bluemoon</code>, <code>mcaptest</code>, <code>mpris-proxy</code></td>
+</tr>
+<tr>
+<td>iksemel (XMPP)</td>
+<td>so.3</td>
+<td><code>libiksemel.so.3</code>, <code>ikslint</code>/<code>iksperf</code>/<code>iksroster</code></td>
+</tr>
+<tr>
+<td>libevent (+openssl/pthreads)</td>
+<td>2.1</td>
+<td><code>libevent-2.1.so.5</code>, <code>libevent_openssl</code>, <code>libevent_pthreads</code>, <code>libevhtp.so</code></td>
+</tr>
+<tr>
+<td>libjpeg</td>
+<td>9</td>
+<td><code>libjpeg.so.9</code>, <code>cjpeg</code>/<code>djpeg</code>/<code>jpegtran</code>/<code>rdjpgcom</code>/<code>wrjpgcom</code></td>
+</tr>
+<tr>
+<td>GNU gettext / GLib tools</td>
+<td>—</td>
+<td><code>gettext</code>/<code>ngettext</code>/<code>envsubst</code>, <code>gapplication</code>/<code>gresource</code></td>
+</tr>
+<tr>
+<td>libnl</td>
+<td>3.x</td>
+<td><code>libnl</code> + <code>nl-*</code> CLIs</td>
+</tr>
+<tr>
+<td>wpa_supplicant</td>
+<td>—</td>
+<td><code>wpa_passphrase</code>, <code>libwpacrypto.so</code></td>
+</tr>
+<tr>
+<td>others</td>
+<td>—</td>
+<td><code>libcares.so.2</code> (c-ares), <code>libjson-c.so.2</code>, <code>libcurve25519.so</code>, <code>libdaemon.so.0</code>, <code>libpcap.so.1</code>, <code>libstdc++.so.6</code>, <code>strace</code>, <code>iperf</code>, <code>xmlwf</code> (expat), ALSA (<code>aserver</code>, <code>aplay</code>/<code>arecord</code>, <code>smixer</code>), dropbear (SSH)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Toolchain: cross-compiled with <strong>crosstool-NG 1.19.0 / GCC 4.6.4</strong> (observed in
+<code>libavcodec</code> strings).</p>

@@ -1,0 +1,78 @@
+<h1 id="wi-fi">Wi-Fi</h1>
+<p>Status: identity of both pieces is <strong>observed</strong> (from strings); the
+host-driver <em>behaviour</em> in <code>application</code> is <strong>inferred</strong> (no function in
+the decompiled set covers it — the <code>mhd_*</code> strings sit at <code>0x8063*</code>–
+<code>0x8064*</code>, above the <code>0x805e100</code> coverage boundary, see
+<code>02-memory-and-boot.md</code>).</p>
+<h2 id="two-pieces-two-chips">Two pieces, two chips</h2>
+<ol>
+<li>
+<p><strong>Host driver, in <code>application</code></strong>: Cypress/Broadcom <strong>WICED</strong> <code>mhd_*</code>
+(&quot;MCU Hardware Driver&quot;/&quot;MHD&quot;) API calls, running on the main STM32 MCU,
+talking to a separate Wi-Fi combo chip (almost certainly over
+SDIO/SPI — the strings call it the &quot;backplane&quot;: <code>&quot;Error accessing backplane&quot;</code>, <code>0x806430a</code>). This is the code that decides <em>when</em> to join
+a network, scan, etc.</p>
+</li>
+<li>
+<p><strong>Radio firmware, the <code>wifi</code> container section</strong>: a <strong>Broadcom
+BCM43430A1</strong> combo chip's own internal firmware blob, carved out as its
+own 437,396-byte section (see <code>01-container.md</code>). It reports its own
+identity string at offset <code>0x6ab3a</code> of the section:
+<code>&quot;43430a1-roml/sdio-g-pool-p2p-pno-pktfilter-keepalive-aoe-mchan-proptxstatus-wepso-ob-bcol-tka-wpf-monitor-idsup-idauth-apsta-mfp-noplmt-ndoe-rssiindur-clm_ss_siso-bcol-gtr-ak_disassoc-bdprb-sdiorxenhance-extsae-mxp Version: 7.45.96_TOB (test) (gc019aadd) CRC: 88d09364 Date: Tue 2022-02-22 11:27:48 CST Ucode Ver: 1043.20736 FWID: 01-cb831533\n&quot;</code>,
+plus <code>&quot;wl%d: Broadcom BCM%s 802.11 Wireless Controller %s (%s)\n&quot;</code> and
+<code>&quot;%s: Broadcom SDPCMD CDC driver\n&quot;</code> (the latter names <strong>SDPCMD/CDC</strong>,
+Broadcom's SDIO command/data protocol used between host and chip). This
+firmware image is loaded onto the radio chip by the host driver at boot
+(the WICED/<code>mhd_download_firmware</code> string in <code>application</code> is almost
+certainly this exact load step, though it was not traced function-by-
+function — see below).</p>
+<p>The &quot;roml&quot; in the identity string (read-only-memory + loaded patch) and
+the explicit <code>(test)</code> build tag are both <strong>observed as literal text</strong>,
+not evaluated for security meaning here.</p>
+</li>
+</ol>
+<h2 id="host-driver-surface-observed--commandapi-names-only-not-behaviour">Host driver surface (observed — command/API names only, not behaviour)</h2>
+<p>A long, consistent <code>mhd_wifi_*</code> namespace is present (<code>evidence/…</code>, full
+addresses in <code>strings.md</code>), covering join/scan/config:
+<code>mhd_wifi_prepare_join</code>, <code>mhd_wifi_join</code>, <code>mhd_wifi_leave</code>,
+<code>mhd_wifi_iscan</code>/<code>__mhd_wifi_iscan</code>, <code>mhd_wifi_set_passphrase</code>,
+<code>mhd_wifi_set_country</code>, <code>mhd_wifi_set_supplicant_eapol_key_timeout</code>,
+<code>mhd_wifi_set_mac_address</code>/<code>mhd_wifi_get_mac_address</code>,
+<code>mhd_wifi_get_rssi</code>/<code>mhd_wifi_get_ap_client_rssi</code>, rate control
+(<code>mhd_wifi_set_legacy_rate</code>, <code>mhd_wifi_set_band_specific_rate</code>,
+<code>mhd_wifi_set_mcs_rate</code>), AP mode (<code>mhd_wifi_start_ap</code>/<code>stop_ap</code>/<code>ap_up</code>),
+and 802.11 management frame helpers (<code>mhd_wifi_manage_custom_ie</code>,
+<code>mhd_wifi_set_block_ack_window_size</code>, <code>mhd_wifi_set_ampdu_parameters</code>).
+Error paths are generic and formatted the same way throughout:
+<code>&quot;[WiFi] ## CMD failed [%d]. %s: %d\n&quot;</code>, <code>&quot;[WiFi] ## ALLOC failed. %s: %d\n&quot;</code>, <code>&quot;[WiFi] ## CMD unsupported [%d]. %s: %d\n&quot;</code>.</p>
+<p>A separate interactive shell command (<code>&quot;init (init WICED &amp; lwIP) / request (lock) / release (disconnect if necessary and unlock) / scan / join [&lt;ssid&gt;] [&lt;auth&gt; &lt;key&gt;] / leave / set_ip … / ap_start … / connect … / get_bssid / get_rssi [mac] / rate … / addie … / set_ssid … / country …&quot;</code>,
+<code>0x806f56f</code>) exposes much of the same surface over the UART console (see
+<code>11-uart-console-and-power.md</code>), including an explicit numeric <code>auth</code> enum:
+<code>0 open, 1 wep open, 2 wep shared, 3 wpa1 tkip, 4 wpa1 aes, 5 wpa1 tkip aes, 6 wpa2 tkip, 7 wpa2 aes, 8 wpa2 tkip aes</code>.</p>
+<p><strong>Join flow, inferred from log-line order</strong> (not from decompiled code):
+<code>host_wifi_prepare_join: Unknown security type</code> →
+<code>&quot;[MHD] join: ssid=&lt;%.*s&gt;, sec=0x%08x, key=&lt;%.*s&gt;\n&quot;</code> →
+<code>&quot;[MHD] join: host_res=%d, wifim_res=%d\n&quot;</code> →
+<code>&quot;[WDM] mhdm_join_event_handler: state=%d, wifim_err=%d, stopped=%d\n&quot;</code> →
+<code>&quot;WIFI RECONNECT POST UP&quot;</code>. The SSID and passphrase are both printed in the
+clear at debug level in this log line (<code>&quot;ssid=&lt;%.*s&gt;, sec=0x%08x, key=&lt;%.*s&gt;\n&quot;</code>, <code>0x8064749</code>) — <strong>observed</strong> fact about this firmware's debug
+log format (relevant to anyone capturing its UART console, see
+<code>11-uart-console-and-power.md</code>), not a live secret extracted from this
+image.</p>
+<h2 id="lwip-binding-observed">lwIP binding (observed)</h2>
+<p>The Wi-Fi driver hands off to lwIP once associated: <code>&quot;[WIFIM] Init lwIP&quot;</code> (<code>0x806fbcc</code>), and lwIP's own error strings
+(<code>lwip_netconn_do_writemore</code>, <code>lwip_recvfrom_udp_raw</code>, <code>lwip_bind</code>,
+<code>lwip_connect</code>, <code>lwip_sendto</code>) are present in the same section (see
+<code>03-architecture.md</code>).</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li><em>Unknown</em>: the exact host-to-radio transport (SDIO vs. SPI) — inferred
+only from &quot;backplane&quot;/&quot;SDPCMD&quot; phrasing, not confirmed against MMIO pin
+evidence.</li>
+<li><em>Unknown</em>: whether/how the radio firmware blob (<code>wifi</code> container section)
+is itself downloaded or is fixed/baked-in at manufacture — the
+<code>mhd_download_firmware</code> string exists but its call site is in the
+undecompiled tail of <code>application</code>.</li>
+<li><em>Unknown</em>: the exact WPA2/WPA3 negotiation code path; only the shell's
+enum and the generic error strings were found, not the state machine.</li>
+</ul>

@@ -1,0 +1,365 @@
+<h1 id="container-format--wbs06-551-stockbin">Container format — <code>wbs06_551_stock.bin</code></h1>
+<p>Status: <strong>observed</strong> unless marked otherwise. Every byte of the 838,532-byte
+file is accounted for below. All offsets are file offsets unless stated.</p>
+<h2 id="identity">Identity</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>File</td>
+<td><code>firmware-files/wbs06_551_stock.bin</code></td>
+</tr>
+<tr>
+<td>Size</td>
+<td>838,532 bytes (<code>0xCCB84</code>)</td>
+</tr>
+<tr>
+<td>SHA-256</td>
+<td><code>670c1baf639130873ca74e5ce352541d8f7804e8faaedb7ab4e5f1dbb86b7c27</code></td>
+</tr>
+<tr>
+<td>Model</td>
+<td>WBS06 (&quot;Withings Body&quot;, Classic/Bluetooth-era build)</td>
+</tr>
+<tr>
+<td>Container version (word at <code>0x08</code>)</td>
+<td>551</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Cross-check (observed):</strong> <code>go run ./tools/yowfirmware inspect --model WBS06 firmware-files/wbs06_551_stock.bin</code> returns:</p>
+<pre><code class="language-json">{
+  &quot;model&quot;: &quot;WBS06&quot;,
+  &quot;version&quot;: 551,
+  &quot;size&quot;: 838532,
+  &quot;sha256&quot;: &quot;670c1baf639130873ca74e5ce352541d8f7804e8faaedb7ab4e5f1dbb86b7c27&quot;,
+  &quot;bootloader&quot;: 4,
+  &quot;classification&quot;: &quot;known_stock&quot;
+}
+</code></pre>
+<p><code>classification: known_stock</code> means this exact SHA-256 is one of DexaFix's
+<code>stockProfiles[&quot;WBS06&quot;]</code> entries in <code>pkg/yow/patch/patch.go</code> (not the baseline
+stock image the WBS06 recipe patches, which is v1181 — see
+<code>pkg/yow/profile/firmware.go:56</code>). The comment on that entry says v551 carries
+an <strong>older BCM4343A1 Bluetooth payload</strong>; Wi-Fi and bootloader are bit-identical
+to the v1181 baseline (confirmed below by SHA-256 match against
+<code>wbs04_2231_stock/wifi</code> and <code>wbs06_1181_stock/bootloader</code>, which is also why
+REA's evidence folders for <code>wifi/</code> and <code>bootloader/</code> carry <code>copied-from.txt</code>
+pointers instead of their own Ghidra run — the bytes are identical, so the
+central pass reused the earlier analysis rather than re-running Ghidra).</p>
+<h2 id="parser-the-legacy-four-section-container">Parser: the legacy four-section container</h2>
+<p>The container shape is <code>pkg/yow/patch/legacy.go</code> <code>inspectLegacy</code> (a Go
+translation of YOW's <code>bridge/src/yow_bridge/firmware/__init__.py#inspect</code>,
+<code>// yow:mirror</code>). It is <strong>not</strong> the WBS13/WBS05S container (those have their
+own <code>wbs13.go</code> / <code>wbs05s.go</code> parsers); WBS06 is the one legacy family still
+using this four-section layout, together with WBS04. I ran the parser
+read-only (<code>inspect</code>, above) and separately recomputed every field and CRC
+from the raw bytes (<code>python3</code>, CRC-32/IEEE via <code>zlib.crc32</code>, little-endian
+<code>u32</code>) to confirm the code's own account of what it checks; both agree
+byte-for-byte.</p>
+<h3 id="fixed-header-0x000x8c">Fixed header, <code>0x00</code>–<code>0x8C</code></h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Size</th>
+<th>Field</th>
+<th>Value</th>
+<th>Check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x00</code></td>
+<td>4</td>
+<td>total file size</td>
+<td><code>0xCCB84</code> (838532)</td>
+<td>must equal <code>len(data)</code></td>
+</tr>
+<tr>
+<td><code>0x04</code></td>
+<td>4</td>
+<td>container kind/format</td>
+<td><code>0x1</code></td>
+<td>must equal 1</td>
+</tr>
+<tr>
+<td><code>0x08</code></td>
+<td>4</td>
+<td>firmware <strong>version</strong></td>
+<td><code>551</code></td>
+<td>must be in <code>1..0xFFFFFF</code></td>
+</tr>
+<tr>
+<td><code>0x0C</code></td>
+<td>4</td>
+<td>application section start (duplicate of record 0's <code>start</code>)</td>
+<td><code>0x84</code></td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>0x10</code></td>
+<td>4</td>
+<td>application size (duplicate of record 0's <code>size</code>)</td>
+<td><code>0x6B9DC</code> (440796)</td>
+<td>must equal <code>records[0].size</code></td>
+</tr>
+<tr>
+<td><code>0x14</code></td>
+<td>4</td>
+<td>application CRC (duplicate of record 0's <code>crc</code>)</td>
+<td><code>0xEB16BA0E</code></td>
+<td>must equal <code>records[0].crc</code></td>
+</tr>
+<tr>
+<td><code>0x18</code></td>
+<td>4</td>
+<td>Wi-Fi section start (duplicate of record 1's <code>start</code>)</td>
+<td><code>0x6BA60</code></td>
+<td>must equal <code>records[1].start</code></td>
+</tr>
+<tr>
+<td><code>0x1C</code></td>
+<td>4</td>
+<td>Wi-Fi section size (duplicate of record 1's <code>size</code>)</td>
+<td><code>0x58D1D</code> (363805)</td>
+<td>must equal <code>records[1].size</code></td>
+</tr>
+<tr>
+<td><code>0x20</code></td>
+<td>4</td>
+<td>Bluetooth section start (duplicate of record 2's <code>start</code>)</td>
+<td><code>0xC4780</code></td>
+<td>must equal <code>records[2].start</code></td>
+</tr>
+<tr>
+<td><code>0x24</code></td>
+<td>4</td>
+<td>Bluetooth section size (duplicate of record 2's <code>size</code>)</td>
+<td><code>0x43FD</code> (17405)</td>
+<td>must equal <code>records[2].size</code></td>
+</tr>
+<tr>
+<td><code>0x28</code></td>
+<td>4</td>
+<td>CRC-32/IEEE of bytes <code>[0x00, 0x28)</code></td>
+<td><code>0x1D5634D5</code></td>
+<td>recomputed, matches</td>
+</tr>
+<tr>
+<td><code>0x2C</code></td>
+<td>4</td>
+<td>magic</td>
+<td><code>0x500001</code></td>
+<td>must equal exactly</td>
+</tr>
+<tr>
+<td><code>0x30</code>–<code>0x7F</code></td>
+<td>4×20</td>
+<td>the four <strong>section records</strong> (below)</td>
+<td>—</td>
+<td>—</td>
+</tr>
+<tr>
+<td><code>0x80</code></td>
+<td>4</td>
+<td>CRC-32/IEEE of bytes <code>[0x2C, 0x80)</code> (the magic word + the 4 records)</td>
+<td><code>0x2A8D72FF</code></td>
+<td>recomputed, matches</td>
+</tr>
+<tr>
+<td><code>0x84</code></td>
+<td>4</td>
+<td>application entry: initial <strong>stack pointer</strong> (<code>MSP</code>)</td>
+<td><code>0x20010000</code></td>
+<td>must equal the WBS06 profile's <code>StackPointer</code></td>
+</tr>
+<tr>
+<td><code>0x88</code></td>
+<td>4</td>
+<td>application entry: <strong>reset vector</strong> (Thumb, bit 0 set)</td>
+<td><code>0x00016E55</code> → target <code>0x16E54</code></td>
+<td>checked against flash bounds, see <code>02-memory-and-boot.md</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>So the header is <em>not</em> &quot;magic + length&quot; in the usual sense — it is two
+independent CRC-32 covered regions (<code>[0,0x28)</code> and <code>[0x2C,0x80)</code>) that each
+self-check a block of duplicated/derived fields, plus a whole-file CRC at the
+very end (<code>data[n-4:]</code>, see below) that covers everything except itself.
+<code>crc_matches_with_padding_bytes: [0]</code> for both <code>application</code> and <code>bootloader</code>
+in <code>evidence/sections.json</code> records that their own per-section CRCs (next
+section) match with <strong>0</strong> padding bytes beyond the naive <code>data[start:end]</code>
+range — i.e. no scheme adjustment was needed for those two kinds.</p>
+<h3 id="section-records-0x300x7f-20-bytes-each">Section records, <code>0x30</code>–<code>0x7F</code> (20 bytes each)</h3>
+<p>Each record is <code>{kind: u32, start: u32, size: u32, crc: u32, detail: u32}</code>
+(<code>pkg/yow/patch/legacy.go</code> <code>section</code> struct and <code>u32</code> reads at <code>at, at+4, at+8, at+12, at+16</code>):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Offset</th>
+<th>kind</th>
+<th>start</th>
+<th>size</th>
+<th>crc32 (own section)</th>
+<th>detail</th>
+<th>Role (inferred from <code>kind</code>/evidence)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td><code>0x30</code></td>
+<td><code>0x100001</code></td>
+<td><code>0x84</code></td>
+<td>440,796</td>
+<td><code>0xEB16BA0E</code></td>
+<td>551 (= firmware version)</td>
+<td><strong>application</strong> — the Cortex-M4 MCU application image</td>
+</tr>
+<tr>
+<td>1</td>
+<td><code>0x50</code></td>
+<td><code>0x100002</code></td>
+<td><code>0x6BA60</code></td>
+<td>363,805</td>
+<td><code>0x8DC2465E</code></td>
+<td>0</td>
+<td><strong>wifi</strong> — Broadcom BCM43430A1 Wi-Fi coprocessor blob</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>0x64</code></td>
+<td><code>0x100003</code></td>
+<td><code>0xC4780</code></td>
+<td>17,405</td>
+<td><code>0x24C1D05F</code></td>
+<td>0</td>
+<td><strong>bluetooth</strong> — BCM4343A1 Bluetooth controller payload (v0 = the &quot;older&quot; payload the stock-profile entry calls out)</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>0x78</code></td>
+<td><code>0x100004</code></td>
+<td><code>0xC8B80</code></td>
+<td>16,384</td>
+<td><code>0xC1942187</code></td>
+<td>4 (= bootloader version)</td>
+<td><strong>bootloader</strong></td>
+</tr>
+</tbody>
+</table></div>
+<p>The <code>kind</code> values <code>0x100001</code>..<code>0x100004</code> match <code>r.kind != uint32(0x100001+i)</code>
+in <code>inspectLegacy</code>, confirming the provisional section names in
+<code>evidence/sections.json</code> (<code>application</code>, <code>wifi</code>, <code>bluetooth</code>, <code>bootloader</code>)
+are exactly what the code expects at each position — <strong>confirmed</strong>, not just
+a naming hypothesis.</p>
+<p><strong>CRC scheme per record, confirmed by rerunning the checker's logic:</strong>
+<code>crc(data[start:end]) == records[i].crc</code>, where <code>end</code> is the <strong>next record's
+<code>start</code></strong> for records 0–2, and <code>n-4</code> (i.e. just before the whole-file
+trailing CRC) for record 3. This is why <code>crc_matches_with_padding_bytes</code> is
+<code>[3]</code> (3 extra bytes) for <code>wifi</code> and <code>bluetooth</code> in <code>evidence/sections.json</code>:
+their nominal <code>size</code> field (<code>363805</code>, <code>17405</code>) is a few bytes short of the gap
+to the next record's start, and the actual CRC'd range runs to the next
+record boundary, 3 bytes further, i.e. the record's own <code>crc</code> covers
+<code>[start, next_start)</code>, not <code>[start, start+size)</code>. Concretely:</p>
+<ul>
+<li>record 1 (wifi): <code>size=363805</code> (<code>0x58D1D</code>), but <code>end = records[2].start - records[1].start = 0xC4780 - 0x6BA60 = 0x58D20</code> (363,808) — a 3-byte gap.</li>
+<li>record 2 (bluetooth): <code>size=17405</code> (<code>0x43FD</code>), <code>end = records[3].start - records[2].start = 0xC8B80 - 0xC4780 = 0x4400</code> (17,408) — again a 3-byte
+gap.</li>
+<li>records 0 and 3 have no such gap (<code>application</code>'s declared size reaches
+exactly <code>records[1].start</code>; <code>bootloader</code>'s declared size reaches exactly
+<code>n-4</code>), which is why their <code>crc_matches_with_padding_bytes</code> is <code>[0]</code>.</li>
+</ul>
+<p>The 3 trailing pad bytes after <code>wifi</code> and after <code>bluetooth</code> are 0-filled
+alignment, included in the neighbour's CRC coverage but outside the payload
+the section record calls its own &quot;size&quot;. (observed, from the byte
+differences above; the pad bytes' content was not separately inspected byte
+by byte, but their count is exact from the arithmetic.)</p>
+<h3 id="cross-field-redundancy-checks-inspectlegacy-also-makes">Cross-field redundancy checks <code>inspectLegacy</code> also makes</h3>
+<ul>
+<li><code>u32(0x18)==records[1].start</code>, <code>u32(0x1C)==records[1].size</code>,
+<code>u32(0x20)==records[2].start</code>, <code>u32(0x24)==records[2].size</code> — the header's
+&quot;legacy radio offsets&quot; duplicate records 1 and 2 (<code>Legacy radio offsets mismatch</code> branch). <strong>Confirmed</strong> against the bytes above.</li>
+<li><code>u32(0x10)==app.size</code>, <code>u32(0x14)==app.crc</code> — the header's app
+size/CRC duplicate record 0 (<code>Legacy application size/CRC mismatch</code>).
+<strong>Confirmed</strong>.</li>
+<li><code>app.detail == version</code> and <code>u32(appEnd-4) == version</code>: the last 4 bytes of
+the <strong>application section itself</strong> (file offset <code>app.start+app.size-4 = 0x84+440796-4 = 0x6BA5C</code>) repeat the firmware version word. Read: <code>551</code>
+(confirmed — this is also the <code>RuntimeVersionOffset</code> the WBS06
+<code>stockProfiles</code> entry pins for this exact SHA-256, <code>0x84 + 440796 - 4</code>).</li>
+<li><code>u32(0x84) == p.StackPointer</code> (the profile's expected initial SP for
+WBS06) and the reset vector at <code>0x88</code> must satisfy <code>reset&amp;1==1</code> (Thumb) and
+<code>0x4000 &lt;= (reset&amp;~1) &lt; app.size+0x4000</code> (falls inside the mapped
+application window once relocated to its load base <code>0x4000</code>; see
+<code>02-memory-and-boot.md</code>).</li>
+<li><code>u32(boot.start+boot.size-4) == p.Bootloader</code> — the last 4 bytes of the
+<strong>bootloader section</strong> repeat its own version (4), matching <code>detail=4</code> in
+record 3 and the profile's <code>Bootloader: 4</code> for WBS06
+(<code>pkg/yow/profile/profile.go:68</code>).</li>
+<li>Whole-file CRC: <code>crc(data[:n-4]) == u32(n-4)</code>. Recomputed: <code>0x67C24C81</code>,
+matches the last 4 bytes of the file exactly. This is the only check that
+covers the trailing padding after the bootloader section as well as every
+earlier byte (everything except itself).</li>
+</ul>
+<h3 id="byte-accounting-every-byte-of-the-838532-byte-file">Byte accounting (every byte of the 838,532-byte file)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Range</th>
+<th>Bytes</th>
+<th>Content</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>[0x00, 0x84)</code></td>
+<td>132</td>
+<td>fixed header + 4 section records (above)</td>
+</tr>
+<tr>
+<td><code>[0x84, 0x6BA60)</code></td>
+<td>440,796</td>
+<td><strong>application</strong> section payload (record 0)</td>
+</tr>
+<tr>
+<td><code>[0x6BA60, 0xC4780)</code></td>
+<td>363,808</td>
+<td><strong>wifi</strong> section: 363,805-byte payload (record 1's <code>size</code>) + 3 bytes pad, both CRC'd together as the gap to record 2's start</td>
+</tr>
+<tr>
+<td><code>[0xC4780, 0xC8B80)</code></td>
+<td>17,408</td>
+<td><strong>bluetooth</strong> section: 17,405-byte payload (record 2's <code>size</code>) + 3 bytes pad, CRC'd together as the gap to record 3's start</td>
+</tr>
+<tr>
+<td><code>[0xC8B80, 0xCCB80)</code></td>
+<td>16,384</td>
+<td><strong>bootloader</strong> section payload (record 3), exactly reaches <code>n-4</code></td>
+</tr>
+<tr>
+<td><code>[0xCCB80, 0xCCB84)</code></td>
+<td>4</td>
+<td>whole-file CRC-32 (trailer)</td>
+</tr>
+</tbody>
+</table></div>
+<p>Sum: <code>132 + 440796 + 363808 + 17408 + 16384 + 4 = 838532</code> = file size. Every
+byte is covered by exactly one row above; no unaccounted gaps.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>The exact 3 pad bytes after <code>wifi</code> and after <code>bluetooth</code> were not read
+individually; from the entropy/string evidence they sit inside regions
+REA's byte-entropy pass did not flag as anomalous, consistent with
+zero-fill, but this is <strong>inferred</strong>, not read byte-by-byte here.</li>
+<li>Whether build tooling ever emits a <code>wifi</code>/<code>bluetooth</code> size that reaches the
+record boundary exactly (0-byte pad) on some other version is <strong>unknown</strong>;
+only this image and its siblings in <code>evidence/*/copied-from.txt</code> were
+checked.</li>
+</ul>

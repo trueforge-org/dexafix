@@ -1,0 +1,54 @@
+<h1 id="boot-storage-and-firmware-update--sct01-1401-stock">Boot, storage and firmware update — <code>sct01_1401_stock</code></h1>
+<p>Observed from bootloader + application strings; mechanism <strong>inferred</strong>.</p>
+<h2 id="bootloader-section-3-16-kib-version-10">Bootloader (section 3, 16 KiB, version 10)</h2>
+<p>See <code>02-memory-and-boot.md</code> for the boot-mode state machine (<code>FIRST/UPDATE/GOLD/ NORMAL/DEFAULT_BOOT</code>). The bootloader:</p>
+<ul>
+<li>Validates and jumps to the application at <code>0x4000</code> on a normal boot.</li>
+<li>On update: selects an external-flash bank, CRC-checks the staged image
+(<code>UPDATE BOOT - CRC failed</code>), erases and reflashes internal flash
+(<code>UPDATE BOOT - Erasing internal flash</code> / <code>Flashing firmware</code>), then boots.</li>
+<li><code>GOLD BOOT</code> reflashes a factory &quot;gold&quot; image (recovery).</li>
+<li>Reads/repairs <code>mfgid</code> (<code>mfgid corrupted</code>, <code>mfgid write error</code>) — the per-unit
+manufacturing identity.</li>
+<li>Brings up <code>iqs213</code>, <code>tpa_ldo</code>, <code>bat_measure</code> early (minimal UI / battery gate
+before the app).</li>
+</ul>
+<p>External-flash CRC note: the bootloader string <code>[CRC] EXTERNAL FW UNSUPPORTED</code>
+and <code>[FWBLK] unsupported ext. table ver=%d</code> show the staged-image container
+(&quot;fwblk&quot; / external table) is versioned and validated before flashing.</p>
+<h2 id="storage-layout--external-spi-flash-dblib">Storage layout — external SPI flash (<code>DBLIB</code>)</h2>
+<p>Observed console help and <code>DBLIB</code> strings (<code>strings.md</code>):</p>
+<ul>
+<li>Banks: <code>curbank=-1, rom=0, bank1=1, bank2=2</code> and firmware slots <code>fw_0</code>, <code>fw_1</code>
+— an <strong>A/B firmware bank</strong> scheme plus a <code>rom</code> (gold) slot.</li>
+<li>Databases: <code>dblib_0</code>, <code>dblib_1</code>, <code>dblib_2</code>, and <code>raw_data</code>.</li>
+<li>Operations: <code>COPYBANKTOBANK</code>, <code>ERASEBANK</code>, bounds checks (<code>Addr OOR</code>),
+recovery (<code>[DBLIB] Recover error</code>, <code>bank_recover_cnt</code>, <code>Dblib corrupted</code>).</li>
+</ul>
+<p><strong>Inferred</strong>: the external flash holds the staged firmware image(s) for the
+bootloader's A/B update, plus a small on-device database of stored
+measurements/backups (<code>[CM] ... stored !</code> for measures, battery, boot-trace, RAM
+backup) that are uploaded to the cloud when connectivity is available.</p>
+<h2 id="firmware-update-check-cloud-side">Firmware-update check (cloud side)</h2>
+<p>Observed application strings tie the update flow to the Withings cloud:</p>
+<ul>
+<li>Firmware-check request template:
+<code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=300&amp;wstarget=1&amp;enrich=t</code>
+— sends the current firmware version (<code>currentfw</code>), the per-unit <code>mfgid</code>, an
+auth hash and the battery level, asks the backend what to do.</li>
+<li><code>[CNLIB] Firmware uptodate</code>, <code>Could not download firmware</code>,
+<code>get_firmware_version=%d</code>, <code>bl_version=%d</code>, <code>FIRMWARE 1: </code> / <code>FIRMWARE 2: </code>.</li>
+<li>A version-compatibility guard: <code>Version mismatch, please upgrade. Got %d, expected %d or 1</code>.</li>
+</ul>
+<p><strong>Inferred</strong> flow: the app checks in with the backend (over HTTPS, see
+<code>05-cloud-protocol.md</code>), downloads a new image to an external-flash bank if one
+is offered, then reboots into the bootloader's <code>UPDATE_BOOT</code> path to apply it.
+The backend-host side is the same <code>ws.withings.net</code> endpoint used for sync.</p>
+<h2 id="unknowns">Unknowns</h2>
+<ul>
+<li>Exact external-flash offsets/sizes of each bank and database region.</li>
+<li>The <code>auth</code>/<code>hash</code> construction in the <code>action=new</code> firmware request (fields and
+salt) — not traced to a specific function.</li>
+<li>Whether firmware images are signed beyond the CRC/<code>fwblk</code> table check (no
+signature-verification string was found; <strong>unknown</strong>, not &quot;unsigned&quot;).</li>
+</ul>

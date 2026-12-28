@@ -5,7 +5,9 @@ app; it records what is known and what is still unknown. Raw artifacts for any s
 `docs/research/firmware-analysis/_local/wbs08/`, which is ignored by git.
 
 This page is not a catalog entry and not a specimen report: no WBS08 stock firmware sample exists in this
-repository, and no genuine public firmware URL for it is documented anywhere here.
+repository, and no genuine public firmware URL for it is documented anywhere here. The observed
+[Bluetooth debug dump](bluetooth-debug-dump.md) is documented separately, together with how to repeat the
+capture with `dexafix-scale-diag`.
 
 ## What is known (from repo sources only)
 
@@ -13,12 +15,12 @@ repository, and no genuine public firmware URL for it is documented anywhere her
 | --- | --- | --- |
 | Device | Body Scan (WBS08) | `pkg/yow/bridge/ble/ble.go` (`withingsModels[10]`) |
 | Model ID | `10` | `pkg/yow/bridge/ble/ble.go` |
-| FCC ID | `XNAWBS08` (2023, permissive change) | [`developer/21-more-withings-devices-plan.md`](../../../../developer/21-more-withings-devices-plan.md) |
-| Radios | Wi-Fi + BLE | [`developer/21-more-withings-devices-plan.md`](../../../../developer/21-more-withings-devices-plan.md) |
-| Cloud import | Supported via the public Withings API | [`developer/21-more-withings-devices-plan.md`](../../../../developer/21-more-withings-devices-plan.md) |
-| Bridge / wire protocol | **Not supported.** DexaFix refuses the scale ("This is a Body Scan (WBS08), which is not supported …") | [`developer/21-more-withings-devices-plan.md`](../../../../developer/21-more-withings-devices-plan.md); [`admin/12-yow-scales.md`](../../../../admin/12-yow-scales.md) |
-| Public firmware address | None known | [`developer/33-firmware-download-sources.md`](../../../../developer/33-firmware-download-sources.md) |
-| `wbs08/wbs08_1181.bin` | Placeholder fixture in YourOwnWeigh's tests; not a real release | [`developer/33-firmware-download-sources.md`](../../../../developer/33-firmware-download-sources.md) |
+| FCC ID | `XNAWBS08` (2023, permissive change) | [`developer/21-more-withings-devices-plan.md`](../../../developer/21-more-withings-devices-plan.md) |
+| Radios | Wi-Fi + BLE | [`developer/21-more-withings-devices-plan.md`](../../../developer/21-more-withings-devices-plan.md) |
+| Cloud import | Supported via the public Withings API | [`developer/21-more-withings-devices-plan.md`](../../../developer/21-more-withings-devices-plan.md) |
+| Bridge / wire protocol | **Not supported.** DexaFix refuses the scale ("This is a Body Scan (WBS08), which is not supported …") | [`developer/21-more-withings-devices-plan.md`](../../../developer/21-more-withings-devices-plan.md); [`admin/12-yow-scales.md`](../../../admin/12-yow-scales.md) |
+| Public firmware address | None known | [`developer/33-firmware-download-sources.md`](../../../developer/33-firmware-download-sources.md) |
+| `wbs08/wbs08_1181.bin` | Placeholder fixture in YourOwnWeigh's tests; not a real release | [`developer/33-firmware-download-sources.md`](../../../developer/33-firmware-download-sources.md) |
 
 The repository identifies `wbs08/wbs08_1181.bin` as a placeholder, not a real firmware file. No network check
 for a WBS08 address has been made as part of this page, and none is claimed here.
@@ -60,4 +62,4 @@ docs/research/firmware-analysis/_local/wbs08/
 Git ignores `_local/`, so these directories are never committed or rendered. Back up this work before
 moving it: git cannot recover ignored files.
 
-[Back to the firmware catalog](../../README.md).
+[Back to the firmware catalog](../README.md).

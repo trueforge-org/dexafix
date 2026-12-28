@@ -1,0 +1,48 @@
+<h1 id="wi-fi-and-setup-server--sct01-1401-stock">Wi-Fi and setup server — <code>sct01_1401_stock</code></h1>
+<p>Observed from application strings. The WLAN silicon's own firmware is the
+<code>wifi</code> section (<code>11-radio-coprocessors.md</code>); this page covers the <strong>host-MCU</strong>
+Wi-Fi/setup logic.</p>
+<h2 id="wi-fi-client-observed">Wi-Fi client (observed)</h2>
+<ul>
+<li>IP stack: <strong>lwIP</strong> (<code>lwip_bind/connect/sendto</code>, <code>netconn_getaddr</code>).</li>
+<li>Driver: Broadcom <strong>DHD</strong> over SDIO to the WLAN chip (<code>[DHD_RTOS]</code>, <code>broadcom wl</code>, <code>%s: Broadcom SDPCMD CDC driver</code>, <code>Read %x, instead of 0xFEEDBEAD from the WLAN chip</code> — the DHD bus-ready magic, <code>bcm ready</code>, <code>bcm4330_request: pwron/pwroff module</code>). Note the host driver uses legacy <code>bcm4330_*</code> symbol
+names, while the actual radio blob reports <strong>BCM43430A1</strong>
+(<code>11-radio-coprocessors.md</code>) — the driver name is historical, <strong>observed</strong>.</li>
+<li>Security modes listed (observed): <code>wep shared</code>, <code>wpa1 aes</code>, <code>wpa1 tkip aes</code>,
+<code>wpa2 aes</code>, <code>wpa2 tkip aes</code> — a WEP/WPA1/WPA2 client.</li>
+<li>Runtime: <code>[MAIN] WIFI RECONNECT</code>, <code>WiFi Update thread</code>, <code>Wifi connect result:</code>,
+<code>Wifi Key Error</code>, <code>Wifi address 0x%x</code>, <code>Wifi size 0x%x</code>, <code>Country ... NOT supported, fallback</code>.</li>
+</ul>
+<h2 id="setup--provisioning-server-observed">Setup / provisioning server (observed)</h2>
+<p>When unprovisioned, the device runs a soft-AP + local HTTP server so a phone can
+hand it Wi-Fi credentials:</p>
+<ul>
+<li>Setup state machine events: <code>SCALESETUP_WIFI_SETUP_EVT</code>,
+<code>SCALESETUP_WIFIAP_WIFI_CONNECT_EVT</code>,
+<code>SCALESETUP_WIFIAP_WIFI_CONNECT_DONE_EVT</code>, <code>SCALESETUP_HTTPD_REQ_RCVD_EVT</code>,
+<code>SCALESETUP_LISTEN_TIMEO_EVT</code>, <code>SCALESETUP_ACTIVITY_TIMEO_EVT</code>.
+(The <code>SCALESETUP_</code> prefix is the shared Withings setup framework name; this
+product is a thermometer, not a scale.)</li>
+<li>HTTP server (<code>[HTTPD]</code>): <code>Accept ok/ERROR</code>, <code>bind failed</code>, <code>Body received: sz=%d</code>, <code>End of body received</code>, <code>Found resource %p, type=%s</code>, <code>Client served, disconnect</code>.</li>
+<li>CGI endpoints (observed): <code>/cgi-bin/probe</code>, <code>/cgi-bin/wifi_scan</code>,
+<code>/cgi-bin/wifi_connect</code>.</li>
+<li>JSON responses (observed):
+<ul>
+<li>probe: <code>{&quot;status&quot;:0,&quot;body&quot;:{&quot;probe_reply&quot;:{&quot;name&quot;:&quot;%s&quot;,&quot;mac&quot;:&quot;%s&quot;,&quot;mfg_id&quot;:%u,&quot;bl_version&quot;:%u,&quot;soft_version&quot;:%u}}}</code></li>
+<li>scan: <code>{&quot;status&quot;:0,&quot;body&quot;:{&quot;wifi_ap_scan&quot;:[ ... ]}}</code></li>
+</ul>
+</li>
+<li>Entry point: <code>device_setup listen : start scale setup, waiting for wifi or bt incomming connections</code>; factory-state getters/setters
+(<code>device_setup get_factory_state</code>, <code>set &lt;state&gt;</code>).</li>
+</ul>
+<p><strong>Inferred</strong> flow: the phone app connects to the device's AP (or over BT), calls
+<code>/cgi-bin/probe</code> to identify it (name, MAC, mfg id, bootloader + software
+version), <code>/cgi-bin/wifi_scan</code> to list nearby APs, and <code>/cgi-bin/wifi_connect</code>
+to deliver the chosen SSID + key; the device then joins the network and reaches
+<code>ws.withings.net</code>.</p>
+<h2 id="unknowns">Unknowns</h2>
+<ul>
+<li>SDIO vs other host bus to the WLAN chip (SDPCMD/CDC suggests SDIO;
+<strong>inferred</strong>).</li>
+<li>Exact <code>/cgi-bin/wifi_connect</code> request body (credential fields) — not dumped.</li>
+</ul>

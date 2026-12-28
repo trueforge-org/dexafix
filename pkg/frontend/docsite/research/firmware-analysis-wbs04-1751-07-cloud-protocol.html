@@ -1,0 +1,162 @@
+<h1 id="07--withings-ownercloud-protocol-and-local-setup-server">07 — Withings owner/cloud protocol and local setup server</h1>
+<p>Two HTTP surfaces: an <strong>outbound HTTPS client</strong> to the Withings cloud (&quot;wslib&quot;),
+and an <strong>inbound local HTTP server</strong> (&quot;[HTTPD]&quot;) used during Wi-Fi setup. App
+addresses = file offset + 0x4000; all strings <strong>observed</strong>.</p>
+<h2 id="hosts-and-endpoints-observed">Hosts and endpoints (observed)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>String</th>
+<th>Addr</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ws.withings.net</code></td>
+<td>0x7bdf8</td>
+<td>the owner/web-service API host</td>
+</tr>
+<tr>
+<td><code>go.withings.com</code></td>
+<td>0x77f51</td>
+<td>secondary host</td>
+</tr>
+<tr>
+<td><code>v2/certificate</code></td>
+<td>0x7be68</td>
+<td>fetch the server/public key material</td>
+</tr>
+<tr>
+<td><code>GET %s HTTP/1.1</code> / <code>POST %s HTTP/1.1</code></td>
+<td>0x7515b / 0x74fe0</td>
+<td>request line builders</td>
+</tr>
+<tr>
+<td><code>Host: %s</code></td>
+<td>0x7500b, 0x7518b</td>
+<td>Host header (URL builder)</td>
+</tr>
+<tr>
+<td><code>[HTTPS_CLIENT] Get socket failed</code></td>
+<td>0x752f4</td>
+<td>outbound TLS client</td>
+</tr>
+</tbody>
+</table></div>
+<p>This matches the DexaFix &quot;scale protocol&quot; model (<code>12-yow-design.md</code> §6): a host
+getter + URL builder + session login + roster fetch.</p>
+<h2 id="session-login--the-once--new-hash-observed">Session login — the <code>once</code> / <code>new</code> hash (observed)</h2>
+<p>The login is the classic Withings challenge flow:</p>
+<ol>
+<li>
+<p>Get a nonce: the string <code>once</code> (@0x7c35d) and <code>[WS] In StartSession, once &lt;%s&gt;</code>
+(@0x7c5e3) — the scale obtains a server <code>once</code>.</p>
+</li>
+<li>
+<p>Authenticate: build the <code>action=new</code> query (@0x7c61a):</p>
+<pre><code class="language-text">action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=300&amp;wstarget=1&amp;trigger=weather&amp;enrich=t
+</code></pre>
+<p><code>hash</code> is computed over the <code>once</code> + a device credential (<code>method=sha</code>; the
+service-key path is <code>action=get&amp;mac_address=%s&amp;service=%s&amp;challenge=%s&amp; method=sha&amp;keyonly=1</code> @0x7be21). <code>[WS] Session started with sessionid &lt;%s&gt;</code>
+(@0x7c6b7) confirms success.</p>
+</li>
+<li>
+<p>The returned <code>sessionid</code> (and <code>sessionidaccount</code>) is then used by every data
+action.</p>
+</li>
+</ol>
+<p>The per-request device-identity fragment <code>%cappliver=%d&amp;appname=WBS04&amp;apppfm=device</code>
+(@0x7bc11) is appended to requests — <strong><code>appname=WBS04</code> directly confirms the model</strong>.</p>
+<h3 id="note-on-fm">Note on <code>fm</code></h3>
+<p>The task brief mentions <code>fm=131</code>. <strong>No <code>fm=</code> / <code>fat_method</code> URL parameter was
+found</strong> in this v1751 image; the device-identity fragment carries only
+<code>appliver</code>/<code>appname</code>/<code>apppfm</code>, and <code>mfgid</code>/<code>currentfw</code>/<code>batterylvl</code>/<code>wstarget</code>/
+<code>trigger</code> in the login. The fat method (<code>fm</code>) is a per-reading attribute Withings
+attaches <strong>cloud-side</strong> (see repository <code>CLAUDE.md</code>); it is <strong>not emitted by this
+firmware</strong> (observed absence; the earlier firmware may simply predate it —
+<strong>inferred</strong>).</p>
+<h2 id="data-actions-observed-all-sessionids-based">Data actions (observed, all <code>&amp;sessionid=%s</code>-based)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Action</th>
+<th>String addr</th>
+<th>Purpose (inferred)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>action=create&amp;sessionid=%s&amp;sessionidaccount=%s</code></td>
+<td>0x7baf2</td>
+<td>open a data session</td>
+</tr>
+<tr>
+<td><code>action=store&amp;sessionid=%s&amp;source=%d&amp;type=%d&amp;format=%s&amp;data=</code></td>
+<td>0x7c0bc</td>
+<td>upload one measurement</td>
+</tr>
+<tr>
+<td><code>action=batchstore&amp;sessionid=%s&amp;macaddress=%s</code></td>
+<td>0x7c1f5</td>
+<td>bulk upload</td>
+</tr>
+<tr>
+<td><code>action=fire&amp;sessionid=%s</code> (<code>&amp;type=%d</code>, <code>&amp;userid=%ld</code>)</td>
+<td>0x7bfa8</td>
+<td>trigger/notify</td>
+</tr>
+<tr>
+<td><code>action=delete&amp;sessionid=%s</code></td>
+<td>0x7c393</td>
+<td>delete</td>
+</tr>
+<tr>
+<td><code>action=get</code> / <code>action=getforscale&amp;sessionid=%s</code></td>
+<td>0x7c5d8 / 0x7c890</td>
+<td>fetch config / <strong>the user roster for this scale</strong></td>
+</tr>
+<tr>
+<td><code>action=getforecast&amp;sessionid=%s&amp;short=1&amp;enrich=t</code></td>
+<td>0x7c98f</td>
+<td>weather forecast (shown on screen)</td>
+</tr>
+<tr>
+<td><code>action=probe</code></td>
+<td>0x7c350</td>
+<td>probe</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="roster-parser-observed">Roster parser (observed)</h2>
+<p><code>getforscale</code> returns the scale's users; the parser stores them as
+<code>DBLIB_IE_USERS</code> (<code>[WS] Adding DBLIB_IE_USERS</code>, <code>[USLIB] %d new users</code> @0x7cbca).
+Per-user fields seen:</p>
+<ul>
+<li><code>&quot;],&quot;version&quot;:%ld,&quot;userid&quot;:%ld,</code> (@0x7c136) and <code>&amp;userid=%ld</code>/<code>&amp;userid=%d</code> —
+the <strong>userid</strong>.</li>
+<li><code>birth_date:</code> (@0x7cd42), <code>Birthday : %d/%d</code> (@0x7ca93), <code>birthday!</code> (@0x77b1d),
+<code>&lt;birth_date&gt;</code> (@0x7cf1a) — the <strong>birth-date</strong> roster field. (The brief's <code>bd</code>
+short field name was <strong>not</strong> found as a literal; the firmware logs it as
+<code>birth_date</code>/<code>Birthday</code> — observed. <code>bd</code> mapping is <strong>unknown</strong> here.)</li>
+<li><code>&lt;screen_conf&gt; * CONFIG_MODULE_WSOBJECT_USERS_SCREENCONF</code> (@0x7cdd2),
+<code>&lt;weighttrend&gt; * …WEIGHTTREND</code> — per-user screen config and weight-trend flags.</li>
+<li><code>[USLIB] userstr %s : %d %d %d %d</code> (@0x7cbfa) — the packed user struct.</li>
+</ul>
+<p>Height/sex are used by the body-composition <code>calc</code> (<code>10-measurement-body.md</code>),
+which takes <code>sex</code> and <code>size</code> (height) as inputs.</p>
+<h2 id="local-wi-fi-setup-http-server-observed">Local Wi-Fi-setup HTTP server (observed)</h2>
+<p>An lwIP-based server (&quot;[HTTPD]&quot;) serves the phone/app during onboarding:</p>
+<ul>
+<li>Parser: <code>http_parser_execute rc=%d</code>, <code>Parse GET</code>/<code>Parse POST</code>, <code>Url = &lt;%s&gt;</code>,
+<code>No document found for url &lt;%s&gt;, send 404</code>, <code>HTTP/1.0 %d</code>, keep-alive handling.</li>
+<li>CGI endpoints (observed): <strong><code>/cgi-bin/probe</code></strong>, <strong><code>/cgi-bin/wifi_scan</code></strong> (returns
+<code>{&quot;ssid&quot;:&quot;%s&quot;,&quot;rssi&quot;:%d,&quot;auth_flags&quot;:%u}</code>), <strong><code>/cgi-bin/wifi_connect</code></strong>
+(<code>Join SSID %.*s with authentication %d</code>).</li>
+<li><code>device_setup get : return 0 if factory state OFF … or 1 for factory state ON</code>
+(@0x74543) — a factory/first-setup flag.</li>
+<li><code>SCALESETUP_HTTPD_REQ_RCVD_EVT</code> ties the server to the setup state machine.</li>
+</ul>
+<p>These are the same capabilities the WPP BT path offers (<code>WPP_TYPE_WIFI_ENABLE</code>,
+<code>WPP_WIFI_COUNTRY_*</code>), so a user can set the scale up over either BT or the local
+HTTP AP.</p>

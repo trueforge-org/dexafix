@@ -1,0 +1,74 @@
+<h1 id="13--console-uart-and-peripherals-adc--rtc--charger--power--mfi">13 — Console, UART and peripherals (ADC / RTC / charger / power / MFi)</h1>
+<p>A debug console (over UART) exposes a rich set of command groups; through them the
+on-board peripherals are visible even without symbols. App addresses = file offset</p>
+<ul>
+<li>0x4000; all strings <strong>observed</strong>, behaviour <strong>inferred</strong> (stripped).</li>
+</ul>
+<h2 id="console--shell-observed">Console / shell (observed)</h2>
+<ul>
+<li><code>*****************UART IS CONNECTED***************</code> (@0x6e8c2) — the UART debug
+console banner.</li>
+<li>Dispatcher errors: <code>unrecognized name, type -h for help</code> (@0x6afb5),
+<code>Invalid command name %s</code> (@0x6b897), <code>Too many arguments (%d) for command %s</code>
+(@0x6b3af), <code>back to shell</code> (@0x7601a).</li>
+<li>Command groups (each a <code>&lt;name&gt; &lt;cmds&gt;</code> help root): <code>adc</code>, <code>rtc command</code>,
+<code>charger</code>, <code>backlight</code>, <code>lcd</code>, <code>iflash &lt;cmds&gt;</code> (@0x71302), <code>dblib commands</code>
+(@0x73fac), <code>uslib &lt;cmds&gt;</code> (@0x7cd59), <code>raw_data &lt;cmds&gt;</code> (@0x76fa4), <code>power</code>,
+<code>gpio</code>, <code>bkp &lt;cmd&gt;</code> (@0x71c58), <code>boot_trace &lt;cmd&gt;</code> (@0x73001), <code>hcicmd</code>/<code>hcicmd2</code>
+(@0x72ea4/0x72eac), <code>wl commands:</code> (@0x6c3f3, the Wi-Fi/WWD IOCTL set).</li>
+</ul>
+<h2 id="adc-observed">ADC (observed)</h2>
+<ul>
+<li><code>adc: Read adc</code> (@0x71051), <code>get &lt;adc&gt; &lt;channel&gt; &lt;chan&gt; [&lt;samples&gt;=1] : read adc mean value - (ex: adc get A0 A 0 100)</code> (@0x71060), <code>&lt;adc&gt; : A0 or A1</code>
+(@0x710c4) — two ADC blocks (A0/A1), channels A/B.</li>
+<li><code>----- ADC0 Channel A -----</code> / <code>----- ADC0 Channel B -----</code> (@0x70fe2/0x70ffe).</li>
+<li><code>ADC request failed</code> (@0x717b1). ADC feeds weight (strain gauges), battery
+voltage, temperature and the cardio channels (<code>10-measurement-body.md</code>:
+<code>hr_rght_i=%d adc</code>, <code>hr_left_i=%d adc</code>, <code>temp=%d (adc)</code> @0x7630f).</li>
+</ul>
+<h2 id="rtc-and-backup-domain-observed">RTC and backup domain (observed)</h2>
+<ul>
+<li><code>rtc command</code> (@0x717da) with <code>init</code>, <code>get_time</code>.</li>
+<li><code>No valid Flag was set for RTC interrupt!</code> (@0x717b1 region).</li>
+<li><code>bkp &lt;cmd&gt;</code> (@0x71c58) — backup-domain register access (survives reset).</li>
+</ul>
+<h2 id="battery--charger--power-management-observed">Battery / charger / power management (observed)</h2>
+<ul>
+<li>Charger: <code>[CHGR] init (en. Ilow)</code> (@0x6e770), <code>[CHGR] enable</code> / <code>disable</code>
+(@0x6e7f8/0x6e761), <code>[CHGR] set I=%d</code> (@0x6e787), <code>charger set_param &lt;target%&gt; &lt;hyst%&gt; [mv]</code> (@0x71ba5), <code>get_battery [adc]</code> (@0x71bdb), <code>voltage_mv=%d</code>
+(@0x71c2b).</li>
+<li>Low-power / battery guards: <code>Entering lowpower</code> (@0x70e02), <code>[CM] Battery too low !!</code> (@0x732de), <code>[CM] Battery stored !</code> (@0x733fa).</li>
+<li><code>power</code> command group: <code>power on|off &lt;pwr&gt;</code>, <code>power request|release &lt;pwr&gt;</code>,
+<code>power list</code>, <code>power up|down &lt;pwr&gt;</code> (@0x76573–0x765ba), <code>power[%i]=%s</code>
+(@0x765cf) — a named power-rail/domain manager.</li>
+<li>Reboot/reset events: <code>DISCONNECT_AND_REBOOT_EVT</code> (@0x743c4), <code>RESET_TIMEOUT_EVT</code>
+(@0x743e8), <code>[EVT] Reboot</code> / <code>reboot</code> (@0x73b84/0x73286), <code>factory_reset :%d</code>
+(@0x76a00), <code>reset reason : %d</code> (@0x76a13).</li>
+<li>GPIO/DAC: <code>gpio: Set/Reset GPIO of DAC</code> (@0x74910), <code> RESETing DAC</code> (@0x74b08).</li>
+</ul>
+<h2 id="apple-mfi-authentication-coprocessor--ac20b-observed">Apple MFi authentication coprocessor — AC20B (observed)</h2>
+<p>The scale is an MFi accessory (<code>06-bluetooth-wpp.md</code>); an Apple <strong>Authentication
+Coprocessor</strong> (<code>ac20</code> console group @0x70fa9) provides the iAP certificate:</p>
+<ul>
+<li><code>[ACTEST] AC20B probe %s</code> (@0x75388), <code>AC20B self test %s</code> (@0x753a1),
+<code>AC20B autotest OK</code> (@0x75571), <code>Reset AC20 success!</code> (@0x754da),
+<code>Can't readback challenge register after reset</code> (@0x75476).</li>
+<li>Accessory identity registers surfaced to iAP: <code>Accessory_name</code>,
+<code>Accessory_fw_version</code>, <code>Accessory_hw_version</code>, <code>Accessory_manufacturer</code>,
+<code>Accessory_model_number</code>, <code>Accessory_serial_number</code>, <code>Accessory_rf_certification</code>
+(@0x75659–0x75700). <code>ERROR : Accessory resistor ID value</code> (@0x75936) reads the
+accessory-ID resistor.</li>
+<li>The iAP certificate errors (<code>ERROR : Certificate invalid</code> @0x75875) come from
+this coprocessor path as well as the TLS path (<code>08-tls.md</code>); both reuse the same
+log strings, so the two uses are <strong>not distinguishable</strong> from strings alone.</li>
+</ul>
+<h2 id="hci-passthrough-observed">HCI passthrough (observed)</h2>
+<p><code>hcicmd &lt;ogf&gt; &lt;ocf&gt; [&lt;byte1&gt; ...]</code> (@0x72908) and <code>hcicmd2 &lt;opcode&gt; …</code> send raw HCI
+commands to the BCM4343A1 BT controller (<code>06</code>); <code>monitor cmd complete: %02x %04x</code>
+(@0x72303) logs the completion. This is a developer/bring-up facility.</p>
+<h2 id="note">Note</h2>
+<p>All of the above are <strong>debug-console</strong> facilities; whether the console is enabled
+on production units is <strong>unknown</strong> (the UART banner and command tables are present
+in the image regardless). No peripheral base addresses beyond the generic
+Cortex-M window (<code>02-memory-and-boot.md</code>) were resolved — the exact MCU/SoC part
+is <strong>unknown</strong>.</p>

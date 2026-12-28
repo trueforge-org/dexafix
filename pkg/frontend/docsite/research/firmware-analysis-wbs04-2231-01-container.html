@@ -1,0 +1,222 @@
+<h1 id="container-format--wbs04-2231-stockbin">Container format — <code>wbs04_2231_stock.bin</code></h1>
+<p>Status: <strong>observed</strong> unless marked otherwise. File: <code>firmware-files/wbs04_2231_stock.bin</code>,
+973212 bytes, SHA-256 <code>9668a637640bc031019148a8259c1f740d1517cc61eabbf66a88c549c97d58e1</code>.</p>
+<p>This is the legacy four-section Withings scale container (<code>pkg/yow/patch/legacy.go</code>,
+<code>inspectLegacy</code>, mirrors <code>bridge/src/yow_bridge/firmware/__init__.py#inspect</code>). Every byte of
+the file is accounted for by the header, the four section payloads, and the trailing whole-file
+CRC word; there is no unaccounted padding.</p>
+<h2 id="header-bytes-0x000x83-all-little-endian-uint32">Header (bytes 0x00–0x83), all little-endian <code>uint32</code></h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Field</th>
+<th>Value (this image)</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x00</td>
+<td><code>total_size</code></td>
+<td><code>0xed99c</code> = 973212</td>
+<td>Whole-file size; equals <code>len(data)</code>.</td>
+</tr>
+<tr>
+<td>0x04</td>
+<td><code>format</code></td>
+<td><code>1</code></td>
+<td>Fixed container format tag.</td>
+</tr>
+<tr>
+<td>0x08</td>
+<td><code>version</code></td>
+<td><code>2231</code></td>
+<td>Firmware version (decimal), also stamped at the end of the application section and (per recipe) at the &quot;expansion&quot;/runtime-version slot.</td>
+</tr>
+<tr>
+<td>0x0C</td>
+<td>(unlabelled)</td>
+<td><code>0x84</code></td>
+<td>Equal to the application section's <code>start</code>; not independently checked by <code>inspectLegacy</code>, but consistent with it.</td>
+</tr>
+<tr>
+<td>0x10</td>
+<td><code>app_size</code></td>
+<td><code>557112</code></td>
+<td>Must equal application record's <code>size</code> (checked).</td>
+</tr>
+<tr>
+<td>0x14</td>
+<td><code>app_crc</code></td>
+<td><code>0x6599d55b</code></td>
+<td>Must equal application record's <code>crc</code> (checked).</td>
+</tr>
+<tr>
+<td>0x18</td>
+<td><code>wifi_start</code></td>
+<td><code>0x880bc</code></td>
+<td>Must equal wifi record's <code>start</code> (checked).</td>
+</tr>
+<tr>
+<td>0x1C</td>
+<td><code>wifi_size</code></td>
+<td><code>363805</code></td>
+<td>Must equal wifi record's <code>size</code> (checked).</td>
+</tr>
+<tr>
+<td>0x20</td>
+<td><code>bt_start</code></td>
+<td><code>0xe0ddc</code></td>
+<td>Must equal bluetooth record's <code>start</code> (checked).</td>
+</tr>
+<tr>
+<td>0x24</td>
+<td><code>bt_size</code></td>
+<td><code>35769</code></td>
+<td>Must equal bluetooth record's <code>size</code> (checked).</td>
+</tr>
+<tr>
+<td>0x28</td>
+<td><code>header_crc</code></td>
+<td><code>0xcd60f1b3</code></td>
+<td>CRC-32 of bytes <code>[0x00,0x28)</code> — the fields above, not including itself.</td>
+</tr>
+<tr>
+<td>0x2C</td>
+<td><code>magic</code></td>
+<td><code>0x500001</code></td>
+<td>Fixed container-type magic that <code>inspectLegacy</code> requires.</td>
+</tr>
+<tr>
+<td>0x30+20·i</td>
+<td>4 section records (i=0..3)</td>
+<td>see table below</td>
+<td><code>kind, start, size, crc, detail</code> (5×<code>uint32</code> = 20 bytes each), <code>i</code>=0..3 at 0x30, 0x44, 0x58, 0x6C.</td>
+</tr>
+<tr>
+<td>0x80</td>
+<td><code>record_area_crc</code></td>
+<td><code>0x842b4eb0</code></td>
+<td>CRC-32 of bytes <code>[0x2C,0x80)</code> — the magic word + all four records.</td>
+</tr>
+<tr>
+<td>0x84</td>
+<td>—</td>
+<td>—</td>
+<td>Start of the application section payload (see below).</td>
+</tr>
+</tbody>
+</table></div>
+<p>The exact CRC-32 variant and the ranges it is taken over come from <code>inspectLegacy</code>, confirmed
+against the raw bytes above (computed values match without needing to guess the polynomial —
+DexaFix's own <code>crc()</code> helper is what <code>go run ./tools/yowfirmware inspect</code> uses and it accepted
+this file as <code>known_stock</code>).</p>
+<h2 id="section-records-offset-0x30-20-bytes-each">Section records (offset 0x30, 20 bytes each)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>kind</th>
+<th>start</th>
+<th>size</th>
+<th>crc32</th>
+<th>detail</th>
+<th>role (confirmed)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td><code>0x100001</code></td>
+<td><code>0x84</code></td>
+<td>557112</td>
+<td><code>0x6599d55b</code></td>
+<td><code>2231</code> (= firmware version)</td>
+<td><strong>application</strong> — main MCU firmware</td>
+</tr>
+<tr>
+<td>1</td>
+<td><code>0x100002</code></td>
+<td><code>0x880bc</code></td>
+<td>363805</td>
+<td><code>0x8dc2465e</code></td>
+<td><code>0</code></td>
+<td><strong>wifi</strong> — Broadcom Wi-Fi/combo co-processor firmware</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>0x100003</code></td>
+<td><code>0xe0ddc</code></td>
+<td>35769</td>
+<td><code>0x37e5fffe</code></td>
+<td><code>0</code></td>
+<td><strong>bluetooth</strong> — Broadcom BCM4343A1 BT co-processor firmware</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>0x100004</code></td>
+<td><code>0xe9998</code></td>
+<td>16384</td>
+<td><code>0xd307eb53</code></td>
+<td><code>12</code> (= bootloader version)</td>
+<td><strong>bootloader</strong> — second-stage internal-flash bootloader</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>kind</code> for record <em>i</em> is required by <code>inspectLegacy</code> to equal <code>0x100001 + i</code>, i.e. the kind values
+simply number the sections; they are not independent type IDs chosen per-model. Each record's
+<code>crc</code> is a CRC-32 of exactly <code>data[start:end]</code> where <code>end</code> is the next record's <code>start</code> (or,
+for the last record, <code>len(data)-4</code>) — i.e. <strong>whole-section CRC-32, no padding bytes excluded</strong>.
+This matches <code>sections.json</code>'s <code>crc_matches_with_padding_bytes: [0]</code> for <code>application</code> and
+<code>bootloader</code> (crc covers the section verbatim) — the tool reports padding bytes <code>[3]</code> for <code>wifi</code>
+and <code>bluetooth</code> only because those two sections' <em>file lengths</em> are not 4-byte aligned (363805
+and 35769 are both ≡ 1 mod 4) and the carving/alignment bookkeeping records that, not because the
+CRC itself skips bytes; the CRC range used by <code>inspectLegacy</code> is still <code>[start, next_start)</code>
+exactly.</p>
+<p>The application section additionally carries:</p>
+<ul>
+<li>Its own version stamp at the <strong>last 4 bytes of the section</strong> (<code>data[appEnd-4:appEnd]</code> =
+<code>0x1a97/0x1a98</code> region near end of section) equal to <code>version</code> (2231) — <strong>observed</strong> via the
+parser's check <code>u32(data, appEnd-4) != version</code>; not independently re-verified against raw bytes
+here (the parser already enforces it and the tool reported <code>known_stock</code>).</li>
+<li>Its reset vector at file offset <code>0x88</code> = <code>0x1a9e5</code> (Thumb bit set → code address <code>0x1a9e4</code>),
+which is the second slot of the application's own ARMv7-M vector table at file offset <code>0x84</code>
+(initial SP <code>data[0x84:0x88]</code> = <code>0x20010000</code>, matches <code>evidence/application/003-...json</code>
+<code>initial_stack_pointer</code>).</li>
+</ul>
+<h2 id="trailer">Trailer</h2>
+<ul>
+<li>File offset <code>len(data)-4</code> = <code>0xed998</code> holds <code>0xbfe43b35</code>: CRC-32 of the <strong>entire file except
+this last word</strong>, i.e. <code>data[:len(data)-4]</code>. This is the outermost integrity check.</li>
+<li>Byte accounting: header <code>0x00–0x83</code> (132 bytes) + application <code>0x84–0x880bb</code> (557112 bytes) +
+wifi <code>0x880bc–0xe0ddb</code> (363805 bytes) + bluetooth <code>0xe0ddc–0xe9997</code> (35769 bytes) + bootloader
+<code>0xe9998–0xed997</code> (16384 bytes) + trailer CRC <code>0xed998–0xed99b</code> (4 bytes) = <code>0xed99c</code> =
+973212 bytes = exactly <code>total_size</code>. No gap, no unaccounted byte.</li>
+</ul>
+<h2 id="cross-check-against-dexafixs-own-parser">Cross-check against DexaFix's own parser</h2>
+<pre><code>$ go run ./tools/yowfirmware inspect --model WBS04 firmware-files/wbs04_2231_stock.bin
+{
+  &quot;model&quot;: &quot;WBS04&quot;, &quot;version&quot;: 2231, &quot;size&quot;: 973212,
+  &quot;sha256&quot;: &quot;9668a637640bc031019148a8259c1f740d1517cc61eabbf66a88c549c97d58e1&quot;,
+  &quot;bootloader&quot;: 12, &quot;classification&quot;: &quot;known_stock&quot;
+}
+</code></pre>
+<p><code>known_stock</code> means <code>inspectLegacy</code> passed every check above <em>and</em> matched this exact SHA-256
+against <code>pkg/yow/profile/firmware.go</code>'s pinned <code>pinWBS04.Stock</code> record (version 2231, size
+973212, the same SHA-256) — i.e. this is byte-identical to the recipe's pinned stock WBS04 image,
+which the recipe itself got from <code>http://cdnfw.withings.net/wbs04/wbs04_2231_1xHtQN.bin</code>
+(<strong>observed</strong> from <code>pkg/yow/profile/firmware.go</code>, not re-downloaded here).</p>
+<p>The <code>WBS04.json</code> recipe (<code>pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS04.json</code>)
+additionally records <code>flashLimit: 1048576</code> (1 MiB internal flash budget for the application) and
+<code>expansionAt: 557244</code> (= <code>0x880bc</code> − <code>0x4000</code> + ... i.e. the byte right after the application
+section once rebased to its load address 0x4000; this is the YOW-only &quot;expansion&quot; area the patch
+inserts after the stock application, not present as a section in the stock image above) and
+<code>hostLimit: 48</code> (byte budget the stock firmware allows for the backend host name it is pinned to —
+relevant to the Withings/owner protocol discussion in <code>05-network-protocol.md</code>).</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>The exact CRC-32 polynomial/init/refin/refout used by <code>crc()</code> is defined in DexaFix's own code,
+not independently re-derived here from first principles; it is trusted because
+<code>yowfirmware inspect</code> (which calls the same <code>inspectLegacy</code>/<code>crc</code> code) validated the file.</li>
+</ul>

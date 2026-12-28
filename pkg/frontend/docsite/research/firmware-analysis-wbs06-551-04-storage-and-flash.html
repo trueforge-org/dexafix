@@ -1,0 +1,73 @@
+<h1 id="storage-and-flash-layout">Storage and flash layout</h1>
+<p>Status: inferred from console-command strings and the MMIO scan; no flash
+controller register map was resolved (no SVD profile supplied to REA, so
+peripheral names at <code>0x40047000</code>-class addresses are unidentified — see
+<code>evidence/application/004-inspect_firmware_mmio.json</code>,
+<code>svd_profile.supplied: false</code>).</p>
+<h2 id="two-flash-chips">Two flash chips</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Chip</th>
+<th>Role</th>
+<th>Evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Internal MCU flash</td>
+<td>holds the bootloader (low flash) and the application (from <code>0x4000</code>) — see <code>02-memory-and-boot.md</code></td>
+<td>container layout, <code>iflash</code>/<code>mcuflash</code> console commands</td>
+</tr>
+<tr>
+<td>External SPI NOR flash, part <strong>MX25R1635F</strong> (named explicitly)</td>
+<td>staging area for firmware updates (application + Wi-Fi firmware blocks) and presumably persistent measurement/config storage</td>
+<td>`'lp &lt;on</td>
+</tr>
+</tbody>
+</table></div>
+<p>The MX25R1635F is a real, named Macronix ultra-low-power 16 Mbit (2 MB) SPI
+NOR flash part with a software-selectable high-performance/low-power mode —
+the <code>lp &lt;on|off&gt;</code> console command toggles exactly that mode, which only
+exists on this part family (hence &quot;MX25R1635F only&quot; in the help text).</p>
+<h2 id="internal-flash-console-commands-observed-stringsmd">Internal flash console commands (observed, <code>strings.md</code>)</h2>
+<ul>
+<li><code>iflash &lt;cmds&gt;</code> — top-level internal-flash command group.</li>
+<li><code>write &lt;offset&gt; &lt;size&gt; &lt;data&gt; : write &lt;data&gt; into flash ex: write 0x0 4 DEADBEEF</code></li>
+<li><code>get_size : Print the flash size</code>, <code>flash_size=0x%x</code>, <code>Total size 0x%x</code> / <code>Total size = %d (rom=%dB, cur=%dB)</code></li>
+<li>Error strings guarding bounds: <code>[IFLASH] Offset + length &gt; MCU_FLASH_SIZE</code>,
+<code>[IFLASH] BL erase forbidden</code> (the bootloader region is explicitly excluded
+from console-driven erase), <code>[IFLASH] Erase firmware section</code>,
+<code>[IFLASH] Erase internal flash error</code>, <code>[IFLASH] Offset + size &gt; MCU_FLASH_SIZE</code>, <code>[IFLASH] Try to write more than one byte - exit</code>,
+<code>[IFLASH] First Write flash error -%d-</code>, <code>[IFLASH] KO writing 0x%x at 0x%x</code> / <code>Successfuly writing 0x%x at 0x%x</code>.</li>
+</ul>
+<p>These confirm the application firmware carries its own in-field internal
+flash writer (used by the OTA update path, <code>02-memory-and-boot.md</code>) and that
+the console exposes the same primitive for debugging, with the bootloader
+region fenced off from console-driven erase as a safety check (<code>BL erase forbidden</code>).</p>
+<h2 id="external-flash--firmware-block-console-commands">External flash / firmware-block console commands</h2>
+<ul>
+<li><code>[FWBLK] Can't open ext. flash</code> (application), <code>[GET GOLD] Can't open ext. flash</code> (bootloader) — both sides open the same external chip.</li>
+<li>Wi-Fi firmware blocks specifically: <code>[WIFIMFW] Opening flash</code>, <code>Flash opened</code>, <code>Firmware block %x : CORRUPTED</code> / <code>Firmware block %x : OK</code>,
+<code>Wifi Offset %x, lenght %x [sic]</code>, <code>FWBLK_IE_WIFI not found (take current_bank)</code> / <code>(take other_bank)</code>, <code>wifi_crc_1: %d</code> / <code>wifi_crc_2: %d</code>
+— the Wi-Fi coprocessor's own firmware blob (the <code>wifi</code> container
+section) is <strong>not</strong> flashed to the Broadcom chip directly from the
+container; it is first staged into one of two banks in external flash
+(an &quot;IE&quot; — information element — keyed block store, <code>FWBLK_IE_WIFI</code>),
+each bank independently CRC-checked, and the current/other bank picked at
+runtime.</li>
+<li><code>update state: check external flash firmware block status</code>, <code>update bootloader_from_external: update internal bootloader with the one in external flash</code>, <code>update bootmode &lt;int&gt;: set the specified bootmode in bkp</code>, <code>update test_choice: test which bank would be used in case of update</code> — the same bank-selection scheme is used for the <strong>application and
+bootloader</strong> update path, not just Wi-Fi, with the active choice recorded
+in a battery-backed register (<code>bkp</code>, read by the bootloader's &quot;GOLD BOOT&quot;
+logic, <code>02-memory-and-boot.md</code>).</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>No flash controller register addresses were resolved (peripheral names at
+<code>0x40047000</code> etc. are <code>null</code> in the MMIO evidence because no SVD profile
+was supplied) — the exact bus/controller used to talk to the MX25R1635F
+(dedicated SPI peripheral vs. bit-banged) is <strong>unknown</strong>.</li>
+<li>The exact layout/size of the &quot;firmware block&quot; bank area in external flash
+(offsets, number of banks beyond the two named &quot;current&quot;/&quot;other&quot;) was not
+determined; only the names and that there are two banks are confirmed.</li>
+</ul>

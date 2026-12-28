@@ -1,0 +1,87 @@
+<h1 id="03--kernel-soc-and-boot">03 — Kernel, SoC and boot</h1>
+<h2 id="soc-and-architecture-observed">SoC and architecture (observed)</h2>
+<ul>
+<li><strong>CPU/arch:</strong> little-endian <strong>MIPS32</strong>. Every ELF is <code>ELFCLASS32 / ELFDATA2LSB / EM_MIPS(8)</code> — e.g. <code>usr/bin/homed</code> header <code>7f 45 4c 46 01 01 01 … 02 00 08 00</code>.
+The inventory records <code>arch: mips</code> for all 344 ELFs.</li>
+<li><strong>SoC:</strong> MediaTek/Ralink <strong>MT7620</strong> (MIPS 24KEc class). Evidence: audio codec
+modules <code>snd-soc-mt7620-i2s.ko</code> and <code>snd-soc-mt7620-raptor2.ko</code>, Wi-Fi
+<code>rt2800soc.ko</code>/<code>rt2x00soc.ko</code> (Ralink SoC Wi-Fi), and the board codename
+<strong><code>raptor2</code></strong> (<code>snd-soc-raptor2.ko</code>). (observed/inferred)</li>
+</ul>
+<h2 id="kernel-observed">Kernel (observed)</h2>
+<ul>
+<li><strong>Linux 3.14.0.</strong> Module tree is <code>/lib/modules/3.14.0/…</code>; the kernel uImage marker
+reads <code>Linux-3.14.0</code>.</li>
+<li>uImage load address <strong>0x80000000</strong>, entry <strong>0x804c2160</strong>, payload size 3,364,637 B
+(from <code>evidence/signatures.json</code>). The payload is <strong>gzip-compressed</strong> (gzip magic
+right after the uImage header), so the in-kernel <code>Linux version …</code> banner and
+<code>.config</code> were <strong>not</strong> read — kernel version is from the module path and names.
+(observed for the header; banner contents <strong>unknown</strong>.)</li>
+</ul>
+<h3 id="loadable-modules-of-interest">Loadable modules of interest</h3>
+<p>Loaded by <code>/etc/init.d/modules</code> from <code>/etc/modules</code>, and on demand by the camera init:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Module(s)</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cg5205.ko</code> (<code>misc/</code>)</td>
+<td>Withings-marked image-sensor/clock-gen driver (loaded first in <code>/etc/modules</code>); CLI <code>cg5205</code>/<code>cg5205_cli</code></td>
+</tr>
+<tr>
+<td><code>rt2x00lib/rt2800lib/rt2x00mmio/rt2800mmio/rt2x00soc/rt2800soc</code> + <code>crc-ccitt</code></td>
+<td>MT7620 Wi-Fi</td>
+</tr>
+<tr>
+<td><code>uvcvideo.ko</code></td>
+<td>USB Video Class — the GC6500 camera presents as UVC (<code>insmod</code> in <code>initcamera</code>)</td>
+</tr>
+<tr>
+<td><code>ehci-platform.ko</code></td>
+<td>USB EHCI host (camera bus)</td>
+</tr>
+<tr>
+<td><code>snd-soc-raptor2</code>, <code>snd-soc-mt7620-i2s</code>, <code>snd-soc-mt7620-raptor2</code></td>
+<td>I2S audio: mic + speaker</td>
+</tr>
+<tr>
+<td><code>max8903_charger</code>, <code>bq27x00_battery</code>, <code>ds2760/2780/2781</code>, w1 <code>*</code></td>
+<td>power / 1-Wire battery gauge</td>
+</tr>
+<tr>
+<td><code>xfrm*</code>, <code>esp6</code>, <code>ah6</code>, <code>af_key</code>, <code>des_generic</code>, <code>authenc*</code></td>
+<td>IPsec/crypto (available, not necessarily used)</td>
+</tr>
+<tr>
+<td><code>hid</code>, <code>hidp</code>, <code>ff-memless</code>, <code>serport</code>, <code>matrix-keymap</code></td>
+<td>input/HID</td>
+</tr>
+</tbody>
+</table></div>
+<p>The crypto/IPsec, SCSI-transport and many battery/1-Wire modules look like a
+superset shipped from the vendor BSP; presence does not imply the feature is wired
+up on this product. (inferred)</p>
+<h2 id="boot-chain-observed">Boot chain (observed)</h2>
+<ol>
+<li><strong>U-Boot 2013.10</strong> (image <code>u-boot_wbp02-17.img</code>, uImage load 0x80080080) brings up
+the MT7620 and NAND and loads the kernel.</li>
+<li>Kernel 3.14.0 mounts the UBIFS rootfs; <code>/sbin/init</code> is BusyBox; <code>/etc/inittab</code>
+runs <code>::sysinit:/etc/init.d/rcS</code>.</li>
+<li><code>rcS</code> mounts <code>proc</code>/<code>sys</code>/tmpfs <code>var</code>,<code>tmp</code>,<code>dev</code>, sets up <code>mdev</code> hotplug, mounts
+the tmpfs config partitions, then calls <code>/etc/init.d/choose_runlevel</code>.</li>
+<li>Services start per <code>/etc/runlevels.conf</code> by priority (runit-style, via <code>sv</code>): early
+<code>userfs</code>→<code>ubootenv</code>→<code>watchdog</code>→<code>mkconf</code>→<code>hostname</code>→<code>prepare_services</code>→<code>syslogd</code>→
+<code>modules</code>→<code>boot_mcu</code>→<code>mcud</code>→<code>wifi</code>→<code>dbus</code>→<code>avahi</code>→<code>sshd</code>/<code>wpa_supplicant</code>→<code>nm</code>→
+<code>updated</code>→<code>sessiond</code>→<code>bluetooth</code>→<code>iapd</code>→<code>withings-bluez-agent</code>→<code>initcamera</code>→<code>mmid</code>→
+<strong><code>homed</code></strong>→<code>homed_watchdog</code>→<code>initalsa</code>→<code>cloud</code>→<code>soundet</code>→<code>statd</code>→<code>xmppd</code>.</li>
+<li><code>::askfirst:-/usr/bin/wlogin</code> offers a console login (Withings login shim).</li>
+</ol>
+<h3 id="mcu-bring-up-observed">MCU bring-up (observed)</h3>
+<p><code>boot_mcu</code> toggles GPIO28/GPIO35 and, if U-Boot env <code>mcu_preinit=1</code>, pulses them to
+reset the STM32 MCU; <code>mcud</code> then talks to it (VOC/temp/humidity/light sensors, RGB
+night light). <code>initcamera</code> disables USB autosuspend, <code>insmod</code>s <code>uvcvideo</code> + the
+audio codecs, and drives GPIO44/GPIO25 high to power the camera/speaker rail.</p>

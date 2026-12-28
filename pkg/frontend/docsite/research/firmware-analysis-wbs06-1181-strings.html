@@ -1,0 +1,199 @@
+<h1 id="notable-strings">Notable strings</h1>
+<p>All offsets are <strong>section-relative</strong> (i.e. relative to the start of <code>sections/&lt;name&gt;.bin</code>), from
+directly re-reading each raw section file (<code>strings -n 6</code> plus explicit Python byte search), not
+from the noisy raw <code>evidence/*/007-list_strings.json</code>/<code>001-inspect_file_strings.json</code> collections
+(those decode many in-code immediate/branch byte sequences as &quot;strings&quot; inside executable
+regions too). Add the section's <code>start</code> from <code>01-container.md</code> to get the whole-file offset.</p>
+<h2 id="applicationbin-start-0x84-in-the-container">application.bin (start <code>0x84</code> in the container)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section offset</th>
+<th>Whole-file offset</th>
+<th>String</th>
+<th>Subsystem doc</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x64984</code></td>
+<td><code>0x64a08</code></td>
+<td><code>LCD_ST7567A</code></td>
+<td><code>08-measurement-display-power.md</code></td>
+</tr>
+<tr>
+<td><code>0x64990</code></td>
+<td><code>0x64a14</code></td>
+<td><code>LCD_UC1601</code></td>
+<td><code>08-measurement-display-power.md</code></td>
+</tr>
+<tr>
+<td><code>0x6527d</code></td>
+<td><code>0x65301</code></td>
+<td><code>WPP_CMD_ACCOUNT_SECRET_SET</code></td>
+<td><code>07-bluetooth-wpp.md</code></td>
+</tr>
+<tr>
+<td><code>0x679ce</code></td>
+<td><code>0x67a52</code></td>
+<td><code>[verify_cert] rootca only CA</code></td>
+<td><code>06-tls.md</code></td>
+</tr>
+<tr>
+<td><code>0x6bdf1</code></td>
+<td><code>0x6be75</code></td>
+<td><code>muscle</code> (single, isolated hit — see <code>08-measurement-display-power.md</code>)</td>
+<td><code>08-measurement-display-power.md</code></td>
+</tr>
+<tr>
+<td><code>0x6c1f6</code></td>
+<td><code>0x6c27a</code></td>
+<td><code>CALIBRATION</code></td>
+<td><code>08-measurement-display-power.md</code></td>
+</tr>
+<tr>
+<td><code>0x6c23f</code></td>
+<td><code>0x6c2c3</code></td>
+<td><code>CALIB 100 TM</code></td>
+<td><code>08-measurement-display-power.md</code></td>
+</tr>
+<tr>
+<td><code>0x6c45b</code></td>
+<td><code>0x6c4df</code></td>
+<td><code>shell&gt;</code></td>
+<td><code>03-architecture.md</code>, <code>08-measurement-display-power.md</code></td>
+</tr>
+<tr>
+<td><code>0x6cbb2</code></td>
+<td><code>0x6cc36</code></td>
+<td><code>weight_kg[%d]=</code></td>
+<td><code>08-measurement-display-power.md</code></td>
+</tr>
+<tr>
+<td><code>0x6ceb8</code></td>
+<td><code>0x6cf3c</code></td>
+<td><code>go in VLLS standby mode for X seconds : ...</code></td>
+<td><code>08-measurement-display-power.md</code> (NXP Kinetis power-mode name clue)</td>
+</tr>
+<tr>
+<td><code>0x70706</code></td>
+<td><code>0x7078a</code></td>
+<td><code>ws.withings.net</code></td>
+<td><code>05-network-protocol.md</code></td>
+</tr>
+<tr>
+<td><code>0x70ab3</code></td>
+<td><code>0x70b37</code></td>
+<td><code>[WS] __WsLib_Once</code></td>
+<td><code>05-network-protocol.md</code> (login/&quot;once&quot; hash)</td>
+</tr>
+<tr>
+<td><code>0x70b0d</code></td>
+<td><code>0x70b91</code></td>
+<td><code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=300&amp;wstarget=1&amp;enrich=t&amp;trademark=%d&amp;network=1</code></td>
+<td><code>05-network-protocol.md</code></td>
+</tr>
+<tr>
+<td><code>0x7248c</code></td>
+<td><code>0x72510</code></td>
+<td><code>TLS 1.3, client CertificateVerify</code></td>
+<td><code>06-tls.md</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Additional strings referenced by multiple docs, each already quoted with surrounding context
+there, are not re-tabulated here to avoid duplication: the full <code>WPP_CMD_*</code> set
+(<code>07-bluetooth-wpp.md</code>), the <code>action=</code>/<code>[WS]</code>/<code>HTTPS_CLIENT</code> set (<code>05-network-protocol.md</code>), the
+bootloader/update strings reused from the application side (<code>CHUNKED_UPDATE</code>, <code>FLASH FIRMWARE</code>,
+<code>04-boot-and-update.md</code>), and the shell help-text command list (<code>03-architecture.md</code>,
+<code>08-measurement-display-power.md</code>).</p>
+<p><strong>Absent compared to <code>wbs04_2231_stock</code></strong> (checked verbatim, not found): <code>fat_mass=%d, muscle_mass=%d, bone_mass=%d, hydration=%d, sum=%d, weight=%d</code> and the <code>calc &lt;sex&gt; &lt;mod_z&gt; &lt;weight&gt; &lt;size&gt; &lt;age&gt; &lt;mode&gt; &lt;version&gt;</code> shell command — see <code>03-architecture.md</code> and
+<code>08-measurement-display-power.md</code> for the &quot;weight-only model&quot; interpretation.</p>
+<p>Build stamp: <code>&quot;2021-09-24 10:47:31+02:00 on gcolin-laptop&quot;</code> — application build timestamp and
+builder host name (a developer's laptop name, left in by the compiler/build script; not a secret,
+recorded here only as a dating clue, matching firmware version 1181). Note this is the same build
+host, and nearly the same timestamp, as <code>wbs04_2231_stock</code>'s application build stamp
+(<code>&quot;2021-09-24 10:43:02+02:00 on gcolin-laptop&quot;</code>, 4 minutes 29 seconds earlier) — strong evidence
+both firmwares were built back-to-back from the same source tree in one release/build session.</p>
+<h2 id="wifibin-start-0x757b4--byte-identical-to-wbs04-2231-stockwifibin">wifi.bin (start <code>0x757b4</code>) — byte-identical to <code>wbs04_2231_stock/wifi.bin</code></h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section offset</th>
+<th>Whole-file offset</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x58c52</code></td>
+<td><code>0xce406</code></td>
+<td><code>43430a1-roml/sdio-g-pool-p2p-idsup-idauth-pno-pktfilter-keepalive-aoe-lpc-swdiv-srfast-fuart</code></td>
+</tr>
+<tr>
+<td><code>0x58caf</code></td>
+<td><code>0xce463</code></td>
+<td><code>Version: 7.45.45.17 CRC: 7fde6310 Date: Sun 2016-06-19 22:42:14 PDT Ucode Ver: 1043.2079 FWID: 01-f3ac5915</code></td>
+</tr>
+<tr>
+<td><code>0x49565</code></td>
+<td><code>0xbed19</code></td>
+<td><code>GSPI Dword Mode enabled</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>See <code>09-wifi-bluetooth-coprocessors.md</code> for interpretation; the rest of this section's visible
+strings are Broadcom driver IOVar names shared with the application's own Wi-Fi strings
+(<code>05-network-protocol.md</code>) and are not re-listed.</p>
+<h2 id="bluetoothbin-start-0xce4d4--byte-identical-to-wbs04-2231-stockbluetoothbin">bluetooth.bin (start <code>0xce4d4</code>) — byte-identical to <code>wbs04_2231_stock/bluetooth.bin</code></h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section offset</th>
+<th>Whole-file offset</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x62</code></td>
+<td><code>0xce536</code></td>
+<td><code>0BCM4343A1 UART 26 MHz Withings WSM02 BT4.2-0119</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>This is essentially the only plaintext string in the section (see
+<code>09-wifi-bluetooth-coprocessors.md</code>). Note the <code>WSM02</code> board id names a different Withings scale
+model (WS-50) — this blob is a shared/vendored artifact, not WBS06-specific.</p>
+<h2 id="bootloaderbin-start-0xd7090">bootloader.bin (start <code>0xd7090</code>)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section offset</th>
+<th>Whole-file offset</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x29b0</code></td>
+<td><code>0xd9a40</code></td>
+<td><code>BOOTHELLO</code></td>
+</tr>
+<tr>
+<td><code>0x29d8</code></td>
+<td><code>0xd9a68</code></td>
+<td><code>[Withings] Bootloader version : %d</code></td>
+</tr>
+<tr>
+<td><code>0x29fc</code></td>
+<td><code>0xd9a8c</code></td>
+<td><code>[Withings] Compile info : 2018-11-27 17:51:39+01:00 on laptop-GCO</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The states <code>DEFAULT_BOOT</code>, <code>NORMAL_BOOT</code>, <code>GOLD_BOOT</code>, <code>UPDATE_BOOT_1</code>, <code>UPDATE_BOOT_2</code> and their
+banner/error strings (<code>&quot;GOLD BOOT - Erasing internal flash&quot;</code>, <code>&quot;UPDATE BOOT - CRC failed&quot;</code>, …) are
+already quoted in full in <code>04-boot-and-update.md</code> and not re-tabulated here. This bootloader's
+build (<code>2018-11-27 17:51:39+01:00</code>) is 20 minutes after <code>wbs04_2231_stock</code>'s bootloader build
+(<code>2018-11-27 17:31:50+01:00</code>), same build host (<code>laptop-GCO</code>) — same release batch.</p>

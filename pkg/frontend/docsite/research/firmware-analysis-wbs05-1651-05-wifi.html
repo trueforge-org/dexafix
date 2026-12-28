@@ -1,0 +1,62 @@
+<h1 id="wi-fi--wbs05-1651-stock">Wi-Fi — <code>wbs05_1651_stock</code></h1>
+<p>Scope: the <code>application</code> section's WICED/WWD-driven Wi-Fi stack and the companion <code>wifi.bin</code>
+radio-side section. See <code>03-architecture.md</code> for the RTOS/middleware attribution.</p>
+<h2 id="the-wifibin-section-is-radio-processor-firmware-not-mcu-code-the-application-calls-directly">The <code>wifi.bin</code> section is radio-processor firmware, not MCU code the application calls directly</h2>
+<p><code>wifi.bin</code> (section 2, <code>0x7adac</code>–<code>0xd3ac9</code> in the container, size <code>363805</code>) is decompiled
+(<code>1412</code> functions, entry <code>0x2084</code>, base <code>0x0</code> — see <code>evidence/sections.json</code> and
+<code>decompiled/wifi/</code>), and it <strong>is</strong> ARM/Thumb code, unlike <code>bluetooth.bin</code>. <strong>Inferred</strong>: this is
+firmware for the BCM43438 combo chip's own Wi-Fi-side processor core (loaded onto the radio chip
+over its control bus, not mapped into the application MCU's own address space at <code>0x4000</code>/<code>0x0</code>
+alongside <code>application.bin</code>), consistent with how WICED platforms for this chip family work. This
+was <strong>not independently confirmed</strong> by tracing a load/transfer routine in <code>application.bin</code>; it
+rests on (a) <code>wifi.bin</code> and <code>bluetooth.bin</code> being the same two &quot;radio&quot; container records
+(<code>kind 0x100002</code>/<code>0x100003</code>) sitting between <code>application</code> and <code>bootloader</code>, (b) <code>bluetooth.bin</code>'s
+contents being unambiguous Broadcom BT config/firmware data, and (c) this image being byte-
+identical, for both radio sections, to the same two sections already catalogued for <code>wbs04</code> —
+i.e. these are a shared radio-firmware payload reused across Withings scale models, not
+model-specific application logic.</p>
+<p><code>wifi.bin</code>'s own strings (<code>strings -n 6</code>) include Broadcom-authored build banners:</p>
+<pre><code>Broadcom-0.0
+RTE (%s-%s%s%s) %s on BCM%s r%d @ %d.%d/%d.%d/%d.%dMHz
+%s: Broadcom SDPCMD CDC driver
+wl%d: Broadcom BCM%s 802.11 Wireless Controller %s
+</code></pre>
+<p><code>SDPCMD CDC driver</code> names Broadcom's SDPCM-over-CDC control protocol, the standard
+host-to-chip control channel for this chip family (bus is most likely SDIO, the common choice
+for BCM4343x combo parts; not independently confirmed here). No AT-command console strings were
+found in <code>wifi.bin</code> (checked and empty) — control is via the SDPCM binary protocol, not a text
+command line, on this chip.</p>
+<h2 id="application-side-wi-fi-driver-glue-applicationbin">Application-side Wi-Fi driver glue (<code>application.bin</code>)</h2>
+<p>Observed strings (<code>strings -n 6 application.bin</code>), grouped by role:</p>
+<ul>
+<li><strong>WWD (WICED Wi-Fi Driver) thread lifecycle</strong>: <code>Could not initialize WWD thread</code>,
+<code>Could not initialize WWD thread semaphore</code>, <code>Could not start WWD thread</code>,
+<code>[WWD] join: wiced_res=%d, wifim_res=%d</code>, <code>[DHD_RTOS] ERROR BT FW KO</code> (the last string's
+<code>DHD_RTOS</code> prefix — &quot;Dongle Host Driver&quot; — is Broadcom's own name for this host-side driver
+layer, reused verbatim).</li>
+<li><strong>STA/AP connection control</strong>: <code>connect [ssid] [key] [&lt;ip&gt; &lt;mask&gt; &lt;gw&gt; &lt;dns&gt;]</code> console-style
+command (likely a developer shell command registered with the UART console — see
+<code>11-uart-console.md</code>), <code>Error: Soft AP or Wi-Fi Direct group owner already up</code>,
+security-mode table strings <code>wpa1 aes</code> / <code>wpa1 tkip aes</code> / <code>wpa2 aes</code> / <code>wpa2 tkip aes</code>,
+<code>Error: WPA security key length must be between 8 and 64</code>.</li>
+<li><strong>DHCP server</strong> (for the scale's own setup access-point mode): <code>DHCP Server started</code>,
+<code>dns server out of array</code>, <code>[DHCPD] create thread error %d</code>, <code>[DHCPD] thread exit</code>.</li>
+<li><strong>lwIP glue</strong>: <code>lwip_bind: invalid address</code>, <code>lwip_connect: invalid address</code>,
+<code>lwip_netconn_do_writemore: invalid length!</code>, <code>lwip_recvfrom_udp_raw: invalid arguments</code>,
+<code>lwip_sendto: invalid address</code>, <code>tcpip_thread</code>, <code>failed to create tcpip_thread mbox</code>,
+<code>TCPIP thread already launched</code>, <code>tcpip_thread: invalid message</code>.</li>
+<li><strong>HTTP client/server over this Wi-Fi link</strong>: see <code>07-cloud-protocol.md</code> and <code>08-tls.md</code> — the
+scale both serves local HTTP (<code>[HTTPD]</code>, almost certainly for in-app/local setup, e.g. serving
+the captive-portal/setup flow while in AP mode) and makes outbound HTTPS calls to Withings'
+cloud (<code>[HTTPS_CLIENT]</code>).</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Which physical bus connects the application MCU to the BCM43438 chip (SDIO vs. SPI) was not
+confirmed from strings alone; <code>SDPCMD CDC driver</code> names the protocol layer, not the bus.</li>
+<li>No function in <code>decompiled/application/</code> or <code>decompiled/wifi/</code> was individually traced to
+confirm the radio-firmware download/flash path (how <code>wifi.bin</code>'s bytes actually reach the
+BCM43438 chip at boot) — this remains <strong>unknown</strong>/inferred from naming conventions only.</li>
+<li>Whether this exact Wi-Fi radio firmware build differs at all from <code>wbs04</code>'s copy beyond being
+byte-identical was not investigated further (it is identical, so there is nothing to diff).</li>
+</ul>

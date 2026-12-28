@@ -1,0 +1,249 @@
+<h1 id="container-format--wbs05s-171-stockbin">Container format — <code>wbs05s_171_stock.bin</code></h1>
+<p>Status: <strong>observed</strong>, cross-checked against DexaFix's own parser and the live
+tool. File: <code>firmware-files/wbs05s_171_stock.bin</code>, 983,600 bytes
+(<code>0xF0230</code>), SHA-256
+<code>70cba1120995f65ff2d2efb7a7b2aae397b759632fd16ec666403a1de917df2a</code>.</p>
+<h2 id="container-kind">Container kind</h2>
+<p><strong>Observed</strong>: byte 0 is <code>01 00 60 00</code> little-endian = <code>0x00600001</code>, matching
+the &quot;tagged-section&quot; container magic the brief names and the constant DexaFix
+checks in <code>pkg/yow/patch/wbs05s.go</code> (<code>inspectWBS05S</code>, which itself mirrors
+<code>bridge/src/yow_bridge/firmware/__init__.py#inspect_wbs05s</code>, per its
+<code>yow:mirror</code> tag).</p>
+<p><strong>Cross-check against DexaFix (observed, live run)</strong>:</p>
+<pre><code class="language-console">$ go run ./tools/yowfirmware inspect --model WBS05S firmware-files/wbs05s_171_stock.bin
+{
+  &quot;model&quot;: &quot;WBS05S&quot;,
+  &quot;version&quot;: 171,
+  &quot;size&quot;: 983600,
+  &quot;sha256&quot;: &quot;70cba1120995f65ff2d2efb7a7b2aae397b759632fd16ec666403a1de917df2a&quot;,
+  &quot;bootloader&quot;: 8,
+  &quot;classification&quot;: &quot;known_stock&quot;
+}
+</code></pre>
+<p><code>tools/yowfirmware</code> (<code>cmd: inspect --model M FILE</code>, <code>tools/yowfirmware/main.go</code>)
+accepted the file for <code>--model WBS05S</code> directly — the brief's worry that the
+tool &quot;may not accept <code>--model WBS05S</code>&quot; did not materialize; <code>WBS05S</code> is a
+first-class case in <code>patch.Checker.Inspect</code> (<code>pkg/yow/patch/inspect.go</code>).
+<code>classification: known_stock</code> means the whole-file SHA-256
+(<code>70cba112…7df2a</code>) equals <code>pinWBS05S.Stock.SHA256</code> in
+<code>pkg/yow/profile/firmware.go</code>, i.e. this is byte-for-byte the pinned stock
+v171 release DexaFix already knows about (the same pin also records its
+origin, <code>http://cdnfw.withings.net/wbs05s/wbs05s_171_jm1oTs.bin</code>).</p>
+<h2 id="header-offsets-0x000x67-104-bytes">Header (offsets <code>0x00</code>–<code>0x67</code>, 104 bytes)</h2>
+<p>Parsed by hand from the raw bytes and against <code>inspectWBS05S</code>'s logic
+(<code>for offset := 0x04; offset+4 &lt;= 0x64; …</code>, 20-byte section records, one
+16-byte end-marker record, then a CRC word at <code>0x64</code>):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Bytes (LE)</th>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x00</code></td>
+<td><code>01 00 60 00</code></td>
+<td>magic / container kind</td>
+<td><code>0x00600001</code></td>
+</tr>
+<tr>
+<td><code>0x04</code>–<code>0x17</code> (20 B)</td>
+<td>—</td>
+<td>section record: <strong>app</strong></td>
+<td>tag <code>0x100001</code>, start <code>0x68</code>, size <code>481728</code> (<code>0x759C0</code>), CRC32 <code>0x7a5357bf</code>, detail (version) <code>171</code></td>
+</tr>
+<tr>
+<td><code>0x18</code>–<code>0x2b</code> (20 B)</td>
+<td>—</td>
+<td>section record: <strong>bl</strong> (bootloader)</td>
+<td>tag <code>0x100004</code>, start <code>0x75a28</code>, size <code>16384</code> (<code>0x4000</code>), CRC32 <code>0x44830a96</code>, detail (version) <code>8</code></td>
+</tr>
+<tr>
+<td><code>0x2c</code>–<code>0x3b</code> (16 B)</td>
+<td><code>0a 00 0c 00 f0 01 0f 00 40 00 00 00 01 00 00 00</code></td>
+<td><strong>end marker</strong> (tag <code>0x000C000A</code>)</td>
+<td><code>end</code> field = <code>0xf01f0</code></td>
+</tr>
+<tr>
+<td><code>0x3c</code>–<code>0x4f</code> (20 B)</td>
+<td>—</td>
+<td>section record: <strong>wifi</strong></td>
+<td>tag <code>0x10000D</code>, start <code>0x79a28</code>, size <code>437396</code> (<code>0x6ad14</code>), CRC32 <code>0x2abeec19</code>, detail (version) <code>0</code></td>
+</tr>
+<tr>
+<td><code>0x50</code>–<code>0x63</code> (20 B)</td>
+<td>—</td>
+<td>section record: <strong>bt</strong> (Bluetooth radio firmware)</td>
+<td>tag <code>0x10000E</code>, start <code>0xe46bc</code>, size <code>47924</code> (<code>0xbb34</code>), CRC32 <code>0x90ff630a</code>, detail (version) <code>0</code></td>
+</tr>
+<tr>
+<td><code>0x64</code>–<code>0x67</code></td>
+<td><code>8f 61 b5 ac</code></td>
+<td>header CRC</td>
+<td><code>0xacb5618f</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The four section records are not laid out in container order (<code>app</code>, <code>bl</code>,
+<code>end</code>, <code>wifi</code>, <code>bt</code>): the <code>app</code> and <code>bl</code> records come first, then the end
+marker sits in the middle, then <code>wifi</code> and <code>bt</code>. The payload order on disk is
+still <code>app → bl → wifi → bt → trailer</code>, matching the <code>start</code> offsets, not the
+order of the 20-byte records in the header. <code>evidence/sections.json</code>
+(produced centrally) lists the same four sections with the same <code>start</code>,
+<code>size</code>, <code>crc32</code>, <code>version</code> and SHA-256 values — the central Ghidra run's
+section map and this header-level parse agree exactly.</p>
+<p><strong>Header CRC (observed)</strong>: <code>inspectWBS05S</code> checks
+<code>u32(data,0x64) == crc(data[:0x64])</code> where <code>crc</code> is
+<code>crc32.ChecksumIEEE</code> (standard CRC-32/IEEE 802.3, <code>pkg/yow/patch/patch.go:118</code>).
+Recomputing CRC-32/IEEE over bytes <code>0x00</code>–<code>0x63</code> of the real file reproduces
+<code>0xacb5618f</code>, the value stored at <code>0x64</code>. So the &quot;header CRC&quot; is a plain
+whole-range CRC-32 over the 100 bytes that precede it, not a padded or
+partial-block scheme.</p>
+<h2 id="section-payloads-and-their-crcs-observed">Section payloads and their CRCs (observed)</h2>
+<p>Every section's own CRC field is likewise a <strong>plain CRC-32/IEEE over the
+exact <code>[start, start+size)</code> byte range</strong>, with no padding needed to make it
+match — this matches <code>crc_matches_with_padding_bytes: [0]</code> for all four
+sections in <code>evidence/sections.json</code>, and matches <code>inspectWBS05S</code>'s own
+check, <code>crc(data[start:start+size]) != s.crc</code>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>File range</th>
+<th>Size</th>
+<th>Load base (ISA)</th>
+<th>CRC-32/IEEE</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>app</code></td>
+<td><code>0x68</code>–<code>0x75a27</code></td>
+<td>481,728 B</td>
+<td><code>0x8004000</code> (armv7e-m, observed from <code>assumed_base</code>/<code>assumed_variant</code> in <code>evidence/sections.json</code>; confirmed against the vector table, see <code>02-memory-and-boot.md</code>)</td>
+<td><code>0x7a5357bf</code></td>
+</tr>
+<tr>
+<td><code>bl</code></td>
+<td><code>0x75a28</code>–<code>0x79a27</code></td>
+<td>16,384 B</td>
+<td><code>0x8000000</code> (armv7e-m)</td>
+<td><code>0x44830a96</code></td>
+</tr>
+<tr>
+<td><code>wifi</code></td>
+<td><code>0x79a28</code>–<code>0xe46bb</code></td>
+<td>437,396 B</td>
+<td><code>0x0</code> (armv7-m, per tool; see <code>02-memory-and-boot.md</code> for why this base/ISA call is doubtful)</td>
+<td><code>0x2abeec19</code></td>
+</tr>
+<tr>
+<td><code>bt</code></td>
+<td><code>0xe46bc</code>–<code>0xf01ef</code></td>
+<td>47,924 B</td>
+<td>n/a — vendor Bluetooth radio config/patch blob, no vector table (see below)</td>
+<td><code>0x90ff630a</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Every one of these ranges reproduces its header CRC exactly against the raw
+file bytes (hand-recomputed, not just taken from <code>sections.json</code>).</p>
+<h2 id="application-identity-checks-observed">Application identity checks (observed)</h2>
+<p><code>inspectWBS05S</code> additionally requires, inside the <code>app</code> section itself:</p>
+<ul>
+<li><code>app.start == 0x68</code> — <strong>true</strong>.</li>
+<li>the word at <code>0x10</code> (the app record's CRC field) equals the word at <code>0x68</code>
+(app payload start) — <strong>both are <code>0x7a5357bf</code></strong>, i.e. the app's CRC is
+also mirrored as literally the first word of the app payload.</li>
+<li>the word at <code>app.start</code> (<code>0x68</code>) equals the recipe's expected initial stack
+pointer — <strong><code>0x20030000</code></strong>, same value the centrally-produced vector table
+(<code>evidence/application/003-inspect_firmware_vector_table.json</code>) reports as
+<code>initial_stack_pointer</code>.</li>
+<li>the word at <code>app.start+4</code> (<code>0x6c</code>) is odd (Thumb bit set) — <strong><code>0x0801010d</code></strong>,
+odd as required; stripped of the Thumb bit this is <code>0x801010c</code>, exactly the
+<code>reset_code_address</code> the vector-table tool independently derived.</li>
+<li>the last word of the app payload (<code>app.start+app.size-4</code>) equals the
+section's <code>detail</code>/version field — <strong>both are <code>0xab</code> = 171</strong>, i.e. the
+application payload's own trailing word restates its version number.</li>
+</ul>
+<p>All five checks pass byte-for-byte on this file, which is exactly why the
+live <code>inspect</code> run above classified it <code>known_stock</code> rather than erroring.</p>
+<h2 id="end-marker-and-trailing-hash-observed">End marker and trailing hash (observed)</h2>
+<p>The end-marker record's <code>end</code> field (<code>0xf01f0</code>) equals <code>bt.start + bt.size</code>
+(<code>0xe46bc + 0xbb34 = 0xf01f0</code>), as <code>inspectWBS05S</code> requires
+(<code>bt.start+bt.size != end</code> is rejected). From <code>end</code> to <code>end+64</code>
+(<code>0xf01f0</code>–<code>0xf0230</code>) sits a 64-byte trailing value DexaFix's comment
+describes as &quot;a trailing hash that is not the vendor's&quot; — i.e. not literally
+the SHA-256 the inspector itself reports for the whole file, but a
+vendor-computed value DexaFix does not try to recompute or verify, only
+bound (<code>end+64 &gt; n</code> is the only check). Per the &quot;never record a secret's
+value&quot; rule, and because this is unverified vendor material rather than a
+confirmed DexaFix-meaningful secret: <strong>offset <code>0xf01f0</code>, size 64 bytes,
+SHA-256 of those 64 bytes is
+<code>15ff2cb2efef83b566118f20e28c65d102d32f4b5dd15ab48c0147949ce322e1</code></strong> — kind
+and hash only, not reproduced here. <em>Unknown</em>: what hash/MAC algorithm or key
+produced it; DexaFix's own code does not interpret it either.</p>
+<h2 id="every-byte-accounted-for-observed">Every byte accounted for (observed)</h2>
+<pre><code>0x00000 – 0x00067  (104 B)  header (magic, 2 section records, end marker, 2 section records, header CRC)
+0x00068 – 0x75a27  (481728 B) app section payload   (== app.start, app.size)
+0x75a28 – 0x79a27  (16384 B)  bl section payload     (== bl.start, bl.size)
+0x79a28 – 0xe46bb  (437396 B) wifi section payload   (== wifi.start, wifi.size)
+0xe46bc – 0xf01ef  (47924 B)  bt section payload     (== bt.start, bt.size)
+0xf01f0 – 0xf022f  (64 B)     trailing hash
+                              ───────────────
+                              0xf0230 = 983600 B = exact file size
+</code></pre>
+<p><code>end + 64 == 983600</code> exactly, with <strong>zero bytes unaccounted for</strong> and no
+padding anywhere in the container (every section's <code>start</code> immediately
+follows the previous section's end; the header itself is immediately
+followed by <code>app.start = 0x68</code>). This matches
+<code>crc_matches_with_padding_bytes: [0]</code> for every section in
+<code>evidence/sections.json</code>: no section needed extra padding bytes folded into
+its CRC window because the CRC window is exactly <code>[start, start+size)</code> with
+no gaps either side.</p>
+<h2 id="section-roles-confirming-the-provisional-names">Section roles (confirming the provisional names)</h2>
+<p>The tag values resolve through <code>inspectWBS05S</code>'s own table
+(<code>names := map[uint32]string{0x100001: &quot;app&quot;, 0x100004: &quot;bl&quot;, 0x10000D: &quot;wifi&quot;, 0x10000E: &quot;bt&quot;}</code>),
+so the mapping from tag to role is <strong>observed from DexaFix's source</strong>, not
+guessed:</p>
+<ul>
+<li><code>0x100001</code> → <strong><code>application</code></strong> (the brief's provisional name matches; tag
+<code>app</code>). Confirmed independently by its vector table, reset address and
+stack pointer (see <code>02-memory-and-boot.md</code>), and by application-level
+strings (Withings cloud protocol, WICED Wi-Fi host driver, screen/UI code —
+see <code>04</code>–<code>09</code>).</li>
+<li><code>0x100004</code> → <strong><code>bootloader</code></strong>. Confirmed by strings <code>[BL] …</code>, <code>[FW] …</code>,
+<code>BOOTHELLO</code>, <code>[Withings] Bootloader version : %d</code> at
+<code>evidence/bootloader/…</code>, and by its own vector table/reset address.</li>
+<li><code>0x10000D</code> → <strong><code>wifi</code></strong>. The carved blob's strings identify it precisely as
+Broadcom/Cypress <strong>BCM43430A1</strong> combo-chip firmware (<code>'wl%d: Broadcom BCM%s 802.11 Wireless Controller %s (%s)\n'</code>,
+<code>'43430a1-roml/sdio-g-pool-…Version: 7.45.96_TOB … FWID: 01-cb831533'</code>) —
+i.e. this is firmware <em>for the separate Wi-Fi radio chip</em>, not STM32 code
+for the main MCU, which is why its <code>assumed_base</code>/<code>assumed_variant</code>
+(<code>0x0</code>, armv7-m) in <code>evidence/sections.json</code> look unlike the other two ARM
+sections (see <code>02-memory-and-boot.md</code>).</li>
+<li><code>0x10000E</code> → <strong><code>bluetooth</code></strong>. Confirmed as a radio firmware/config blob,
+not STM32 code: strings <code>BRCMcfgS</code>, <code>BRCMcfgD</code>,
+<code>'4BCM43436S 26MHz Withings BT5.2 [Version: 1018.1043]'</code> identify it as a
+Broadcom <strong>BCM43436S</strong> Bluetooth controller config/patch blob (a <code>.hcd</code>
+&quot;BRCM&quot; config structure). This is the brief's expected &quot;data/radio blob&quot;
+exception: it has no <code>decompiled/bluetooth/</code> directory and no
+Ghidra-recognised functions, and its architecture-candidate scan
+(<code>evidence/bluetooth/002-inspect_firmware_architecture_candidates.json</code>)
+only finds a low-confidence Thumb instruction-signature census over the
+whole blob that the tool itself flags as insufficient to establish an
+ARM M-profile image (<code>raw_binary_support.admitted_today: false</code>) — i.e.
+it is not a directly-executable Cortex-M image by itself.</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li><em>Unknown</em>: the exact algorithm/key behind the 64-byte trailing value at
+<code>0xf01f0</code>. DexaFix's own inspector does not interpret it either, beyond
+bounds-checking its placement.</li>
+<li><em>Unknown</em>: why the header's two section records that are <strong>not</strong> adjacent
+to their end-marker neighbour in header order (<code>app</code>, <code>bl</code>, <em>end</em>, <code>wifi</code>,
+<code>bt</code>) were laid out that way — cosmetic only, with no effect on parsing.</li>
+</ul>

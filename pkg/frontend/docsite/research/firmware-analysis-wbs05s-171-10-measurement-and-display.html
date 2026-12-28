@@ -1,0 +1,103 @@
+<h1 id="measurement-and-display">Measurement and display</h1>
+<p>Status: <strong>inferred from strings</strong> (same coverage gap — these strings sit at
+<code>0x8064*</code>, <code>0x806a*</code>–<code>0x806c*</code>, above the <code>0x805e100</code> boundary from
+<code>02-memory-and-boot.md</code>).</p>
+<h2 id="weight-detection-and-impedance-measurement">Weight detection and impedance measurement</h2>
+<ul>
+<li><code>&quot;\n\n DETECT WEIGHT \n\n&quot;</code> (<code>0x8064d9a</code>) and a dedicated <code>detect_weight</code>
+task (<code>0x8068279</code>), plus a <code>bridge_weight</code>/<code>&quot;Bridge weight&quot;</code>
+concept (<code>0x80682e4</code>, <code>0x8064f45</code>) — <strong>inferred</strong>: &quot;bridge weight&quot; is a
+stabilised/averaged weight value bridging between the load-cell ADC
+reading and the rest of the measurement pipeline, not confirmed by code.</li>
+<li>Bioimpedance measurement is called &quot;<strong>impe</strong>&quot; throughout:
+<code>&quot;do_impe SUCCESS : z_OK = 1\n&quot;</code> / <code>&quot;do_impe FAILED : z_OK = 0\n&quot;</code>
+(<code>0x8064d63</code>, <code>0x8064d7f</code> — <code>z_OK</code> is <strong>inferred</strong> to mean &quot;impedance Z
+measurement OK&quot;), <code>&quot;[WAKEUP] Imped not successful ... abording imped computation\n&quot;</code> (<code>0x8064a78</code>).</li>
+<li>Multi-user handling at measurement time: <code>&quot;[WAKEUP] Multiple users (%d) for measure ... Aborting imped computation\n&quot;</code> (<code>0x8064ab6</code>) and
+<code>&quot;_handle_weight Take before sudo/hr wakeup_continue\n&quot;</code> (<code>0x8064e98</code>,
+<code>sudo/hr</code> <strong>inferred</strong> as a logging abbreviation, possibly &quot;step up, do
+heart-rate&quot; or similar — not confirmed) together are the only
+user-disambiguation-at-measurement-time evidence found; no
+dedicated &quot;user recognition&quot; algorithm name (e.g. a gait/footstep
+signature) was found in strings, so that function is <strong>not documented as
+its own subsystem</strong> here, per <code>03-architecture.md</code>.</li>
+<li>Derived body-composition fields are logged together in one line that
+matches DexaFix's own domain model almost field-for-field (<code>AGENTS.md</code>'s
+body-composition section: fat-free mass, fat mass, bone, water are all
+Withings-calculated outputs, not raw measurements) —
+<code>&quot;fat_mass=%d, muscle_mass=%d, bone_mass=%d, water_mass=%d, sum=%d, weight=%d\n&quot;</code> (<code>0x8064a2b</code>). <strong>Observed</strong>: the firmware computes and logs
+these four composition fields plus a <code>sum</code> (<strong>inferred</strong>: a
+consistency-check sum, comparing fat+muscle+bone+water against total
+weight) itself, on-device, before anything is sent to the cloud (the
+<code>action=batchstore</code>/upload path in <code>08-withings-cloud-protocol.md</code> is
+presumably how these later reach the server, though that hand-off was
+not traced).</li>
+<li><code>&quot;[WEIGHT] Choosing between:&quot;</code> (<code>0x8065091</code>) and
+<code>&quot;weight_choice_delay=%d\n&quot;</code> (<code>0x80650e0</code>) suggest the device takes
+multiple weight candidates and picks one after a configurable delay
+(<strong>inferred</strong>: likely a stability/settling check), not confirmed further.</li>
+</ul>
+<h2 id="factory-self-test-menu-observed--a-developermanufacturing-shell-command">Factory self-test menu (observed — a developer/manufacturing shell command)</h2>
+<pre><code>factory_mode
+	Get current mode
+factory_mode &lt;mode&gt;
+	Set mode
+	&lt;mode&gt;:
+		0: not in factory mode
+		1: full weight verif
+		2: emc
+		3: functionnal test
+		4: force impe + hr
+		5: battery charger
+		7: corner weight verif
+		10: impedence verif
+		11: emc ecg in loop
+</code></pre>
+<p>(<code>0x806a965</code>) — mode 4 (&quot;force impe + hr&quot;) and mode 11 (&quot;emc ecg in loop&quot;)
+both confirm this hardware platform measures <strong>heart rate</strong> and has an
+<strong>ECG</strong>-capable test path in factory mode, even though this is the WBS05S
+(&quot;Body+&quot;) model, not the WBS13 model AGENTS.md documents as the one with
+full ECG-series support — <strong>inferred</strong>: this strongly suggests a shared
+hardware/firmware codebase across Withings scale SKUs (reinforced by the
+<code>wbs04_screen</code>-prefixed function/log names found throughout — see below),
+with per-model feature gating happening elsewhere (likely a build-time or
+DbLib-stored model/feature flag), not confirmed by code in this pass.
+Corner/weight-verification sub-paths (<code>[WEIGHTCORNER] Factory verif mode</code>,
+<code>[WEIGHTCORNER] wverif not found</code>, <code>[WEIGHTCORNER] Del and Create IE factory weight verif</code>, …) persist a factory calibration record (&quot;IE factory
+weight verif&quot;, <strong>inferred</strong> to be another DbLib item, by the &quot;IE&quot; naming
+convention matching <code>DBLIB_IE_*</code>) that a technician can keep, delete or
+recreate.</p>
+<h2 id="display--screens">Display / screens</h2>
+<ul>
+<li>Generic display lifecycle: <code>&quot;NO DISPLAY\n&quot;</code> (<code>0x8064942</code>),
+<code>&quot;DISP_FORCE_UPDATE&quot;</code> (<code>0x8064fbf</code>).</li>
+<li>A <code>screen emb_id=%d</code> concept (<code>0x8064b3b</code>) selects/identifies which
+screen is shown; screen outcomes are logged per feature:
+<code>[SCREEN] res_z OK/KO</code> (impedance-derived result ready or not),
+<code>[SCREEN] WEATHER</code>, <code>[SCREEN] forecast_KO</code>, <code>[SCREEN] AIRQUALITY</code>,
+<code>[SCREEN] STEPS</code> / <code>step_OK</code> / <code>step_KO</code>, <code>[SCREEN] TREND</code> /
+<code>weighttrend != 0</code>, <code>[SCREEN] BMI %d, %d, %d</code> / <code>res_bmi OK</code> / <code>KO</code>,
+<code>[SCREEN] UNKNOWN</code>, <code>[SCREEN] END</code>.</li>
+<li>Every function-name-shaped string for the screen state machine is
+prefixed <code>wbs04_screen</code>, e.g. <code>&quot;wbs04_screen Take before impe screen_continue\n&quot;</code> (<code>0x8064c73</code>), <code>&quot;wbs04_screen_thread Give end wakeup_continue\n&quot;</code> (<code>0x8064d1f</code>) — <strong>observed</strong>: this WBS05S image's own
+internal naming still calls its screen module &quot;wbs04&quot;, i.e. this code
+was carried over from (or shares a source tree with) the WBS04 model
+rather than being renamed for WBS05S. A dedicated animation task exists,
+<code>&quot;[SCREEN] AnimTask task created\n&quot;</code> (<code>0x806c52b</code>).</li>
+<li>Weather/air-quality content comes straight from the cloud actions in
+<code>08-withings-cloud-protocol.md</code> (<code>action=getforecast…airquality=1</code>); the
+<code>&quot;AIR QUALITY INDEX&quot;</code> string (<code>0x80638f0</code>) is a UI label for it.</li>
+<li>App-branding labels shown on-device: <code>&quot;WITHINGS APP&quot;</code> (<code>0x8065237</code>),
+<code>&quot;L'APP WITHINGS&quot;</code> (<code>0x80652e0</code>, French).</li>
+</ul>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li><em>Unknown</em>: the exact weight-stability/choice algorithm behind
+<code>&quot;[WEIGHT] Choosing between:&quot;</code>.</li>
+<li><em>Unknown</em>: whether heart-rate/ECG capability is actually wired to any
+real sensor hardware on this SKU or is dead/shared code inherited from a
+platform that does use it (factory test modes existing is not proof the
+feature ships active to end users).</li>
+<li><em>Unknown</em>: the precise meaning of the consistency-check <code>sum</code> field in
+the fat/muscle/bone/water log line.</li>
+</ul>

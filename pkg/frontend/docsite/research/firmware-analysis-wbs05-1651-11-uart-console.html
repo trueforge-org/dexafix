@@ -1,0 +1,69 @@
+<h1 id="uart--console-and-power--wbs05-1651-stock">UART / console, and power — <code>wbs05_1651_stock</code></h1>
+<p>Scope note: as with <code>10-display.md</code>, &quot;power&quot; has thin, scattered string evidence rather than
+enough for a self-contained page; it is folded into this page's final section.</p>
+<h2 id="uart-console--shell">UART console / shell</h2>
+<pre><code>*****************UART IS CONNECTED***************
+back to shell
+shell&gt;
+shell&gt;%s
+shell echo &lt;on | off&gt;
+exit shell
+Connection Manager Shell Command
+Modify board personnalization (type 'perso help' for details)
+--help
+</code></pre>
+<p><strong>Observed</strong>: a full interactive text shell (<code>shell&gt;</code> prompt, <code>--help</code>, <code>exit shell</code>, local echo
+toggle) is reachable over UART in this production firmware, with at least a <code>perso</code> (board
+personalization) command group and a &quot;Connection Manager Shell Command&quot; group. Every console
+command this report cites elsewhere (<code>calib</code>, <code>measure</code>, <code>parallel</code>, <code>connect [ssid] [key] ...</code>,
+<code>pmc &lt;MODE&gt; &lt;SEC&gt;</code>, <code>img &lt;w&gt; &lt;h&gt; &lt;raw...&gt;</code>, <code>lcd</code>, <code>flash_cache_test</code>, <code>charger</code>, <code>get_battery</code>)
+is registered on this same shell, confirming a single unified debug console exposes Wi-Fi,
+calibration, display, power, and battery test commands together — <strong>observed</strong>, by the shared
+<code>shell&gt;</code>-prefixed command-help string shape across all of them.</p>
+<p>No explicit AT-command set was found (checked; <code>wifi.bin</code> has none either, see <code>05-wifi.md</code>) —
+this is a bespoke line-oriented shell, not a modem-style AT interface.</p>
+<h2 id="power--battery">Power / battery</h2>
+<pre><code>pmc &lt;MODE&gt; &lt;SEC&gt;: switch in MODE mode during SEC
+vlls
+go in VLLS standby mode for X seconds : &lt;nb_seconds&gt; &lt;button&gt; (0:no it, 1:it)
+standby
+standby=ok
+standby_delay=%d
+wake up in %d s
+[BOOT_TRACE] *** WARNING *** Early wakeup cause not known
+[BOOT_TRACE] *** WARNING *** Timer wakeup cause not known
+</code></pre>
+<p><strong>Observed</strong>: the <code>pmc</code> (Power Management Controller) console command and the <code>VLLS</code>
+(&quot;Very-Low-Leakage Stop&quot;) mode name are <strong>NXP/Freescale Kinetis</strong>-specific terminology — see
+<code>02-memory-and-boot.md</code>, where this same evidence is used to identify the MCU family. The
+firmware supports entering VLLS standby for a configurable duration, optionally gated on a
+button-press wake source (<code>&lt;button&gt; (0:no it, 1:it)</code> — &quot;it&quot; likely abbreviating &quot;interrupt&quot;),
+and logs boot-time traces when it cannot determine why it woke up from standby (early wakeup, or
+a timer wakeup, with a specific warning for each unknown-cause case) — consistent with a
+battery-powered scale that spends most of its life in a deep sleep mode and must identify its
+wake reason (button press vs. RTC/timer) on each boot.</p>
+<pre><code>battery_cal
+charger
+charger set_param &lt;target%&gt; &lt;hyst%&gt; [mv]
+CM_ERROR_BATTERY
+[err][CM] Battery too low for update!
+get_battery
+get_battery [adc]: get [adc] battery level
+No charging param stored
+[WSLIB] Battery level not found
+5: battery charger
+</code></pre>
+<p>A battery-charger subsystem with its own calibration (<code>battery_cal</code>), configurable charge
+target/hysteresis percentages and a millivolt override (<code>charger set_param</code>), and a direct
+ADC-level readback command (<code>get_battery [adc]</code>). The Connection Manager explicitly refuses a
+firmware update when the battery is too low (<code>&quot;Battery too low for update!&quot;</code>,
+<code>CM_ERROR_BATTERY</code>), tying this subsystem directly into the boot/update flow in
+<code>04-boot-and-update.md</code> as a precondition gate, not merely a status readout.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>No pseudocode function was individually attributed by address to any shell command or power/
+battery string in this pass; command dispatch (how a typed shell line maps to a handler
+function) was not traced.</li>
+<li>The specific Kinetis sub-family and its exact VLLS wake-source set (beyond the one button
+input named in the command help) were not determined.</li>
+</ul>

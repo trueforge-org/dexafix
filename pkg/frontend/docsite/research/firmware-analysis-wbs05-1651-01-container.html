@@ -1,0 +1,277 @@
+<h1 id="container-format--wbs05-1651-stockbin">Container format — <code>wbs05_1651_stock.bin</code></h1>
+<p>Status: <strong>observed</strong> (every byte below was re-derived directly from the file and cross-checked
+against <code>pkg/yow/patch/legacy.go</code> <code>Checker.inspectLegacy</code>, the DexaFix decoder for this exact
+container shape).</p>
+<p>File: <code>/workspaces/dexa-fix/firmware-files/wbs05_1651_stock.bin</code>
+Size: <code>919180</code> bytes (<code>0xe068c</code>)
+SHA-256: <code>6bb1e5a6e70853886144b2b73c15450aae0077c60fc243b957dc291c8600efcc</code></p>
+<h2 id="parser-cross-check">Parser cross-check</h2>
+<pre><code>$ go run ./tools/yowfirmware inspect --model WBS05 firmware-files/wbs05_1651_stock.bin
+{
+  &quot;model&quot;: &quot;WBS05&quot;,
+  &quot;version&quot;: 1651,
+  &quot;size&quot;: 919180,
+  &quot;sha256&quot;: &quot;6bb1e5a6e70853886144b2b73c15450aae0077c60fc243b957dc291c8600efcc&quot;,
+  &quot;bootloader&quot;: 6,
+  &quot;classification&quot;: &quot;known_stock&quot;
+}
+</code></pre>
+<p>DexaFix classifies this image as <code>known_stock</code> for model <code>WBS05</code>, firmware version <code>1651</code>,
+bootloader version <code>6</code>. This matches the version/bootloader fields carved into the container
+below, and matches the WBS05 fixture in
+<code>pkg/yow/bridge/scale/session_test.go</code> (<code>add(&quot;WBS05&quot;, &quot;WBS05&quot;, &quot;Body+&quot;, 6, 1651)</code> —<em>observed</em>,
+same model/variant/bootloader/firmware tuple used in DexaFix's own tests).</p>
+<p><code>pkg/yow/patch/legacy.go</code>'s <code>inspectLegacy</code> is the exact code path DexaFix uses for this shape
+(<code>yow:mirror bridge/src/yow_bridge/firmware/__init__.py#inspect</code> — a translation of YOW's own
+container parser). Every check it performs was re-run by hand against the raw bytes (below); all
+of them pass, which is why <code>tools/yowfirmware</code> returns <code>known_stock</code>.</p>
+<h2 id="byte-exact-layout-every-byte-accounted-for-0--0xe068c">Byte-exact layout (every byte accounted for, 0 .. 0xe068c)</h2>
+<p>All offsets are little-endian <code>uint32</code> unless noted. All multi-byte values below were read from
+the file directly; see the one-off <code>python3</code> dump this agent ran against the raw bytes (not
+preserved as a script — the numbers are reproduced verbatim here).</p>
+<h3 id="fixed-header-0x000x30-48-bytes">Fixed header, <code>0x00</code>–<code>0x30</code> (48 bytes)</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Field (per <code>legacy.go</code>)</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x00</code></td>
+<td>total container size</td>
+<td><code>0xe068c</code> (919180)</td>
+<td>equals the file length — checked (<code>u32(data,0) != n</code> fails otherwise)</td>
+</tr>
+<tr>
+<td><code>0x04</code></td>
+<td>container format flag</td>
+<td><code>0x1</code></td>
+<td>checked <code>== 1</code> (legacy 4-section shape selector)</td>
+</tr>
+<tr>
+<td><code>0x08</code></td>
+<td>firmware version</td>
+<td><code>1651</code></td>
+<td>checked <code>!= 0</code> and <code>&lt;= 0xFFFFFF</code>; this is the version <code>yowfirmware</code> reports</td>
+</tr>
+<tr>
+<td><code>0x0C</code></td>
+<td>—</td>
+<td><code>0x84</code></td>
+<td><strong>unknown</strong> exact field name in <code>legacy.go</code> (not directly asserted by name), but equals the application section's <code>start</code> (<code>0x84</code>); consistent with a &quot;payload begins here&quot; pointer</td>
+</tr>
+<tr>
+<td><code>0x10</code></td>
+<td>application size (legacy mirror of record 0's <code>size</code>)</td>
+<td><code>503080</code> (<code>0x7ad28</code>)</td>
+<td>checked <code>== records[0].size</code></td>
+</tr>
+<tr>
+<td><code>0x14</code></td>
+<td>application CRC (legacy mirror of record 0's <code>crc</code>)</td>
+<td><code>0xe3cc855</code></td>
+<td>checked <code>== records[0].crc</code></td>
+</tr>
+<tr>
+<td><code>0x18</code></td>
+<td>Wi-Fi section start (legacy mirror of record 1's <code>start</code>)</td>
+<td><code>0x7adac</code></td>
+<td>checked <code>== records[1].start</code></td>
+</tr>
+<tr>
+<td><code>0x1C</code></td>
+<td>Wi-Fi section size (legacy mirror of record 1's <code>size</code>)</td>
+<td><code>0x58d1d</code> (363805)</td>
+<td>checked <code>== records[1].size</code></td>
+</tr>
+<tr>
+<td><code>0x20</code></td>
+<td>Bluetooth section start (legacy mirror of record 2's <code>start</code>)</td>
+<td><code>0xd3acc</code></td>
+<td>checked <code>== records[2].start</code></td>
+</tr>
+<tr>
+<td><code>0x24</code></td>
+<td>Bluetooth section size (legacy mirror of record 2's <code>size</code>)</td>
+<td><code>0x8bb9</code> (35769)</td>
+<td>checked <code>== records[2].size</code></td>
+</tr>
+<tr>
+<td><code>0x28</code></td>
+<td>CRC-32 of bytes <code>[0x00, 0x28)</code></td>
+<td><code>0x9349fff8</code></td>
+<td>checked: <code>u32(data,0x28) == crc(data[:0x28])</code></td>
+</tr>
+<tr>
+<td><code>0x2C</code></td>
+<td>magic / container-kind tag</td>
+<td><code>0x500001</code></td>
+<td>checked <code>== 0x500001</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Fields at <code>0x10</code>..<code>0x24</code> are a <strong>duplicate, legacy-compatible mirror</strong> of the first three section
+records that follow at <code>0x30</code> (<code>legacy.go</code> line 85–90: <code>&quot;Legacy radio offsets mismatch&quot;</code> /
+<code>&quot;Legacy application size/CRC mismatch&quot;</code>). This is why the brief's &quot;legacy 4-section&quot; label is
+confirmed by the code itself, not only by convention.</p>
+<h3 id="section-record-table-0x300x80-4--20-bytes">Section record table, <code>0x30</code>–<code>0x80</code> (4 × 20 bytes)</h3>
+<p>Each record is <code>{kind:u32, start:u32, size:u32, crc:u32, detail:u32}</code> (<code>legacy.go</code>'s <code>section</code>
+struct order is <code>kind, start, size, crc, detail</code>).</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Offset</th>
+<th>kind</th>
+<th>start</th>
+<th>size</th>
+<th>crc32</th>
+<th>detail</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td><code>0x30</code></td>
+<td><code>0x100001</code></td>
+<td><code>0x84</code></td>
+<td><code>503080</code></td>
+<td><code>0x0e3cc855</code></td>
+<td><code>1651</code></td>
+<td><strong>application</strong> (<code>detail</code> = firmware version, matches header <code>0x08</code>)</td>
+</tr>
+<tr>
+<td>1</td>
+<td><code>0x44</code></td>
+<td><code>0x100002</code></td>
+<td><code>0x7adac</code></td>
+<td><code>363805</code></td>
+<td><code>0x8dc2465e</code></td>
+<td><code>0</code></td>
+<td><strong>wifi</strong> (radio blob, no version)</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>0x58</code></td>
+<td><code>0x100003</code></td>
+<td><code>0xd3acc</code></td>
+<td><code>35769</code></td>
+<td><code>0x37e5fffe</code></td>
+<td><code>0</code></td>
+<td><strong>bluetooth</strong> (radio blob, no version)</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>0x6c</code></td>
+<td><code>0x100004</code></td>
+<td><code>0xdc688</code></td>
+<td><code>16384</code></td>
+<td><code>0xcc327c8d</code></td>
+<td><code>6</code></td>
+<td><strong>bootloader</strong> (<code>detail</code> = bootloader version, matches <code>yowfirmware</code>'s <code>&quot;bootloader&quot;: 6</code>)</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>legacy.go</code> requires <code>kind == 0x100001+i</code> for record <code>i</code>, <code>start &gt;= 0x84</code>, and the record's CRC to
+cover <code>[start, end)</code> where <code>end</code> is the <em>next</em> record's <code>start</code> (or <code>n-4</code> for the last record).
+This matches <code>sections.json</code>'s <code>crc_matches_with_padding_bytes</code> field exactly (below).</p>
+<p>At <code>0x80</code> (right after the table): CRC-32 of bytes <code>[0x2C, 0x80)</code> (the magic word + all four
+records) = <code>0xac3cb6c0</code>. <strong>Observed</strong>, matches <code>legacy.go</code>'s
+<code>u32(data, 0x80) != crc(data[0x2C:0x80])</code> check.</p>
+<h3 id="payload-0x840xe0688-919044-bytes">Payload, <code>0x84</code>–<code>0xe0688</code> (919,044 bytes)</h3>
+<p>The four sections are packed back-to-back, each followed by 0–3 zero/padding bytes to the next
+4-byte boundary before the next section begins (or before the trailing CRC for the last one):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>File range</th>
+<th>Size</th>
+<th>Padding after it</th>
+<th>Next starts at</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td><code>[0x84, 0x7adac)</code></td>
+<td>503080</td>
+<td><strong>0</strong></td>
+<td><code>0x7adac</code> (wifi, exact)</td>
+</tr>
+<tr>
+<td>wifi</td>
+<td><code>[0x7adac, 0xd3ac9)</code></td>
+<td>363805</td>
+<td><strong>3</strong> bytes (<code>0xd3ac9</code>–<code>0xd3acc</code>)</td>
+<td><code>0xd3acc</code> (bluetooth)</td>
+</tr>
+<tr>
+<td>bluetooth</td>
+<td><code>[0xd3acc, 0xdc685)</code></td>
+<td>35769</td>
+<td><strong>3</strong> bytes (<code>0xdc685</code>–<code>0xdc688</code>)</td>
+<td><code>0xdc688</code> (bootloader)</td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td><code>[0xdc688, 0xe0688)</code></td>
+<td>16384</td>
+<td><strong>0</strong></td>
+<td>ends exactly at <code>n-4</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>This matches <code>evidence/sections.json</code>'s <code>crc_matches_with_padding_bytes</code> field for every section
+(<code>application</code>: <code>[0]</code>, <code>wifi</code>: <code>[3]</code>, <code>bluetooth</code>: <code>[3]</code>, <code>bootloader</code>: <code>[0]</code>) — i.e. each
+section's CRC-32 covers the section bytes <em>plus</em> that many trailing padding bytes before the next
+aligned boundary, which is exactly <code>legacy.go</code>'s <code>crc(data[start:end])</code> where <code>end</code> is the next
+record's <code>start</code> (so the padding bytes are silently folded into the CRC window of the section
+before them, never covered by a CRC of their own).</p>
+<h3 id="trailer-last-4-bytes-0xe06880xe068c">Trailer, last 4 bytes (<code>0xe0688</code>–<code>0xe068c</code>)</h3>
+<p>Whole-file CRC-32 of bytes <code>[0x00, n-4)</code> = <code>0xec02974c</code>. <strong>Observed</strong>, matches <code>legacy.go</code>'s
+<code>u32(data, n-4) != crc(data[:n-4])</code> check.</p>
+<h3 id="application-identityversion-checks-inside-the-application-section">Application identity/version checks inside the application section</h3>
+<ul>
+<li><code>0x84</code>..<code>0x88</code> (first word of the application section): initial stack pointer <code>0x20010000</code>.
+<code>legacy.go</code> requires <code>u32(data, 0x84) == p.StackPointer</code> (the model's expected SP).</li>
+<li><code>0x88</code>..<code>0x8c</code>: reset vector <code>0x19a4d</code> (Thumb bit set; code target <code>0x19a4c</code>). <code>legacy.go</code>
+requires this to be odd (Thumb), and <code>0x4000 &lt;= target &lt; app.size + 0x4000</code>; <code>0x19a4c</code> is well
+inside the 503080-byte application image based at <code>0x4000</code>, so it passes.</li>
+<li>Last 4 bytes of the application section (<code>appEnd-4</code> = <code>0x7ada8</code>): application-embedded version
+word, must equal <code>1651</code> (<code>u32(data, appEnd-4) != version</code>) — this is a second, independent copy
+of the firmware version baked into the application image itself, not just the container header.</li>
+<li><code>boot.start + boot.size - 4</code> (bootloader section's last 4 bytes, <code>0xe0684</code>): must equal the
+model's expected bootloader version (<code>p.Bootloader</code>) — this is where the <code>detail=6</code> in record 3
+is cross-checked against a second copy inside the bootloader image.</li>
+</ul>
+<p>All of the above pass for this image (confirmed by <code>tools/yowfirmware inspect</code> returning
+<code>&quot;classification&quot;: &quot;known_stock&quot;</code> rather than an error).</p>
+<h2 id="radiobootloader-baseline-check-legacygo-lines-4760">Radio/bootloader baseline check (<code>legacy.go</code> lines 47–60)</h2>
+<p>For non-application sections (wifi, bluetooth, bootloader), <code>legacy.go</code> also requires the
+section's size, <code>detail</code> (version) and SHA-256 digest to equal either the model's recipe baseline
+(<code>p.Resources[i-1]</code>) or a recorded &quot;older stock&quot; baseline (<code>stock.Resources[i-1]</code>) keyed by this
+exact file's SHA-256. Since <code>wifi</code> and <code>bluetooth</code> carved out of this image are <strong>byte-identical</strong>
+to the sections already analysed under <code>wbs04_2231_stock/{wifi,bluetooth}.bin</code> (see
+<code>evidence/wifi/copied-from.txt</code>, <code>evidence/bluetooth/copied-from.txt</code> — SHA-256
+<code>a85fe6d9...a309af</code> and <code>6520052...f36b74</code> respectively), this stock WBS05 image shares its Wi-Fi
+and Bluetooth radio firmware byte-for-byte with that WBS04 image; only the <code>application</code> and
+<code>bootloader</code> sections differ between the two models/versions (<strong>observed</strong> fact from the dedup;
+<strong>inferred</strong>: WBS04 and WBS05 share the same Wi-Fi/BT radio module and firmware revision, at least
+for these two captured versions).</p>
+<h2 id="open-items">Open items</h2>
+<ul>
+<li>The exact semantic name DexaFix's own code gives offset <code>0x0C</code> is not spelled out as a named
+field in <code>legacy.go</code> (it is read only implicitly through the section table); this report notes
+it only by its observed value (<strong>unknown</strong> official name, <strong>observed</strong> value <code>0x84</code>, equal to
+the application section's start offset).</li>
+<li><code>legacy.go</code>'s <code>p.ExpansionAt</code>/<code>p.RuntimeVersion</code>/<code>p.FlashLimit</code>/<code>p.StackPointer</code> are recipe
+constants read from <code>pkg/yow/recipe</code> for model <code>WBS05</code>; this report did not re-derive them from
+first principles (out of scope — they are inputs to the checker, not bytes of this image), but
+the successful <code>known_stock</code> classification is proof they match this file.</li>
+</ul>

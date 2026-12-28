@@ -1,0 +1,42 @@
+<h1 id="display-proximity-and-power--sct01-1401-stock">Display, proximity and power — <code>sct01_1401_stock</code></h1>
+<p>Observed from application + bootloader strings; mechanism <strong>inferred</strong>.</p>
+<h2 id="display--gui">Display / GUI</h2>
+<ul>
+<li>A dedicated display animation task <code>AnimTask</code> and a <code>[GUI]</code> / <code>[LCD]</code>
+subsystem: <code>[LCD] Can't malloc</code>, <code>[GUI] DISP_*</code> screen IDs.</li>
+<li>Observed screens: <code>DISP_GO_TO_THERMO</code> (&quot;Go To thermo.withings.com&quot; — the setup
+prompt), <code>DISP_MEASURE_START</code> / <code>DISP_MEASURE_PROCESS</code> / <code>DISP_MEASURE_ERROR</code>,
+Wi-Fi setup screens (<code>setup &lt;id&gt; [&lt;msg&gt;] : display wifi setup screen &lt;id&gt;</code>).</li>
+<li>The Thermo has a dot-matrix/segment display showing the temperature and status;
+exact controller is <strong>unknown</strong> (no controller part string found).</li>
+</ul>
+<h2 id="proximity--touch--azoteq-iqs213-observed">Proximity / touch — Azoteq IQS213 (observed)</h2>
+<ul>
+<li>Driver: <code>iqs213_read</code>, <code>iqs213_write</code>, <code>iqs213 :</code>, <code>[IQS213] P: %d - V: %d</code>.</li>
+<li>Init/health: <code>[MAIN] Init iqs213 failed</code> / <code>failed 2 times</code> / <code>init recovered</code>, <code>Nb tries to initialize IQS213: %d</code>, <code>[IQS213] Failed to configure OTP register</code>, <code>/!\ IQS213 INVALID PRODUCT NUMBER /!\</code>, <code>[IQS213] /!\ I2C Bus Error /!\</code>, <code>RDY is not low and Handhshake failed</code>.</li>
+<li>The IQS213 is a capacitive proximity/touch controller on <strong>I2C</strong>; here it
+detects the device being brought to the temple / a button touch and wakes the
+measurement flow (<strong>inferred</strong>; ties to <code>on_body</code>/<code>HPE_CB_body</code> in
+<code>09-temperature-measurement.md</code>).</li>
+</ul>
+<h2 id="power--battery">Power / battery</h2>
+<ul>
+<li><code>bat_measure</code> (also initialised in the bootloader), <code>[CM] Battery stored !</code>,
+<code>[CM] Battery too low !!</code>, <code>batterylvl=%d</code> in the firmware-check request
+(<code>04-boot-and-update.md</code>).</li>
+<li><strong>Inferred</strong>: battery-powered (the Thermo uses AAA cells); the firmware gates
+updates and cloud sync on battery level and reports it to the backend.</li>
+</ul>
+<h2 id="console--uart">Console / UART</h2>
+<p>A debug/console command surface is present (the <code>calib</code>, <code>device_setup</code>, <code>get</code>,
+<code>set</code>, <code>setup</code>, <code>reset board</code>, <code>test board screen</code>, <code>Version</code>, <code>dblib commands</code>,
+<code>bt</code>, <code>WiFi Update</code> strings in <code>strings.md</code>). Likely a UART shell used in
+manufacturing/calibration. The transport (UART) is <strong>inferred</strong>; no banner such
+as <code>shell&gt;</code> was seen, but the help-text style (&quot;<code>: start scale setup ...</code>&quot;)
+indicates an interactive command table.</p>
+<h2 id="unknowns">Unknowns</h2>
+<ul>
+<li>Display controller part and resolution.</li>
+<li>UART console pinout / baud (not derivable statically).</li>
+<li>IQS213 exact role split between presence detection and button input.</li>
+</ul>

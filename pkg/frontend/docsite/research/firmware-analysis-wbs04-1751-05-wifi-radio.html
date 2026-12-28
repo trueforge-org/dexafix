@@ -1,0 +1,38 @@
+<h1 id="05--wi-fi-radio-section-broadcom-wlan-blob">05 — Wi-Fi radio section (Broadcom WLAN blob)</h1>
+<p>The provisional name &quot;wifi&quot; is <strong>confirmed to be a Broadcom 802.11 radio firmware
+image</strong>, not host application code. It runs on the Broadcom combo-chip's own CPU
+and is loaded by the host's WICED &quot;WWD&quot; driver (<code>03-architecture.md</code>). It was
+still bulk-decompiled centrally (1411 functions, 1 failed), but its functions are
+radio-firmware internals, not the scale's logic.</p>
+<p>Identity (all <strong>observed</strong> strings; file offsets into <code>sections/wifi.bin</code>):</p>
+<ul>
+<li><code>43430a1-roml/sdio-g-pool-p2p-idsup-idauth-pno-pktfilter-keepalive-aoe-lpc-swdiv-srfast-fuart Version: 7.45.45.17 CRC: 7fde6310 Date: Sun 2016-06-19 22:42:14 PDT Ucode Ver: 1043.2079 FWID: 01-f3ac5915</code> (@0x58c52) — this is the <strong>BCM43430A1</strong>
+(&quot;43430a1&quot;) SDIO WLAN firmware, build <strong>7.45.45.17</strong>, dated <strong>2016-06-19</strong>.</li>
+<li><code>wl%d: Broadcom BCM%s 802.11 Wireless Controller %s</code> (@0x4a92a).</li>
+<li><code>RTE (%s-%s%s%s) %s on BCM%s r%d @ …MHz</code> (@0x495c1) — Broadcom <strong>RTE</strong> (the
+radio's RTOS-like runtime).</li>
+<li><code>%s: Broadcom SDPCMD CDC driver</code> (@0x4958f) — the SDIO SDPCM/CDC control path.</li>
+<li><code>CLM DATA</code>, <code>ClmImport: 1.29.6</code>, <code>clmload</code>, <code>regrev</code> (@0x4c358…) — the Country
+Locale Matrix (regulatory) data blob embedded in the image.</li>
+<li>PHY/TSSI tuning tables: <code>tssiposslope%dg=%d</code>, <code>legofdmbw202gpo</code>, <code>mcsbw202gpo</code>,
+<code>deadman_to=0xffffffff</code>, etc.</li>
+<li>Security/association helpers: <code>bsscfg:wpa_auth</code>, <code>a_wpa</code>, WPA1/WPA2 AES/TKIP
+(<code>wpa2 aes</code>, <code>wpa1 tkip aes</code>).</li>
+</ul>
+<h2 id="role-and-relevance">Role and relevance</h2>
+<ul>
+<li>It implements the 802.11 MAC/PHY, WPA, and a SDIO SDPCM command interface; the
+<strong>host</strong> (application section) drives it via the WICED WWD driver and the <code>wl …</code>
+command set (<code>wl commands:</code>, IOCTL GET/SET, batching — strings @app 0x6b3f3+).</li>
+<li>It is <strong>byte-identical</strong> to the WBS04 v2231 baseline Wi-Fi resource
+(SHA-256 <code>a85fe6d9…c2a309af</code>, size 363805) — see <code>01-container.md</code> cross-check.
+So Withings did <strong>not</strong> re-spin the radio blob between v1751 and v2231.</li>
+<li>The identity string <code>43430a1</code> and <code>2016-06-19</code> date mean the <strong>same BCM43430A1
+7.45.45.17 radio firmware</strong> is shared; nothing WBS04-specific lives here beyond
+the CLM/regulatory data.</li>
+</ul>
+<h2 id="note">Note</h2>
+<p>This section is <strong>third-party Broadcom firmware</strong>, not Withings code. One function
+(<code>0x19a98</code>) failed to decompile — a Ghidra native-payload-cap limit, not a sign of
+packing (the blob is a plain radio image). No further analysis of radio internals
+was done; they are out of scope for the scale's interoperability behaviour.</p>

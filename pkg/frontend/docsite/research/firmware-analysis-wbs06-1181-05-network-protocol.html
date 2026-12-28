@@ -1,0 +1,101 @@
+<h1 id="subsystem-wi-fi--withingsowner-cloud-protocol">Subsystem: Wi-Fi + Withings/owner cloud protocol</h1>
+<p>All <strong>observed</strong> from <code>strings</code> on <code>sections/application.bin</code> unless marked otherwise; none of
+this was executed, only read as static data. This image's Wi-Fi/cloud string surface is a
+byte-for-byte match of <code>wbs04_2231_stock</code>'s equivalent strings (same query formats, same host),
+confirming the two models share this part of their application source.</p>
+<h2 id="wi-fi-client">Wi-Fi client</h2>
+<ul>
+<li><code>connect [ssid] [key] [&lt;ip&gt; &lt;mask&gt; &lt;gw&gt; &lt;dns&gt;]</code> — shell command for Wi-Fi association.</li>
+<li>WPA/WPA2 mode table printed by a debug command: <code>2: wep shared</code>, <code>4: wpa1 aes</code>, <code>5: wpa1 tkip aes</code>, <code>7: wpa2 aes</code>, <code>8: wpa2 tkip aes</code>.</li>
+<li><code>bsscfg:ssid</code>, <code>bsscfg:sup_wpa</code>, <code>bsscfg:sup_wpa2_eapver</code>, <code>bsscfg:wpa_auth</code>,
+<code>bsscfg:event_msgs</code> — the literal Broadcom <code>wl</code> driver IOVar names used to configure the WLAN
+co-processor (passed down to the <code>wifi</code> section's firmware described in <code>03-architecture.md</code>).</li>
+<li><code>/cgi-bin/probe</code>, <code>/cgi-bin/wifi_connect</code>, <code>/cgi-bin/wifi_scan</code> — a local HTTP(S) <strong>setup
+server</strong> the scale itself runs (the classic Withings &quot;join my Wi-Fi AP, POST your home Wi-Fi
+credentials&quot; first-time setup flow), distinct from the cloud sync client below.</li>
+<li><code>&quot;/!\ Erasing WIFI conf ! /!\&quot;</code> — a debug/reset command that wipes stored Wi-Fi credentials.</li>
+</ul>
+<h2 id="withings-cloud-wswslib-protocol">Withings cloud (&quot;WS&quot;/&quot;WsLib&quot;) protocol</h2>
+<p>Host: <code>ws.withings.net</code> (the only <code>*.withings.net</code>/<code>*.withings.com</code> style host string found in
+this section). Bundle IDs <code>com.withings.wiScaleNG</code>, <code>com.withings.wiScaleNG7</code>,
+<code>com.withings.wbs05.data</code> appear as literal strings but are <strong>app-store bundle identifiers</strong>
+reused as protocol constants/user-agent-like tags, not evidence this device runs those apps (note:
+<code>wbs05</code> appears in one of these identifiers even though this is a WBS06 image — further evidence
+of a shared source tree carrying a string from a sibling model forward unchanged).</p>
+<p>Query strings built with <code>sprintf</code>-style placeholders (<code>%s</code>/<code>%d</code>), all under action-based
+endpoints consistent with Withings' historic scale sync protocol:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Query (format string)</th>
+<th>Purpose (inferred from name + params)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=300&amp;wstarget=1&amp;enrich=t&amp;trademark=%d&amp;network=1[&amp;hashmethod=sha256&amp;trigger=weather&amp;withaccids=1&amp;feature_mask=%d]</code></td>
+<td><strong>Session login</strong> — the <code>/once</code>-style login hash (<code>auth</code>/<code>hash</code> pair), with <code>hashmethod=sha256</code> making the hash algorithm explicit in the newer variant. The <code>&quot;[WS] once is &lt;%s&gt;&quot;</code> / <code>&quot;[WS] __WsLib_Once&quot;</code> strings are the device's own name for the login nonce (&quot;once&quot;) used to build <code>hash</code>.</td>
+</tr>
+<tr>
+<td><code>action=create&amp;sessionid=%s&amp;sessionidaccount=%s</code></td>
+<td>Create/bind a session to an account.</td>
+</tr>
+<tr>
+<td><code>action=delete&amp;sessionid=%s</code></td>
+<td>End a session.</td>
+</tr>
+<tr>
+<td><code>action=fire&amp;sessionid=%s</code></td>
+<td>&quot;Fire&quot; the session (trigger server-side processing — matches Withings' known <code>/session</code> &quot;fire&quot; step after a sync).</td>
+</tr>
+<tr>
+<td><code>action=getforscale&amp;sessionid=%s</code></td>
+<td>Pull data addressed to this scale (e.g. pending config/firmware).</td>
+</tr>
+<tr>
+<td><code>action=getforecast&amp;sessionid=%s&amp;short=1&amp;enrich=t</code></td>
+<td>Weather forecast (used by the <code>trigger=weather</code> login variant above, for a weather display feature).</td>
+</tr>
+<tr>
+<td><code>action=batchstore&amp;sessionid=%s&amp;macaddress=%s</code></td>
+<td>Batch-store multiple readings, keyed by scale MAC.</td>
+</tr>
+<tr>
+<td><code>maint?action=store&amp;source=%d&amp;type=%d&amp;format=%s</code></td>
+<td>Store one reading/log blob via a maintenance-channel variant.</td>
+</tr>
+<tr>
+<td><code>action=probe</code></td>
+<td>Reachability probe (paired with <code>/cgi-bin/probe</code>, the device's own probe endpoint).</td>
+</tr>
+<tr>
+<td><code>short=1&amp;action=getbydeviceid&amp;sessionid=%s</code></td>
+<td>Pull data by device id.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Session/user bookkeeping logs: <code>[WS] Adding DBLIB_IE_USERS</code>, <code>[WS] Change in DBLIB_IE_USERS</code>,
+<code>[WS] No change in DBLIB_IE_USERS</code> — the scale caches a small local roster of users
+(&quot;DBLIB_IE_USERS&quot;, a Withings-internal &quot;item entry&quot; table) pulled from <code>getforscale</code>, consistent
+with <code>AGENTS.md</code>'s household/profile model being server-side; the <em>device</em>-side roster parser is
+the <code>DBLIB_IE_USERS</code> code referenced here, matching the brief's &quot;roster parser&quot; lead.</p>
+<p>Firmware-over-the-air tie-in (also see <code>04-boot-and-update.md</code>):
+<code>&quot;[WS] FW update needed at &lt;%s&gt;&quot;</code>, <code>&quot;[WS] Dl failed, reboot to FIRST BOOT&quot;</code>,
+<code>&quot;[WS] Dl OK, use the new fw&quot;</code>.</p>
+<p>Transport: <code>&quot;[WS] Https_client browsing &lt;%s&gt;&quot;</code> and the <code>[HTTPS_CLIENT]</code> family of log strings
+(<code>&quot;[HTTPS_CLIENT] Parser error %s&quot;</code>, <code>&quot;[HTTPS_CLIENT] %s&quot;</code>, <code>&quot;[HTTPS_CLIENT] %s %d&quot;</code>) show the
+cloud client goes over an HTTPS client component named <code>Https_client</code> — tying into the TLS
+evidence in <code>06-tls.md</code>.</p>
+<p>Misc: <code>[WS][WLOG]</code>-family strings (<code>wlog_init</code>, <code>wlog &lt;cmds&gt;</code>, <code>&quot;[info][CM] Send wlog&quot;</code>, and a
+shell help string naming bit-flags <code>0x10 (send wlog), 0x20 (send events), 0x40 (send extras)</code>)
+show a separate &quot;wlog&quot; (weight/event log?) upload path with its own send loop, consistent with
+<code>wbs04_2231_stock</code>'s <code>[WS][WLOG]</code> findings.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Exact <code>/once</code> and <code>/session</code> hash construction (fields hashed, salt/key) was not traced to a
+specific decompiled function in this pass — the string evidence names the mechanism
+(<code>__WsLib_Once</code>, <code>hashmethod=sha256</code>) but the hash's input assembly was not walked.</li>
+<li>Whether <code>getforscale</code>/<code>getforecast</code> responses are query-string or JSON-encoded was not confirmed
+beyond the one <code>&quot;[WS] Json parse Error we didnt return to root&quot;</code> string (<strong>observed</strong>, present
+here too, verbatim match with <code>wbs04_2231_stock</code>).</li>
+</ul>

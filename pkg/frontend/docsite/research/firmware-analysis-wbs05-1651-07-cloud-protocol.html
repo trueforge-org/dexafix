@@ -1,0 +1,139 @@
+<h1 id="withings--owner-cloud-protocol--wbs05-1651-stock">Withings / owner cloud protocol — <code>wbs05_1651_stock</code></h1>
+<p>Scope: the application section's &quot;WsLib&quot;/&quot;WS&quot;-prefixed cloud client, the &quot;once&quot;/&quot;session&quot; login
+flow, the multi-user roster, and the HTTP query actions it sends. All evidence below is
+<strong>observed</strong> string literals from <code>sections/application.bin</code> (<code>strings -n 3</code>..<code>-n 6</code>); no
+function in <code>decompiled/application/</code> was individually attributed to a specific string by address
+in this pass (see the &quot;Open questions&quot; note).</p>
+<h2 id="host">Host</h2>
+<pre><code>ws.withings.net
+</code></pre>
+<p>Single embedded hostname, <strong>observed</strong>. No scheme/port/path prefix was found concatenated to it
+in the strings dump (the URL is almost certainly built at runtime from this host constant plus a
+path and query string assembled in code — the <code>action=...</code> query strings below are the clearest
+evidence of that). <code>com.withings.wbs05.data</code>, <code>com.withings.wiScaleNG</code>, <code>com.withings.wiScaleNG7</code>
+are also present — <strong>inferred</strong> to be Android package / storage-namespace identifiers the device
+firmware references for its companion apps (<code>wiScaleNG</code>/<code>wiScaleNG7</code> match Withings' historic
+Android app package naming; <code>wbs05.data</code> is model-specific, suggesting per-model persisted-data
+namespacing shared with a mobile app or a WICED filesystem key).</p>
+<h2 id="once--session-login-flow-wslib">&quot;once&quot; / &quot;session&quot; login flow (&quot;WsLib&quot;)</h2>
+<pre><code>[WS] __WsLib_Once
+[WS] once is &lt;%s&gt;
+[WS] WsLib_StartSession
+[WS] sessionid is &lt;%s&gt;
+[WS] Stop Session &lt;%s&gt;
+[WS] Session error
+CM_ERROR_WS_START_SESSION
+CM_ERROR_WS_STOP_SESSION
+[info][CM] Wslib init successful, carry on
+[err][CM] Error initializing wslib with error code %d
+CM_ERROR_WS_WSLIB_INIT
+</code></pre>
+<p>This is the firmware-side counterpart of the <code>/once</code> and <code>/session</code> Withings cloud login flow
+DexaFix's own documentation already describes from the server side
+(<code>docs/developer/23-yow-firmware-discovery.md</code> §3–5 names this flow; not re-read in full here
+beyond its brief-permitted sections). <code>__WsLib_Once</code> fetches a one-time token/challenge (&quot;once&quot;),
+and <code>WsLib_StartSession</code> exchanges it for a <code>sessionid</code>, which is then threaded through every
+subsequent query action as <code>&amp;sessionid=%s</code> (see &quot;Query actions&quot; below). <code>WsLib_StartSession</code>'s
+failure path has its own named error code (<code>CM_ERROR_WS_START_SESSION</code>), separate from session
+<em>teardown</em> (<code>CM_ERROR_WS_STOP_SESSION</code>, <code>&quot;[info][CM] Stop session&quot;</code>), i.e. the Connection Manager
+(<code>[CM]</code> prefix — see <code>pkg/backend</code>/gateway naming conventions are unrelated; this <code>CM</code> is the
+firmware's own internal module) treats session start/stop as two independently-faulting steps.</p>
+<p>Login/account-registration-flavoured query actions (full literal strings, <strong>observed</strong>):</p>
+<pre><code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=300&amp;wstarget=1&amp;enrich=t&amp;trademark=%d&amp;network=1
+action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=300&amp;wstarget=1&amp;enrich=t&amp;trademark=%d&amp;network=1&amp;hashmethod=sha256&amp;trigger=weather&amp;withaccids=1&amp;feature_mask=%d
+</code></pre>
+<p>Both carry an <code>auth</code>/<code>hash</code> pair alongside the device's <code>mfgid</code> (manufacturing ID, also seen in
+the bootloader's update path, <code>04-boot-and-update.md</code>) and current firmware version. The second,
+longer variant explicitly names its hash method: <code>hashmethod=sha256</code> — <strong>observed</strong>, confirming
+the login/weather-trigger hash in this firmware revision is SHA-256-based (earlier Withings scale
+generations are documented elsewhere as MD5-based; this image uses SHA-256 for at least this
+particular <code>action=new</code> call). The <code>trigger=weather</code> suffix suggests this specific <code>action=new</code>
+call is how the scale requests weather-forecast enrichment data tied to its account session, not
+the primary device-pairing login call — <strong>inferred</strong>, the primary pairing/login hash construction
+itself (what goes into <code>auth=%s&amp;hash=%s</code> byte-for-byte) was not traced in pseudocode.</p>
+<h2 id="query-actions-full-session-scoped-action-list-observed">Query actions (full session-scoped action list, <strong>observed</strong>)</h2>
+<pre><code>action=get
+action=probe
+action=getforscale&amp;sessionid=%s
+action=batchstore&amp;sessionid=%s&amp;macaddress=%s
+action=create&amp;sessionid=%s&amp;sessionidaccount=%s
+action=delete&amp;sessionid=%s
+action=fire&amp;sessionid=%s
+action=getforecast&amp;sessionid=%s&amp;short=1&amp;enrich=t
+short=1&amp;action=getbydeviceid&amp;sessionid=%s
+</code></pre>
+<p><strong>Inferred</strong> roles, from the action verb and surrounding error-code names only (not traced to
+specific handler functions):</p>
+<ul>
+<li><code>getforscale</code> — fetch data scoped to this scale (likely the roster of users assigned to it).</li>
+<li><code>batchstore</code> — upload a batch of measurements for this scale's MAC address.</li>
+<li><code>create</code> with both <code>sessionid</code> and <code>sessionidaccount</code> — link/create an account-to-scale
+association (two distinct session identifiers in one call, consistent with linking a new
+owner's account session to the device's own scale session).</li>
+<li><code>delete</code> — remove something session-scoped (unclear what without further tracing — could be a
+user, a pending measurement, or the session itself).</li>
+<li><code>fire</code> — trigger a server-side action for the session (name alone does not say which).</li>
+<li><code>getforecast</code> / <code>getbydeviceid</code> — weather forecast fetch, matching the <code>trigger=weather</code> login
+variant above.</li>
+</ul>
+<h2 id="multi-user-roster-dblib-ie-users">Multi-user roster (&quot;DBLIB_IE_USERS&quot;)</h2>
+<pre><code>[WS] Adding DBLIB_IE_USERS
+[WS] Change in DBLIB_IE_USERS
+[WS] No change in DBLIB_IE_USERS
+[WS] %d user(s) parsed
+[WS][GETUSER]
+[WS][GETACCOUNTIDS]
+[WSLIB] Error Max Account reached!!
+[WSLIB] Error Max User reached!!
+DBLIB_IE_MACADDRESS, DBLIB_IE_SECRET, DBLIB_IE_TLS_CLIENT_KEYS
+</code></pre>
+<p><code>DBLIB_IE_USERS</code> is an &quot;information element&quot; (the <code>DBLIB_IE_*</code> family names a tagged binary
+record format — compare <code>DBLIB_IE_MACADDRESS</code>, <code>DBLIB_IE_SECRET</code>, <code>DBLIB_IE_TLS_CLIENT_KEYS</code>,
+each an IE tag for a different persisted record type) that holds the <strong>roster parser</strong>'s output:
+the list of users/accounts assigned to this scale, bounded (<code>&quot;Error Max Account/User reached&quot;</code>),
+updated incrementally (<code>Adding</code>/<code>Change in</code>/<code>No change in</code>), and logged with a count
+(<code>&quot;%d user(s) parsed&quot;</code>) whenever it is (re-)fetched from the cloud via <code>action=getforscale</code> or
+similar. <code>GETUSER</code>/<code>GETACCOUNTIDS</code> name two related lookups: a single user's record, and the list
+of account IDs (likely feeding the roster itself).</p>
+<h2 id="device-level-identitymeasurement-upload-shape">Device-level identity/measurement upload shape</h2>
+<pre><code>{&quot;measuregrps&quot;:[
+&amp;measuregrps=
+{&quot;meastime&quot;:%ld,&quot;algo&quot;:%u,&quot;measures&quot;:[
+</code></pre>
+<p>JSON-formatted measurement groups are both sent (<code>&amp;measuregrps=</code> as a form field) and apparently
+also received/parsed (<code>{&quot;measuregrps&quot;:[</code> — the same literal with a leading <code>{</code> suggests this is
+the shape of a JSON <strong>response</strong> body that is parsed, not only a request body that is built) —
+<strong>inferred</strong>, not traced to separate build-vs-parse call sites.</p>
+<pre><code>[WS][WLOG] Found %ld wlog to send (total size = %d)
+[WS][WLOG] Done sending wlogs
+[WS][WLOG] Error while sending wlogs
+</code></pre>
+<p>A separate &quot;wlog&quot; (weight log? Withings log?) batch-upload path exists alongside the main
+measurement upload, with its own size-counted queue.</p>
+<h2 id="errorresult-code-vocabulary-wslib-and-the-connection-manager">Error/result code vocabulary (WsLib and the Connection Manager)</h2>
+<pre><code>WSLIB_OK
+WSLIB_HTTP_ERROR
+WSLIB_JSON_ERROR
+WSLIB_MEM_ERROR
+WSLIB_DBLIB_ERROR
+WSLIB_REBOOT_NEEDED
+WSLIB_SESSION_REDIR
+WSLIB_SIGNATURE_ERROR
+WSLIB_SSL_CONNECT_ERROR
+WSLIB_WS_ERROR
+</code></pre>
+<p><code>WSLIB_SIGNATURE_ERROR</code> and <code>WSLIB_SSL_CONNECT_ERROR</code> are the two codes most relevant to
+<code>08-tls.md</code>: a response-signature check distinct from the TLS/SSL connection step itself, i.e.
+WsLib validates <em>something</em> about the server's response payload (a signature) in addition to
+relying on the transport-level TLS handshake.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>No pseudocode function was individually attributed by address to any string above; everything
+here is inferred from the literal strings and their naming conventions, cross-checked only
+against each other (e.g. <code>hashmethod=sha256</code> is a literal fact; &quot;this is the primary login
+hash&quot; for other calls is not).</li>
+<li>The byte-exact construction of <code>auth=%s&amp;hash=%s</code> (what is hashed, with what key/salt) was not
+reverse engineered in this pass.</li>
+<li><code>WSLIB_SIGNATURE_ERROR</code>'s signature scheme (which key, which algorithm) was not identified
+beyond the EC/ECDSA material documented in <code>08-tls.md</code>.</li>
+</ul>

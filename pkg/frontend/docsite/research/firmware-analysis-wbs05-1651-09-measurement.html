@@ -1,0 +1,88 @@
+<h1 id="measurement-and-body-composition--wbs05-1651-stock">Measurement and body composition — <code>wbs05_1651_stock</code></h1>
+<p>Scope: the bio-impedance measurement front-end, calibration console commands, and the on-device
+body-composition output shape. All evidence <strong>observed</strong> from <code>sections/application.bin</code> strings.</p>
+<h2 id="bio-impedance-front-end-adc--multi-frequency">Bio-impedance front-end (ADC + multi-frequency)</h2>
+<pre><code>calib &lt;Rcal&gt; &lt;u_in&gt; (V+ - V- in mV/10) &lt;freq&gt; (0:10K,1:20K,2:40K:3:50K,4:100K,5:200K) &lt;ampli&gt; (%)
+measure &lt;freq&gt; (0:10K,1:20K,2:40K:3:50K,4:100K,5:200K) &lt;ampli&gt; (%) &lt;nb_average&gt;
+parallel &lt;samples&gt; &lt;raw_val&gt; (0:dac 1:no_dac) [&lt;algo_flag&gt; &lt;nb_bridge&gt; &lt;cal_enable&gt; (ex:50000 for 50kg)]
+[AFFINE] %03.3f kg &lt;-&gt; %.1f adc
+measures_dac[0][%d]=%d.%.1d
+measures_z[0][%d]=%d.%.1d
+measures_z[1][%d]=%d.%.1d
+tolerance_kg=%d.%.3d
+</code></pre>
+<p>These are developer <strong>console commands</strong> (see <code>11-uart-console.md</code> for the shell they are
+registered on), not just log lines, which is strong evidence they are genuine engineering/factory
+test hooks left in the production firmware. They expose:</p>
+<ul>
+<li>A <strong>calibration routine</strong> (<code>calib</code>) that takes a reference resistance (<code>Rcal</code>), input voltage,
+one of six fixed <strong>excitation frequencies</strong> (10 kHz, 20 kHz, 40 kHz, 50 kHz, 100 kHz, 200 kHz —
+the standard bio-impedance-analysis frequency set used to separate intra-/extracellular water),
+and an amplitude percentage.</li>
+<li>A <strong>measure</strong> command exposing the same frequency/amplitude choices plus an averaging count,
+i.e. the production measurement path is itself frequency-selectable and averages <code>nb_average</code>
+samples.</li>
+<li>A <strong>parallel</strong> command exposing raw sample count, DAC/no-DAC raw value mode, an algorithm flag,
+a bridge count, and a calibration-enable flag with an example target weight — consistent with
+the scale's analog front-end using a Wheatstone-bridge-style load-cell arrangement with
+multiple bridges (<code>nb_bridge</code>), each independently characterizable.</li>
+<li><code>[AFFINE] %03.3f kg &lt;-&gt; %.1f adc</code> is the weight-channel ADC-to-kg affine calibration log line
+(slope/offset calibration, name &quot;affine&quot; matching a linear fit).</li>
+<li><code>measures_dac[...]</code>/<code>measures_z[...]</code> log raw DAC and impedance (&quot;Z&quot;, as in electrical
+impedance) measurement arrays for two channels/legs (<code>[0]</code>/<code>[1]</code>), consistent with a
+<strong>two-electrode-pair (four-point) leg-to-leg bio-impedance measurement</strong>, typical of a
+standing bathroom scale with two sets of foot electrodes.</li>
+</ul>
+<h2 id="weight-calibration-console-commands-and-error-paths">Weight calibration console commands and error paths</h2>
+<pre><code>CALIB 100 TM
+CALIB 150 TM
+CALIB  50 TM
+CALIB FAILED
+calib failed at %d kg
+[CALIB] mem error
+CALIBRATION
+[err][BAT] Failed to measure ADC
+error getting MCU temp calibration
+success getting MCU temp calibration
+</code></pre>
+<p>Fixed factory calibration points at 50 kg, 100 kg, and 150 kg (<code>CALIB %d TM</code> — &quot;TM&quot; meaning
+unclear, possibly &quot;test mode&quot; or a factory-line abbreviation, <strong>unknown</strong>), each independently
+loggable as failed (<code>calib failed at %d kg</code>). A separate MCU-internal <strong>temperature calibration</strong>
+read (<code>&quot;error/success getting MCU temp calibration&quot;</code>) feeds temperature compensation into the
+weight/impedance measurement, consistent with bio-impedance and strain-gauge measurements both
+being temperature-sensitive.</p>
+<h2 id="body-composition-output">Body-composition output</h2>
+<pre><code>{&quot;meastime&quot;:%ld,&quot;algo&quot;:%u,&quot;measures&quot;:[
+fat_mass=%d, muscle_mass=%d, bone_mass=%d, hydration=%d, sum=%d, weight=%d
+</code></pre>
+<p>The on-device body-composition result carries an explicit <strong>algorithm version tag</strong> (<code>&quot;algo&quot;:%u</code>)
+alongside the measurement timestamp — i.e. this firmware itself versions which calculation
+variant produced a given result, echoing the same &quot;algorithm version&quot; concept DexaFix's own
+Withings-model work already tracks server-side (<code>pkg/models/versions.go</code>,
+<code>AGENTS.md</code>'s &quot;Body composition&quot; table; not independently re-derived here, only noted as
+consistent). The debug summary line (<code>fat_mass=...muscle_mass=...bone_mass=...hydration=... sum=...weight=...</code>) is a direct, on-device computation of the same quantities DexaFix's own
+estimate pipeline consumes from the Withings cloud API (<code>pkg/models/measuretypes.go</code>'s codes 5/6/
+8/76/77/88/168/169) — confirming (for this firmware revision) that fat/muscle/bone/hydration are
+computed <strong>on the scale itself</strong>, not purely server-side, and then uploaded (see
+<code>07-cloud-protocol.md</code>'s <code>measuregrps</code> upload).</p>
+<h2 id="user-identity-tied-to-a-measurement">User identity tied to a measurement</h2>
+<pre><code>timestamp=%ld, nbid=%d, user_id=%d
+</code></pre>
+<p>A single terse log line is the only direct evidence of per-measurement <strong>user identification</strong>
+found in this image (see <code>10-display.md</code> for the broader &quot;user recognition&quot; caveat — evidence
+here is thin). <code>nbid</code> (<strong>unknown</strong> meaning, possibly a candidate/neighbour count from an
+auto-recognition algorithm that matches a new measurement to a known user by weight/body
+signature) sits alongside a resolved <code>user_id</code>, consistent with some form of auto-user-matching
+happening before or alongside assigning the measurement to a roster entry
+(<code>DBLIB_IE_USERS</code>, <code>07-cloud-protocol.md</code>), but the matching algorithm itself was not located or
+traced.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>The exact weight-detector task (<code>&quot;Fail to create weight detector task&quot;</code>,
+<code>03-architecture.md</code>) and body-composition algorithm functions were not individually located
+by address in <code>decompiled/application/</code> in this pass.</li>
+<li><code>nbid</code>'s meaning and the user-matching algorithm are unresolved.</li>
+<li>Whether <code>&quot;algo&quot;:%u</code> corresponds 1:1 with the algorithm-version scheme DexaFix already models
+server-side was not verified against this firmware's actual numeric value (no sample output was
+captured from a running device; this is static analysis only).</li>
+</ul>

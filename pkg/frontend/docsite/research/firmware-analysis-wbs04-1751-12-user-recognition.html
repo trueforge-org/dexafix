@@ -1,0 +1,52 @@
+<h1 id="12--user-recognition-and-roster">12 — User recognition and roster</h1>
+<p>A Body scale is multi-user: it weighs whoever steps on and must attribute the
+reading to one of the household members fetched from the cloud. App addresses =
+file offset + 0x4000; all strings <strong>observed</strong>, logic <strong>inferred</strong> (stripped).</p>
+<h2 id="the-roster-dblib-ie-users">The roster (DBLIB_IE_USERS)</h2>
+<p>The user list comes from the cloud <code>action=getforscale</code> and is persisted as the
+<code>DBLIB_IE_USERS</code> info-element in external flash (<code>04</code>, <code>07</code>):</p>
+<ul>
+<li><code>[WS] %d user(s) parsed</code> (@0x7c52f), <code>[WS] Adding DBLIB_IE_USERS</code> (@0x7c5a1),
+<code>[WS] Change in DBLIB_IE_USERS</code> / <code>No change</code> (@0x7c547/0x7c566).</li>
+<li>Per-user packed struct logged by <code>[USLIB]  userstr %s :  %d %d %d %d</code>
+(@0x7cbfa) and <code>[USLIB]  idx %s :  %d %d</code> (@0x7cbe0).</li>
+<li>Capacity guard: <code>[WSLIB] Error Max User reached!!</code> (@0x7cbda),
+<code>[USLIB] Warning no more allocation to prevent memory leak !!!</code> (@0x7cac6).</li>
+<li>Roster fields parsed (JSON from <code>getforscale</code>): <code>&quot;],&quot;version&quot;:%ld,&quot;userid&quot;:%ld,</code>
+(@0x7c136), <code>birth_date:</code> / <code>Birthday : %d/%d</code> (@0x7ca93), <code>&lt;screen_conf&gt; * CONFIG_MODULE_WSOBJECT_USERS_SCREENCONF</code> (@0x7cdd2), <code>&lt;weighttrend&gt; * …WEIGHTTREND</code> (@0x7ce6f). Gender/height feed the body-composition <code>calc</code> (<code>10</code>).</li>
+</ul>
+<h2 id="measurement-counts-and-storage-observed">Measurement counts and storage (observed)</h2>
+<p><code>[USLIB]</code> manages per-user measurement records in <code>raw_data</code>:</p>
+<ul>
+<li><code>[USLIB] GET MEASURE COUNT</code> (@0x7d138), <code>[USLIB] Measure Stored</code> /
+<code>Measure Replaced</code> / <code>Overflow while storing Measure</code> (@0x7cb8d/0x7cb4e/0x7cb27),
+with <code>timestamp=%ld, nbid=%d, user_id=%d</code>.</li>
+<li><code>[USLIB] Date &lt; PRODUCT_LAUNCH_DATE</code> (@0x7cb04) — a sanity floor on timestamps
+(readings before the product launch are rejected).</li>
+<li><code>[USLIB] %d measure(s) flushed</code> / <code>%d event(s) flushed</code> — upload/flush to cloud.</li>
+</ul>
+<h2 id="attribution-logic-observed-strings-inferred-algorithm">Attribution logic (observed strings, inferred algorithm)</h2>
+<p>When a weight is captured, <code>init_and_handle_users</code> (@0x779a3) decides who it
+belongs to:</p>
+<ul>
+<li><code>[HANDLE_USERS] No user</code> (@0x779b9), <code>nb_user %d %d %d %d</code> (@0x779d1).</li>
+<li><code>[WEIGHT MEASUREMENT] Multiple users (%d) for measure ... Abording bmi computation</code> (@0x7735a) — when it cannot disambiguate, it skips BMI.</li>
+<li><code>[WEIGHT MEASUREMENT] measure assigned to one user..but Cannot find him</code>
+(@0x773ad), <code>[WEIGHT] measure assigned to two/three users..but Cannot find them</code> (@0x773f5/0x77479).</li>
+<li>Disambiguation by last weight: <code>[WEIGHT] Choosing between %3s and %3s</code>
+(@0x77433) and <code>… %3s / %3s and %3s</code> (@0x774b9) — the firmware picks among 2–3
+candidate users (the <code>%3s</code> are 3-char user initials/short names) by nearest
+previous weight. <code>[USLIB] &lt;%s&gt; (%d) Weight &lt;%d.%.3d&gt; Delta &lt;%d.%.3d&gt;</code> (@0x7cc29)
+logs the per-candidate weight delta used for the choice.</li>
+</ul>
+<p>The exact scoring (weight delta thresholds, trend weighting) is <strong>not traced</strong>
+(stripped) — <strong>inferred</strong> from the log strings only. The shared-scale /
+unassigned-weigh-in concept that DexaFix models cloud-side corresponds here to the
+&quot;Multiple users … Aborting bmi&quot; and &quot;Cannot find him&quot; branches: the firmware
+captures the raw weight and defers full attribution/BMI when ambiguous.</p>
+<h2 id="account-vs-profile">Account vs profile</h2>
+<p>This firmware predates nothing relevant to the account/profile split, which is a
+DexaFix server concept; the scale only knows the roster <code>userid</code>s returned by
+<code>getforscale</code> and stores measurements against them. <code>anniversaire !</code> (@0x77b60,
+French &quot;birthday&quot;) and <code>birthday!</code> (@0x77b1d) are UI/greeting strings tied to the
+stored birth date.</p>

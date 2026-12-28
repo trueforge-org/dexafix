@@ -1,0 +1,371 @@
+<h1 id="functionsmd--function-enumeration-and-coverage">functions.md — function enumeration and coverage</h1>
+<p>This image is <strong>fully stripped</strong>: every function Ghidra recovered is named
+<code>FUN_&lt;addr&gt;</code> (plus one external thunk). There are <strong>no symbols</strong>, so an inferred
+name/purpose is <strong>unknown</strong> for almost every function; the subsystem attribution
+in <code>03-architecture.md</code> and the subsystem pages is anchored to observed <em>string</em>
+addresses, not to recovered function names (string pointers load from literal
+pools and the string→function link was not retained). This page therefore gives:
+the authoritative per-function list location, the exact coverage per section, the
+size distribution, and the largest functions per section.</p>
+<p><strong>Address spaces</strong> (from <code>decompiled/&lt;section&gt;/decompile-index.json</code>, Ghidra
+raw-binary mapping): application addresses are <strong>0x4000-based</strong> (file offset +
+0x4000; reset handler <code>0x1a050</code>); bootloader and wifi addresses are <strong>0x0-based</strong>
+(bootloader reset <code>0xb28</code>, wifi entry seed <code>0x1a051</code>). The string offsets quoted
+in the prose pages are <em>file offsets</em> and are rendered there as <code>file + 0x4000</code>
+for the application.</p>
+<h2 id="authoritative-per-function-list">Authoritative per-function list</h2>
+<p>The complete table of <strong>every</strong> function — <code>address</code>, <code>name</code> (<code>FUN_&lt;addr&gt;</code>),
+<code>status</code>, <code>relative_path</code> to its pseudocode <code>.c</code>, body <code>ranges</code> and
+<code>non_contiguous</code> flag — is machine-readable in each section's index:</p>
+<pre><code class="language-bash">cd /workspaces/dexa-fix/firmware-files/wbs04_1751_stock
+# every function of a section, address + size + status:
+python3 -I -c 'import json,sys;d=json.load(open(sys.argv[1]));\
+[print(f[&quot;address&quot;], f[&quot;status&quot;], \
+ sum(int(r[&quot;end&quot;],16)-int(r[&quot;start&quot;],16) for r in (f.get(&quot;body&quot;) or {}).get(&quot;ranges&quot;) or [])) \
+ for f in d[&quot;functions&quot;]]' decompiled/application/decompile-index.json
+</code></pre>
+<p>Per-function pseudocode is at <code>decompiled/&lt;section&gt;/functions/0x&lt;addr&gt;.c</code>; the
+per-function journal (including failures) is
+<code>decompiled/&lt;section&gt;/decompile-journal.jsonl</code>.</p>
+<h2 id="coverage-observed-from-the-indices-and-journals">Coverage (observed, from the indices and journals)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Index entries</th>
+<th>Decompiled (<code>written</code>)</th>
+<th>Failed</th>
+<th>External thunk</th>
+<th>Code bytes¹</th>
+<th>Non-contiguous</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td>2451</td>
+<td>2450</td>
+<td>0</td>
+<td>1 (<code>EXTERNAL:0x1</code>, <code>EXT_FUN_1fff07e0</code>)</td>
+<td>310584</td>
+<td>187</td>
+</tr>
+<tr>
+<td>wifi (Broadcom blob)</td>
+<td>1412</td>
+<td>1411</td>
+<td>1 (<code>0x19a98</code>)</td>
+<td>0</td>
+<td>227181</td>
+<td>84</td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td>82</td>
+<td>82</td>
+<td>0</td>
+<td>0</td>
+<td>6536</td>
+<td>7</td>
+</tr>
+<tr>
+<td>bluetooth (Broadcom blob)</td>
+<td>—</td>
+<td>not decompiled (radio blob)</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+<td>—</td>
+</tr>
+</tbody>
+</table></div>
+<p>¹ Code bytes = sum of decompiled function body ranges; sum equals the union of
+ranges in every section (no overlapping/duplicated ranges), so this is the exact
+decompiled code footprint. Provider: <strong>Ghidra 12.2</strong> (every journal header).</p>
+<ul>
+<li>The <strong>one</strong> failed function is <code>wifi/0x19a98</code> — non-contiguous, exceeded
+Ghidra's native-payload cap (journal <code>status&quot;:&quot;failed&quot;</code>). It is radio-firmware
+internal code, out of scope for the scale's behaviour (<code>05-wifi-radio.md</code>).</li>
+<li>The <code>application</code> external entry <code>EXTERNAL:0x1</code> (<code>EXT_FUN_1fff07e0</code>) is a thunk
+to an address outside the mapped section (0x1fff07e0, a ROM/SRAM target); it has
+no body to decompile. Its target <code>0x1fff07e0</code> lies in the 0x1fff_xxxx window
+(likely an on-chip ROM routine) — <strong>unknown</strong> which routine (no symbol).</li>
+</ul>
+<h2 id="size-distribution-bodied-functions-observed">Size distribution (bodied functions, observed)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Size bucket</th>
+<th>application</th>
+<th>wifi</th>
+<th>bootloader</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>&lt; 16 B (thunks/veneers)</td>
+<td>435</td>
+<td>230</td>
+<td>18</td>
+</tr>
+<tr>
+<td>16–63 B</td>
+<td>898</td>
+<td>446</td>
+<td>35</td>
+</tr>
+<tr>
+<td>64–255 B</td>
+<td>857</td>
+<td>507</td>
+<td>23</td>
+</tr>
+<tr>
+<td>256–1023 B</td>
+<td>226</td>
+<td>208</td>
+<td>6</td>
+</tr>
+<tr>
+<td>≥ 1024 B</td>
+<td>35</td>
+<td>21</td>
+<td>0</td>
+</tr>
+</tbody>
+</table></div>
+<p>The large tail of &lt; 16 B functions is typical of ARM Thumb veneers and small
+literal-pool/return stubs. The bootloader has no function ≥ 1 KiB (it is a 16 KiB
+loader).</p>
+<h2 id="largest-application-functions-app-space-addresses-observed-sizes">Largest application functions (app-space addresses, observed sizes)</h2>
+<p>Purpose is <strong>unknown</strong> for all of these (stripped); size and range count are
+observed. The largest is a highly fragmented routine (12 ranges) — consistent
+with a big dispatcher/state machine, but not confirmed.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>Size (B)</th>
+<th>Ranges</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x7a80</code></td>
+<td>5312</td>
+<td>12</td>
+<td>largest; heavily non-contiguous (dispatcher?) — unknown</td>
+</tr>
+<tr>
+<td><code>0x4918c</code></td>
+<td>3562</td>
+<td>4</td>
+<td>unknown</td>
+</tr>
+<tr>
+<td><code>0x5018</code></td>
+<td>3445</td>
+<td>5</td>
+<td>unknown</td>
+</tr>
+<tr>
+<td><code>0x90f0</code></td>
+<td>2928</td>
+<td>6</td>
+<td>unknown</td>
+</tr>
+<tr>
+<td><code>0x42690</code></td>
+<td>2604</td>
+<td>4</td>
+<td>unknown</td>
+</tr>
+<tr>
+<td><code>0x14eb0</code></td>
+<td>2366</td>
+<td>8</td>
+<td>unknown</td>
+</tr>
+<tr>
+<td><code>0x1fe5c</code></td>
+<td>2319</td>
+<td>5</td>
+<td>unknown</td>
+</tr>
+<tr>
+<td><code>0x15870</code></td>
+<td>2094</td>
+<td>6</td>
+<td>unknown</td>
+</tr>
+<tr>
+<td><code>0x60e8</code></td>
+<td>2089</td>
+<td>3</td>
+<td>unknown</td>
+</tr>
+<tr>
+<td><code>0x229e4</code></td>
+<td>2061</td>
+<td>5</td>
+<td>unknown</td>
+</tr>
+<tr>
+<td><code>0x69b8</code></td>
+<td>2043</td>
+<td>3</td>
+<td>unknown</td>
+</tr>
+<tr>
+<td><code>0x594d6</code></td>
+<td>1866</td>
+<td>8</td>
+<td>unknown</td>
+</tr>
+<tr>
+<td><code>0x1f314</code></td>
+<td>1728</td>
+<td>4</td>
+<td>unknown</td>
+</tr>
+<tr>
+<td><code>0x25da0</code></td>
+<td>1726</td>
+<td>14</td>
+<td>most-fragmented top function — unknown</td>
+</tr>
+<tr>
+<td><code>0x321f4</code></td>
+<td>1644</td>
+<td>4</td>
+<td>unknown</td>
+</tr>
+</tbody>
+</table></div>
+<p>Entry/reset: the application reset handler is <code>0x1a050</code> (initial SP <code>0x20010000</code>,
+<code>02-memory-and-boot.md</code>).</p>
+<h2 id="largest-wifi-broadcom-radio-functions-0x0-based-observed-sizes">Largest wifi (Broadcom radio) functions (0x0-based, observed sizes)</h2>
+<p>Radio-firmware internals; not Withings/scale logic.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>Size (B)</th>
+<th>Ranges</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x3b184</code></td>
+<td>10306</td>
+<td>18</td>
+</tr>
+<tr>
+<td><code>0x9e7c</code></td>
+<td>4428</td>
+<td>6</td>
+</tr>
+<tr>
+<td><code>0x14bfc</code></td>
+<td>3383</td>
+<td>5</td>
+</tr>
+<tr>
+<td><code>0xdb50</code></td>
+<td>2273</td>
+<td>3</td>
+</tr>
+<tr>
+<td><code>0xe448</code></td>
+<td>2267</td>
+<td>3</td>
+</tr>
+<tr>
+<td><code>0x11d24</code></td>
+<td>2216</td>
+<td>2</td>
+</tr>
+<tr>
+<td><code>0xcc84</code></td>
+<td>2130</td>
+<td>2</td>
+</tr>
+<tr>
+<td><code>0x419e8</code></td>
+<td>1981</td>
+<td>3</td>
+</tr>
+<tr>
+<td><code>0x1155c</code></td>
+<td>1964</td>
+<td>2</td>
+</tr>
+<tr>
+<td><code>0x32422</code></td>
+<td>1713</td>
+<td>1</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="largest-bootloader-functions-0x0-based-observed-sizes">Largest bootloader functions (0x0-based, observed sizes)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Address</th>
+<th>Size (B)</th>
+<th>Ranges</th>
+<th>Note</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x820</code></td>
+<td>605</td>
+<td>5</td>
+<td>unknown</td>
+</tr>
+<tr>
+<td><code>0x18c8</code></td>
+<td>465</td>
+<td>1</td>
+<td>unknown</td>
+</tr>
+<tr>
+<td><code>0xfba</code></td>
+<td>297</td>
+<td>3</td>
+<td>unknown</td>
+</tr>
+<tr>
+<td><code>0xfc4</code></td>
+<td>297</td>
+<td>1</td>
+<td>unknown</td>
+</tr>
+<tr>
+<td><code>0x1c10</code></td>
+<td>275</td>
+<td>1</td>
+<td>unknown</td>
+</tr>
+<tr>
+<td><code>0x1170</code></td>
+<td>262</td>
+<td>4</td>
+<td>unknown</td>
+</tr>
+</tbody>
+</table></div>
+<p>Bootloader reset handler is <code>0xb28</code>. The bootloader holds no readable ASCII
+strings (<code>strings</code> on <code>bootloader.bin</code> returns only short byte-runs), so none of
+its 82 functions can be named from evidence — all <strong>unknown</strong>
+(<code>04-boot-and-firmware-update.md</code>).</p>
+<h2 id="call-graph">Call graph</h2>
+<p>A single whole-program call-graph artifact was not retained by the central bulk
+run. Per-function callers/callees can be re-derived on demand with REA
+(<code>procedure_callers</code> / <code>procedure_callees</code> / <code>get_call_graph</code>) against a section
+opened as a raw binary with its <code>assumed_base</code> and entry from <code>sections.json</code>
+(see the brief's &quot;Deeper REA&quot; helper). This was <strong>not</strong> run here — the task is a
+finish/verify pass on the existing artefacts, and the call graph is not needed for
+the subsystem findings, which are string-anchored.</p>

@@ -1,0 +1,60 @@
+<h1 id="10--measurement-body-composition-and-body-cardio-pwv--heart-rate">10 — Measurement, body composition and Body-Cardio (PWV / heart rate)</h1>
+<p>WBS04 is the <strong>Withings Body Cardio</strong> (string <code>Body Cardio</code> @app 0x70dd7). It
+measures weight, bio-impedance, heart rate and pulse-wave velocity. App addresses
+= file offset + 0x4000; all strings <strong>observed</strong>, algorithm internals
+<strong>inferred/unknown</strong> (stripped).</p>
+<h2 id="analog-front-end-afe">Analog front-end (AFE)</h2>
+<p>A Withings/TI-style <strong>AFE4300</strong> body-composition + an impedance/cardio AFE
+(strings @app ~0x70e25–0x70f96):</p>
+<ul>
+<li><code>en_afe4300</code> (@0x70cf8), <code>afe_test</code>, <code>afe_mux=0x%08x</code>, <code>afe sat., use alt. mux</code>.</li>
+<li>Impedance mux states: <code>Z_AFE_MUX_FEET</code>, <code>Z_AFE_MUX_FEET_I</code>, <code>Z_AFE_MUX_FEET_1X1I</code>,
+<code>Z_AFE_MUX_CAL_RLOW</code>, <code>Z_AFE_MUX_CAL_RHIGH</code> (calibration resistors).</li>
+<li>Cardio mux states: <code>CARDIO_AFE_MUX_HR_RGHT[_I]</code>, <code>CARDIO_AFE_MUX_HR_LEFT[_I]</code>,
+<code>en_bcg</code> — right/left-foot heart-rate and ballistocardiogram channels.</li>
+</ul>
+<h2 id="body-composition-calc-observed-interface">Body-composition <code>calc</code> (observed interface)</h2>
+<p>A console/engine entry <code>calc</code> (@0x6983f):</p>
+<pre><code class="language-text">calc &lt;sex&gt; &lt;mod_z&gt; &lt;weight&gt; &lt;size&gt; &lt;age&gt; &lt;mode&gt; &lt;version&gt;
+sex=%d, mod_z=%d, weight=%d, size=%d, age=%d, mode=%d, version=%d
+→ fat_mass=%d  water_mass=%d  muscle_mass=%d  bone_mass=%d  sum=%d  weight=%d
+</code></pre>
+<p>Inputs: <strong>sex</strong>, <strong>mod_z</strong> (measured bio-impedance modulus), <strong>weight</strong>, <strong>size</strong>
+(height), <strong>age</strong>, a <strong>mode</strong> and an algorithm <strong>version</strong>. Outputs: <strong>fat /
+water / muscle / bone mass</strong> (tag <code>body_comp</code> @0x6992d). A second variant logs
+<code>sex, size, age, mod_z → fat_mass, muscle_mass, bone_mass, hydration, sum, weight</code>
+(@0x6ea0d/0x6ea30). This is the on-device body-composition model (the &quot;Withings
+model&quot; the host repo discusses runs cloud-side; this is the firmware's own
+estimate). The <code>mode</code> input is where <strong>athlete mode / fat method</strong> would enter —
+but no <code>fm</code>/<code>fat_method</code> label is present (see <code>07-cloud-protocol.md</code>). Gender
+constants: <code>WSCST_USER_GENDER_FEMALE</code>, <code>USER_GENDER_MEN</code> (@0x74b42).</p>
+<h2 id="impedance--ipg-bcg-transfer-function">Impedance / IPG-BCG transfer function</h2>
+<p><code>measure ipg/bcg transfer function</code> (@0x69946) with command <code>ipgbcg &lt;period1_us&gt; [&lt;period2_us&gt; …]</code> sweeps stimulus periods and logs complex magnitude/phase per bin:
+<code>ipg_mag/ph/err[%lu]</code>, <code>bcg_mag/ph/err[%lu]</code>, <code>nb_sample_per_stimulus_period</code>
+(@0x69a1e+). IPG = impedance plethysmography; BCG = ballistocardiogram — the inputs
+to pulse-wave timing.</p>
+<h2 id="pulse-wave-velocity-pwv-and-heart-rate--the-cardio-feature">Pulse-wave velocity (PWV) and heart rate — the Cardio feature</h2>
+<ul>
+<li><code>PWV#0</code>, <code>PWV#%ld</code> (@0x730ee/0x730ff) — pulse-wave-velocity result(s).</li>
+<li><code>measure [&lt;duration&gt; [&lt;hr_conv_time&gt; [&lt;afe_mux&gt;]]] (time in sec)</code> (@0x73118) —
+the cardio measurement command.</li>
+<li><code>Heart_rate = %ld</code> (@0x73194), <code>heart_rate</code>, <code>second_pulse:%u</code>, <code>heartrate:%u</code>.</li>
+<li>Quality metrics: <code>snr_weight=%d</code>, <code>snr_impe=%d</code>, <code>hr_weight=%d</code>,
+<code>hr_rght_i / hr_left_i</code> ADC readouts.</li>
+</ul>
+<p>PWV is the basis of the Body Cardio &quot;vascular age&quot; metric. The exact PWV→vascular-
+age mapping is computed cloud-side and is <strong>not in this firmware</strong> (unknown); the
+firmware produces the raw PWV, heart rate and impedance.</p>
+<h2 id="weight-measurement-and-assignment">Weight measurement and assignment</h2>
+<ul>
+<li><code>Start weight</code>, <code>WEIGHT BOOT %d</code>, <code>detect_weight</code>, <code>bridge_weight</code>,
+<code>Nobody on the scale</code>, corner/full weight verification (<code>full weight verif</code>,
+<code>corner weight verif</code>).</li>
+<li><code>[WEIGHT MEASUREMENT] Compute BMI</code>, multi-user handling (see
+<code>12-user-recognition.md</code>).</li>
+</ul>
+<h2 id="self-test--raw-data">Self-test / raw data</h2>
+<p>Measurements are buffered as <code>raw_data</code> (DBLIB) with a reader/writer self-test
+(<code>[RAW DATA][SELFTEST][READER/WRITER] …</code> @0x76c77+) and a header format
+<code>[RAW] CB header type %d, size %d, offset %d</code> (@0x77112). <code>tare</code>/<code>timer_tare</code>
+and <code>battery_cal</code> strings cover zeroing and calibration.</p>

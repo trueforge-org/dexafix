@@ -1,0 +1,71 @@
+<h1 id="display--screens-and-user-recognition--wbs05-1651-stock">Display / screens, and user recognition — <code>wbs05_1651_stock</code></h1>
+<p>Scope note: the brief lists &quot;display / screens&quot; and &quot;user recognition&quot; as separate subsystems.
+Display/screens has substantial string evidence; user recognition has almost none beyond what is
+already covered in <code>09-measurement.md</code>'s single <code>user_id=%d</code> log line. Rather than create a
+near-empty page, user recognition's findings (and lack thereof) are folded into this page's final
+section, per golden rule 1 (keep documentation minimal and accurate, no filler).</p>
+<h2 id="display-controllers">Display controllers</h2>
+<pre><code>LCD_ST7567A
+LCD_UC1601
+[LCD] fallback to old one uc1601
+[LCD] ERROR : lcd_get_display_driver == NULL
+[LCD] ERROR : lcd_start_cb == NULL
+[LCD] be carefull, lcd_clear_block x + width args don't fit lcd size!!!
+[LCD] be carefull, lcd_clear_block y+ height args don't fit lcd size!!!
+</code></pre>
+<p>Two LCD controller drivers are compiled in, <strong>observed</strong>: <strong>ST7567A</strong> and <strong>UC1601</strong> (both are
+real monochrome LCD segment/COG driver ICs commonly used in small bathroom-scale displays). The
+explicit &quot;fallback to old one uc1601&quot; string, plus a NULL-driver guard, show the firmware probes
+for which controller is actually fitted at runtime and falls back to UC1601 if detection of a
+newer driver fails — i.e. this single application image supports <strong>more than one physical display
+revision</strong> of the WBS05 hardware. This is consistent with Withings reusing one firmware build
+across minor hardware revisions of the same scale model.</p>
+<h2 id="screenanimation-task">Screen/animation task</h2>
+<pre><code>[SCREEN] Init
+[SCREEN] Already initialized
+[SCREEN] Already uninitialized
+[SCREEN] AnimTask task created
+[SCREEN] Fail to create AnimTask task
+[SCREEN] Can't create more task !
+screen_device_setup: display screen id=%d
+screens
+POST_SETUP_SCREENS_FINISHED
+</code></pre>
+<p>A dedicated <code>AnimTask</code> RTOS task (also named in <code>03-architecture.md</code>) drives on-screen animation,
+separate from the main measurement/network logic; <code>screen_device_setup</code> takes a numeric screen
+id, consistent with a state-machine of discrete named screens (setup wizard steps, weigh-in
+result, error states, etc.), and <code>POST_SETUP_SCREENS_FINISHED</code> marks completion of the device's
+guided setup-screen sequence specifically.</p>
+<h2 id="backlight">Backlight</h2>
+<pre><code>backlight
+[BACKLIGHT] set backlight value to %d
+backlight: Set the backlight
+init : initialize the backlight system
+release : uninitialize the backlight system
+</code></pre>
+<p>A simple on/off-or-leveled backlight subsystem with its own init/release lifecycle, independent
+of the LCD controller driver itself (likely a separate LED/PWM peripheral rather than something
+the LCD controller IC drives).</p>
+<h2 id="console-test-commands">Console test commands</h2>
+<pre><code>flash_cache_test get_config: Display config parameters
+lcd: Display test pictures in the LCD Display
+img &lt;w&gt; &lt;h&gt; &lt;raw.....&gt;: display raw image
+display the cache
+</code></pre>
+<p>Further confirming this is reachable from the developer shell (<code>11-uart-console.md</code>): raw-image
+injection and a cache-dump command exist for display bring-up/debugging.</p>
+<h2 id="user-recognition--thin-evidence-documented-honestly">User recognition — thin evidence, documented honestly</h2>
+<p>The brief asks for a user-recognition page. Beyond <code>DBLIB_IE_USERS</code> (the cloud-synced roster,
+<code>07-cloud-protocol.md</code>) and the single log line <code>timestamp=%ld, nbid=%d, user_id=%d</code>
+(<code>09-measurement.md</code>), <strong>no further strings or named functions referring to automatic user
+matching/recognition (by weight signature, impedance signature, or similar) were found</strong> in this
+image's strings dump. This does not rule out such logic existing in <code>decompiled/application/</code>'s
+2633 largely-unnamed functions; it means this pass's string-based method did not surface it. This
+is recorded as <strong>unknown</strong>, not asserted as &quot;the device does no auto-recognition&quot; — the two are
+different claims, and only the weaker one is supported by the evidence gathered here.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>Which hardware revision(s) of WBS05 use ST7567A vs. UC1601 was not determined (no hardware was
+inspected; this is a firmware-only static analysis).</li>
+<li>No function implementing user auto-recognition (if any) was located.</li>
+</ul>

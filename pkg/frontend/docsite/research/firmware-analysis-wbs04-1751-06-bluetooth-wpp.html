@@ -1,0 +1,116 @@
+<h1 id="06--bluetooth-iap-and-the-wpp-setup-link">06 — Bluetooth, iAP and the WPP setup link</h1>
+<p>Two parts: (a) the <strong>bluetooth</strong> container section = a Broadcom controller patch
+blob; (b) the host-side BT stack and the <strong>WPP</strong> setup protocol in the
+application. App addresses = file offset + 0x4000; all strings <strong>observed</strong>,
+dispatch flow <strong>inferred</strong> (stripped).</p>
+<h2 id="bluetooth-section-controller-blob">Bluetooth section (controller blob)</h2>
+<p><code>sections/bluetooth.bin</code> (17405 bytes) contains the single readable string
+<code>BCM4343A1 UART 26 MHz wlbga_ref</code> — a <strong>Broadcom BCM4343A1</strong> Bluetooth controller
+patch/firmware (HCI over UART, 26 MHz reference). It is <strong>not</strong> host code and has
+<strong>no <code>decompiled/</code> directory</strong> (expected for a radio blob). This is the <strong>older,
+17405-byte</strong> BT blob; WBS04 v2231 ships a different 35769-byte one
+(<code>01-container.md</code> cross-check). The same 17405-byte blob
+(<code>62eeee98…fd2348a64</code>) is documented in <code>pkg/yow/patch/patch.go</code> as WBS06 v551's
+&quot;Older BCM4343A1 Bluetooth payload&quot;.</p>
+<h2 id="host-bt-stack-application">Host BT stack (application)</h2>
+<p>A lightweight Broadcom-style BT stack, task <code>lwbtThread</code> (<code>[LWBT]…</code>):</p>
+<ul>
+<li><strong>Bluetooth Classic + RFCOMM + SDP</strong>: <code>rfcomm_input</code>, <code>[RFCOMM] close channel %d</code>,
+<code>[SDP CB] sdp_attributes_recv: RFCOMM channel: %d</code>, SDP service search for
+Android and iAP UUIDs (<code>[SDP CB] Trying new/default android UUID</code>, <code>Trying IAP UUID</code>).</li>
+<li><strong>SMP pairing / bonding</strong>: <code>[SMPCB] smp_pairing_req</code>, <code>smp_find_bonding</code>,
+<code>smp_load_bonding: no db / bonding not found</code> — bonding is persisted (likely in
+DBLIB); pairing shows <code>DISP_BT_PAIRING</code> on the LCD.</li>
+<li><strong>Apple iAP / iAP2</strong>: <code>iAP2_Task</code>, <code>[iAP] Connected/Not Connected/Error in iAP</code>,
+<code>is_iap_product %s</code>, <code>Accessory_rf_certification</code>, <code>[IAP][ERROR] probleme d'envoi du certificat</code> — the scale is an MFi accessory; iAP carries the WPP link
+to the iOS Health Mate app.</li>
+</ul>
+<h2 id="wpp--the-withings-setuptransport-protocol">WPP — the Withings setup/transport protocol</h2>
+<p><code>bluetooth_wpp_init_cb</code> (@0x72620) and the <code>[BT_WPP]</code> tag drive the Withings
+peripheral transport used by the companion app for setup and data:</p>
+<ul>
+<li>Link lifecycle: <code>[BT_WPP] Iap init</code>, <code>Iap link up/down</code>, <code>Open ok</code>, <code>Close ok</code>,
+<code>Ready</code> / <code>Not ready</code>, <code>Link = %d</code>, <code>Device = %d Techno = %d</code>, <code>Sent packets %d</code>,
+<code>rxpacket no mem !</code>, <code>skip packet, not ready</code>, <code>fallback ble</code> (<code>[BT] fallback ble</code>).</li>
+<li>Service identifier strings: <code>com.withings.wiScaleNG</code> (@0x7271f),
+<code>com.withings.wiScaleNG7</code>, <code>com.withings.wbs05.data</code> — the BLE/iAP service names
+(note the <code>wbs05</code> string is present even in this WBS04 image, shared code).</li>
+<li>The firmware-over-BT path (<code>[BT_UP]…</code>, <code>04-boot-and-firmware-update.md</code>) rides
+this link.</li>
+</ul>
+<h3 id="wpp-command-dispatcher-observed-command-names">WPP command dispatcher (observed command names)</h3>
+<p>A <code>wpp_thread</code> task (<code>[WPP] wpp_thread task created</code> @0x7b09d) receives packets
+(<code>WPP_PKT_RCVD</code> @0x74307) and unpacks typed arguments (<code>[WPP] wpp_unpack_arg: failed to unpack arg 0x%04X</code> / <code>arg 0x%04X not found</code> — args are <strong>16-bit tagged
+IDs</strong>). The handled commands/types, recovered from log strings (app addr), are:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>WPP command / type</th>
+<th>Addr</th>
+<th>Purpose (inferred)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>WPP_CMD_PROBE</code></td>
+<td>0x7af2e</td>
+<td>identity probe; reply JSON below</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_CONNECT_REASON</code></td>
+<td>0x7ac8b</td>
+<td>why the app connected</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_DISCONNECT</code></td>
+<td>0x7ae5e</td>
+<td>tear down link</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_FEATURE_MASK_GET</code> / <code>_SET</code></td>
+<td>0x7ae81 / 0x7aeaa</td>
+<td>read/write the device feature mask (also <code>&amp;feature_mask=%d</code> to cloud, <code>IE_FEATURE_MASK</code>)</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_SETUP_OK</code></td>
+<td>0x7af50</td>
+<td>setup complete</td>
+</tr>
+<tr>
+<td><code>WPP_CMD_DEBUG_DUMP</code></td>
+<td>0x7aac9</td>
+<td>dump <code>raw_data</code> (modes <code>WPP_RAW_DATA_READ_ALL</code> / <code>_FROM_OLDEST</code> / <code>_FROM_TIMESTAMP</code> / <code>_NOT_SENT</code>)</td>
+</tr>
+<tr>
+<td><code>WPP_TYPE_IFSETTINGS_SET</code></td>
+<td>0x7b206</td>
+<td>network interface settings</td>
+</tr>
+<tr>
+<td><code>WPP_TYPE_WIFI_ENABLE</code></td>
+<td>0x7b242</td>
+<td>enable Wi-Fi</td>
+</tr>
+<tr>
+<td><code>WPP_WIFI_COUNTRY_SET</code> / <code>_GET</code> / <code>_DEL</code></td>
+<td>0x7b278 / 0x7b2cf / 0x7b2ea</td>
+<td>regulatory country code</td>
+</tr>
+<tr>
+<td><code>WPP_TYPE_SCALE_SESSION</code> → <code>process_cmd_scale_session</code></td>
+<td>0x7b3b9 / 0x7b4fc</td>
+<td>run a cloud scale session on the app's behalf</td>
+</tr>
+<tr>
+<td><code>WPP_TYPE_NULL</code></td>
+<td>0x7b497</td>
+<td>keepalive/no-op</td>
+</tr>
+</tbody>
+</table></div>
+<p>Probe reply format (observed @0x79bfb):</p>
+<pre><code class="language-json">{&quot;status&quot;:0,&quot;body&quot;:{&quot;probe_reply&quot;:{&quot;name&quot;:&quot;%s&quot;,&quot;mac&quot;:&quot;%s&quot;,&quot;mfg_id&quot;:%u,&quot;bl_version&quot;:%u,&quot;soft_version&quot;:%u}}}
+</code></pre>
+<p>BLE GATT variant exists too (<code>ble_service_wpp_on_read_request/done</code>, <code>[BT] fallback ble</code>). The exact <strong>numeric opcodes</strong> behind these names and the
+argument-tag table were <strong>not recovered</strong> (no numeric table in strings); the names
+above are observed, the opcode values are <strong>unknown</strong>.</p>

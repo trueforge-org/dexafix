@@ -1,0 +1,209 @@
+<h1 id="memory-map-and-boot--wbs05-1651-stock">Memory map and boot — <code>wbs05_1651_stock</code></h1>
+<p>All items marked <strong>observed</strong> come from <code>evidence/&lt;section&gt;/003-inspect_firmware_vector_table.json</code>
+(for <code>application</code> and <code>bootloader</code>; <code>wifi</code>'s vector-table evidence was produced centrally against
+the byte-identical <code>wbs04_2231_stock/wifi.bin</code>, see <code>evidence/wifi/copied-from.txt</code>) and from the
+raw-byte dump used in <code>01-container.md</code>. <code>bluetooth</code> has no vector-table evidence because it is a
+radio configuration blob, not ARM code (confirmed below).</p>
+<h2 id="cpu--isa">CPU / ISA</h2>
+<ul>
+<li><code>assumed_variant: &quot;armv7-m&quot;</code> for every section in <code>evidence/sections.json</code>. <strong>Confirmed</strong>: the
+vector-table decoder's <code>vtor_aligned: true</code> and clean reset-vector decode (odd/Thumb addresses
+below) for <code>application</code> and <code>bootloader</code> are consistent with a Cortex-M (ARMv7-M, Thumb-2) core.
+No ARM/A32 or RISC-V vectors were found (<code>arm_ar_slot_count</code>, <code>riscv_slot_count</code>: <code>0</code> in both
+summaries).</li>
+<li>The MMIO scan of <code>application.bin</code> (<code>evidence/application/004-inspect_firmware_mmio.json</code>)
+found peripheral materializations clustered at <code>0x4000_0000</code>–<code>0x400F_F000</code> (APB/AHB peripheral
+space) and the Cortex-M System Control Space at <code>0xE000_E000</code> (SCB, NVIC blocks recognized by
+<code>architecture_manual</code> basis). This address layout is generic Cortex-M (shared by several MCU
+families); it is resolved below to a specific vendor family from string evidence.</li>
+<li><strong>MCU family, confirmed from strings, not just address-range convention</strong>: <code>application.bin</code>
+contains the literal strings <code>Kinetis address 0x%x</code>, <code>Kinetis CRC 0x%x</code>, <code>Kinetis size 0x%x</code>,
+and power-mode strings <code>pmc &lt;MODE&gt; &lt;SEC&gt;: switch in MODE mode during SEC</code>, <code>vlls</code>, and
+<code>go in VLLS standby mode for X seconds : &lt;nb_seconds&gt; &lt;button&gt; (0:no it, 1:it)</code>. <strong>VLLS</strong>
+(&quot;Very-Low-Leakage Stop&quot;) and the <code>pmc</code>/<code>PMC</code> (Power Management Controller) naming are
+<strong>NXP/Freescale Kinetis</strong>-specific terms (not STM32's naming for the equivalent low-power
+modes), and <code>Kinetis</code> is named outright. <strong>Observed</strong>: this is an <strong>NXP (ex-Freescale) Kinetis</strong>
+Cortex-M MCU, superseding this report's earlier working assumption of an STM32 part. The exact
+Kinetis sub-family (e.g. KL0x/KL2x/KE1x) was not pinned down (no part-number string found), but
+the peripheral-space/SCS addresses above are consistent with Kinetis's own memory map, which
+closely follows the generic Cortex-M convention.</li>
+<li>The bootloader's one <code>&lt;EXTERNAL&gt;</code> call target, <code>0x1fff0898</code> (<code>decompiled/bootloader</code> function
+index, address <code>0x23fe</code>/<code>0x26e0</code>), falls in the <code>0x1FFF_0000</code> region Kinetis parts also use for
+their boot ROM / factory configuration area (this region convention is shared across several
+Cortex-M vendors, including Kinetis). <strong>Inferred</strong>: likely a call into on-chip boot ROM, not
+resolved further by static analysis alone.</li>
+</ul>
+<h2 id="load-addresses-and-entry-points">Load addresses and entry points</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th><code>assumed_base</code> (recipe)</th>
+<th>Confirmed by vector table</th>
+<th>Initial SP</th>
+<th>Reset target</th>
+<th>Reset word (Thumb bit)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>application</td>
+<td><code>0x4000</code></td>
+<td><code>base_address: &quot;0x4000&quot;</code>, <code>vector_table_address: &quot;0x4000&quot;</code></td>
+<td><code>0x20010000</code></td>
+<td><code>0x19a4c</code></td>
+<td><code>0x19a4d</code> (bit0=1, Thumb)</td>
+</tr>
+<tr>
+<td>wifi</td>
+<td><code>0x0</code></td>
+<td><code>base_address: &quot;0x0&quot;</code> (from the wbs04 copy)</td>
+<td>not separately re-derived (identical bytes to wbs04)</td>
+<td><code>0x2084</code> (decompile-index entry)</td>
+<td>—</td>
+</tr>
+<tr>
+<td>bluetooth</td>
+<td><code>0x0</code></td>
+<td>no vector table (data blob)</td>
+<td>n/a</td>
+<td>n/a</td>
+<td>n/a</td>
+</tr>
+<tr>
+<td>bootloader</td>
+<td><code>0x0</code></td>
+<td><code>base_address: &quot;0x0&quot;</code>, <code>vector_table_address: &quot;0x0&quot;</code></td>
+<td><code>0x20010000</code></td>
+<td><code>0x9d8</code></td>
+<td>consistent (Thumb)</td>
+</tr>
+</tbody>
+</table></div>
+<p>All four <code>assumed_base</code>/<code>assumed_variant</code> values in <code>evidence/sections.json</code> are <strong>confirmed</strong>:</p>
+<ul>
+<li><code>application</code>'s own bytes at file offset <code>0x84</code> (= VA <code>0x4000</code> relative start) hold
+<code>0x20010000</code> (SP) then <code>0x19a4d</code> (reset), which is exactly what the vector-table tool reports as
+<code>initial_stack_pointer</code>/<code>reset_code_address</code> (<code>0x19a4c</code>, even-aligned code address under the odd
+Thumb-bit vector word) for a table based at <code>0x4000</code>. This cross-checks against
+<code>legacy.go</code>'s own assertion <code>u32(data,0x84) == p.StackPointer</code> and the reset-vector bounds check
+in <code>01-container.md</code>.</li>
+<li><code>bootloader</code>'s vector table at file offset <code>0</code> (section-local) gives the same SP
+(<code>0x20010000</code>, i.e. end of a 64 KiB SRAM region starting at <code>0x2000_0000</code>, again consistent
+with an STM32F2/F4-class part) and reset target <code>0x9d8</code>, based at <code>0x0</code>.</li>
+<li><code>wifi</code>'s table (from the byte-identical wbs04 copy) is based at <code>0x0</code>, consistent with how
+<code>legacy.go</code> treats non-application sections (no stack-pointer/reset check is performed on them;
+they are validated only by size/CRC/digest against the recipe baseline).</li>
+</ul>
+<p><code>active_arm_entry_count</code> was <code>203</code> of <code>256</code> decoded slots for <code>application</code> and <code>92</code> of <code>256</code> for
+<code>bootloader</code> — i.e. most of the Cortex-M exception/IRQ vector table is populated with real handler
+addresses rather than a default/fault stub, consistent with a fully-fledged RTOS image rather
+than a minimal loader (bootloader having proportionally fewer live vectors, as expected for a
+small boot-only program).</p>
+<h2 id="ram--flash-map-inferred-from-the-above-no-svddatasheet-consulted">RAM / flash map (inferred from the above, no SVD/datasheet consulted)</h2>
+<ul>
+<li><strong>Flash</strong>: application code is linked to run starting at <code>0x4000</code> (i.e. the first <code>0x4000</code>
+bytes of on-chip flash are reserved for something else — almost certainly the bootloader's own
+vector table + code, which in this image is a <em>separate</em> raw section based at <code>0x0</code>, so the two
+are not simultaneously mapped at the same physical flash address; they occupy different flash
+regions of the same on-chip flash that the real device maps independently). Kinetis parts
+conventionally map internal flash starting at <code>0x0000_0000</code>, consistent with the bootloader's
+own <code>0x0</code> base; the application's <code>0x4000</code> base is simply an offset further into that same
+flash, past the bootloader's reserved region. <strong>Inferred</strong>, not re-derived from a specific
+Kinetis part's datasheet.</li>
+<li><strong>RAM</strong>: both application and bootloader vector tables give an initial SP of <code>0x2001_0000</code>,
+i.e. the top of a <code>64 KiB</code> SRAM region ending at <code>0x2001_0000</code> if SRAM starts at <code>0x2000_0000</code>
+(the generic Cortex-M SRAM base, which Kinetis also uses). <strong>Inferred</strong>.</li>
+<li><strong>Peripherals</strong>: <code>0x4000_0000</code>–<code>0x400F_FFFF</code> (APB/AHB) and <code>0xE000_E000</code> (Cortex-M SCS/NVIC),
+<strong>observed</strong> from the MMIO scan's peripheral-group table (<code>evidence/application/004-...json</code>,
+<code>top_peripheral_groups</code>), with no register-level names resolved (no SVD supplied).</li>
+<li><strong>Wi-Fi/Bluetooth combo radio</strong>: the <code>wifi</code> and <code>bluetooth</code> sections are firmware for an
+<strong>external</strong> radio chip. The <code>bluetooth</code> section's strings begin with <code>BRCMcfgS</code>/<code>BRCMcfgD</code> and
+<code>BCM4...</code> (<code>evidence/bluetooth/001-inspect_file_strings.json</code>, cross-checked with
+<code>strings sections/bluetooth.bin</code>), and the application section's own strings reference
+<code>bcm43438_release</code>/<code>bcm43438_request</code> and WICED's Wiced-Wifi-Driver (<code>[WWD]</code>) — <strong>observed</strong>:
+this is a <strong>Broadcom/Cypress BCM43438</strong>-class combo Wi-Fi+BT chip, driven by the application MCU
+over its own bus (SDIO/SPI typically for this chip family; not directly confirmed here), not a
+second general-purpose CPU running the <code>wifi.bin</code>/<code>bluetooth.bin</code> images as ARM code on the same
+memory map as <code>application.bin</code>. The <code>assumed_variant: armv7-m</code> recorded for <code>wifi</code> in
+<code>sections.json</code> describes how REA's raw-binary loader decoded it for disassembly, not a
+confirmed claim that the combo chip's own core is the same architecture as the app MCU
+(<strong>unknown</strong>: BCM43438's internal core ISA was not independently confirmed by this analysis).</li>
+</ul>
+<h2 id="boot-and-firmware-update-path-from-decompiledbootloader--its-strings">Boot and firmware-update path (from <code>decompiled/bootloader</code> + its strings)</h2>
+<p>Observed boot-mode strings in <code>bootloader.bin</code> (<code>strings -n 4</code>, cross-checked against the vector
+table's <code>active_arm_entry_count: 92</code>):</p>
+<pre><code>BOOTHELLO
+******** FIRST BOOT ********
+[Withings] Bootloader version : %d
+[Withings] Compile info : 2018-11-27 17:43:29+01:00 on laptop-GCO
+mfgid corrupted
+******** UPDATE BOOT 1 ********
+******** UPDATE BOOT 2 ********
+UPDATE BOOT - CRC failed
+UPDATE BOOT - Erasing internal flash
+UPDATE BOOT - Flashing firmware
+mfgid write error
+UPDATE BOOT - Ready to boot
+******** GOLD BOOT ********
+GOLD BOOT - Erasing internal flash
+GOLD BOOT - Flashing firmware
+GOLD BOOT - Ready to boot
+Reboot to
+UPDATE_BOOT_1
+UPDATE_BOOT_2
+GOLD_BOOT
+NORMAL_BOOT
+DEFAULT_BOOT
+Unknown mode
+</code></pre>
+<p><strong>Inferred</strong> boot flow from these literal strings (the mode-dispatch function itself was not
+individually traced through pseudocode in this pass — see <code>functions.md</code> for coverage; the
+strings alone give a reliable high-level shape):</p>
+<ol>
+<li>On reset the bootloader (<code>bootloader.bin</code>, loaded at <code>0x0</code>, entry <code>0x9d8</code>) runs first.</li>
+<li>It reads a persisted boot-mode flag (values at least <code>UPDATE_BOOT_1</code>, <code>UPDATE_BOOT_2</code>,
+<code>GOLD_BOOT</code>, <code>NORMAL_BOOT</code>, <code>DEFAULT_BOOT</code>; an <code>Unknown mode</code> fallback exists).</li>
+<li><code>NORMAL_BOOT</code>/<code>DEFAULT_BOOT</code> jump straight to the application image (based at <code>0x4000</code>).</li>
+<li><code>UPDATE_BOOT_1</code>/<code>UPDATE_BOOT_2</code> are a <strong>two-stage field update</strong>: the bootloader CRC-checks a
+staged firmware blob (<code>&quot;UPDATE BOOT - CRC failed&quot;</code>), erases internal flash, and writes the new
+image (<code>&quot;UPDATE BOOT - Erasing internal flash&quot;</code> / <code>&quot;- Flashing firmware&quot;</code>), then marks itself
+ready to boot normally (<code>&quot;UPDATE BOOT - Ready to boot&quot;</code>). The two-stage naming (<code>BOOT_1</code>/
+<code>BOOT_2</code>) suggests the update is itself resumable/split across two reset cycles, which would
+tolerate a power loss mid-flash — <strong>inferred</strong>, not traced in pseudocode.</li>
+<li><code>GOLD_BOOT</code> is a <strong>factory-recovery path</strong>: it restores a &quot;gold&quot; (golden/factory) firmware
+image from external flash if available (<code>&quot;[GET GOLD] Getting firmwares info&quot;</code>,
+<code>&quot;[GET GOLD] Can't open ext. flash&quot;</code>, <code>&quot;[GET GOLD] Choosing firmware&quot;</code>, <code>&quot;No gold Update boot 1/2&quot;</code> as fallbacks when no gold image is staged).</li>
+<li>A CRC-based integrity check of firmware blocks in flash runs independently of the boot-mode
+dispatch (<code>&quot;[CRC] EXTERNAL FW1/FW2 CHECKING&quot;</code>, <code>&quot;[CRC] INTERNAL FW CHECKING&quot;</code>,
+<code>&quot;[CRC] FWBLK%d CRC %s&quot;</code>, <code>&quot;Blank/corrupted area&quot;</code>, <code>&quot;CRC Mismatch !&quot;</code> / <code>&quot;CRC Ok&quot;</code>), covering
+both internal MCU flash and an external flash chip holding firmware blocks (<code>fwblk</code>), which
+also back the Bluetooth radio's own dual-bank firmware switching referenced from the
+application image (<code>&quot;[LWBT] current_fw = FW0/FW1&quot;</code>, <code>&quot;FWBLK_IE_BT not found&quot;</code> — see
+<code>04-bluetooth.md</code>).</li>
+<li>The bootloader has its own hard-fault handler (<code>&quot;[Hard fault handler: %p]&quot;</code>,
+<code>BFAR/CFSR/HFSR/DFSR/AFSR</code> register dump strings), consistent with it running with its own
+vector table rather than only forwarding faults to the application.</li>
+<li><code>mfgid</code> (manufacturing ID) is read/written as part of the update flow (<code>&quot;mfgid corrupted&quot;</code>,
+<code>&quot;mfgid write error&quot;</code>) — <strong>inferred</strong> to be a factory-provisioned identity/serial value stored
+outside the firmware blocks that the bootloader checks before flashing (a corruption check,
+not analysed further here).</li>
+</ol>
+<p>The bootloader's compile-time string, <code>2018-11-27 17:43:29+01:00 on laptop-GCO</code> (and a near
+duplicate <code>...17:43:30...</code> a few bytes later, likely a second copy/padding artifact), is
+<strong>observed</strong> evidence of the build date of bootloader version <code>6</code> shipped in this image; it is
+<em>not</em> evidence of when application firmware <code>1651</code> itself was built (the application section's
+own build timestamp was not located in this pass).</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>No SVD/peripheral profile was supplied, so no MMIO access was resolved to a named register;
+peripheral roles (UART, SPI/SDIO to the radio chip, ADC for the bio-impedance measurement
+front-end, display controller bus) are inferred from strings and task names in
+<code>03-architecture.md</code> / the subsystem pages, not from register-level MMIO evidence.</li>
+<li>The exact flash/SRAM sizes and base addresses of the real STM32-class part were not looked up
+against a datasheet; this report only states what the vector tables and MMIO ranges observed
+are consistent with.</li>
+<li><code>wifi</code>/<code>bluetooth</code> core ISA (of the BCM43438 chip itself) is unconfirmed; REA's
+<code>armv7-m</code>/<code>assumed_base</code> labels describe only how the raw bytes were fed to the disassembler for
+this image, not a verified fact about the radio chip's own processor.</li>
+</ul>

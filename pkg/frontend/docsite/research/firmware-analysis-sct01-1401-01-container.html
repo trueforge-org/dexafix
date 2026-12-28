@@ -1,0 +1,300 @@
+<h1 id="container-format--sct01-1401-stockbin">Container format — <code>sct01_1401_stock.bin</code></h1>
+<p>Status: <strong>observed</strong> unless marked otherwise. File:
+<code>firmware-files/sct01_1401_stock.bin</code>, <strong>813080 bytes</strong>.</p>
+<ul>
+<li>SHA-256 of the whole file:
+<code>ae9a70277da808808795d0f35073d7c845a3857c68daf76d42db8ed7d1054a85</code>
+(the per-section SHA-256s are in <code>evidence/sections.json</code>).</li>
+<li>This is the <strong>legacy four-section Withings container</strong> (<code>0x500001</code> magic),
+the same layout DexaFix parses in <code>pkg/yow/patch/legacy.go</code> (<code>inspectLegacy</code>,
+<code>// yow:mirror bridge/src/yow_bridge/firmware/__init__.py#inspect</code>). Every byte
+of the file is accounted for by the header, the four section payloads (two with
+3 bytes of alignment padding), and the trailing whole-file CRC word.</li>
+</ul>
+<h2 id="header-bytes-0x000x83-little-endian-uint32">Header (bytes 0x00–0x83), little-endian <code>uint32</code></h2>
+<p>All values <strong>observed</strong> by dumping the raw bytes (<code>od -A x -t x1</code>) and
+cross-checked against <code>evidence/sections.json</code>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Field (per <code>inspectLegacy</code>)</th>
+<th>Value (this image)</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0x00</td>
+<td><code>total_size</code></td>
+<td><code>0xc6818</code> = 813080</td>
+<td>Whole-file size; equals <code>len(data)</code> (checked).</td>
+</tr>
+<tr>
+<td>0x04</td>
+<td><code>format</code></td>
+<td><code>1</code></td>
+<td>Fixed container format tag (checked == 1).</td>
+</tr>
+<tr>
+<td>0x08</td>
+<td><code>version</code></td>
+<td><code>0x579</code> = <strong>1401</strong></td>
+<td>Firmware version (decimal).</td>
+</tr>
+<tr>
+<td>0x0C</td>
+<td>(app start, unlabelled)</td>
+<td><code>0x84</code></td>
+<td>Equals the application record's <code>start</code>.</td>
+</tr>
+<tr>
+<td>0x10</td>
+<td><code>app_size</code></td>
+<td><code>0x65670</code> = 415344</td>
+<td>Must equal application record's <code>size</code> (checked).</td>
+</tr>
+<tr>
+<td>0x14</td>
+<td><code>app_crc</code></td>
+<td><code>0xf2837aa1</code></td>
+<td>Must equal application record's <code>crc</code> (checked).</td>
+</tr>
+<tr>
+<td>0x18</td>
+<td><code>wifi_start</code></td>
+<td><code>0x656f4</code></td>
+<td>Must equal wifi record's <code>start</code> (checked).</td>
+</tr>
+<tr>
+<td>0x1C</td>
+<td><code>wifi_size</code></td>
+<td><code>0x58d1d</code> = 363805</td>
+<td>Must equal wifi record's <code>size</code> (checked).</td>
+</tr>
+<tr>
+<td>0x20</td>
+<td><code>bt_start</code></td>
+<td><code>0xbe414</code></td>
+<td>Must equal bluetooth record's <code>start</code> (checked).</td>
+</tr>
+<tr>
+<td>0x24</td>
+<td><code>bt_size</code></td>
+<td><code>0x43fd</code> = 17405</td>
+<td>Must equal bluetooth record's <code>size</code> (checked).</td>
+</tr>
+<tr>
+<td>0x28</td>
+<td><code>header_crc</code></td>
+<td><code>0xccf7a4c8</code></td>
+<td>CRC-32 of bytes <code>[0x00,0x28)</code>. <strong>Verified</strong> (see below).</td>
+</tr>
+<tr>
+<td>0x2C</td>
+<td><code>magic</code></td>
+<td><code>0x500001</code></td>
+<td>Fixed container-type magic <code>inspectLegacy</code> requires.</td>
+</tr>
+<tr>
+<td>0x30+20·i</td>
+<td>4 section records (i=0..3)</td>
+<td>see next table</td>
+<td><code>kind,start,size,crc,detail</code>, 20 bytes each, at 0x30/0x44/0x58/0x6C.</td>
+</tr>
+<tr>
+<td>0x80</td>
+<td><code>record_area_crc</code></td>
+<td><code>0x23b0b705</code></td>
+<td>CRC-32 of bytes <code>[0x2C,0x80)</code> (magic + 4 records). <strong>Verified</strong>.</td>
+</tr>
+<tr>
+<td>0x84</td>
+<td>—</td>
+<td>—</td>
+<td>Start of the application section payload.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="section-records-offset-0x30-20-bytes-each">Section records (offset 0x30, 20 bytes each)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>kind</th>
+<th>start</th>
+<th>size</th>
+<th>crc32</th>
+<th>detail</th>
+<th>role (confirmed from evidence)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td><code>0x100001</code></td>
+<td><code>0x84</code></td>
+<td>415344</td>
+<td><code>0xf2837aa1</code></td>
+<td><code>1401</code> (= version)</td>
+<td><strong>application</strong> — main-MCU firmware (ARMv7-M, Thermo app)</td>
+</tr>
+<tr>
+<td>1</td>
+<td><code>0x100002</code></td>
+<td><code>0x656f4</code></td>
+<td>363805</td>
+<td><code>0x8dc2465e</code></td>
+<td><code>0</code></td>
+<td><strong>wifi</strong> — Broadcom <strong>BCM43430A1</strong> WLAN co-processor firmware</td>
+</tr>
+<tr>
+<td>2</td>
+<td><code>0x100003</code></td>
+<td><code>0xbe414</code></td>
+<td>17405</td>
+<td><code>0x24c1d05f</code></td>
+<td><code>0</code></td>
+<td><strong>bluetooth</strong> — Broadcom <strong>BCM4343A1</strong> BT controller patch</td>
+</tr>
+<tr>
+<td>3</td>
+<td><code>0x100004</code></td>
+<td><code>0xc2814</code></td>
+<td>16384</td>
+<td><code>0x169fbdbc</code></td>
+<td><code>10</code> (= bootloader version)</td>
+<td><strong>bootloader</strong> — 16 KiB internal-flash bootloader</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>kind</code> for record <em>i</em> equals <code>0x100001 + i</code> as <code>inspectLegacy</code> requires (the kinds
+simply number the sections). Section roles are <strong>confirmed</strong> from the section
+payloads' own strings (<code>strings.md</code>, <code>11-radio-coprocessors.md</code>,
+<code>04-boot-and-update.md</code>), not merely from the provisional names.</p>
+<h2 id="crc-scheme--independently-verified">CRC scheme — independently verified</h2>
+<p><code>inspectLegacy</code> uses one CRC-32 (<code>crc()</code>; standard zlib/ISO-HDLC CRC-32,
+confirmed because Python <code>zlib.crc32</code> reproduces every stored word). Each
+section's CRC covers <code>data[start:end]</code> where <code>end</code> is the <strong>next record's
+<code>start</code></strong> (or <code>len(data)-4</code> for the last) — i.e. it <strong>includes the alignment
+padding</strong> between sections, not just the declared <code>size</code>:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Range checked</th>
+<th>Stored</th>
+<th>Recomputed <code>crc(data[start:end])</code></th>
+<th>Match</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>header <code>[0x00,0x28)</code></td>
+<td><code>0xccf7a4c8</code></td>
+<td><code>0xccf7a4c8</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>records <code>[0x2C,0x80)</code></td>
+<td><code>0x23b0b705</code></td>
+<td><code>0x23b0b705</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>trailer <code>[0, n-4)</code></td>
+<td><code>0x321d744a</code></td>
+<td><code>0x321d744a</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>application <code>[0x84,0x656f4)</code></td>
+<td><code>0xf2837aa1</code></td>
+<td><code>0xf2837aa1</code></td>
+<td>yes (pad 0)</td>
+</tr>
+<tr>
+<td>wifi <code>[0x656f4,0xbe414)</code></td>
+<td><code>0x8dc2465e</code></td>
+<td><code>0x8dc2465e</code></td>
+<td>yes (<strong>pad 3</strong>)</td>
+</tr>
+<tr>
+<td>bluetooth <code>[0xbe414,0xc2814)</code></td>
+<td><code>0x24c1d05f</code></td>
+<td><code>0x24c1d05f</code></td>
+<td>yes (<strong>pad 3</strong>)</td>
+</tr>
+<tr>
+<td>bootloader <code>[0xc2814,0xc6814)</code></td>
+<td><code>0x169fbdbc</code></td>
+<td><code>0x169fbdbc</code></td>
+<td>yes (pad 0)</td>
+</tr>
+</tbody>
+</table></div>
+<p>This matches <code>sections.json</code>'s <code>crc_matches_with_padding_bytes</code>: <code>[0]</code> for
+application and bootloader (the CRC covers the payload verbatim) and <code>[3]</code> for
+wifi and bluetooth. The reason is purely alignment: <code>wifi</code> (size 363805 ≡ 1 mod
+4) and <code>bluetooth</code> (size 17405 ≡ 1 mod 4) are each followed by <strong>3 zero/pad
+bytes</strong> so the next section starts 4-byte aligned, and the record CRC runs to the
+next <code>start</code>. For reference, a naive whole-payload CRC <code>crc(data[start:start+size])</code>
+gives <code>0xe1599550</code> (wifi) and <code>0x6a779517</code> (bluetooth) — which do <strong>not</strong> match
+the stored words; the padded range is the one the code actually checks.</p>
+<h2 id="application-identity-bytes-checked-by-the-parser">Application identity bytes checked by the parser</h2>
+<ul>
+<li>Reset-vector table at file offset <code>0x84</code> (application section offset 0):
+initial SP <code>data[0x84:0x88]</code> = <code>0x20010000</code>; reset vector <code>data[0x88:0x8C]</code> =
+<code>0x000172a5</code> (Thumb bit set → code address <code>0x172a4</code>). <strong>Observed</strong> from raw
+bytes; matches <code>evidence/application/003-inspect_firmware_vector_table.json</code>
+(<code>initial_stack_pointer 0x20010000</code>, <code>reset_code_address 0x172a4</code>).</li>
+<li><code>inspectLegacy</code> additionally requires <code>data[0x88]&amp;1 == 1</code> (Thumb), the version
+stamp <code>u32(data, appEnd-4) == version</code>, <code>u32(data,0x84) == StackPointer</code>
+(the recipe's expected SP), and <code>app.detail == version</code>. These checks pass
+structurally for this image; the recipe's <code>StackPointer</code> cannot be checked for
+SCT01 (no recipe — see below).</li>
+</ul>
+<h2 id="trailer-and-byte-accounting">Trailer and byte accounting</h2>
+<ul>
+<li>File offset <code>len-4</code> = <code>0xc6814</code> holds <code>0x321d744a</code> = CRC-32 of <code>data[:len-4]</code>
+(outermost integrity check). <strong>Verified</strong>.</li>
+<li>Accounting (no gap, no unaccounted byte):
+<ul>
+<li>header <code>0x00–0x83</code> = 132 bytes</li>
+<li>application <code>0x84–0x656f3</code> = 415344 bytes</li>
+<li>wifi <code>0x656f4–0xbe413</code> = 363805 payload <strong>+ 3 pad</strong> = 363808</li>
+<li>bluetooth <code>0xbe414–0xc2813</code> = 17405 payload <strong>+ 3 pad</strong> = 17408</li>
+<li>bootloader <code>0xc2814–0xc6813</code> = 16384 bytes</li>
+<li>trailer CRC <code>0xc6814–0xc6817</code> = 4 bytes</li>
+<li>total = 132 + 415344 + 363808 + 17408 + 16384 + 4 = <strong>813080</strong> = <code>total_size</code>. ✓</li>
+</ul>
+</li>
+</ul>
+<h2 id="cross-check-against-dexafixs-own-parser">Cross-check against DexaFix's own parser</h2>
+<p>SCT01 is a <strong>new model family</strong>, not in DexaFix's recipe set. <code>yowfirmware</code>
+supports only WBS02/03/04/05/05S/06/13 (<code>ls pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/</code>), so the tool
+refuses the image at <code>profileOf(c.Recipe.Model)</code> before any container parsing:</p>
+<pre><code class="language-text">$ go run ./tools/yowfirmware inspect --model SCT01 firmware-files/sct01_1401_stock.bin
+yowfirmware: Unsupported scale model or recipe
+exit status 1
+</code></pre>
+<p>Because no recipe exists, the recipe-specific checks in <code>inspectLegacy</code> —
+<code>StackPointer</code>, <code>Resources[]</code> baseline (radio/bootloader size+version+SHA-256),
+<code>FlashLimit</code>, <code>ExpansionAt</code>, <code>Bootloader</code> version, and the <code>known_stock</code>/
+<code>known_release</code> classification — <strong>cannot run</strong> for this image. What is proven
+here is the model-independent structure that <code>inspectLegacy</code> would also check:
+the <code>0x500001</code> magic, all three container CRCs, and all four section CRCs over
+<code>[start,next_start)</code>, every one of which <strong>verifies</strong> against the raw bytes
+(table above). This was done directly with <code>zlib.crc32</code>, reproducing DexaFix's
+<code>crc()</code> exactly (the polynomial/init/refin/refout are the standard CRC-32 that
+<code>crc()</code> implements). So: the image is a <strong>structurally valid legacy four-section
+container</strong> whose every checksum passes; DexaFix simply has no SCT01 profile to
+classify it as stock/release.</p>
+<h2 id="open-questions">Open questions</h2>
+<ul>
+<li>No SCT01 recipe exists, so the parser's <code>StackPointer</code>/<code>ExpansionAt</code>/
+<code>FlashLimit</code>/resource-baseline checks are untested for this model. (Adding a
+recipe is out of scope for this read-only analysis.)</li>
+<li>The 3-pad bytes between wifi/bluetooth and the next section are assumed zero
+padding; they are covered by the section CRC but their content was not dumped
+byte-for-byte here.</li>
+</ul>
