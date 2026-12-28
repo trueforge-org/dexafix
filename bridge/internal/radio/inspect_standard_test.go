@@ -214,6 +214,7 @@ func TestVerboseWPPDiscoveryReportsOnlyObservedCharacteristicAndLocalLimit(t *te
 		verbose, cancelWPP            bool
 	}{
 		{"present", "WBS08", "present", "185 bytes", 185, nil, true, false},
+		{"present WBS12", "WBS12", "present", "185 bytes", 185, nil, true, false},
 		{"no limit", "WBS13", "present", "unavailable", 0, nil, true, false},
 		{"invalid limit", "WBS13", "present", "unavailable", 513, nil, true, false},
 		{"absent", "WBS13", "not exposed", "", 185, errGATTAbsent, true, false},

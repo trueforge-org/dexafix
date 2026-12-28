@@ -5,9 +5,10 @@
 //
 // Routes (the api answers them behind the yow secret only):
 //
-//	POST /internal/v1/yow/scale      ScaleCallRequest  -> ScaleCallResponse
-//	GET  /internal/v1/yow/config     -                 -> GatewayConfig
-//	POST /internal/v1/yow/heartbeat  Heartbeat         -> {"ok":true}
+//	POST /internal/v1/yow/scale            ScaleCallRequest     -> ScaleCallResponse
+//	GET  /internal/v1/yow/config           -                    -> GatewayConfig
+//	POST /internal/v1/yow/heartbeat        Heartbeat            -> {"ok":true}
+//	POST /internal/v1/yow/unsupported-calls UnsupportedCallsReport -> {"ok":true}
 //
 // A reply other than HTTP 200 is a failure of the link or of the api, never a scale answer: the
 // gateway answers the scale 503 then. The package imports the standard library and pkg/shared only.
@@ -32,9 +33,10 @@ import (
 
 // The endpoints of the gateway's door, on the api's internal listener.
 const (
-	PathScale     = yowapi.Prefix + "/scale"
-	PathConfig    = yowapi.Prefix + "/config"
-	PathHeartbeat = yowapi.Prefix + "/heartbeat"
+	PathScale       = yowapi.Prefix + "/scale"
+	PathConfig      = yowapi.Prefix + "/config"
+	PathHeartbeat   = yowapi.Prefix + "/heartbeat"
+	PathUnsupported = yowapi.Prefix + "/unsupported-calls"
 )
 
 // HeaderRequestID carries the id the gateway made for the request, to the api and the body service.
@@ -67,6 +69,9 @@ type ScaleCallResponse struct {
 	// Model is the scale's model name ("WBS13", "WS30"...) when the api knows it; "" if not. The
 	// gateway needs it for the framing: the classic models always close the connection.
 	Model string `json:"model,omitempty"`
+	// UnsupportedReason is set when the call was answered as an unsupported path/action. It tells the
+	// gateway to observe the request asynchronously; it does not change the reply.
+	UnsupportedReason string `json:"unsupported_reason,omitempty"`
 }
 
 // GatewayConfig is what the gateway pulls from the api every 30 seconds and applies without a restart.
@@ -82,6 +87,24 @@ type GatewayConfig struct {
 	// settings of the main listeners, for scales that sit behind a proxy too.
 	TrustedProxies []string `json:"trusted_proxies,omitempty"`
 	ProxyProtocol  bool     `json:"proxy_protocol,omitempty"`
+	// ObserveUnsupported turns on asynchronous observation of unsupported scale calls. IncludeUnverified
+	// additionally accepts calls without a valid active session.
+	ObserveUnsupported bool `json:"observe_unsupported,omitempty"`
+	IncludeUnverified  bool `json:"include_unverified,omitempty"`
+}
+
+// UnsupportedCall is one observed request to a scale path/action this server does not implement.
+// Detail is the sanitized JSON of scaleproto.UnsupportedRequest; SessionID is transient, used only
+// by the api to verify the scale and never stored or logged.
+type UnsupportedCall struct {
+	Detail     []byte `json:"detail"`
+	SessionID  string `json:"session_id,omitempty"`
+	ClientAddr string `json:"client_addr,omitempty"`
+}
+
+// UnsupportedCallsReport is a bounded batch sent by the gateway's background observer.
+type UnsupportedCallsReport struct {
+	Calls []UnsupportedCall `json:"calls"`
 }
 
 // Heartbeat is what the gateway reports so that the Admin page lists it.
@@ -144,6 +167,11 @@ func (c *Client) Config(ctx context.Context) (GatewayConfig, error) {
 // Heartbeat reports that the gateway is alive.
 func (c *Client) Heartbeat(ctx context.Context, hb Heartbeat) error {
 	return c.do(ctx, http.MethodPost, PathHeartbeat, hb, nil)
+}
+
+// ReportUnsupported sends a bounded batch of sanitized unsupported-call observations.
+func (c *Client) ReportUnsupported(ctx context.Context, in UnsupportedCallsReport) error {
+	return c.do(ctx, http.MethodPost, PathUnsupported, in, nil)
 }
 
 func (c *Client) do(ctx context.Context, method, path string, in, out any) error {

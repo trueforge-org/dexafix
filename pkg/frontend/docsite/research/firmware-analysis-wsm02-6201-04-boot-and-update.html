@@ -61,3 +61,39 @@ formatter prints a status; it does not verify firmware. The earlier
 attribution of that label to update authentication was not justified.
 These observations establish a digest comparison, not whether the complete
 update chain also authenticates a digital signature.</p>
+<h2 id="native-service-update-path">Native service update path</h2>
+<p>The application's WsLib session reply can carry two update fields:
+<code>syp.blc</code> (the download URL) and <code>syp.sha1</code> (a 40-character hexadecimal
+digest). The JSON handlers store them at response offsets <code>0xb8</code> and
+<code>0xbc</code>; <code>0x31e64</code> passes the pair to <code>0x32584</code> after a successful session
+reply.</p>
+<ul>
+<li><code>0x32584</code> allocates a 20-byte digest and decodes the 40 hex characters
+with <code>0x4dc06</code>. If the string is not exactly <code>0x28</code> characters, it
+leaves the previous value alone. It also duplicates the URL string.</li>
+<li><code>0x325ec</code> calls the download routine at <code>0x32558</code>; on failure it calls
+it once more before taking the failure path. The diagnostics are
+<code>&quot;Dl OK, use the new fw&quot;</code>, <code>&quot;WsLib_FirmwareUpdateChunked retry&quot;</code> and
+<code>&quot;Dl failed, reboot to FIRST BOOT&quot;</code>.</li>
+<li>The HTTP client uses <code>HEAD</code> and <code>GET</code> with <code>Range: bytes=%d-%d</code> or
+<code>Range: bytes=%d-</code> request headers. The update state machine at
+<code>0x29380</code> processes chunks of <code>0x100</code> bytes and stages up to <code>0xfa000</code>
+bytes (1,024,000) of candidate image data.</li>
+<li>The digest fed to <code>0x2916c</code> is identified as SHA-1 by the public
+SLEEP.md analysis of the same 6201 image; the application compares
+the resulting 20 bytes. The container CRC-32s and this digest are
+separate checks.</li>
+</ul>
+<p>The <code>CHKD</code> magic (<code>0x43484b44</code>, stored little-endian as <code>44 4b 48 43</code>)
+appears at <code>0x28fd8</code> and <code>0x294e8</code> in the chunked-update code. The public
+SLEEP.md analysis sees <code>CHKD</code> as the marker of a chunked-update stream
+framing distinct from the flat on-disk image, but the complete wire
+envelope between the HTTP response and the <code>0x29380</code> parser has not been
+reconstructed from the image. A server offering an update must therefore
+be tested against a captured or live download; serving the flat <code>.bin</code>
+from a range-capable route is not yet proven sufficient.</p>
+<p>The application also has explicit paths for no offered URL (<code>NO FW UPDATE URL</code>), retaining the current image, and for a successful or failed
+download. The bootloader states and its external-flash CRC/install path
+are described above. The application's SHA-1/CRC checks do not establish
+a firmware signature; the Ed25519 symbols in 6201 are for picotls TLS
+client-certificate support, as noted in <a href="/docs/research/firmware-analysis-wsm02-6201-06-tls">TLS</a>.</p>

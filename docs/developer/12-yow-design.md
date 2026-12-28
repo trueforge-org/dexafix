@@ -155,6 +155,8 @@ From `YOW:server/ts/models.ts` (`SCALE_MODELS`) and the per-model READMEs: `YOW:
 - **Certificates.** The patched TLS **does not verify the server certificate**. The handshake records must stay at or under 4096 bytes, so the certificate must be ECDSA P‑256 with a short chain (`YOW:docker/README.md`).
 - **Firmware updates.** The firmware clears any update offered (`syp.blc`/`syp.sha1`), and we never send one.
 
+**Detection only.** The DexaFix bridge also recognises the **WBS12 (Body Comp)** through its WPP pair (service `00000000-0000-5749-5448-494e47530000`, characteristic `00000004-0000-5749-5448-494e47530000`, from [YOW issue #39](https://github.com/yourownweigh/YourOwnWeigh/issues/39)), like the WBS08: probe reports its identity, but it stays unsupported until firmware exists for it. It is not in the server's protocol registry and has no recipe. Not tested on real hardware.
+
 ## 3. Architecture
 
 ```text
@@ -1372,8 +1374,9 @@ Events relayed to the browser pass an **allow-list of fields per event kind** (f
 | Recognition weight | **deviation** | Seeded from the body service's latest weight when slots are saved, or at a login while a slot has none (the one body call a login can make); an administrator may type another. YOW asks for it in the profile form |
 | Invalid values in an upload | **deviation** | A value out of range is left out (the rest of the group is stored) and answered 200, so that the scale does not send it forever. A repeated group replaces its unassigned copy |
 | Load limits | **addition** | Scale requests take a slot of the public API's budget and are limited to 10 per second (burst 60) per scale address; over it the reply is 429 or 503. In the single process the slots are counted apart from the pages' budget. The daily quota of 200 groups counts stored groups only |
-| Unsupported models in DexaFix's bridge | **deviation** | A scale whose only Withings service is of another model is refused with a message that names it ("This is a Body Scan (WBS08), which is not supported …"). YOW's bridge says that the WPP service and characteristic were not found |
+| Unsupported models in DexaFix's bridge | **deviation** | A scale whose only Withings service is of another model is refused with a message that names it ("This is a Body Scan (WBS08), which is not supported …"). YOW's bridge says that the WPP service and characteristic were not found. The bridge also probes WBS08 and WBS12 over their WPP pairs and reports them with `supported: false` |
 | Scale observations | **addition** | The backend records only successful identity replies to a pending probe on its paired bridge socket. This adds an administrator-only inventory without changing discovery, firmware lookup or the bridge contract. |
+| Unsupported scale calls | **addition** | An administrator can opt in to observing calls to scale paths or actions DexaFix does not serve. The reply, including 404, is unchanged; observation is asynchronous and bounded. Only calls with a valid active session are recorded unless a second switch includes unverified calls. The sanitized patterns are shown under Admin → Scale unsupported calls and purged after 90 days. |
 | Time zone and `ctp` | followed | Tested with YOW's `contracts/time/v1/vectors.json` |
 | `/v2/*` replies | minimal, as YOW | Per model; WBS06 replays captured data |
 | Firmware offers | never sent, as YOW | |

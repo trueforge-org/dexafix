@@ -5,15 +5,18 @@ import (
 	"testing"
 )
 
-func TestRegistryHasTheSevenProfilesOfTheDesign(t *testing.T) {
+func TestRegistryHasTheProfilesOfTheDesign(t *testing.T) {
 	var names []string
 	for _, p := range Profiles() {
 		names = append(names, p.Name)
 		if p.Classic() != (p.Transport == Classic) || (p.Classic() && p.ExportFormat != "YOW-Classic-device-v1") || (!p.Classic() && p.ExportFormat != "YOW-BLE-device-v1") {
 			t.Errorf("%s: transport/export", p.Name)
 		}
+		if p.DetectionOnly != (p.Name == "WBS08" || p.Name == "WBS12") {
+			t.Errorf("%s: detection-only", p.Name)
+		}
 	}
-	want := []string{"WBS13", "WBS05", "WBS05S", "WBS04", "WBS06", "WBS08", "WS30", "WS50"}
+	want := []string{"WBS13", "WBS05", "WBS05S", "WBS04", "WBS06", "WBS08", "WBS12", "WS30", "WS50"}
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("%v", names)
 	}

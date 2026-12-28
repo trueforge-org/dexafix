@@ -9,6 +9,16 @@ related implementation. Certificate request delimiters, X.509 algorithm
 names and verification diagnostics show support for certificate handling.
 They do not establish how a particular mat obtained its certificate.
 
+The service-redirect path has separate certificate-verification
+diagnostics: `[verify_cert] redir CA`, `[verify_cert] origin CA` and
+`[verify_cert] rootca only CA`. The session JSON parser also decodes a
+`ca` field into at most 280 bytes and logs `"Redirect: invalid/too big
+rootca"` on failure (see [network protocol](05-network-protocol.md#service-host-and-redirect-setting)).
+These strings show that a redirected connection and the origin
+connection can use different CA modes; they do not establish the
+certificate type, chain, hostname checks or trust store used by a live
+6201.
+
 The image contains both [cloud client](05-network-protocol.md) and
 [BLE WPPS](07-ble-setup.md) code. A WPPS handshake success diagnostic is at
 `0x6e5b4`. The strings alone do not identify the negotiated TLS version,

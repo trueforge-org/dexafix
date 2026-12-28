@@ -2,9 +2,12 @@
 <p>The application contains WICED station join and scan diagnostics, DHCP
 server messages and setup HTTP events. These support both station and
 setup access-point modes. The cloud hostname template at <code>0x709cd</code> is
-<code>wsm02-bs%s.withings.net</code>. The expansion of <code>%s</code> was not observed.
-Session templates carry the firmware version, network and manufacturer
-fields. Their presence does not establish a particular live request.</p>
+<code>wsm02-bs%s.withings.net</code>; the code chooses <code>ws</code>, <code>wpp</code> or an empty
+suffix by request type, and a redirect setting can replace it with
+<code>&lt;ws&gt;.&lt;domain&gt;</code> or <code>&lt;wpp&gt;.&lt;domain&gt;</code>. The redirect and request formats
+are recorded below. Session templates carry the firmware version,
+network and manufacturer fields. Their presence does not establish a
+particular live request.</p>
 <h2 id="what-the-store-types-mean-in-this-build">What the store types mean in this build</h2>
 <p><strong>Type 1 carries a sleep summary. Type 4 carries detailed time-series
 rows.</strong> They are not evidence of separate pressure and audio channels.
@@ -65,3 +68,297 @@ names separate last-sent timestamps for normal and debug records at
 <p>The stored record layout is not necessarily the CSV layout. Neither a
 fixed on-flash record size nor the clinical interpretation of all fields
 was established. See <a href="/docs/research/firmware-analysis-wsm02-6201-08-measurement-display-power">measurement and attribution</a>.</p>
+<h2 id="service-host-and-redirect-setting">Service host and redirect setting</h2>
+<p><code>0x23278</code> builds the service hostname from setting <code>0x141</code> (0x50 bytes).
+If the setting cannot be read, it formats <code>wsm02-bs%s.withings.net</code>:
+type 1 adds <code>ws</code>, type 2 adds <code>wpp</code>, and other types add nothing. That
+gives <code>wsm02-bsws.withings.net</code> and <code>wsm02-bswpp.withings.net</code>. If the
+setting is present, it formats <code>%s.%s</code> from the <code>ws</code> or <code>wpp</code> field and
+the <code>domain</code> field.</p>
+<p>The session JSON parser accepts these redirect fields:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th style="text-align:right">Handler</th>
+<th>Stored as</th>
+<th>Limit before the handler skips it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>domain</code></td>
+<td style="text-align:right"><code>0x56b51</code></td>
+<td>response <code>+0xc0</code></td>
+<td>32 bytes including the terminator</td>
+</tr>
+<tr>
+<td><code>ws</code></td>
+<td style="text-align:right"><code>0x56b3b</code></td>
+<td>response <code>+0xe0</code></td>
+<td>24 bytes including the terminator</td>
+</tr>
+<tr>
+<td><code>wpp</code></td>
+<td style="text-align:right"><code>0x56b25</code></td>
+<td>response <code>+0xf8</code></td>
+<td>24 bytes including the terminator</td>
+</tr>
+<tr>
+<td><code>ca</code></td>
+<td style="text-align:right"><code>0x31e21</code></td>
+<td>pointer at <code>+0x110</code></td>
+<td>decodes into 280 bytes; allocation is 282 bytes (2-byte length plus data)</td>
+</tr>
+<tr>
+<td><code>sessionid</code></td>
+<td style="text-align:right"><code>0x31e05</code></td>
+<td>global <code>0x1fff5c28</code></td>
+<td>31 characters plus terminator</td>
+</tr>
+</tbody>
+</table></div>
+<p>The CA handler uses the error string <code>&quot;Redirect: invalid/too big rootca&quot;</code> when decoding fails. The same response parser accepts <code>syp.blc</code>,
+<code>syp.sha1</code>, <code>syp.utc</code>, <code>ctp</code>, <code>sp</code>, <code>ind</code>, <code>clu</code>, <code>wclu</code>, <code>status</code> and
+<code>body</code>. <code>FUN_0003223c</code> calls <code>0x23328</code> with a target/platform state
+byte, the response status value stored at <code>+4</code>, the <code>domain/ws/wpp</code>
+block and the CA pointer, then clears the redirect fields.</p>
+<p><code>0x23328</code> contains the MPFM redirect logic. Its diagnostic strings
+include <code>&quot;Session redirect&quot;</code>, <code>&quot;Clear redirect&quot;</code>, <code>&quot;Env-only redirect: domain/CA are set !&quot;</code>, <code>&quot;Redirect: no CA !&quot;</code> and <code>&quot;Redirect to ...&quot;</code>.
+It recognizes mode values <code>0x125</code>, <code>0xdf</code> and <code>0xcf</code> passed by the
+caller; the exact server response values that produce each mode were not
+captured. It checks whether the current target is the default <code>BS</code>
+target before accepting a session redirect or clearing one. The redirect
+paths call DBLIB helpers <code>0x1e338</code>/<code>0x1e434</code>; the environment-only path
+passes setting ID <code>0x141</code> and a <code>0x50</code>-byte record to <code>0x1e434</code>.</p>
+<p>The WPP path can also change this state; see <a href="/docs/research/firmware-analysis-wsm02-6201-07-ble-setup">BLE setup</a>.</p>
+<h3 id="initial-contact-consequence">Initial-contact consequence</h3>
+<p>Redirect fields in a <code>/session</code> reply can only be received after the mat
+has connected to and trusted a server. A stock mat still needs one of
+these before DexaFix can serve its first session:</p>
+<ul>
+<li>a local DNS answer for the default <code>wsm02-bsws.withings.net</code> or
+<code>wsm02-bswpp.withings.net</code> name plus a certificate the mat accepts;</li>
+<li>a WPPS/TLS bootstrap exchange that accepts <code>WPP_CMD_BOOTSTRAP_REDIRECT</code>
+and supplies the DexaFix host and CA; or</li>
+<li>a firmware patch that points the mat at DexaFix directly.</li>
+</ul>
+<p>The redirect code is therefore useful, but it is not by itself proof that
+a retail 6201 can be moved to a local server without a patch or a
+DNS/certificate bootstrap step.</p>
+<h2 id="http-request-format">HTTP request format</h2>
+<p><code>0x31354</code> builds the URL as <code>https://%s/%s</code> or <code>http://%s/%s</code> and can
+append <code>?</code> or <code>&amp;</code> followed by <code>appliver=%d&amp;appname=WSM02&amp;apppfm=device</code>.
+The path and query templates are relative to that base. No port is part
+of the format string; a port would have to be carried inside the host
+field and accepted by the URL parser, which was not tested.</p>
+<p>The request-header strings include <code>User-Agent: Mozilla/4.0</code>,
+<code>Connection: Keep-Alive</code>, <code>Transfer-Encoding: chunked</code>,
+<code>Content-Type: application/x-www-form-urlencoded; charset=utf-8</code>,
+<code>Content-Type: application/json; charset=utf-8</code>, and the two <code>Range</code>
+forms noted above. The binary upload path adds <code>Content-Type: application/x-binary</code>, <code>Binary-Param: data</code> and <code>Session-Id: %s</code>.</p>
+<p>The application contains or builds these requests:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Request</th>
+<th>Template or fields</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>once</code></td>
+<td><code>action=get</code>; <code>action=probe</code></td>
+</tr>
+<tr>
+<td><code>session</code>, new</td>
+<td><code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=%d&amp;wstarget=1&amp;enrich=t&amp;trademark=%d&amp;network=%d</code></td>
+</tr>
+<tr>
+<td><code>session</code>, extended</td>
+<td>the same with <code>&amp;httpslink=2&amp;hashmethod=sha256&amp;withaccids=1&amp;redir=1</code>; optional <code>&amp;final=true</code> and <code>&amp;gw_mac=%02x:%02x:%02x:%02x:%02x:%02x</code></td>
+</tr>
+<tr>
+<td><code>session</code>, delete</td>
+<td><code>action=delete&amp;sessionid=%s</code></td>
+</tr>
+<tr>
+<td><code>v2/association</code></td>
+<td><code>action=create&amp;sessionid=%s&amp;sessionidaccount=%s</code></td>
+</tr>
+<tr>
+<td><code>v2/event</code></td>
+<td><code>action=fire&amp;sessionid=%s&amp;type=%u&amp;epoch=%ld&amp;userid=%lu&amp;ttl_app=%ld&amp;data=...</code></td>
+</tr>
+<tr>
+<td><code>v2/device</code></td>
+<td><code>action=getgatewayinfo&amp;sessionid=%s&amp;mac_addresses=[&quot;%02x:...&quot;]</code></td>
+</tr>
+<tr>
+<td><code>maint</code> raw</td>
+<td><code>action=store&amp;source=%d&amp;type=%d&amp;format=%s</code></td>
+</tr>
+<tr>
+<td><code>maint</code> summary</td>
+<td><code>action=store&amp;source=1&amp;type=1&amp;sessionid=%s&amp;mac=%s&amp;data=</code></td>
+</tr>
+<tr>
+<td><code>maint</code> detail</td>
+<td><code>action=store&amp;source=1&amp;type=4&amp;sessionid=%s&amp;mac=%s&amp;data=</code></td>
+</tr>
+<tr>
+<td><code>v2/measure</code></td>
+<td><code>action=storewamhf&amp;sessionid=%s&amp;userid=%d&amp;measuregrps=</code></td>
+</tr>
+<tr>
+<td><code>v2/activity</code></td>
+<td><code>action=store&amp;model=%d&amp;subcategory=%d</code>; <code>action=update&amp;activityid=%s&amp;sessionid=%s&amp;userid=%d&amp;completed=%d&amp;startdate=%d&amp;enddate=%d&amp;inprogress=%d&amp;snoring_enabled=%d</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The request authentication material is formatted <code>%s:%s:%s</code>; the
+extended session form declares <code>hashmethod=sha256</code> and the public
+SLEEP.md analysis identifies a 64-hex-character hash. The value passed to <code>0x3223c</code> is length-checked there: an empty value
+or one longer than 31 characters is rejected.</p>
+<h2 id="response-status-and-acknowledgements">Response status and acknowledgements</h2>
+<p><code>0x31504</code> parses a JSON reply and checks its numeric <code>status</code>. A nonzero
+status logs <code>&quot;[WS] Parsed status, it's not OK: %d&quot;</code> and different callers
+map it to retries, keeping the local record, or dropping an activity.
+The sleep upload path advances its saved cursor only after a successful
+operation (<code>0x46f78</code> writes the sent timestamp after <code>0x47894</code> returns
+zero). A useful DexaFix server must return the expected JSON structure
+with <code>status:0</code>; returning HTTP 200 with an error body is not enough.</p>
+<p>The upload code has distinct normal and debug cursors (<code>0xbe</code> and <code>0xee</code>
+settings), separate last-sent timestamps, and a second detail pass gated
+in part by elapsed time (<code>0x545f</code> = 21,600 seconds) after the first pass
+succeeds. The log strings distinguish <code>NINBED</code> records included and
+excluded in iteration. Activity replies have separate non-transient
+rejection and deletion paths, so activity error status codes need a
+capture rather than being treated as generic HTTP failures.</p>
+<h2 id="summary-detail-and-activity-payloads">Summary, detail and activity payloads</h2>
+<h3 id="summary-maint-type-1">Summary (<code>maint</code>, type 1)</h3>
+<p>The JSON template includes these fields, in order:</p>
+<p><code>startdate</code>, <code>enddate</code>, <code>awake</code>, <code>sleep_light</code>, <code>sleep_deep</code>,
+<code>sleep_rem</code>, <code>durationtobedout</code>, <code>completed</code>, <code>mic_muted</code>,
+<code>in_progress</code>, <code>snoring_episodes</code>, <code>sdann</code>, <code>sdnn</code>, <code>sdnn_1</code>, <code>sdnn_5</code>,
+<code>rmssd</code>, <code>apnea_medical_result</code> (floating point), <code>apnea_medical_status</code>
+(long integer), <code>ahi_asleep_sum</code> and <code>ahi_awake_sum</code>.</p>
+<h3 id="detail-csv-maint-type-4">Detail CSV (<code>maint</code>, type 4)</h3>
+<p>The header is:</p>
+<pre><code class="language-text">userid,start_time,sleep_stage,sleep_stage_bef_rewrite,still_awake,hr_median,rr_median,snoring,hrrr_gain,press_mean,mcu_temp,mic_rms,breathing_event_probability,apnea_hypopnea_index,hrv_sdnn_1,hrv_rmssd,afib_proba,mvt_score,hrv_quality_score
+</code></pre>
+<p>The formatter <code>0x47524</code> emits 19 columns from a packed record. The
+following details come from following that formatter; they describe
+the upload CSV, not an on-flash record layout:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Column</th>
+<th>Source expression in <code>0x47524</code></th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>userid</code></td>
+<td>current user ID from <code>0x28780</code></td>
+</tr>
+<tr>
+<td><code>start_time</code></td>
+<td>record timestamp</td>
+</tr>
+<tr>
+<td><code>sleep_stage</code></td>
+<td>four bits, <code>(u16 at byte +6 &amp; 0x7ff) &gt;&gt; 7</code></td>
+</tr>
+<tr>
+<td><code>sleep_stage_bef_rewrite</code></td>
+<td><code>(byte at +0x13 &amp; 0x3f) &gt;&gt; 2</code></td>
+</tr>
+<tr>
+<td><code>still_awake</code></td>
+<td><code>(byte at +0x13 &amp; 0x7f) &gt;&gt; 6</code></td>
+</tr>
+<tr>
+<td><code>hr_median</code></td>
+<td><code>u16 at byte +8</code>, printed as <code>integer.tenths</code></td>
+</tr>
+<tr>
+<td><code>rr_median</code></td>
+<td><code>u16 at byte +12</code>, printed as <code>integer.tenths</code></td>
+</tr>
+<tr>
+<td><code>snoring</code></td>
+<td>byte at <code>+10</code></td>
+</tr>
+<tr>
+<td><code>hrrr_gain</code></td>
+<td>byte at <code>+0xb</code></td>
+</tr>
+<tr>
+<td><code>press_mean</code></td>
+<td><code>u16 at byte +16</code></td>
+</tr>
+<tr>
+<td><code>mcu_temp</code></td>
+<td><code>u16 at byte +0x12 &amp; 0x3ff</code>, printed as <code>integer.tenths</code></td>
+</tr>
+<tr>
+<td><code>mic_rms</code></td>
+<td><code>u16 at +0xe</code></td>
+</tr>
+<tr>
+<td><code>breathing_event_probability</code></td>
+<td>signed 16-bit at byte <code>+20</code></td>
+</tr>
+<tr>
+<td><code>apnea_hypopnea_index</code></td>
+<td>signed 16-bit at byte <code>+0x16</code></td>
+</tr>
+<tr>
+<td><code>hrv_sdnn_1</code></td>
+<td>byte at <code>+24</code></td>
+</tr>
+<tr>
+<td><code>hrv_rmssd</code></td>
+<td>byte at <code>+0x19</code></td>
+</tr>
+<tr>
+<td><code>afib_proba</code></td>
+<td>signed 16-bit at byte <code>+28</code></td>
+</tr>
+<tr>
+<td><code>mvt_score</code></td>
+<td>byte at <code>+0x1e</code></td>
+</tr>
+<tr>
+<td><code>hrv_quality_score</code></td>
+<td><code>byte at +0x1a &amp; 0x7f</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The <code>%d.%d</code> format for the three tenths fields is integer formatting of
+the quotient and remainder, not a floating-point serializer. Public
+SLEEP.md analysis identifies <code>breathing_event_probability</code>,
+<code>apnea_hypopnea_index</code> and <code>afib_proba</code> as signed 16-bit values and
+notes that negative sentinels remain unresolved. <code>mcu_temp</code> is an
+internal acquisition field, not a core-body-temperature measurement.</p>
+<h3 id="typed-series-v2measure-storewamhf">Typed series (<code>v2/measure</code>, <code>storewamhf</code>)</h3>
+<p><code>0x47208</code> formats a JSON array of the form:</p>
+<pre><code class="language-text">[{&quot;model&quot;:63,&quot;format&quot;:&quot;byvasistas&quot;,&quot;types&quot;:[44,11,57,66,121,129,132,153,154,206,233],&quot;dates&quot;:[...],&quot;vasistas&quot;:[...]}]
+</code></pre>
+<p>The full row has eleven integers. A second row template emits
+<code>[%d,0,0,%d,0,0,0,0,0,0,0]</code>. The meanings of the type IDs and the two
+row shapes are not established from this image; they must not be guessed
+from their order or from another Withings model.</p>
+<h3 id="activity-v2activity">Activity (<code>v2/activity</code>)</h3>
+<p>The activity formatter emits a JSON object with these keys:
+<code>wakeupduration</code>, <code>lightsleepduration</code>, <code>remsleepduration</code>,
+<code>deepsleepduration</code>, <code>wakeupcount</code>, <code>durationtowakeup</code>, <code>hr_average</code>,
+<code>hr_min</code>, <code>hr_max</code>, <code>rr_average</code>, <code>rr_min</code>, <code>rr_max</code>, <code>snoring</code>,
+<code>snoringepisodecount</code>, <code>durationtosleep</code>, <code>breathing_event_probability</code>,
+<code>apnea_activated</code>, <code>apnea_hypopnea_index</code>, <code>mvt_score_avg</code>,
+<code>mvt_active_duration</code>, <code>rmssd_start_avg</code> and <code>rmssd_end_avg</code>.
+<code>apnea_hypopnea_index</code> uses a two-decimal format; <code>apnea_activated</code> uses
+the <code>true</code>/<code>false</code> spelling in the formatter template. A separate
+<code>{&quot;snoringepisodecount&quot;:%d}</code> debug/short form and <code>&amp;debug_data=</code> exist
+in the same area of code.</p>

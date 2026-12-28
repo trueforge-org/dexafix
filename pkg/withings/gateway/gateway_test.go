@@ -33,14 +33,15 @@ const secret = "0123456789abcdef0123456789abcdef"
 
 // fakeAPI is the api's gateway door: it records what the gateway sent and answers what the test says.
 type fakeAPI struct {
-	mu     sync.Mutex
-	calls  []scaleapi.ScaleCallRequest
-	ids    []string
-	hbs    []scaleapi.Heartbeat
-	cfg    scaleapi.GatewayConfig
-	resp   scaleapi.ScaleCallResponse
-	status int // 0: 200
-	srv    *httptest.Server
+	mu      sync.Mutex
+	calls   []scaleapi.ScaleCallRequest
+	ids     []string
+	hbs     []scaleapi.Heartbeat
+	reports []scaleapi.UnsupportedCallsReport
+	cfg     scaleapi.GatewayConfig
+	resp    scaleapi.ScaleCallResponse
+	status  int // 0: 200
+	srv     *httptest.Server
 }
 
 func newFakeAPI(t *testing.T) *fakeAPI {
@@ -69,6 +70,11 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 			var hb scaleapi.Heartbeat
 			_ = json.NewDecoder(r.Body).Decode(&hb)
 			f.hbs = append(f.hbs, hb)
+			io.WriteString(w, `{"ok":true}`)
+		case scaleapi.PathUnsupported:
+			var rep scaleapi.UnsupportedCallsReport
+			_ = json.NewDecoder(r.Body).Decode(&rep)
+			f.reports = append(f.reports, rep)
 			io.WriteString(w, `{"ok":true}`)
 		}
 	}))

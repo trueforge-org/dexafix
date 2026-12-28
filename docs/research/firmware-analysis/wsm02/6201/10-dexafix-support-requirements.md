@@ -1,8 +1,9 @@
 # DexaFix support for WSM02 6201: requirements and gaps
 
-This page records what would be needed for DexaFix to support the
-**WSM02 Sleep / Sleep Analyzer on stock firmware 6201**. It is a
-requirements analysis, not an implementation plan or a hardware test.
+This page records what DexaFix needs to support the **WSM02 Sleep /
+Sleep Analyzer on stock firmware 6201**. It separates what the firmware
+supports, what the public hardware evidence says, what DexaFix has
+today, and which facts still need a capture or a test on hardware.
 
 The image analysed is [`wsm02_6201_stock.bin`](wsm02_6201_stock.bin):
 
@@ -14,382 +15,498 @@ The image analysed is [`wsm02_6201_stock.bin`](wsm02_6201_stock.bin):
 Evidence labels used below:
 
 - **6201 image**: observed in the local reverse-engineering material in
-  this folder (`01`–`09`, `functions.md`, `strings.md` and `decompiled/`).
-- **Public 6251 evidence**: the [Withings BLE protocol study's
-  SLEEP.md](../../../withings-ble-protocol-study/docs/SLEEP.md) and the
-  public [nphil/openthings](https://github.com/nphil/openthings) project
-  summarised in
-  [the Withings-devices plan](../../../../developer/21-more-withings-devices-plan.md#wsm02-sleep--sleep-analyzer).
-  Some captures are from firmware 6251, not 6201. They are useful for
-  protocol shape, but are not proof of every 6201 detail.
+  this folder (`01`–`09`, `functions.md`, `strings.md` and
+  `decompiled/`).
+- **Public SLEEP.md**: the vendored
+  [Withings BLE protocol study's SLEEP.md](../../../withings-ble-protocol-study/docs/SLEEP.md)
+  at pinned commit `4cdb5099fcb6badb68ccd69a292af85ed61a634f`. It
+  analyses the same 6201 package and documents a live setup capture on
+  firmware 6251. The latest upstream file observed during this
+  investigation had the same SHA-256 as the vendored copy.
+- **Secondary public report**: the public
+  [nphil/openthings](https://github.com/nphil/openthings) documents local
+  hub ports and TLS details. It is not vendored here and is not treated
+  as proof of 6201 behaviour.
 - **Current DexaFix code**: the Go packages named in the tables below.
 
 ## Bottom line
 
-The WSM02 is **not another scale profile**. It has a pressure sensor and a
-sleep record pipeline, a different BLE setup flow, a different Wi-Fi upload
-contract, and sleep-specific data. Treating it as a WBS model and adding one
-more `models.ts`-style entry would leave three pieces missing:
+The WSM02 is **not another scale profile**. It has a pressure sensor and
+a sleep record pipeline, a different BLE setup flow, a different
+Wi-Fi upload contract, and sleep-specific data. Adding a model row to
+the scale registry would leave the protocol, storage and UI missing.
 
-1. the BLE onboarding and sleep-device profile;
-2. the WSM02 cloud-sync protocol and its acknowledgements;
-3. a sleep data model, body storage and pages.
+A deeper reading of 6201 found a **built-in service-redirect
+mechanism**. This means a firmware patch may not be unavoidable. It does
+not yet prove that a retail 6201 can be moved to a local server without a
+patch, because the stock device must first reach and trust a server
+before the redirect can take effect. There are therefore two routes:
 
-The existing legacy-container inspector, firmware store, gateway skeleton,
-secrets/mTLS isolation, households, and test/simulator patterns are reusable.
-The existing scale protocol, bridge model registry and `sleep_hr_*` summary
-import are not sufficient.
+1. **Route A, no-patch redirect candidate.** Start the mat on its stock
+   firmware, use the stock redirect setting (`0x141`) through either the
+   session response or `WPP_CMD_BOOTSTRAP_REDIRECT`, and supply the host
+   fields and CA. This needs a working initial-contact path. The
+   `WPP_CMD_BOOTSTRAP_REDIRECT` handler is gated on an established
+   WPPS/TLS session, which the public 6251 capture did not use.
+2. **Route B, patched firmware fallback.** Add a recipe and small patch
+   that points the mat at DexaFix, chooses the URL/port/TLS policy and
+   controls update offers. The legacy container is understood and has
+   about 9.6 KiB of application growth headroom.
+
+**Either route needs the rest of the work:** a sleep-device profile,
+BLE onboarding and enrolment, a separate WSM02 HTTP sync protocol,
+sleep data storage in the body service, and sleep-night UI. Firmware
+patching is now a conditional workstream, not an assumed prerequisite.
 
 No device was contacted and no firmware was executed for this analysis.
 
 ## What the 6201 image establishes
 
-| Area | Finding | Evidence |
+| Area | Finding | Where |
 | --- | --- | --- |
 | Product | Under-mattress pressure sensor, converting pressure to mmHg; no load-cell, weight or body-composition pipeline | [Measurement and power](08-measurement-display-power.md) |
 | Firmware | FreeRTOS, lwIP, WICED/WWD Wi-Fi, picotls TLS, and Withings WsLib cloud-sync code | [Architecture](03-architecture.md) |
-| Cloud host | Hostname template `wsm02-bs%s.withings.net` | [Network protocol](05-network-protocol.md) |
-| Record paths | `maint?action=store&source=1&type=1` formats a sleep summary; `type=4` formats detailed CSV rows; `v2/measure?action=storewamhf` has a typed time-series path; `v2/activity` has another formatter | [Network protocol](05-network-protocol.md) |
-| Attribution | `storewamhf` sends `sessionid`, `userid` and `measuregrps`; the upload iterator distinguishes normal records from `NINBED` records | [Network protocol](05-network-protocol.md), strings |
-| BLE setup | Two possible GATT layouts are built into the application: one has a model-specific WPP pair, the other separate WPP and WPPS characteristics; WPP command names cover Wi-Fi/account/owner setup, reboot and factory reset | [BLE setup](07-ble-setup.md), [strings](strings.md) |
-| TLS | picotls and an Ed25519 client-certificate initializer are present; certificate-verification strings exist; exact trust policy and negotiated parameters were not observed | [TLS](06-tls.md) |
-| Update | Application has a chunked update handler and HTTP `HEAD`/GET range request templates; it verifies a 20-byte digest before recording a boot mode; bootloader has first-boot, gold-recovery and two update-boot states with CRC checks | [Boot and update](04-boot-and-update.md), decompiled `0x29380` and `0x2916c` |
-| Limit | Application occupies 498,260 bytes; the bootloader's region ends at `0x80000`, leaving about 9.6 KiB for growth | [Memory and reset](02-memory-and-boot.md) |
+| Service host | No setting: `wsm02-bsws.withings.net` for type 1 and `wsm02-bswpp.withings.net` for type 2 (`wsm02-bs%s.withings.net`). With setting `0x141`: `<ws>.<domain>` or `<wpp>.<domain>` | [Network protocol](05-network-protocol.md#service-host-and-redirect-setting) |
+| Redirect (session) | The session JSON accepts `domain` (31 chars), `ws` and `wpp` (23 chars each) and a CA (280 decoded bytes); `0x3223c` passes them to the MPFM redirect routine `0x23328` | [Network protocol](05-network-protocol.md#service-host-and-redirect-setting) |
+| Redirect (BLE) | `WPP_CMD_BOOTSTRAP_REDIRECT` (`0x098b`) parses TLVs `0x09a3`, `0x09a4` and `0x0100`; requires WPPS/TLS state 2 and returns `-5` otherwise | [BLE setup](07-ble-setup.md#bootstrap-redirect-over-wpp) |
+| HTTP client | HTTP/HTTPS host URLs, appended `appliver`, `appname=WSM02`, `apppfm=device`; chunked form/JSON requests, Keep-Alive, `HEAD`/`GET` Range for updates | [Network protocol](05-network-protocol.md#http-request-format) |
+| Session and ACK | Session create/delete forms, hash material `%s:%s:%s`, extended `hashmethod=sha256` form; callers require a numeric JSON `status:0`, not merely HTTP 200 | [Network protocol](05-network-protocol.md#response-status-and-acknowledgements) |
+| Sleep uploads | Summary `maint` type 1; detailed CSV `maint` type 4; typed `v2/measure` `storewamhf` with model 63 and 11 type IDs; `v2/activity` activity JSON | [Network protocol](05-network-protocol.md#summary-detail-and-activity-payloads) |
+| Firmware update | Session fields `syp.blc` and `syp.sha1` (40 hex chars decoded to 20 bytes); staging up to `0xfa000`; `0x100`-byte chunks; `CHKD` magic; `HEAD`/`GET` Range | [Boot and update](04-boot-and-update.md#native-service-update-path) |
+| BLE | Two GATT layouts, one with a model-specific `003f` WPP pair, one with WITHINGS base and separate WPPS; eight model-specific WPP handlers; plain WPP and WPPS/TLS paths both exist | [BLE setup](07-ble-setup.md) |
+| TLS | picotls with TLS 1.3 handshake code and Ed25519 client-certificate helper; CA-verification diagnostics and redirect-CA paths; exact trust policy and negotiated parameters not observed | [TLS](06-tls.md), [Network protocol](05-network-protocol.md#service-host-and-redirect-setting) |
+| Growth limit | Application 498,260 bytes; bootloader region ends at `0x80000`; about 9.6 KiB free | [Memory and reset](02-memory-and-boot.md), [Container](01-container.md) |
 
-The public evidence adds useful conclusions, marked as **public 6251
-evidence** rather than 6201 proof:
+### What is public evidence, not 6201 hardware proof
 
-- SLEEP.md records a 6251 setup trace using plaintext WPP over a
-  link-encrypted BLE connection (SMP Just Works), without WPPS/TLS;
-- SLEEP.md's timestamp-aligned export analysis reports 60-second intervals
-  for heart rate, respiration, sleep state and derived fields; that mapping
-  is a semantic correlation, not proof of the upload byte layout;
-- the public OpenThings documentation reports a local hub reached over
-  HTTPS 8445 and HTTP 8085 and a TLS 1.3 ChaCha20-Poly1305/X25519 path
-  (not vendored in this repository).
+- The public SLEEP.md records a **6251** setup on bootloader 6. The host
+  used plaintext WPP over a link-encrypted GATT connection after SMP
+  legacy Just Works pairing, with no WPPS/TLS. It saw the setup commands
+  `0x0101`, `0x0111`, `0x0503`, `0x0104`, `0x0102`, `0x0103`, `0x0134`,
+  `0x0502`, `0x0131` (which returned `-3`), `0x010d` (542-byte JSON),
+  `0x0109`, `0x0113` and `0x0110`. It did not see `0x098b`, `0x0808`,
+  `0x080b`, `0x09b2` or the feature-tag commands.
+- The same file confirms the Sleep session JSON keys `mm`, `ps`,
+  `apnea`, `highfreqsync` and `livezcr`, and reports that the detailed
+  upload's three fractional columns are scaled by 10 and that
+  `breathing_event_probability`, `apnea_hypopnea_index` and `afib_proba`
+  are signed 16-bit values with unresolved negative sentinels.
+- Its export analysis reports 60-second intervals for the stored
+  interval series. That is a semantic correlation of exported data, not
+  by itself the upload byte layout.
+- The secondary OpenThings report describes a local hub on HTTPS 8445
+  and HTTP 8085, a TLS 1.3 ChaCha20-Poly1305/X25519 path, two BLE
+  variants and custom BL6-derived firmware versions. These are leads to
+  verify, not requirements the 6201 image proves.
 
-The same public work reports that the WSM02 has two BLE variants and that
-only bootloader 6 is live-tested. This matches the uncertainty in
-[BLE setup](07-ble-setup.md); DexaFix must test both variants rather than
-assume one.
+The public SLEEP.md also says the newer devices' Ed25519 approval over
+SHA-512 + MAC + challenge was not established in the Sleep path; the
+`ed25519` symbols in 6201 are picotls client-certificate support. It
+further says the complete streamed update envelope around the `CHKD`
+magic remains unresolved. Both cautions matter for DexaFix.
 
 ## Current DexaFix gaps
 
 | Component | Current code | Gap for WSM02 6201 |
 | --- | --- | --- |
-| Model registry | `pkg/yow/profile/profile.go` has only the scale families; `Lookup`/`Profiles` have no WSM02 | Either add a sleep-device profile kind or add a sibling sleep profile registry; do not silently classify WSM02 as a scale |
-| Firmware pins | `pkg/yow/profile/firmware.go` pins seven scale models; no WSM02 | Add a 6201 stock pin and, after a recipe exists, a patched pin |
-| Firmware listing | `pkg/withings/model/firmware.go` lists WSM02 6201 in `otherFirmware` for admin download only | Promote 6201 to a supported, verified firmware entry; keep 1531 separate |
-| Container | `pkg/yow/patch/legacy.go` understands the legacy four-section layout | WSM02 needs a recipe, profile validation (`FlashLimit`, stack pointer, runtime version offset, resources) and a tested patched output |
-| Patcher registry | `pkg/yow/patch/patch.go` gets a profile from `yowprofile.Lookup` | Add the profile before `yow-patch` can inspect or build WSM02 images |
-| Bridge transport | `pkg/yow/bridge/scale/transport.go` `wppServices` has only the scale service pairs; `ScaleCandidate` knows scale advertisements | Add WSM02 GATT UUIDs and both layout branches, plus a sleep-device candidate path |
-| Bridge session | `pkg/yow/bridge/scale` models only WBS/WS models; probe, identity, set-server, Wi-Fi, time, firmware install are scale-shaped | Add WSM02 setup commands or a separate sleep session package; WSM02 setup is not a scale session |
-| Secure BLE | Existing bridge WPP path has no WPPS/TLS-over-BLE path | Support the plain WPP variant first; add WPPS or a documented fallback for units that use the other layout |
-| Gateway | `pkg/gateway` is HTTP/1.1 only; TLS is fixed to TLS 1.2, P-256 and three ECDHE-ECDSA suites; body cap 128 KiB | WSM02 needs its own TLS profile and route/payload sizing; no UDP listener exists |
-| Sync protocol | `pkg/withings/{proto,gateway,backend}` implement the scale `/once`, `/session`, `/measure` protocol and `measuregrps` parser | Add WSM02 session/authentication, `maint` summary/detail upload, `v2/measure`/`v2/activity` handling and WSM02 reply/ACK semantics |
-| Sleep data | `pkg/workers/withings/heart.go` imports only `/v2/sleep action=getsummary`; `pkg/models/measuretypes.go` has six `sleep_*` summary keys | Add nights, stage time series, raw detail, units/validation and storage in the body service |
-| Pages | `pkg/frontend` has a sleep summary chart and a sleep measurement section | Add a WSM02 sleep-night view, timeline/series display, source and attribution |
-| Firmware delivery | The firmware store can hold images and the `yow-firmware`/`yow-patch` workers exist | WSM02 update requires HTTP range delivery in addition to BLE setup; no WSM02 range-serving route is identified today |
+| Model registry | `pkg/yow/profile/profile.go` has scale profiles only; `Lookup("WSM02")` has no entry | Add a sleep-device profile kind or a sibling sleep profile registry; do not classify WSM02 as a WBS/WS scale |
+| Firmware pins | `pkg/yow/profile/firmware.go` pins seven scale models; no WSM02 | Add a 6201 stock pin and, only if Route B or update delivery is built, a patched pin |
+| Firmware listing | `pkg/withings/model/firmware.go` lists WSM02 6201 and 1531 in `otherFirmware` for admin download only | Promote 6201 to a supported verified entry where the profile requires it; keep 1531 separate |
+| Container/patcher | `pkg/yow/patch/legacy.go` understands the four-section layout; default `FlashLimit` is `0x80000`; `pkg/yow/patch/patch.go` gets profiles from `yowprofile.Lookup` | Add profile validation (stack pointer, version trailer/runtime word, radio limits, resources) before `yow-patch` can inspect or build WSM02; the container alone is not a recipe |
+| BLE discovery | `pkg/yow/bridge/scale/transport.go` `wppServices` has scale pairs, including WBS12 `00000000-0000-5749-5448-494e47530000`/`00000004-...`. `ScaleCandidate` matches those service UUIDs or a `"body"` name prefix | WSM02's nonzero branch uses the **same service and RX UUID as the WBS12 entry**; discovery must distinguish WSM02 from WBS12 by probe/identity instead of the UUID pair alone. Add the `003f` pair and Sleep name handling |
+| Bridge session | `pkg/yow/bridge/scale` models scale sessions, scale slots and scale firmware | WSM02 setup is a sleep setup: `0x010d` session JSON, Sleep settings, different identity/probe fields, WPPS/TLS branch; add a sleep session or a clearly branched device profile |
+| Secure BLE | No WPPS/TLS-over-BLE path is implemented in DexaFix's bridge | Support plaintext WPP first; add WPPS/TLS if 6201 hardware or Route A needs `0x098b` |
+| Gateway and routing | `pkg/gateway` is HTTP/1.1 only with fixed TLS 1.2, P-256, three ECDHE-ECDSA suites, 128 KiB body cap, 256 connections / 8 per address. `pkg/withings/gateway` routes scale paths | WSM02 uses overlapping paths (`/once`, `/session`, `/v2/measure`, `/v2/*`) with different bodies and query `appname=WSM02`; add WSM02 dispatch without breaking scales. Add a WSM02 TLS profile and measure payload limits |
+| Sync protocol | `pkg/withings/{proto,gateway,backend}` implement scale `/once`, `/session`, `/measure`, `measuregrps` and replies | Add a separate pure WSM02 package for forms, session/auth, `maint`, `v2/measure`, `v2/activity`, `v2/event`, `v2/association`, `v2/device` and status replies. Do not reuse the scale `measuregrps` parser |
+| Sleep data | `pkg/workers/withings/heart.go` imports `/v2/sleep action=getsummary` into six summary keys (`sleep_hr_*`, `sleep_rr_*`). `pkg/models/series.go` `Series` supports only `ecg` and `hr_intraday`, one scalar sample per point | Add sleep nights, summaries, interval rows with their distinct typed fields, raw payload retention, idempotency and validation; the existing `Series` type cannot carry 19-column interval rows without loss |
+| Pages | `pkg/frontend` has a simple sleep-summary chart | Add a WSM02 source label, night list/timeline/summary view and careful presentation of sentinel/untrusted values; keep the Withings cloud summary view separate |
+| Firmware delivery | Firmware store and `yow-firmware`/`yow-patch` workers exist; no WSM02 range-serving/update route or `CHKD` framing | If updates are offered, add a range-capable image route and the exact stream framing. Otherwise ensure WSM02 session replies omit `syp.blc`/`syp.sha1` |
 
 ## Required workstreams
 
-### 1. Device profile and firmware pin
+### 0. Reachability spike: decide Route A or Route B first
 
-- Add a WSM02 profile with product identity (`WSM02`, model ID 63 where the
-  Withings API name is relevant), bootloader expectation 6, and transport
-  `BLE`.
-- Pin stock 6201: URL, size and SHA-256. The image is already listed in
-  `pkg/withings/model/firmware.go`, but not in the recipe-backed pins.
-- Keep 1531 and later builds (6251 was observed publicly) as separate
-  compatibility cases. A 6201 recipe must not silently accept a different
-  stock hash or bootloader 8 firmware.
-- Decide whether the profile belongs in a generic device registry or a new
-  `pkg/withings/sleep` tree. The scale `Profile` contains scale-only fields
-  such as `HostnameLimit`, `ExportFormat` and scale name patterns; a sleep
-  profile should record the WSM02 equivalent explicitly rather than
-  inventing scale values.
-- Add the profile to `yowprofile.Lookup` (or the new sleep registry) before
-  `recipe.Parse`, `patch.Inspect` and `patch.Apply` can accept WSM02.
+This is the first hardware task, because it changes every later
+deliverable. It needs a 6201 unit (and a check of any 6251 unit available).
 
-### 2. Firmware container, patch and update path
+1. **Inventory BLE transport and GATT layout.** Connect with each layout
+   from [BLE setup](07-ble-setup.md). Record the advertised name, service
+   and characteristic UUIDs, the WPP identity response and whether the
+   WPPS characteristic (`00000005-...`) is present. Check SMP pairing and
+   the exact CCCD path.
+2. **Test stock redirect without a patch.**
+   - Establish a WPPS/TLS connection, complete the TLS handshake, and
+     send `0x098b` with TLVs `0x09a3` (mode plus `ws`/`wpp`/`domain`),
+     `0x09a4` (CA fragments) and `0x0100`. Observe whether the device
+     acknowledges, persists setting `0x141`, and uses `<ws>.<domain>` and
+     `<wpp>.<domain>` on the next sync and after reboot.
+   - Test the session-response route separately: point the device's
+     initial names at a local server through DNS (or a proxy) and try the
+     candidate `redir=1` extended session and the redirect status values
+     `0x125`, `0xdf` or `0xcf` with `domain`, `ws`, `wpp` and `ca`.
+     Observe which reply shape is actually accepted.
+   - Test the CA: determine whether `ca` is base64 DER, what certificate
+     profile and chain fit the 280-byte decoded limit, and whether the
+     mat validates the hostname, the origin CA or only the redirected
+     CA.
+3. **If stock redirect fails, establish the smallest patch.** Test a
+   patched image that points at DexaFix (with no update offer), first on
+   the bench. Record whether the patch changes the hostname only or also
+   URL port, TLS verification and update handling.
+4. **Write the result down as fixtures.** Save sanitised BLE, TLS,
+   session and HTTP request/reply traces; never commit real secrets,
+   Wi-Fi keys, account identifiers or client keys. These fixtures are
+   the contract for the parser, gateway and simulator.
 
-The stock image is a legacy four-section container:
+**Decision rule.** If stock 6201 completes setup, follows the redirected
+host, accepts DexaFix's certificate and syncs across a reboot, implement
+Route A and leave the patcher/update recipe for later. Otherwise
+implement Route B. In both cases the WSM02 profile, BLE onboarding,
+protocol, body storage and UI are required.
 
-- header size, flag, version 6201, application start/size/CRC, radio
-  duplications, header CRC and section-table CRC all validate;
-- application is Cortex-M code at `0x4000` with stack pointer `0x20010000`
-  and reset vector `0xDE9C`;
-- Wi-Fi, Bluetooth and bootloader sections follow the application;
-- the last four bytes of the file are a whole-file CRC-32.
+### 1. Device profile, model identity and firmware pin
 
-Required work:
+- Add a WSM02 profile that records the product family, model code (`63`),
+  bootloader `6`, stock firmware `6201`, GATT layouts, WPP command
+  profile and transport capabilities. Keep scale-only fields out of the
+  sleep path instead of inventing `HostnameLimit`/export/name patterns
+  that mean something else for a scale.
+- Pin stock 6201 with its URL, size 914,360 and SHA-256. The image is
+  already listed in `pkg/withings/model/firmware.go`; move or duplicate
+  its verified metadata into the supported profile only when the profile
+  can serve it.
+- Keep **1531** (older application, bootloader 4), **6251** (observed
+  live in public evidence, bootloader 6) and unknown later images as
+  separate compatibility cases. A 6201 recipe or pin must reject a
+  different stock hash or bootloader instead of silently accepting it.
+- Add a sleep enrolment record, or a versioned extension with a device
+  kind, carrying at least MAC, model, firmware, bootloader, chosen GATT
+  layout, setup/owner secret reference and redirect/host state. Do not
+  reuse scale slots, roster fields or body-composition settings.
+- Add a distinct data source for locally synced WSM02 sleep data (or
+  explicitly justify reusing an existing source). It must not make the
+  existing Withings cloud sleep summary look like local mat data.
 
-1. **Recipe discovery.** Locate stable 6201 patch points for an
-   owner-configurable server host/transport and for the TLS/certificate
-   policy. The hostname template is visible (`wsm02-bs%s.withings.net`),
-   but the read/write path, storage record and serialization format for a
-   changed host are not yet documented. Do not reuse WBS patch offsets
-   merely because the container family is the same.
-2. **Same-or-smaller patch.** Only about 9.6 KiB of application space is
-   free. Prefer in-place byte writes and small trampolines over an
-   expansion-based patch, or justify the expansion against the exact
-   `FlashLimit`.
-3. **Preserve all sections.** Keep bootloader 6 and the Wi-Fi/Bluetooth
-   radio sections unchanged unless a radio change is explicitly in scope.
-   Recompute application version, section CRCs, header CRCs and the
-   whole-file CRC; verify the application's own version word/trailer.
-4. **Recipe and pins.** Add a WSM02 recipe with stock/output size and
-   hashes, resources, stack pointer, runtime version offset, expansion and
-   write locations. A generic model entry is not enough: `yow-patch` must
-   recognize the model and cleanly refuse unknown stock versions.
-5. **Update acceptance.** Public evidence identifies a SHA-1-style 20-byte
-   digest check in the application's chunked update path and a CRC-based
-   bootloader install. Do not assume the complete image is signed or that
-   every integrity check has been identified. Test a byte-identical stock
-   image and a built image on a BL6 unit before pinning the output.
-6. **Vendor update suppression or ownership.** The stock path can accept a
-   firmware checksum and URL from the service. Either serve the update
-   endpoint from DexaFix or make the patched image ignore the stock offer;
-   otherwise a mat may replace the local firmware with Withings' image.
-7. **Image delivery.** The 6201 code contains `HEAD` and `GET` requests and
-   `Range: bytes=...` templates, a chunked update state machine and retry
-   logging. DexaFix needs a firmware route that supports `HEAD`, `GET`,
-   byte ranges, `Content-Length`, retries and a stable URL/token for the
-   device. The existing firmware store can hold the bytes; a range-serving
-   route and update metadata contract are new.
-8. **Recovery and failure modes.** Model bootloader state `FIRST_BOOT`,
-   `GOLD_BOOT`, `UPDATE_BOOT_1` and `UPDATE_BOOT_2`; a failed download must
-   not leave the device booting a partial image. Keep a known-good stock
-   and patched image available and document how a recovery/first-boot unit
-   is enrolled. No confirmed BLE recovery command exists in the current
-   6201 analysis.
+### 2. Firmware handling and update path
 
-The legacy inspector's default `FlashLimit` (0x80000) is consistent with
-the WSM02 address map, but the recipe must set it explicitly and check the
-application's version trailer and its own runtime version word; these are
-not interchangeable with the container's `detail` field.
+The stock container is compatible with the legacy inspector, but a
+recipe is a separate deliverable and is conditional on Route B or on
+offering firmware updates.
+
+- **Container validation.** Confirm header version 6201, bootloader 6,
+  section sizes/CRCs, whole-file CRC, application stack pointer
+  `0x20010000`, reset vector and application version trailer. Set
+  `FlashLimit` explicitly (`0x80000`) and check the runtime version word
+  and trailer independently of the container's version field.
+- **Patch recipe, only if needed.** Prefer in-place writes and small
+  trampolines inside the roughly 9.6 KiB growth headroom. Identify the
+  exact host/hostname read and URL construction patch point, and any
+  port/path or certificate-verification change. Preserve the bootloader
+  and radio sections unless a radio change is explicitly in scope.
+  Recompute all section CRCs, headers and the whole-file CRC. Do not
+  reuse WBS patch offsets just because the container family matches.
+- **Patch output validation.** Add pins for stock and patched size/hash,
+  resource list, stack pointer, version offsets, expansion and write
+  locations. Refuse unknown stock versions. Verify the patched image
+  with inspect and on hardware before treating its hash as a release.
+- **Update offers.** Stock sessions can supply `syp.blc` and `syp.sha1`
+  and the application will follow them. If DexaFix is not serving
+  firmware, omit both fields from session replies. If it is, implement
+  the route and digest/framing contract below; otherwise a mat may
+  download an unintended image or reboot to first boot.
+- **Native update delivery.** The client uses `HEAD` and `GET` with
+  Range requests and handles chunks of `0x100` bytes, staging up to
+  `0xfa000` bytes. `syp.sha1` is exactly 40 hex characters decoded to a
+  20-byte SHA-1 digest. The application and bootloader check digests and
+  CRC-32s, not a proven firmware signature. The `CHKD` magic (`CHKD` as
+  big-endian `0x43484b44`) appears in the chunked-update code, and the
+  public analysis says the complete streamed envelope is unresolved:
+  capture a real update response before claiming that serving the flat
+  `.bin` over Range is enough.
+- **Recovery.** Model `FIRST_BOOT`, `GOLD_BOOT`, `UPDATE_BOOT_1`,
+  `UPDATE_BOOT_2` and the normal boot path. A failed download must not
+  leave a partially staged image selected. Keep a known-good stock image
+  and a recovery procedure for a first-boot unit; no BLE firmware
+  recovery command has been established for WSM02.
 
 ### 3. BLE onboarding and the DexaFix bridge
 
-The bridge cannot treat WSM02 as a `WBSxx` device with a renamed model.
+The bridge cannot treat WSM02 as a renamed WBS scale.
 
-- **Discovery.** Add both GATT layouts from
-  [BLE setup](07-ble-setup.md):
-  - zero branch: base
-    `00000000-5749-5448-003f-000000000000`, service `00000020-...`,
-    WPP v3 RX/TX `00000024-...`;
-  - nonzero branch: base
-    `00000000-0000-5749-5448-494e47530000`, service `00000000-...`,
-    WPP v3 RX/TX `00000004-...`, WPPS `00000005-...`.
-  A single BLE advertisement may use only one; the bridge must detect the
-  layout after connecting and record which one was used.
-- **Pairing and security.** Public 6251 evidence shows an initial CCCD
-  authentication failure followed by SMP pairing (Just Works on that unit)
-  before plaintext WPP setup. Add bonding/SMP handling and do not assume
-  that every WSM02 uses WPPS/TLS. The WPPS path is present in 6201 code but
-  has not been exercised in the local material; support it as a separate
-  transport branch if hardware shows it is active.
-- **WPP setup sequence.** The setup contract is WSM-specific, not the
-  scale call sequence. At minimum it must cover:
-  - probe/identity (`WPP_CMD_PROBE`, identity response with firmware
-    version);
-  - time/time-zone (`WPP_CMD_*` time exchange);
-  - Wi-Fi scan/join using the existing Wi-Fi credential flow, with the
-    password sealed and never logged;
-  - WSM general settings or equivalent (`WPP_CMD_WSM_GENERAL_SETTINGS`),
-    account/owner host/secret, gateway address, bootstrap and redirect
-    settings as appropriate;
-  - setup completion and disconnect.
-  The 6251 capture gives a candidate 43-frame sequence; every command must
-  be checked against 6201 and the bridge's WPP payload limits.
-- **Enrolment.** The existing `YOW-BLE-device-v1` record is scale-shaped.
-  Add a sleep-device record or extend the enrolment contract with a device
-  kind, firmware 6201, bootloader 6, MAC, setup secret and the chosen GATT
-  layout. Do not reuse scale slots, roster or body-composition fields.
-- **Firmware install path.** Public onboarding describes staging the image
-  on a hub and the mat downloading it on a later check-in; the 6201 BLE
-  material does not establish a BLE firmware-transfer command. The bridge
-  should provision the host/Wi-Fi/time and allow an HTTP range download;
-  a BLE OTA path is a separate, unverified requirement.
-- **Simulator and tests.** Extend the bridge simulator with a WSM02 BLE
-  device, both UUID layouts and the setup state machine. Test the 6201
-  and 6251/BL6 profiles, not just one synthetic capture.
+- **Discovery and collision handling.** Add both GATT layouts:
+  - zero branch: base `00000000-5749-5448-003f-000000000000`, service
+    `00000020-5749-5448-003f-000000000000`, WPP v3 RX/TX
+    `00000024-5749-5448-003f-000000000000`;
+  - nonzero branch: base `00000000-0000-5749-5448-494e47530000`, service
+    `00000000-0000-5749-5448-494e47530000`, WPP v3 RX/TX
+    `00000004-0000-5749-5448-494e47530000`, WPPS
+    `00000005-0000-5749-5448-494e47530000`.
 
-### 4. Sync protocol at the DexaFix gateway
+  The nonzero pair is the existing WBS12 pair in
+  `pkg/yow/bridge/scale/transport.go`. A candidate selected by that UUID
+  must be probed as WSM02 or WBS12 and must not enter a scale session on
+  the wrong assumption. Also cover Sleep names if advertisements do not
+  include the service UUID.
+- **Pairing and security.** The 6251 capture needed SMP legacy Just Works
+  after an ATT insufficient-authentication error on the CCCD. Support
+  bonding in the bridge and record the security mode. Do not assume
+  WPPS/TLS is absent (the 6251 capture) or present (the 6201 code has
+  it); test both and expose which path was used.
+- **Setup sequence.** Implement the Sleep setup contract, not the scale
+  call order. The minimum is:
+  - probe/identity (`0x0101`) and capture firmware, bootloader, hardware
+    and identity fields;
+  - connection reason (`0x0111`) and time/time-zone (`0x0503`/`0x0502`);
+  - Wi-Fi scan/join (`0x0102`/`0x0103`) with SSID and password never
+    logged or stored in plain text;
+  - account/owner key installation (`0x0134`) with secret material kept
+    sealed and out of logs;
+  - session/configuration JSON through `0x010d`; the public 6251 schema
+    confirms `mm`, `ps`, `apnea`, `highfreqsync` and `livezcr` alongside
+    the user/time/session fields;
+  - setup completion (`0x0113`) and disconnect (`0x0110`), with clean
+    error handling for unsupported commands (for example `0x0131`
+    returned `-3` on 6251).
+- **Redirect vs patch setup.** Under Route A, complete the WPPS/TLS
+  session and use `0x098b` with its four-byte mode, `0x09a3` host
+  strings and `0x09a4` CA fragments. Remember the handler rejects the
+  command with `-5` unless WPPS/TLS is in state 2. Under Route B, set
+  the patched host/transport and apply the local certificate policy.
+- **Enrolment record.** Write a versioned record for the sleep device
+  and its setup metadata. Validate it at the api; never trust a record
+  from a browser alone.
+- **Simulator and tests.** Extend the bridge simulator with a WSM02
+  device, both UUID layouts, SMP/security state, plaintext WPP and WPPS
+  branches, the setup sequence, redirect acceptance/rejection and
+  malformed/oversized TLVs. Test both a 6201 profile and a 6251-shaped
+  identity capture; do not make one synthetic trace prove the other.
 
-The WSM02 cloud protocol is WsLib-like but is not the scale protocol. Add a
-separate parser/session package rather than forcing it through
-`pkg/withings/proto`.
+### 4. WSM02 HTTP sync protocol at the gateway
 
-- **Host and routing.** A patched WSM02 must be pointed at the DexaFix host.
-  The stock hostname is `wsm02-bs%s.withings.net`; the substituted value
-  and the exact URL/port are not documented for a local server. Decide the
-  WSM02 URL scheme (the public local hub used HTTPS 8445 and HTTP 8085) and
-  the path/port mapping. DexaFix's scale gateway only binds two listeners;
-  either reuse the YOW listener with WSM02 routes or add a dedicated
-  listener, but keep the same no-database gateway boundary.
-- **Session and authentication.** Implement the WSM02 `session` create/delete
-  and authentication form, device identity and firmware fields. Do not
-  assume the scale's `/once` plus `/session action=new` SHA-256 flow is
-  identical. Parse and validate the 6201 form fields, session lifetime,
-  replay behavior, and the 30-character session-id limit reported by the
-  6251 capture.
-- **Upload endpoints.** Implement at least:
+Add a pure WSM02 protocol package rather than forcing the sleep mat
+through `pkg/withings/proto`.
+
+- **Routing and separation.** Paths overlap the scale gateway
+  (`/once`, `/session`, `/v2/measure`, other `/v2/*`), so dispatch by
+  `appname=WSM02` (the client appends `appname=WSM02&apppfm=device`) or a
+  dedicated listener/host. The gateway keeps its no-database/no-key rule,
+  own connection/rate budget, Host validation and `yow_secret`/mTLS
+  boundary if it reuses the YOW process. The main web/api listeners must
+  not accidentally serve WSM02 routes.
+- **HTTP framing.** Support HTTP/1.1 Keep-Alive and chunked request
+  bodies as sent by the client. Replies must be the firmware's compact
+  JSON shape with a numeric `status`; success is `status:0`, not merely
+  HTTP 200. Match the response headers/body framing to captured 6201
+  sessions. Do not assume the scale's response framing/status codes.
+- **Session and identity.** Implement `once` (`action=get`, `action=probe`),
+  `session` `action=new` and `action=delete`, the `auth`/`hash`/device/
+  firmware fields and optional `final`, `gw_mac`, `httpslink`,
+  `hashmethod=sha256`, `withaccids` and `redir` parameters. Record the
+  authentication material and hash policy from a capture before
+  deciding how a stock mat authenticates; the public SLEEP.md describes a
+  64-hex-character SHA-256 session hash. Enforce the bounded session/once
+  identifier length (the `0x3223c` path rejects empty and over-31-char
+  values).
+- **Redirect reply (Route A).** When the session reply must redirect,
+  provide `domain`, `ws`, `wpp` and `ca` only in the exact placement and
+  status path captured from hardware. Respect the parser limits:
+  `domain` at most 31 characters, `ws`/`wpp` at most 23, and CA decoded
+  at most 280 bytes. The stock redirect routine is stateful: it checks
+  whether the current target is default `BS`, logs `no CA !` when a
+  session redirect lacks a CA, and has clear/environment-only paths. Do
+  not send redirect fields on every ordinary session until the
+  persistence and repeat behaviour are tested.
+- **Upload endpoints.** Implement the paths actually used by the
+  firmware, with captured reply bodies:
   - `maint?action=store&source=1&type=1...` for the summary;
-  - `maint?action=store&source=1&type=4...` for detailed rows;
-  - `v2/measure?action=storewamhf...` for typed measurement groups only if
-    the WSM02 payload format is understood; do not reuse the scale
-    `measuregrps` parser without a separate schema;
-  - `v2/activity` and event/session endpoints that the device actually calls
-    in the captured flow.
-  Capture the exact response bytes the device expects. A `200` is not
-  enough if the firmware checks a body/status that controls local record
-  deletion and retry.
-- **Acknowledgement and retention.** The firmware has separate last-sent
-  timestamps for normal and debug records, retries and local-bank cleanup
-  rules. The server must acknowledge only after durable storage and must be
-  idempotent by device, night/record identity and revision. A re-upload of
-  a revised night must replace or merge according to the WSM02 semantics,
-  not blindly append.
-- **Sizes and timing.** The gateway's current 128 KiB body cap may be too
-  small for a detailed night upload, especially with a time series or CSV.
-  Measure a real payload first and set a per-route cap, then test replay and
-  retry under the gateway's connection/rate limits.
-- **Attribution.** `userid` in `storewamhf` and bed/person/room settings in
-  the setup data suggest a two-sleeper mat. Define how each side maps to a
-  household member or profile, what happens for `NINBED`/unassigned
-  records, and whether an owner can reassign a night. This has not been
-  proven for 6201; it is a protocol and product decision, not a scale slot
-  reuse.
-- **Time and status.** Sleep records carry timestamps and periods outside
-  bed; validate trusted time, timezone and untrusted-clock cases using the
-  existing device-attribution principles. Do not silently drop a record the
-  device will retry forever; return a defined status and store an
-  explicitly unattributed record where appropriate.
+  - `maint?action=store&source=1&type=4...` for detailed CSV;
+  - `v2/measure?action=storewamhf...` for typed `byvasistas` series;
+  - `v2/activity` store/update;
+  - `v2/event`, `v2/association` and `v2/device?action=getgatewayinfo`
+    if the device calls them in the enabled flow.
+  An unhandled endpoint must return a well-formed status reply that the
+  firmware recognises; a 404 alone may make it retry. Use capture, not
+  guesses, for optional endpoints.
+- **Payload parsing.** The detailed payload is a 19-column CSV with the
+  header in [Network protocol](05-network-protocol.md#detail-csv-maint-type-4).
+  Preserve raw values; validate field counts, numeric syntax, signed
+  ranges and timestamp bounds. Treat the three tenths columns as scaled
+  integers, not binary floats. Keep `sleep_stage`, rewritten stage and
+  `still_awake` separate; do not translate stage codes into clinical
+  labels without evidence. Parse summary JSON, typed `byvasistas` JSON
+  (model 63 and the 11 type IDs) and activity JSON separately; their
+  fields are not interchangeable and the type meanings are unresolved.
+- **Acknowledgement, idempotency and cursors.** Only reply success after
+  durable storage. The mat advances normal/debug cursors only after
+  success and may retry for a long time. Make writes idempotent by
+  device, night/record start, field set and revision; a retransmitted or
+  revised record must update deterministically, not create duplicate
+  nights. Model `NINBED`/`NOT_IN_BED` records explicitly. Map `userid` to
+  a household member/profile only where the identity is trustworthy;
+  keep unknown or unassigned sleep data in the body service under a
+  device-bound record until claimed, following the household design.
+- **Payload and connection limits.** Measure real summary, CSV, typed
+  and activity payload sizes before choosing caps: the gateway default
+  of 128 KiB may be exceeded by a long night or debug CSV. Add a
+  per-route cap, bounded streaming/read and explicit 413/status handling;
+  keep separate rate and daily quotas per device so a retry loop cannot
+  starve scale traffic.
 
 ### 5. Sleep data model, body service and UI
 
-Existing sleep support is only one `Measurement` per night with six values
-(`pkg/workers/withings/heart.go`, `pkg/models/measuretypes.go`):
+The six existing `sleep_hr_*`/`sleep_rr_*` summary values imported from
+Withings cloud are not enough.
 
-- `sleep_hr_average_bpm`, `sleep_hr_min_bpm`, `sleep_hr_max_bpm`;
-- `sleep_rr_average`, `sleep_rr_min`, `sleep_rr_max`.
+- **Model.** Add a sleep-night domain object (for example `SleepNight`
+  with summary, interval rows and raw payload) keyed by user, device,
+  source, night start/end and revision. Include stages and durations,
+  awake/light/deep/REM totals, latency, wake count, microphone-muted and
+  completion state, HR/HRV/RR/snoring/movement/breathing fields, and
+  keep summary and detailed interval representations linked but
+  distinct. Preserve the original uploaded payload so derived values
+  can be recomputed.
+- **Time series.** Represent the detailed rows as structured samples,
+  not as one generic float series. Each interval carries its own stage,
+  rewritten stage, still-awake flag, HR, RR, snoring, gain, pressure,
+  MCU temperature, microphone RMS, breathing probability, AHI, HRV
+  values, AFib probability, movement and quality fields. Keep missing
+  values distinct from zero and from negative sentinels; public evidence
+  says the negative meaning is unresolved.
+- **Units and validation.** Document units for heart/respiratory rates,
+  pressure, temperature and HRV fields before writing them to body
+  models. The CSV `%d.%d` fields encode tenths; public evidence confirms
+  this for `hr_median`, `rr_median` and `mcu_temp`. Validate the
+  record's timestamp, duration and values. Do not present apnea indices
+  or AFib probabilities as a diagnosis.
+- **Storage and API.** Use the body service and body key. Existing
+  `models.Series` supports only `ecg` and `hr_intraday`, one numeric
+  sample per point, so add new sleep types or an explicit extension
+  rather than forcing 19 fields into it. Add SQLite/PostgreSQL migrations
+  in both sets, body API DTO/client routes with signed user/device
+  scopes, retention and deletion, export, and the repository's boundary
+  and 100% coverage rules. Follow the household consent rules for
+  owners viewing or moving another member's sleep data.
+- **Idempotency and attribution.** A resend or revised night replaces or
+  merges deterministically. An unassigned or ambiguous `userid` record
+  must not be silently lost or attributed to a random person. The
+  public sample shows one user object; two-sleeper/bed-side attribution
+  is not established and needs a product decision after capture.
+- **UI.** Add a sleep source label and a night view with summary,
+  duration/stage timeline and expandable quality/raw fields. Show
+  unknown/sentinel values explicitly, not as zero or a clinical result.
+  Keep the existing Withings cloud summary page working unchanged.
 
-WSM02 needs a sleep domain object, not just more measurement keys.
+### 6. TLS, security, deployment and compatibility
 
-- **Model.** A `SleepNight`/`SleepSeries` (or equivalent) keyed by user,
-  device, night start/end, source and revision; include sleep stage,
-  awake/light/deep/REM durations, sleep latency, wake count and score where
-  present; keep summary and detailed rows linked; store raw upload payload
-  so derived values can be recomputed.
-- **Time series.** Support 60-second intervals (the public 6251 analysis
-  aligns arrays to 60-second steps) with stage codes, heart-rate median,
-  respiration median, movement, snoring, HRV fields, apnea/hypopnea index
-  and breathing-event probability. Treat negative AHI/event values and
-  missing/quality codes as explicit invalid or unknown values, not as zero
-  or a clinical diagnosis.
-- **Units.** Raw pressure, heart/respiration, snoring and HRV fields need
-  documented units and validation ranges before entering `pkg/models`.
-  Do not infer clinical thresholds or replace the raw code with a guessed
-  stage label.
-- **Storage and key handling.** Store in the body service, encrypted with
-  the body key, behind a new body API type/series scope if needed. Keep
-  attribution and raw payload non-plaintext where the existing body rules
-  require it. Add migration parity, retention/deletion, export and the same
-  100% coverage/boundary-test rules as other body data.
-- **Import/update semantics.** A device resend or a revised night must be
-  idempotent and deterministic; a one-night import must not create
-  duplicate nights or overwrite a different source silently.
-- **UI.** Extend the sleep page with a night list, source label and
-  timeline/series view; do not present sleep stages or apnea indices as a
-  medical diagnosis. Existing `sleep_hr_*`/`sleep_rr_*` summary pages can
-  remain for Withings cloud imports.
-
-### 6. Transport, TLS and deployment
-
-- The current `pkg/gateway.TLSConfig` is fixed to TLS 1.2, P-256 and three
-  ECDHE-ECDSA suites. Public OpenThings documentation reports TLS 1.3 with
-  X25519 and ChaCha20-Poly1305 against a local hub. The 6201 image contains picotls,
-  certificate-request/verification code and an Ed25519 client-certificate
-  initializer. Therefore:
-  - verify the exact TLS versions, curves, signature schemes and ciphers
-    6201 offers and accepts;
-  - add a WSM02 TLS profile or a separate listener instead of changing the
-    scale profile that existing WSM02/WBS devices depend on;
-  - decide whether a client certificate is required by the patched 6201,
-    and how the server presents/validates its own certificate;
-  - if the patch makes the WSM02 accept a local certificate or skips
-    verification, state the security trade-off exactly as for YOW scales.
-- Public local-hub traffic also mentions UDP 8446 live calibration.
-  Cloud sleep sync does not require it. If live calibration is in scope,
-  add a UDP listener/service and its own limits; the existing gateway has
-  no UDP path.
-- Keep the existing process boundaries: the gateway holds no database or
-  encryption key, the api makes no outgoing calls, and workers perform
-  firmware downloads. A new WSM02 listener must get its own secret/mTLS
-  route or reuse the YOW door with explicit route checks.
-- Update `deploy/` and admin docs only after the listener, ports and TLS
-  requirements are tested. Do not assume port 443/80 is sufficient; the
-  local reference uses configurable 8445/8085.
-
-### 7. Security, limits and compatibility
-
-- Keep the device setup secret, Wi-Fi password and any account/owner secret
-  sealed at rest and out of logs, following the existing YOW bridge/relay
-  patterns. The 6201 firmware includes account-secret and gateway-MAC
-  setup commands; do not log their values.
-- Limit session creation, upload frequency, per-device stored bytes,
-  detailed series size, retry loops and range requests. Sleep uploads can
-  be larger and more frequent than one scale weigh-in; the device may
-  retry until it gets the expected acknowledgement.
-- Validate every form/CSV/JSON field at the boundary; the WSM02 parser
-  should be pure and fuzz-tested. Do not trust `userid`, timestamps,
-  lengths or record counts as ownership or authorization.
-- Preserve stock compatibility and clearly version deviations. A 6251/BL6
-  unit and a 6201/BL6 unit must be tested separately; do not promise 1531,
-  Sleep Rx, bootloader 8, or a different hardware revision without a test.
-- Keep the current `otherFirmware` download entry for 6201 until the recipe
-  and pins replace it; do not remove the stock URL or hash.
+- **TLS profile.** `pkg/gateway.TLSConfig` is fixed to TLS 1.2,
+  P-256, three ECDHE-ECDSA AEAD suites, ALPN `http/1.1`, no tickets and
+  no renegotiation. The 6201 image has picotls with TLS 1.3 handshake
+  code, an Ed25519 client-certificate helper and verification
+  diagnostics. Public OpenThings claims a TLS 1.3 ChaCha20-Poly1305/X25519
+  path; no live 6201 handshake was recorded here. Capture the real
+  ClientHello and negotiated parameters, then add a WSM02 TLS profile or
+  a separate listener; do not change the scale profile and do not
+  weaken certificate checks by default.
+- **Certificate path.** The session redirect supplies a root CA (up to
+  280 decoded bytes), and code has `[verify_cert] redir CA`, `origin CA`
+  and `rootca only CA` diagnostics. Determine the required certificate
+  type, chain length, key type and hostname/SAN rules from a hardware
+  test. If a client certificate is needed, its private key belongs in
+  the device/setup secret model, not in logs or plain database columns.
+- **Secrets.** Setup/account secrets, Wi-Fi passwords and client keys
+  are sealed and never logged. The gateway holds no database or
+  encryption key; the api re-authorises every device request and does
+  not trust `userid`, session ids or timestamps as ownership. Rate limits
+  cover login, session creation, each upload path, per-device daily data
+  and range requests. Audit device enrolment, redirect changes,
+  firmware updates, uploads and owner moves.
+- **Firmware update safety.** Store images by SHA-256, check size/hash
+  before serving, allow only configured/image-store URLs rather than
+  arbitrary remote fetches, and keep the stock SHA-1/CRC limitations
+  explicit. Serve only after the image and update framing were tested on
+  a real mat; never advertise a patched image from a stock mat's session
+  until the update contract is proven.
+- **Deployment.** Add new listener/route settings through the admin UI
+  where runtime-configurable; flags only for boot-critical listen
+  addresses and secret files. If a new process or listener is added,
+  give it its own network/secret boundary and limits consistent with the
+  YOW gateway. The public hub's ports 8445/8085 or UDP 8446 are not
+  requirements until the HTTP contract and hardware path are tested;
+  443/80 with hostname redirect may suffice, and a non-standard port
+  must prove it is accepted by the firmware's URL parser.
+- **Compatibility.** Do not change existing scale routes, TLS settings,
+  Withings cloud sleep import or YOW firmware behavior. Test 6201 BL6
+  and, if available, 6251 BL6 separately. Do not promise 1531 BL4,
+  bootloaders other than 6, newer hardware, or the secondary public
+  claims without tests. Resolve the WBS12 UUID collision before adding
+  WSM02 to `wppServices`.
 
 ## Suggested delivery order
 
-The order minimizes unknown hardware assumptions before code is pinned.
+The first phase is deliberately a reachability spike, not a recipe or
+parser built on an untested assumption.
 
 | Phase | Work | Done when |
 | --- | --- | --- |
-| 0. Capture and contract | Obtain 6201 and 6251/BL6 units; capture BLE onboarding, TLS handshake, session create/delete and one full night upload; record exact response bytes and sizes | Fixtures and protocol notes describe the real request/reply contract; TLS and both GATT layouts are known |
-| 1. Profile and image recipe | Add WSM02 profile, stock pin, recipe and legacy-container validation; identify patch points and build a repeatable patched image | Stock and patched hashes/sizes pinned; image validates and refuses wrong version/BL; no hardware claim until phase 5 |
-| 2. Firmware delivery | Firmware-store entry, HTTP `HEAD`/`GET`/range route, update metadata, retries and recovery rules | A test client can download the image with ranges and resumes; bootloader/CRC rules are documented |
-| 3. BLE onboarding | WSM02 GATT layouts, SMP/WPP setup, Wi-Fi/time/host/owner settings, sleep enrolment record and simulator | Simulated and real bridge complete setup on 6201 and 6251/BL6 units |
-| 4. Sync and storage | WSM02 session/auth, `maint` summary/detail, `v2/*` endpoints, parsers, sleep night/series body storage, attribution and pages | One night survives retry/reboot/duplicate upload and appears on the sleep page; no raw secret in logs |
-| 5. Hardening and acceptance | TLS profile, caps/quotas/audit, split-mode and boundary tests, hardware update/recovery matrix, docs | Requirements tested on real BL6 hardware; documented limits and known deviations |
+| 0. Capture and route choice | Capture 6201 (and any 6251) BLE, TLS, redirect, session and upload traffic; test both integration routes; sanitise fixtures | A signed-off decision records Route A or B, both GATT layouts, actual TLS profile, redirect/CA format, update framing status and exact request/reply contract |
+| 1. Profile, pins and sleep schema | Add WSM02 profile, stock pin, sleep enrolment record, pure protocol types and body sleep model/API design; add contract tests from fixtures | Profile and schema are reviewed; stock 6201 is pinned; pure parser/simulator parses captured summary, CSV, typed and activity payloads without hardware |
+| 2. BLE onboarding | Discovery collision fix, SMP bonding, plain WPP and WPPS/TLS path as required, Sleep setup sequence, redirect/CA or patched host provisioning, enrolment, simulator | Simulated and real bridge complete setup on 6201 BL6; no secret/SSID/key appears in logs; 6251 differences documented |
+| 3. Gateway and sync | WSM02 dispatch and listener/route boundary, session/auth, reply framing, redirect reply if Route A, upload endpoints, durable idempotent storage, attribution, limits and quotas | A simulated WSM02 session uploads a summary, detail rows, typed series and activity; retries/reboots create no duplicates; payload size and TLS tests pass |
+| 4. Body storage, API and UI | Sleep night/interval storage, body API, pages, owner/assignment behavior, retention/export, source label, sentinel-aware display | A full night survives retry, duplicate and revised upload and appears correctly on the sleep page; old scale/Withings pages unaffected |
+| 5. Firmware route, hardening and hardware acceptance | Route B recipe/patch if needed; HTTP HEAD/GET/Range and CHKD framing if updates offered; TLS profile, limits, audit, split-mode/boundary tests, docs | Real BL6 6201 completes the matrix: setup, reboot, upload, update/no-update, recovery, and no regression on 6251 or scales; docs state tested limits and remaining unknowns |
 
-The existing Withings cloud worker's `getsummary` sleep import is useful as
-a **partial** path today, but it does not cover stages, detailed series or
-local firmware sync and should not be counted as WSM02 6201 support.
+The existing Withings cloud worker's `getsummary` sleep import remains a
+partial path only; it does not provide local WSM02 sync, detailed stages
+or sleep interval storage and must not be counted as WSM02 support.
 
-## Open questions that block implementation
+## Open questions and experiments that block implementation
 
-1. Which of the two BLE GATT layouts is used by retail 6201 units, and does
-   either require WPPS/TLS after pairing?
-2. What exact TLS configuration and certificate/trust policy does 6201
-   accept when pointed at a non-Withings host? Does any valid unit have
-   bootloader 8 or a newer application such as 6251?
-3. What are the exact WSM02 session, `maint`, `v2/measure` and `v2/activity`
-   request/reply contracts, including the ACK that causes local record
-   deletion?
-4. Where is the server host stored or read in 6201, and what is the
-   smallest reliable patch that makes it owner-configurable without
-   exceeding the ~9.6 KiB application growth limit?
-5. Is firmware installed over BLE, over an HTTP range download after BLE
-   provisioning, or both? What is the exact digest algorithm/expected
-   length and the bootloader's acceptance rule for a patched image?
-6. How are the two bed sides assigned to users, and how are `NINBED` and
-   ambiguous records attributed?
-7. What are the units, scale factors and invalid-value encodings for the
-   detailed sleep, HRV, snoring and apnea fields?
-8. Is the public UDP 8446 live channel required for the first supported
-   version, or is nightly HTTP sync enough?
+These are ordered by their effect on the architecture:
+
+1. **Initial contact:** can a stock 6201 reach a local server for its
+   first session through DNS + an accepted certificate, or must setup use
+   WPPS/TLS `0x098b`, or is a firmware patch required?
+2. **Redirect contract:** which session response status/mode
+   (`0x125`, `0xdf`, `0xcf`), JSON nesting and `redir=1` query make the
+   stock redirect routine persist a local host? What is the exact CA
+   encoding/format and why is the decoded limit 280 bytes? Does the
+   redirect survive reboot and how is it cleared?
+3. **WPPS/TLS:** which 6201 retail layout exposes WPPS, what TLS version,
+   cipher, curve, certificate and verification path does it negotiate,
+   and does the 6201 use a client certificate? The 6251 capture used
+   plain WPP without TLS; that cannot be extrapolated to 6201.
+4. **WPP bootstrap:** what four-byte mode belongs in TLV `0x09a3`, how
+   are CA fragments formatted and spread over `0x09a4`, and what does
+   the default-target/`+0x5a8` gate require on real hardware?
+5. **Firmware update wire format:** what exact HTTP response and body
+   framing does the `CHKD`/`0x100`-byte chunk parser consume, what bytes
+   does `syp.sha1` digest, and does a flat `.bin` over Range work? What
+   is the bootloader's complete acceptance rule and recovery behavior on
+   a failed update?
+6. **Device identity and discovery:** how are WSM02 advertisements named,
+   and how should the bridge distinguish its nonzero UUID pair from
+   WBS12 without starting the wrong session?
+7. **Sync endpoints and status codes:** which of `session`, `once`,
+   `maint`, `v2/measure`, `v2/activity`, `v2/event`, `v2/association`
+   and `v2/device` does 6201 call in the normal flow, what exact JSON
+   `status` and body does each expect, and which errors are transient vs
+   record-deleting?
+8. **Batching and attribution:** what are the real maximum upload sizes,
+   how do cursors/retries behave after partial failure, and how are
+   `NINBED`, unused bed sides and multiple people represented by
+   `userid`?
+9. **Typed series:** what do the 11 `byvasistas` type IDs and the two
+   row templates mean, and how do they relate to the CSV and summary?
+10. **Units and sentinels:** what are the complete stage-code, signed
+    sentinel, HRV/AFib/apnea and MCU-temperature encodings, and which
+    values are account/region-gated?
+11. **TLS and certificate limits:** what certificate chain/key type and
+    hostname checks does 6201 accept for a custom CA, and how do native
+    service HTTPS and WPPS TLS differ?
+12. **Scope:** is the 60-second interval series enough for a first
+    release, or must `0x0808`/`0x080b` live commands and the public
+    UDP 8446 live channel also be supported? These are separate from
+    nightly HTTP sync.
 
 ## References
 
@@ -397,20 +514,27 @@ local firmware sync and should not be counted as WSM02 6201 support.
 - [Memory and reset](02-memory-and-boot.md)
 - [Architecture](03-architecture.md)
 - [Boot and updates](04-boot-and-update.md)
-- [Network protocol](05-network-protocol.md)
+- [Network protocol and sleep uploads](05-network-protocol.md)
 - [TLS and binary tables](06-tls.md)
 - [BLE setup and WPP](07-ble-setup.md)
 - [Measurement and power](08-measurement-display-power.md)
 - [Radio images](09-wifi-bluetooth-coprocessors.md)
 - [Withings-devices plan: WSM02](../../../../developer/21-more-withings-devices-plan.md#wsm02-sleep--sleep-analyzer)
 - [Withings BLE protocol study: SLEEP.md](../../../withings-ble-protocol-study/docs/SLEEP.md)
-- Current code: `pkg/yow/profile`, `pkg/yow/patch`, `pkg/yow/recipe`, `pkg/yow/bridge/scale`, `pkg/gateway`, `pkg/withings/model`, `pkg/withings/proto`, `pkg/withings/backend`, `pkg/workers/withings/heart.go`, `pkg/backend/body`, `pkg/frontend`.
+- Public BLE study repository: <https://github.com/rworne/withings-ble-protocol-study>
+- Secondary public report: <https://github.com/nphil/openthings>
+- Current code checked: `pkg/yow/profile`, `pkg/yow/patch`,
+  `pkg/yow/recipe`, `pkg/yow/bridge/scale`, `pkg/gateway`,
+  `pkg/withings/model`, `pkg/withings/proto`, `pkg/withings/backend`,
+  `pkg/workers/withings/heart.go`, `pkg/models/series.go`,
+  `pkg/backend/body`, `pkg/frontend`.
 
 ## Status and evidence limits
 
 This is a firmware-analysis requirements page. It uses static 6201
-evidence, public 6251 and OpenThings-derived observations, and current
-DexaFix code. It does not establish that a 6201 unit boots a patched image,
-accepts a particular TLS configuration, supports a particular BLE GATT
-layout, or uploads to a local server. Those require the phase 0 captures
-and phase 5 hardware acceptance tests above.
+evidence, the public 6251 live capture and SLEEP.md analysis, secondary
+OpenThings claims, and the current DexaFix code. It does not establish
+that a stock 6201 boots to a local server, accepts a particular TLS
+configuration, exposes WPPS on a retail unit, accepts a redirect CA,
+supports a particular BLE layout, or uploads a full night to DexaFix.
+Those require the phase 0 captures and phase 5 hardware acceptance tests.

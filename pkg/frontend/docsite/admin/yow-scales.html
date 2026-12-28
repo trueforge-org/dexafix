@@ -64,6 +64,7 @@ files, among them its firmware recipes, which it can apply to stock images itsel
 </tbody>
 </table></div>
 <p>&quot;Required&quot; means that the scale's logins are refused until its settings are copied. See <a href="#yow-capture">Copying settings from Withings</a>. A WS-50 syncs without the copy, but is not sent the list of people until it is made.</p>
+<p>The DexaFix bridge also <strong>recognises the Body Comp (WBS12)</strong> over Bluetooth: it connects over the scale's WPP service pair and reports the model, firmware, bootloader, MAC and secret (if the scale gives one). It is detection only for now: there is no reviewed firmware for it, so it is shown as unsupported and cannot be flashed or enrolled.</p>
 <p>A scale with another firmware version, or a bootloader that is not the one reviewed for its model, is refused at enrolment.</p>
 <h2 id="yow-listeners">Listeners</h2>
 <p>The scales talk to <code>dexafix serve yow</code>, a small process without a database that passes their requests to the api (or, in the single process <code>dexafix serve</code>, the same listeners are part of it). It has two listeners, both off until you give an address:</p>
@@ -567,7 +568,7 @@ curl -i -X POST http://yow.example.com/once -d action=get   # 200, not a redirec
 </tr>
 <tr>
 <td>&quot;This is a Body Scan (WBS08), which is not supported …&quot;, &quot;This is a Withings model … , which is not supported …&quot;</td>
-<td>DexaFix bridge only. The scale is of another model than the <a href="#yow-models">supported ones</a>, and cannot be flashed. Its readings can still come in through <a href="/docs/user/withings-and-strength-level">Withings</a>.</td>
+<td>DexaFix bridge only. The scale is of another model than the <a href="#yow-models">supported ones</a>, and cannot be flashed. Its readings can still come in through <a href="/docs/user/withings-and-strength-level">Withings</a>. The Body Comp (WBS12) is recognised for detection only (see <a href="#yow-models">Supported models</a>).</td>
 </tr>
 <tr>
 <td>&quot;This bridge reaches Bluetooth LE scales only. …&quot;</td>
@@ -642,6 +643,29 @@ that account but keeps the scale observation.</p>
 it in the <a href="#yow-setup">setup wizard</a> or <a href="#yow-enrol">paste its enrollment record</a>.
 Enrollment stores the required scale credential separately, encrypted at rest
 when the server has an encryption key. The inventory never reads or shows it.</p>
+<h2 id="yow-scale-unsupported-calls">Scale unsupported calls</h2>
+<p>Open <strong>Admin → Scale unsupported calls</strong> to see scale requests to Withings API
+paths or actions this server does not serve yet. Observation is <strong>off by default</strong>.
+The page has two switches:</p>
+<ul>
+<li><strong>Observe unsupported scale calls</strong> turns recording on. When off, the gateway adds
+no parsing, queueing or requests for unknown calls.</li>
+<li><strong>Include unverified scale calls</strong> is available only with the first switch. When
+off, only a request carrying a valid active scale session is recorded. When on,
+scale-shaped calls without a valid session are recorded too and labelled
+<strong>Unverified</strong>; their model and firmware are only what the scale claims.</li>
+</ul>
+<p>Observation is passive. Unknown requests receive the same reply as before, including
+<strong>404</strong>, whether recording succeeds or fails; requests are never sent to Withings.
+Each row is one aggregated pattern with method, path, action, reply status,
+transport, count and first and last seen times. Expand <strong>Request detail</strong> for the
+bounded sanitized structure of the query, form and JSON fields and safe protocol
+metadata. Raw bodies, URLs, session ids, login hashes, MAC addresses, credentials,
+measurement values and unknown scalar values are not stored.</p>
+<p>The table keeps at most 400 verified and 100 unverified patterns, and removes
+patterns last seen more than 90 days ago in maintenance. <strong>Clear observations</strong>
+removes all patterns. Dropping an observation never delays or changes the reply to
+the scale.</p>
 <h2 id="yow-firmware-store">The firmware store</h2>
 <p>The server can keep firmware images, so that a set-up does not depend on the bridge downloading or building one every time. The store is <strong>on</strong> until you turn it off; an installation that saved it off keeps it off. <strong>Admin</strong>, then <strong>Firmware</strong>, has the setting, the images and the jobs: downloads, patches and checks. If you have two-step verification you are asked for a code first.</p>
 <p><strong>Upgrading.</strong> Earlier versions had the store off by default. If you use YOW scales and never saved the firmware settings, it is on after the upgrade. Set-ups then also queue downloads of stock images from Withings, those with YOW's bridge included, and keep the images in the database. Turn it off on the Firmware page if you do not want that; the <a href="#yow-bridge-program-firmware">DexaFix bridge</a> then cannot install firmware.</p>

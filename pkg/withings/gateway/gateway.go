@@ -33,24 +33,28 @@ var (
 // Handlers is the scale protocol on a gateway.
 type Handlers struct {
 	client *scaleapi.Client
+	obs    *observer
 }
 
 // NewHandlers returns the handlers that call the api through c.
-func NewHandlers(c *scaleapi.Client) *Handlers { return &Handlers{client: c} }
+func NewHandlers(c *scaleapi.Client) *Handlers {
+	return &Handlers{client: c, obs: newObserver(c)}
+}
 
 // Options are the gateway options for the scale protocol.
 func (h *Handlers) Options() gateway.Options {
-	return gateway.Options{Match: Match, Handle: h.Handle, PlainFrame: scaleproto.PlainFrame}
+	o := gateway.Options{Match: Match, Handle: h.Handle, PlainFrame: scaleproto.PlainFrame}
+	if h.obs != nil {
+		o.UnmatchedWanted = h.obs.wanted
+		o.ObserveUnmatched = func(r *gateway.Request, status int) { h.obs.note(r, status) }
+	}
+	return o
 }
 
 // Match is true for a POST to a scale path (/once, /session, /measure, /v2/*, /cgi-bin/*).
-// Unknown /v2/* and /cgi-bin/* paths also match so that the api can log scale calls to URLs
-// this server does not serve yet.
 func Match(method, path string) bool {
-	if _, ok := scaleproto.Route(method, path); ok {
-		return true
-	}
-	return method == http.MethodPost && (strings.HasPrefix(path, "/v2/") || strings.HasPrefix(path, "/cgi-bin/"))
+	_, ok := scaleproto.Route(method, path)
+	return ok
 }
 
 // Handle passes the request to the api and frames its answer. When the api cannot be reached or
@@ -69,6 +73,9 @@ func (h *Handlers) Handle(r *gateway.Request) gateway.Reply {
 		closeConn := scaleproto.WantsClose(devicemodel.Model{}, r.Proto, conn)
 		return gateway.Reply{Raw: scaleproto.Frame(rep.Status, rep.Body, closeConn), Close: closeConn}
 	}
+	if resp.UnsupportedReason != "" {
+		h.obs.note(r, resp.Status)
+	}
 	model, _ := devicemodel.Lookup(resp.Model) // unknown: the framing follows the request alone
 	closeConn := resp.Close || scaleproto.WantsClose(model, r.Proto, conn)
 	return gateway.Reply{Raw: scaleproto.Frame(resp.Status, resp.Body, closeConn), Close: closeConn}
@@ -81,6 +88,7 @@ func (h *Handlers) Fetch(ctx context.Context) (gateway.Settings, error) {
 	if err != nil {
 		return gateway.Settings{}, err
 	}
+	h.obs.configure(cfg)
 	s := gateway.Settings{Enabled: cfg.Enabled, Host: cfg.Host, ProxyProtocol: cfg.ProxyProtocol}
 	if s.TrustedProxies, err = edge.ParseTrustedProxies(cfg.TrustedProxies); err != nil {
 		return gateway.Settings{}, err
@@ -121,6 +129,7 @@ func Start(ctx context.Context, c *scaleapi.Client, o StartOptions) (*Service, e
 	g := gateway.New(opts)
 	ctx, cancel := context.WithCancel(ctx)
 	s := &Service{G: g, cancel: cancel, errs: make(chan error, 2)}
+	go h.obs.run(ctx)
 	for _, l := range []struct {
 		addr string
 		tls  bool

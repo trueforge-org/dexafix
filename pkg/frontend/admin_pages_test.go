@@ -53,7 +53,8 @@ func TestAdminIsSplitIntoPagesWithASideList(t *testing.T) {
 	}
 	for path, label := range map[string]string{
 		"/admin/workers": "Workers", "/admin/scales": "Scales", "/admin/scales/setup": "Setup wizard", "/admin/households": "Households",
-		"/admin/firmware": "Firmware", "/admin/scale-observations": "Scale observations", "/admin/withings-model": "Withings model", "/admin/status": "Status",
+		"/admin/firmware": "Firmware", "/admin/scale-observations": "Scale observations", "/admin/scale-unsupported-calls": "Scale unsupported calls",
+		"/admin/withings-model": "Withings model", "/admin/status": "Status",
 	} {
 		body := fs.get(path).body
 		contains(t, body, `<nav class="side" aria-label="Admin">`, `<a href="`+path+`" class="active" aria-current="page"`, ">"+label+"</a>")
@@ -78,7 +79,7 @@ func TestAdminPagesAreHiddenFromOthersAndAskForTheSecondStep(t *testing.T) {
 	if resp.StatusCode != http.StatusSeeOther {
 		t.Fatalf("sign-in of bob: %d", resp.StatusCode)
 	}
-	paths := []string{"/admin?edit=x"}
+	paths := []string{"/admin?edit=x", "/admin/scale-unsupported-calls", "/admin/scale-observations"}
 	for _, p := range adminPages {
 		paths = append(paths, p.path)
 	}

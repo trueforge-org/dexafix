@@ -41,3 +41,43 @@ formatter prints a status; it does not verify firmware. The earlier
 attribution of that label to update authentication was not justified.
 These observations establish a digest comparison, not whether the complete
 update chain also authenticates a digital signature.
+
+## Native service update path
+
+The application's WsLib session reply can carry two update fields:
+`syp.blc` (the download URL) and `syp.sha1` (a 40-character hexadecimal
+digest). The JSON handlers store them at response offsets `0xb8` and
+`0xbc`; `0x31e64` passes the pair to `0x32584` after a successful session
+reply.
+
+- `0x32584` allocates a 20-byte digest and decodes the 40 hex characters
+  with `0x4dc06`. If the string is not exactly `0x28` characters, it
+  leaves the previous value alone. It also duplicates the URL string.
+- `0x325ec` calls the download routine at `0x32558`; on failure it calls
+  it once more before taking the failure path. The diagnostics are
+  `"Dl OK, use the new fw"`, `"WsLib_FirmwareUpdateChunked retry"` and
+  `"Dl failed, reboot to FIRST BOOT"`.
+- The HTTP client uses `HEAD` and `GET` with `Range: bytes=%d-%d` or
+  `Range: bytes=%d-` request headers. The update state machine at
+  `0x29380` processes chunks of `0x100` bytes and stages up to `0xfa000`
+  bytes (1,024,000) of candidate image data.
+- The digest fed to `0x2916c` is identified as SHA-1 by the public
+  SLEEP.md analysis of the same 6201 image; the application compares
+  the resulting 20 bytes. The container CRC-32s and this digest are
+  separate checks.
+
+The `CHKD` magic (`0x43484b44`, stored little-endian as `44 4b 48 43`)
+appears at `0x28fd8` and `0x294e8` in the chunked-update code. The public
+SLEEP.md analysis sees `CHKD` as the marker of a chunked-update stream
+framing distinct from the flat on-disk image, but the complete wire
+envelope between the HTTP response and the `0x29380` parser has not been
+reconstructed from the image. A server offering an update must therefore
+be tested against a captured or live download; serving the flat `.bin`
+from a range-capable route is not yet proven sufficient.
+
+The application also has explicit paths for no offered URL (`NO FW
+UPDATE URL`), retaining the current image, and for a successful or failed
+download. The bootloader states and its external-flash CRC/install path
+are described above. The application's SHA-1/CRC checks do not establish
+a firmware signature; the Ed25519 symbols in 6201 are for picotls TLS
+client-certificate support, as noted in [TLS](06-tls.md).

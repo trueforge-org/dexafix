@@ -32,8 +32,12 @@ func door(t *testing.T) (*Client, *http.Request) {
 			last.Header.Set("X-Test-Form", string(in.Form))
 			_ = json.NewEncoder(w).Encode(ScaleCallResponse{Status: 200, Body: []byte("{\"status\":0}\n"), Model: "WBS13", Close: true})
 		case PathConfig:
-			_ = json.NewEncoder(w).Encode(GatewayConfig{Enabled: true, Host: "scale.example", ProxyProtocol: true})
+			_ = json.NewEncoder(w).Encode(GatewayConfig{Enabled: true, Host: "scale.example", ProxyProtocol: true, ObserveUnsupported: true, IncludeUnverified: true})
 		case PathHeartbeat:
+			io.WriteString(w, `{"ok":true}`)
+		case PathUnsupported:
+			body, _ := io.ReadAll(r.Body)
+			last.Header.Set("X-Test-Report", string(body))
 			io.WriteString(w, `{"ok":true}`)
 		case "/internal/v1/yow/garbage":
 			io.WriteString(w, "not json")
@@ -61,7 +65,7 @@ func TestTheClientCarriesTheSecretTheRequestIdAndTheExactBody(t *testing.T) {
 		t.Fatalf("request %+v", last.Header)
 	}
 	cfg, err := c.Config(context.Background())
-	if err != nil || !cfg.Enabled || cfg.Host != "scale.example" || !cfg.ProxyProtocol {
+	if err != nil || !cfg.Enabled || cfg.Host != "scale.example" || !cfg.ProxyProtocol || !cfg.ObserveUnsupported || !cfg.IncludeUnverified {
 		t.Fatalf("config %+v %v", cfg, err)
 	}
 	if last.Header.Get(HeaderRequestID) != "" || last.Header.Get("Content-Type") != "" {
@@ -69,6 +73,13 @@ func TestTheClientCarriesTheSecretTheRequestIdAndTheExactBody(t *testing.T) {
 	}
 	if err := c.Heartbeat(context.Background(), Heartbeat{Version: "v1", Addr: ":8090"}); err != nil {
 		t.Fatal(err)
+	}
+	report := UnsupportedCallsReport{Calls: []UnsupportedCall{{Detail: []byte(`{"path":"/v2/x"}`), SessionID: "s", ClientAddr: "10.0.0.2"}}}
+	if err := c.ReportUnsupported(context.Background(), report); err != nil {
+		t.Fatal(err)
+	}
+	if last.URL.Path != PathUnsupported || !strings.Contains(last.Header.Get("X-Test-Report"), `"session_id":"s"`) || last.Header.Get(yowapi.HeaderYow) != secret {
+		t.Fatalf("report request %+v %s", last.URL, last.Header.Get("X-Test-Report"))
 	}
 }
 

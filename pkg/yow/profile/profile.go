@@ -34,6 +34,9 @@ type Profile struct {
 	// ExportFormat is the enrolment record schema and NamePattern the advertised name it must match.
 	ExportFormat string
 	NamePattern  string
+	// DetectionOnly marks a model known to the bridge but not served: it is detected and identified,
+	// with no firmware, recipes or server protocol.
+	DetectionOnly bool
 }
 
 const (
@@ -71,7 +74,12 @@ var profiles = []Profile{
 	{
 		Name: "WBS08", YOWKey: "WBS08", Label: "Body Scan (WBS08)", Transport: BLE, HostnameLimit: 48,
 		Bootloader: 0, EnrolledFirmware: nil, OwnerFirmware: nil,
-		ExportFormat: bleExport, NamePattern: "^Body Scan$",
+		ExportFormat: bleExport, NamePattern: "^Body Scan$", DetectionOnly: true,
+	},
+	{
+		Name: "WBS12", YOWKey: "WBS12", Label: "Body Comp (WBS12)", Transport: BLE, HostnameLimit: 48,
+		Bootloader: 0, EnrolledFirmware: nil, OwnerFirmware: nil,
+		ExportFormat: bleExport, NamePattern: "^Body Comp$", DetectionOnly: true,
 	},
 	{
 		Name: "WS30", YOWKey: "WBS03", Label: "WS-30 (WBS03)", Transport: Classic, HostnameLimit: 59,

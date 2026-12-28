@@ -1,22 +1,40 @@
 {{define "content"}}
-<div class="page-head"><h1>Scale unsupported calls</h1></div>
+{{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
+<div class="page-head"><h1>Unsupported scale calls</h1></div>
 {{with .UnsupportedCalls}}
-<section class="card flush">
-  <div class="card-head"><h2>Scale calls to URLs this server does not serve {{help "yow-scale-unsupported-calls"}}</h2></div>
+<section class="card">
+  <div class="card-head"><h2>Observation settings</h2></div>
   {{if not .Available}}
   <p class="notice" role="status">This server was started without support for scales that run YOW firmware.</p>
   {{else}}
-  <p class="help">Scale requests to Withings API URLs this server does not serve, newest first. Times are in {{$.Timezone}}. Each row is one aggregated pattern; Count is how many times it was seen.</p>
-  {{if .Rows}}
-  <div class="scroll" tabindex="0" role="region" aria-label="Scale unsupported calls"><table>
-    <thead><tr><th scope="col">First seen</th><th scope="col">Last seen</th><th scope="col">Count</th><th scope="col">Method</th><th scope="col">Path</th><th scope="col">Action</th><th scope="col">Status</th><th scope="col">Model</th><th scope="col">Transport</th><th scope="col">Firmware</th></tr></thead>
-    <tbody>{{range .Rows}}<tr>
-      <td>{{.FirstSeen}}</td><td>{{.LastSeen}}</td><td>{{.Count}}</td><td>{{.Method}}</td><td>{{.Path}}</td><td>{{if .Action}}{{.Action}}{{else}}—{{end}}</td><td>{{.Status}}</td><td>{{if .Model}}{{.Model}}{{else}}—{{end}}</td><td>{{if .Transport}}{{.Transport}}{{else}}—{{end}}</td><td>{{if .Firmware}}{{.Firmware}}{{else}}—{{end}}</td>
-    </tr>{{end}}</tbody>
-  </table></div>
-  {{else}}
-  <p class="help">There are no unsupported scale calls.</p>
-  {{end}}
+  <form method="post" action="/admin/scale-unsupported-calls">
+    <div class="section">
+      <h3>What to observe</h3>
+      <p class="help">Both options are off by default. Turning observation on records calls to Withings paths or actions this server does not serve, without changing the reply the scale gets. Calls without a valid scale session are accepted only with the second option.</p>
+      <label class="inline"><input type="checkbox" name="observe_calls" value="1"{{if .ObserveCalls}} checked{{end}}> Observe unsupported scale calls</label>
+      <label class="inline"><input type="checkbox" name="observe_unverified" value="1"{{if .ObserveUnverified}} checked{{end}}{{if not .ObserveCalls}} disabled{{end}}> Include unverified scale calls</label>
+    </div>
+    <div class="form-actions"><button type="submit" class="primary">Save</button></div>
+  </form>
+  <div class="section">
+    <h3>Recorded patterns</h3>
+    <p class="help">Aggregated by request pattern, newest first. Times are in {{$.Timezone}}. A verified row comes from an active scale session and its model and firmware come from the server; an unverified row is labelled as the scale claims.</p>
+    {{if .Rows}}
+    <div class="scroll" tabindex="0" role="region" aria-label="Unsupported scale calls"><table>
+      <thead><tr><th scope="col">Last seen</th><th scope="col">First seen</th><th scope="col">Count</th><th scope="col">Trust</th><th scope="col">Method</th><th scope="col">Path</th><th scope="col">Action</th><th scope="col">Reply</th><th scope="col">Model</th><th scope="col">Firmware</th><th scope="col">Transport</th><th scope="col">Request detail</th></tr></thead>
+      <tbody>{{range .Rows}}<tr>
+        <td>{{.LastSeen}}</td><td>{{.FirstSeen}}</td><td>{{.Count}}</td><td>{{.Trust}}</td><td>{{.Method}}</td><td><code>{{.Path}}</code></td><td>{{if .Action}}{{.Action}}{{else}}—{{end}}</td><td>{{.Status}}</td><td>{{if .DisplayModel}}{{.DisplayModel}}{{else}}—{{end}}</td><td>{{if .DisplayFirmware}}{{.DisplayFirmware}}{{else}}—{{end}}</td><td>{{if .Transport}}{{.Transport}}{{else}}—{{end}}</td>
+        <td><details><summary>Show</summary><pre>{{.Detail}}</pre></details></td>
+      </tr>{{end}}</tbody>
+    </table></div>
+    {{else}}
+    <p class="help">There are no unsupported scale calls.</p>
+    {{end}}
+  </div>
+  <form method="post" action="/admin/scale-unsupported-calls/clear">
+    <div class="form-actions"><button type="submit" class="danger">Clear observations</button></div>
+  </form>
   {{end}}
 </section>
+{{end}}
 {{end}}

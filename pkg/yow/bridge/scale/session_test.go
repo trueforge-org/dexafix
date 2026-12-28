@@ -480,6 +480,22 @@ func TestWBS04StockAndYOWVersions(t *testing.T) {
 	}
 }
 
+func TestWBS12IsDetectedButUnsupportedUntilFirmwareExists(t *testing.T) {
+	f := newFake(t, "WBS06", profile("WBS12", "Body Comp", 2, 1311), func(f *fake, _ *Options) { f.probe.secret = "" })
+	id := f.mustProbe()
+	if id.Name != "Body Comp" || id.Model != "WBS12" || id.BootloaderVersion != 2 || id.FirmwareVersion != 1311 ||
+		id.Supported || id.SecretAvailable || id.Secret != "" || !reflect.DeepEqual(id.Capabilities, Capabilities{ServerTransports: []string{}}) {
+		t.Fatal(id)
+	}
+	if f.session.Model() != "WBS12" || !slices.Equal(f.commands(), []uint16{0x101}) {
+		t.Fatal(f.session.Model(), f.commands())
+	}
+	if secret, err := f.session.Secret(); !IsProtocol(err) || secret != "" {
+		t.Fatal(secret, err)
+	}
+	refused(t, f, "unrecognised")
+}
+
 func TestIdentityAloneForAnUnrecognisedScale(t *testing.T) {
 	f := newFake(t, "WBS06", identifies("WBS03", 101))
 	id := f.mustProbe()
@@ -562,7 +578,7 @@ func TestEverythingNeedsAProbe(t *testing.T) {
 	}
 }
 
-func TestTheIdentityJSONHasYOWsMembersAndNoSecret(t *testing.T) {
+func TestTheIdentityJSONHasYOWsMembersAndTheSecret(t *testing.T) {
 	f := newFake(t, "WBS06")
 	raw, err := json.Marshal(f.mustProbe())
 	if err != nil {
@@ -575,7 +591,7 @@ func TestTheIdentityJSONHasYOWsMembersAndNoSecret(t *testing.T) {
 	want := map[string]any{
 		"name": "Body", "mac": "020000000006", "hardwareVersion": 16777215.0, "identifier": "test", "bootloaderVersion": 4.0,
 		"firmwareVersion": 126.0, "rescueVersion": 16777215.0, "model": "WBS06", "observedAt": "2026-12-24T10:00:00.123456+00:00",
-		"supported": true, "transport": "ble", "connectionWarning": nil, "secretAvailable": true,
+		"supported": true, "transport": "ble", "connectionWarning": nil, "secretAvailable": true, "secret": "0123456789abcdef",
 		"capabilities": map[string]any{
 			"ota": true, "serverRead": true, "serverWrite": true, "serverTransports": []any{"http", "https"}, "hostnameMaxBytes": 48.0,
 			"wifiWrite": true, "wifiRead": "ssid-only", "wifiConnectionResult": "device-reported", "completeSetup": true,
@@ -794,7 +810,7 @@ func TestWritesAreBoundedAndNeedATransport(t *testing.T) {
 	if _, err := New("WS30", Options{}); err == nil || err.Error() != "Unsupported model" {
 		t.Fatal(err)
 	}
-	if !slices.Equal(Models(), []string{"WBS05", "WBS05S", "WBS06", "WBS13", "WBS03", "WBS04", "WBS02", "WBS08"}) {
+	if !slices.Equal(Models(), []string{"WBS05", "WBS05S", "WBS06", "WBS13", "WBS03", "WBS04", "WBS02", "WBS08", "WBS12"}) {
 		t.Fatal(Models())
 	}
 	if err := f.session.Close(); err != nil || !f.closed {

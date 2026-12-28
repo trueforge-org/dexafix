@@ -57,12 +57,11 @@ const (
 
 // yowFeature is the YOW module inside the backend.
 type yowFeature struct {
-	stores      yowStores
-	svc         *scalebackend.Service
-	quota       *windowQuota
-	rate        *edge.Limiter // requests per scale address
-	bridge      *bridgebackend.Broker
-	unsupported yowUnsupportedCalls
+	stores yowStores
+	svc    *scalebackend.Service
+	quota  *windowQuota
+	rate   *edge.Limiter // requests per scale address
+	bridge *bridgebackend.Broker
 }
 
 // WithYOW gives the backend the YOW tables: reg is the registry (SQL), state the one-time codes and
@@ -321,6 +320,7 @@ func (s *Backend) yowMountRoutes(mux *http.ServeMux, p string) {
 	mux.HandleFunc("POST "+p+"/scale", s.yowScale)
 	mux.HandleFunc("GET "+p+"/config", s.yowConfig)
 	mux.HandleFunc("POST "+p+"/heartbeat", s.yowHeartbeat)
+	mux.HandleFunc("POST "+p+"/unsupported-calls", s.yowUnsupportedIngest)
 	s.yowBridgeDoor(mux)
 }
 
@@ -358,7 +358,8 @@ func (s *Backend) yowHandle(ctx context.Context, in scaleapi.ScaleCallRequest) s
 
 func (s *Backend) yowConfig(w http.ResponseWriter, r *http.Request) {
 	l := s.cfg()
-	cfg := scaleapi.GatewayConfig{Enabled: l.yow.enabled, Host: l.yow.host, ProxyProtocol: l.proxyProtocol}
+	cfg := scaleapi.GatewayConfig{Enabled: l.yow.enabled, Host: l.yow.host, ProxyProtocol: l.proxyProtocol,
+		ObserveUnsupported: l.yow.observeUnsupported, IncludeUnverified: l.yow.observeUnverified}
 	if l.yow.cert != "" && l.yow.key != "" {
 		cfg.TLSCert, cfg.TLSKey = l.yow.cert, l.yow.key
 	}
@@ -641,14 +642,14 @@ func (y yowDevices) ReadingsChanged(ctx context.Context, userIDs ...int64) {
 
 // yowSettings are the YOW settings in force.
 type yowSettings struct {
-	enabled, bind bool
-	host, origin  string
-	cert, key     string    // in use
-	saved         [2]string // the certificate and key an administrator stored, in use or not
-	defaultCert   bool      // the default certificate, issued by secrets init, is in use
-	firmwareStore bool      // firmware goes through the server and is kept
-	firmwareDays  int       // for how long; 0 is without end
-	unservedDays  int       // how long unsupported scale calls are kept, days
+	enabled, bind                         bool
+	observeUnsupported, observeUnverified bool
+	host, origin                          string
+	cert, key                             string    // in use
+	saved                                 [2]string // the certificate and key an administrator stored, in use or not
+	defaultCert                           bool      // the default certificate, issued by secrets init, is in use
+	firmwareStore                         bool      // firmware goes through the server and is kept
+	firmwareDays                          int       // for how long; 0 is without end
 }
 
 func (s *Backend) loadYowSettings(ctx context.Context) (y yowSettings, err error) {
@@ -661,6 +662,8 @@ func (s *Backend) loadYowSettings(ctx context.Context) (y yowSettings, err error
 		return v
 	}
 	y.enabled, y.bind = get(settingYowEnabled) == valueEnabled, get(settingYowBind) == valueEnabled
+	y.observeUnsupported = get(settingYowUnsupportedCalls) == valueEnabled
+	y.observeUnverified = y.observeUnsupported && get(settingYowUnsupportedUnverified) == valueEnabled
 	y.host, y.origin, y.cert, y.key = get(settingYowHost), get(settingYowOrigin), get(settingYowCert), get(settingYowKey)
 	y.saved = [2]string{y.cert, y.key}
 	choice := get(settingYowDefaultCert)
@@ -672,9 +675,6 @@ func (s *Backend) loadYowSettings(ctx context.Context) (y yowSettings, err error
 		return y, err
 	}
 	y.firmwareDays, err = s.settingDays(ctx, settingFirmwareDays, defaultFirmwareDays)
-	if err == nil {
-		y.unservedDays, err = s.settingDays(ctx, settingYowUnsupportedDays, defaultYowUnsupportedDays)
-	}
 	return y, err
 }
 

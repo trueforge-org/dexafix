@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -195,8 +196,16 @@ func TestErrorsBecomeTheContractsErrors(t *testing.T) {
 
 func TestTheDiscoveryFilterDropsUnnamedNeighbours(t *testing.T) {
 	services := WPPServices()
-	if len(services) != 6 {
+	if len(services) != 7 {
 		t.Fatal(services)
+	}
+	if !slices.ContainsFunc(services, func(s WPPService) bool {
+		return s.Service == "00000000-0000-5749-5448-494e47530000" && s.Characteristic == "00000004-0000-5749-5448-494e47530000" && s.Profile == "WBS12"
+	}) {
+		t.Fatal("WBS12 pair missing")
+	}
+	if !ScaleCandidate("", []string{"00000000-0000-5749-5448-494e47530000"}) {
+		t.Error("WBS12 service not a candidate")
 	}
 	if ScaleCandidate("", nil) || ScaleCandidate("Headphones", []string{"180a"}) {
 		t.Error("a neighbour is taken for a scale")

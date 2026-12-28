@@ -17,10 +17,13 @@ the stock image, not a hardware test or a DexaFix support profile.
 - [Sleep uploads](05-network-protocol.md): the `maint` type 1 formatter
   produces a summary. Type 4 produces CSV rows, including sleep stage
   before and after revision. `v2/measure` has a separate time-series path.
+  The page also records the service-host redirect setting, HTTP request
+  formats and session response fields.
 - [BLE setup](07-ble-setup.md): the application can build two GATT layouts.
   One has a model-specific WPP characteristic. The other registers WPP
   and WPPS separately. Neither the active layout nor the negotiated
-  transport on a particular mat was observed.
+  transport on a particular mat was observed. The 6201-specific WPP
+  command table and the WPPS/TLS-gated bootstrap redirect are listed there.
 - [Measurement](08-measurement-display-power.md): the mat performs local
   numerical processing. Two high-entropy regions are coefficient matrices.
   The [other two windows](06-tls.md) overlap code and standard tables.
@@ -32,8 +35,10 @@ the stock image, not a hardware test or a DexaFix support profile.
   digest. A general WsLib status label does not establish a firmware
   signature policy.
 - [DexaFix support requirements](10-dexafix-support-requirements.md):
-  what the 6201 firmware, its update path and current DexaFix code
-  require before the sleep mat can be supported locally.
+  the two candidate integration routes (stock redirect or patched
+  firmware), and what the 6201 firmware, its update path, BLE setup,
+  sync protocol and current DexaFix code require before the sleep mat
+  can be supported locally.
 - [Radio images](09-wifi-bluetooth-coprocessors.md): the WLAN image is
   identical to [WSM02 1531](../1531/README.md). The Bluetooth stream is
   different and parses into 141 records with no trailing bytes.

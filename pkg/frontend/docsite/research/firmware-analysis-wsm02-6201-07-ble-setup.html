@@ -58,3 +58,116 @@ The diagnostics include TLS teardown and a handshake-success message at
 BLE secure transport in 6201. A concurrency diagnostic is not evidence
 that two sessions work at once. No connection or pairing was attempted.
 See <a href="/docs/research/firmware-analysis-wsm02-6201-06-tls">TLS evidence</a> for what the library strings establish.</p>
+<h2 id="application-specific-wpp-command-table">Application-specific WPP command table</h2>
+<p>The WPP dispatcher has a table at <code>0x43a0</code> of eight registered commands
+in addition to the generic WPP setup commands. Handlers are stored with
+the Thumb bit set, so the table's odd addresses point to even entry
+points.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align:right">Command</th>
+<th style="text-align:right">Handler address</th>
+<th>Name string</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right"><code>0x0134</code></td>
+<td style="text-align:right"><code>0x10945</code></td>
+<td><code>WPP_CMD_ACCOUNT_SECRET_SET</code></td>
+</tr>
+<tr>
+<td style="text-align:right"><code>0x0123</code></td>
+<td style="text-align:right"><code>0x20859</code></td>
+<td><code>WPP_CMD_FACTORY_RESET</code></td>
+</tr>
+<tr>
+<td style="text-align:right"><code>0x098c</code></td>
+<td style="text-align:right"><code>0x234a9</code></td>
+<td><code>WPP_CMD_BOOTSTRAP_REBOOT</code></td>
+</tr>
+<tr>
+<td style="text-align:right"><code>0x098b</code></td>
+<td style="text-align:right"><code>0x2339d</code></td>
+<td><code>WPP_CMD_BOOTSTRAP_REDIRECT</code></td>
+</tr>
+<tr>
+<td style="text-align:right"><code>0x0157</code></td>
+<td style="text-align:right"><code>0x25745</code></td>
+<td><code>WPP_CMD_RAW_DATA</code></td>
+</tr>
+<tr>
+<td style="text-align:right"><code>0x0997</code></td>
+<td style="text-align:right"><code>0x2f7cd</code></td>
+<td><code>WPP_CMD_GATEWAY_MAC_GET</code></td>
+</tr>
+<tr>
+<td style="text-align:right"><code>0x0156</code></td>
+<td style="text-align:right"><code>0x2f775</code></td>
+<td><code>WPP_CMD_WUP_DEVICE_SET</code></td>
+</tr>
+<tr>
+<td style="text-align:right"><code>0x0155</code></td>
+<td style="text-align:right"><code>0x2f6c5</code></td>
+<td><code>WPP_CMD_MTU_EXCH</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><code>WPP_CMD_*</code> strings outside this table name generic setup operations:
+probe, account/user setup, Wi-Fi, WSM general settings, setup completion,
+disconnect and reboot. The serial diagnostic shell and its command list
+are separate from the BLE dispatcher.</p>
+<h2 id="bootstrap-redirect-over-wpp">Bootstrap redirect over WPP</h2>
+<p><code>0x2339c</code> is the <code>0x098b</code> bootstrap redirect handler. It first calls
+<code>0x1cc4c</code>, which returns true only when the byte at the target's <code>+0x54c</code>
+is <code>2</code>. The same byte is the WPPS TLS state in <code>0x1c830</code>: state 1 runs
+the handshake, and a successful handshake sets state 2 with the diagnostic
+<code>[WPPS] Handshake success</code>. If the state is not 2, the handler answers
+error <code>-5</code>. <strong>The command therefore appears gated on an established
+WPPS/TLS session in this image; it is not accepted on the plain WPP
+transport unless that same state has been reached another way.</strong> On
+finish the handler calls <code>0x1cc60</code>, which reads the current WPPS target's
+default-target flag (<code>+0x5a8</code>), and passes it to <code>0x23328</code> with the
+redirect mode and configuration.</p>
+<p>The redirect payload uses TLV records:</p>
+<ul>
+<li><code>0x09a3</code>: a four-byte value followed by three length-prefixed strings.
+The first string is retained as <code>ws</code> (24 bytes), the second as <code>wpp</code>
+(24 bytes), and the third as <code>domain</code> (32 bytes). The byte parser caps
+each string at 64 bytes and the retained fields have the same limits as
+the session-redirect fields in <a href="/docs/research/firmware-analysis-wsm02-6201-05-network-protocol">the network page</a>.</li>
+<li><code>0x09a4</code>: one length-prefixed CA fragment. Multiple fragments append to
+the CA buffer; each fragment is parsed with the same 64-byte cap.</li>
+<li><code>0x0100</code>: finish. The handler calls <code>0x23328</code> with the redirect mode,
+the current-target flag and the collected configuration. Success sends
+an acknowledgement carrying command <code>0x098b</code>; a failing redirect call
+sends error <code>-9</code>. Malformed TLVs use error <code>-8</code>.</li>
+</ul>
+<p>The four-byte value in <code>0x09a3</code> is passed as the mode to <code>0x23328</code>; the
+image's redirect routine recognizes <code>0x125</code>, <code>0xdf</code> and <code>0xcf</code>. Which
+mode a setup tool must send, and whether a retail 6201 exposes the WPPS
+characteristic in its active layout, have not been observed.</p>
+<h2 id="what-the-public-live-capture-adds">What the public live capture adds</h2>
+<p>The vendored <a href="/docs/research/withings-ble-protocol-study-docs-sleep">SLEEP.md</a>
+records a complete setup on a WSM02 reporting firmware <strong>6251</strong> and
+bootloader 6 (its section 5.4). That capture is evidence for 6251, not
+proof for 6201:</p>
+<ul>
+<li>The characteristic's CCCD write first failed with ATT <code>0x05</code>, triggering
+SMP legacy Just Works bonding. WPP then ran in plaintext over the
+link-encrypted GATT connection on handle <code>0x000c</code>, CCCD <code>0x000d</code>. No
+WPPS characteristic or TLS record appeared.</li>
+<li>The host used <code>0x0101</code>, <code>0x0111</code>, <code>0x0503</code>, <code>0x0104</code>, <code>0x0102</code>,
+<code>0x0103</code>, <code>0x0134</code>, <code>0x0502</code>, <code>0x0131</code> (which returned error <code>-3</code>),
+<code>0x010d</code> (a 542-byte JSON transfer), <code>0x0109</code>, <code>0x0113</code> and <code>0x0110</code>.
+It did not send <code>0x098b</code>, <code>0x0808</code>, <code>0x080b</code>, <code>0x09b2</code> or the regional
+feature-tag commands.</li>
+<li>The <code>0x010d</code> JSON confirms the Sleep session keys <code>mm</code>, <code>ps</code>, <code>apnea</code>,
+<code>highfreqsync</code> and <code>livezcr</code>, along with the status/session/device,
+users, ind, syp and ctp structures.</li>
+</ul>
+<p>The local 6201 image contains both the plaintext WPP path and the WPPS/TLS
+path; the public 6251 capture shows the plaintext path in use on that
+unit. A bridge must not assume that <code>0x098b</code> works there, because its
+TLS-state gate would fail when no WPPS session exists.</p>

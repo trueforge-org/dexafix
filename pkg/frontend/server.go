@@ -75,6 +75,8 @@ func (s *Frontend) Handler() http.Handler {
 	s.adminFirmwareRoutes(mux)
 	mux.HandleFunc("GET /admin/scale-observations", s.admin(s.adminScaleObservationsPage))
 	mux.HandleFunc("GET /admin/scale-unsupported-calls", s.admin(s.adminScaleUnsupportedCallsPage))
+	mux.HandleFunc("POST /admin/scale-unsupported-calls", s.admin(s.adminSaveScaleUnsupportedCalls))
+	mux.HandleFunc("POST /admin/scale-unsupported-calls/clear", s.admin(s.adminClearScaleUnsupportedCalls))
 	mux.HandleFunc("GET /u/{id}/estimates", s.user(s.estimatesPage))
 	mux.HandleFunc("POST /u/{id}/estimates/columns", s.user(s.columnsSave))
 	mux.HandleFunc("POST /u/{id}/estimates/charts", s.user(s.chartsSave))

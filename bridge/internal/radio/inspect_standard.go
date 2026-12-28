@@ -124,7 +124,7 @@ func inspectWPP(ctx context.Context, wpp wppDiscovery, services withingsServiceM
 		if ctx.Err() != nil {
 			return
 		}
-		if services&(1<<i) == 0 || (profile.Profile != "WBS08" && profile.Profile != "WBS13") {
+		if services&(1<<i) == 0 || (profile.Profile != "WBS08" && profile.Profile != "WBS12" && profile.Profile != "WBS13") {
 			continue
 		}
 		item := gattWPPCharacteristic + GATTItem(i)

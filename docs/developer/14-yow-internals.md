@@ -55,6 +55,8 @@ A scale call that the api cannot serve becomes a 503 at the gateway, so the scal
 
 Inside the api a scale request is outside traffic: it passes a per-address limit (10 a second, burst 60) and then takes a slot of the public API's budget, which is at most half of the database connections.
 
+**Unsupported scale calls.** The gateway can observe requests to scale paths or actions with no handler. The two `yow_unsupported_calls` and `yow_unsupported_unverified` settings (both off) travel in the gateway config. When observation is on, unmatched requests that look like scale traffic pass through the generic `gateway.Options.UnmatchedWanted`/`ObserveUnmatched` hook in `pkg/gateway`; matched requests get an `UnsupportedReason` in the scale call response. Neither changes the reply, including 404. `pkg/withings/gateway/observe.go` puts a bounded raw request in a queue of 32 and one background worker batches up to 16 sanitized observations to `POST /internal/v1/yow/unsupported-calls`; a full queue drops observations, not requests. `scaleproto.Observe` and `Encode/DecodeUnsupportedRequest` classify and bound the evidence, keep no raw body or sensitive values, and are re-applied by the api. The api checks the session through `scalebackend.Service.VerifySession`, records verified calls or rejects them unless the unverified switch is on, and aggregates them in `yow_unsupported_calls` (at most 400 verified and 100 unverified patterns; details at most 4 KiB). Maintenance purges patterns last seen more than 90 days ago. The admin page calls the guarded `/internal/v1/admin/yow/unsupported-calls` routes to list, change the two switches, or clear the table.
+
 ## DexaFix's bridge program {#yow-bridge-program-internals}
 
 ```text

@@ -24,41 +24,41 @@ import (
 // The values are read into a liveSettings once and replaced as a whole when an administrator saves
 // a change, so a request always sees one consistent set.
 const (
-	settingBaseURL               = "server.base_url"
-	settingTrustedProxies        = "server.trusted_proxies"
-	settingProxyProtocol         = "server.proxy_protocol"
-	settingAllowPrivateProviders = "server.allow_private_providers"
-	settingAllowPrivateMail      = "server.allow_private_mail"
-	settingAuditRetention        = "audit.retention_days"
-	settingKeyReminder           = "crypto.key_reminder_days"
-	settingUnattributedDays      = "unattributed_days"
-	settingScarfPixel            = "analytics.scarf_pixel_id"
-	settingGoogleAnalytics       = "analytics.google_analytics_id"
-	settingAdSense               = "analytics.adsense_publisher"
-	settingAdsTxt                = "analytics.ads_txt"
-	settingSMTPHost              = "smtp.host"
-	settingSMTPPort              = "smtp.port"
-	settingSMTPUsername          = "smtp.username"
-	settingSMTPPassword          = "smtp.password" // stored encrypted like every setting
-	settingSMTPFrom              = "smtp.from"
-	settingSMTPTLS               = "smtp.tls"
-	settingYowEnabled            = "yow_enabled"
-	settingYowHost               = "yow_host"
-	settingYowBind               = "yow_bind_address"
-	settingYowOrigin             = "yow_public_origin"
-	settingYowCert               = "yow_tls_cert"
-	settingYowKey                = "yow_tls_key"     // stored encrypted like every setting
-	settingYowDefaultCert        = "yow_tls_default" // use the default certificate; unset means while none is stored
-	settingHouseholdCreation     = "household_creation"
-	settingFirmwareStore         = "yow_firmware_store"
-	settingFirmwareDays          = "yow_firmware_days"
-	settingYowUnsupportedDays    = "yow_unsupported_days"
+	settingBaseURL                  = "server.base_url"
+	settingTrustedProxies           = "server.trusted_proxies"
+	settingProxyProtocol            = "server.proxy_protocol"
+	settingAllowPrivateProviders    = "server.allow_private_providers"
+	settingAllowPrivateMail         = "server.allow_private_mail"
+	settingAuditRetention           = "audit.retention_days"
+	settingKeyReminder              = "crypto.key_reminder_days"
+	settingUnattributedDays         = "unattributed_days"
+	settingScarfPixel               = "analytics.scarf_pixel_id"
+	settingGoogleAnalytics          = "analytics.google_analytics_id"
+	settingAdSense                  = "analytics.adsense_publisher"
+	settingAdsTxt                   = "analytics.ads_txt"
+	settingSMTPHost                 = "smtp.host"
+	settingSMTPPort                 = "smtp.port"
+	settingSMTPUsername             = "smtp.username"
+	settingSMTPPassword             = "smtp.password" // stored encrypted like every setting
+	settingSMTPFrom                 = "smtp.from"
+	settingSMTPTLS                  = "smtp.tls"
+	settingYowEnabled               = "yow_enabled"
+	settingYowHost                  = "yow_host"
+	settingYowBind                  = "yow_bind_address"
+	settingYowOrigin                = "yow_public_origin"
+	settingYowCert                  = "yow_tls_cert"
+	settingYowKey                   = "yow_tls_key"     // stored encrypted like every setting
+	settingYowDefaultCert           = "yow_tls_default" // use the default certificate; unset means while none is stored
+	settingHouseholdCreation        = "household_creation"
+	settingFirmwareStore            = "yow_firmware_store"
+	settingFirmwareDays             = "yow_firmware_days"
+	settingYowUnsupportedCalls      = "yow_unsupported_calls"
+	settingYowUnsupportedUnverified = "yow_unsupported_unverified"
 
 	defaultAuditDays        = 365
 	defaultUnattributedDays = 30
 	defaultSMTPPort         = 587
-	defaultFirmwareDays        = 90
-	defaultYowUnsupportedDays   = 90
+	defaultFirmwareDays     = 90
 	maxSettingDays          = 36500
 )
 

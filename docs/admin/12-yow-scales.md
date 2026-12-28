@@ -27,6 +27,8 @@ files, among them its firmware recipes, which it can apply to stock images itsel
 
 "Required" means that the scale's logins are refused until its settings are copied. See [Copying settings from Withings](#yow-capture). A WS-50 syncs without the copy, but is not sent the list of people until it is made.
 
+The DexaFix bridge also **recognises the Body Comp (WBS12)** over Bluetooth: it connects over the scale's WPP service pair and reports the model, firmware, bootloader, MAC and secret (if the scale gives one). It is detection only for now: there is no reviewed firmware for it, so it is shown as unsupported and cannot be flashed or enrolled.
+
 A scale with another firmware version, or a bootloader that is not the one reviewed for its model, is refused at enrolment.
 
 ## Listeners {#yow-listeners}
@@ -523,7 +525,7 @@ These limits protect an honest owner from a mistake. Someone with their own comp
 | "FIRMWARE_NOT_READY: …" | DexaFix bridge only. The stock or patched image is not there. Look under **Jobs** and check that the workers run, then try again. |
 | "FIRMWARE_UNAVAILABLE: …" | DexaFix bridge only. The server has no firmware recipe for this model. |
 | "A recognised Withings WPP service and characteristic were not found" | The bridge connected, but the scale listed none of the services it knows. Put the scale in setup mode again, close the Withings app on phones nearby, then scan and connect. If it still fails, the DexaFix bridge's log says which services the scale listed: choose **Copy log** and include it in a report. |
-| "This is a Body Scan (WBS08), which is not supported …", "This is a Withings model … , which is not supported …" | DexaFix bridge only. The scale is of another model than the [supported ones](#yow-models), and cannot be flashed. Its readings can still come in through [Withings](../user/04-withings-and-strength-level.md). |
+| "This is a Body Scan (WBS08), which is not supported …", "This is a Withings model … , which is not supported …" | DexaFix bridge only. The scale is of another model than the [supported ones](#yow-models), and cannot be flashed. Its readings can still come in through [Withings](../user/04-withings-and-strength-level.md). The Body Comp (WBS12) is recognised for detection only (see [Supported models](#yow-models)). |
 | "This bridge reaches Bluetooth LE scales only. …" | DexaFix bridge only. Use YOW's bridge for a WS-30 or WS-50. |
 | "Local Python bridge is disconnected" (said for either bridge), "The bridge is not connected." | The bridge stopped or lost the network. Start it again; pair again if the pairing ended. |
 | "Reconnect the browser's bridge panel" | The page lost its connection. Reload it. |
@@ -557,6 +559,32 @@ To save the credentials needed for a supported scale to sign in, explicitly enro
 it in the [setup wizard](#yow-setup) or [paste its enrollment record](#yow-enrol).
 Enrollment stores the required scale credential separately, encrypted at rest
 when the server has an encryption key. The inventory never reads or shows it.
+
+## Scale unsupported calls {#yow-scale-unsupported-calls}
+
+Open **Admin → Scale unsupported calls** to see scale requests to Withings API
+paths or actions this server does not serve yet. Observation is **off by default**.
+The page has two switches:
+
+- **Observe unsupported scale calls** turns recording on. When off, the gateway adds
+  no parsing, queueing or requests for unknown calls.
+- **Include unverified scale calls** is available only with the first switch. When
+  off, only a request carrying a valid active scale session is recorded. When on,
+  scale-shaped calls without a valid session are recorded too and labelled
+  **Unverified**; their model and firmware are only what the scale claims.
+
+Observation is passive. Unknown requests receive the same reply as before, including
+**404**, whether recording succeeds or fails; requests are never sent to Withings.
+Each row is one aggregated pattern with method, path, action, reply status,
+transport, count and first and last seen times. Expand **Request detail** for the
+bounded sanitized structure of the query, form and JSON fields and safe protocol
+metadata. Raw bodies, URLs, session ids, login hashes, MAC addresses, credentials,
+measurement values and unknown scalar values are not stored.
+
+The table keeps at most 400 verified and 100 unverified patterns, and removes
+patterns last seen more than 90 days ago in maintenance. **Clear observations**
+removes all patterns. Dropping an observation never delays or changes the reply to
+the scale.
 
 ## The firmware store {#yow-firmware-store}
 

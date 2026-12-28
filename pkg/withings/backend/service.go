@@ -60,7 +60,6 @@ type Config struct {
 	Failures Failures
 	Limits   Limits
 	Audit    Audit
-	UnsupportedCalls UnsupportedCalls
 	// Settings returns the admin settings in force.
 	Settings func(ctx context.Context) Settings
 	// HashToken hashes a session id for storage; Keyed is a keyed hash for failure counters. Both
@@ -163,21 +162,15 @@ func (s *Service) Handle(ctx context.Context, req scaleapi.ScaleCallRequest) sca
 	}
 	endpoint, ok := scaleproto.Route("POST", req.Path)
 	if !ok {
-		if _, err := s.c.UnsupportedCalls.RecordUnsupportedCalls(ctx, []yowstore.UnsupportedCall{
-			{Method: "POST", Path: req.Path, Action: form.Get("action"), Status: 404},
-		}, c.now, 10, 10); err != nil {
-			return c.unavail(err, none)
-		}
-		return fail(none, 404, scaleproto.TextNotFound)
+		rep := fail(none, 404, scaleproto.TextNotFound)
+		rep.UnsupportedReason = "unknown-path"
+		return rep
 	}
 	kind, ok := scaleproto.Dispatch(endpoint, form)
 	if !ok {
-		if _, err := s.c.UnsupportedCalls.RecordUnsupportedCalls(ctx, []yowstore.UnsupportedCall{
-			{Method: "POST", Path: req.Path, Action: form.Get("action"), Status: 400},
-		}, c.now, 10, 10); err != nil {
-			return c.unavail(err, none)
-		}
-		return fail(none, 400, scaleproto.TextUnsupportedAct)
+		rep := fail(none, 400, scaleproto.TextUnsupportedAct)
+		rep.UnsupportedReason = "unsupported-action"
+		return rep
 	}
 	switch kind {
 	case scaleproto.CallOnce:
@@ -217,7 +210,11 @@ func (s *Service) Handle(ctx context.Context, req scaleapi.ScaleCallRequest) sca
 		log.Debug().Int64("device", sc.dev.ID).Int64("type", ev.Type).Msg("a scale fired an event")
 		return answer(sc.model, scaleproto.EventReply(sc.model))
 	}
-	return answer(sc.model, scaleproto.QueryReply(sc.model, endpoint, form))
+	out := answer(sc.model, scaleproto.QueryReply(sc.model, endpoint, form))
+	if out.Status == 400 { // QueryReply's only 400 is an action it does not implement
+		out.UnsupportedReason = "unsupported-action"
+	}
+	return out
 }
 
 // closeSession ends a session and leaves a mark until it would have expired, so that a second

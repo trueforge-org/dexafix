@@ -44,6 +44,7 @@ func newBackendServer(t *testing.T) (*httptest.Server, *mainbackend.Backend, *sq
 	if err != nil {
 		t.Fatal(err)
 	}
+	b.DisableInternalBudget() // the frontend tests drive the backend hard from one address
 	t.Cleanup(b.Close)
 	b.SetServiceSecrets(testSecret, "previous-secret-0123456789abcdef")
 	bs := httptest.NewServer(b.InternalHandler())

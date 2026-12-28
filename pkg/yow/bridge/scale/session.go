@@ -381,6 +381,11 @@ func (s *Session) Probe(ctx context.Context) (Identity, error) {
 	if !classic && info.WPPProfile == "WBS08" {
 		spec = mustLookup("WBS08")
 	}
+	// WBS12 (Body Comp) has no reviewed firmware either; its service pair identifies it, but it
+	// stays unsupported until firmware exists for it.
+	if !classic && info.WPPProfile == "WBS12" {
+		spec = mustLookup("WBS12")
+	}
 	mtu := spec.mtu
 	if classic {
 		if matched, ok := classicModelFor(p.bootloaderVersion, p.name); ok {

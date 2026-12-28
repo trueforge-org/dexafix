@@ -456,6 +456,7 @@
 <li><strong>Certificates.</strong> The patched TLS <strong>does not verify the server certificate</strong>. The handshake records must stay at or under 4096 bytes, so the certificate must be ECDSA P‑256 with a short chain (<code>YOW:docker/README.md</code>).</li>
 <li><strong>Firmware updates.</strong> The firmware clears any update offered (<code>syp.blc</code>/<code>syp.sha1</code>), and we never send one.</li>
 </ul>
+<p><strong>Detection only.</strong> The DexaFix bridge also recognises the <strong>WBS12 (Body Comp)</strong> through its WPP pair (service <code>00000000-0000-5749-5448-494e47530000</code>, characteristic <code>00000004-0000-5749-5448-494e47530000</code>, from <a href="https://github.com/yourownweigh/YourOwnWeigh/issues/39">YOW issue #39</a>), like the WBS08: probe reports its identity, but it stays unsupported until firmware exists for it. It is not in the server's protocol registry and has no recipe. Not tested on real hardware.</p>
 <h2 id="3-architecture">3. Architecture</h2>
 <pre><code class="language-text">  network: yow-public                 network: public
 scale ─HTTP:80/HTTPS:443─┐            browser (admin, user)
@@ -3638,12 +3639,17 @@ bridge ─wss──────────────┤                   │
 <tr>
 <td>Unsupported models in DexaFix's bridge</td>
 <td><strong>deviation</strong></td>
-<td>A scale whose only Withings service is of another model is refused with a message that names it (&quot;This is a Body Scan (WBS08), which is not supported …&quot;). YOW's bridge says that the WPP service and characteristic were not found</td>
+<td>A scale whose only Withings service is of another model is refused with a message that names it (&quot;This is a Body Scan (WBS08), which is not supported …&quot;). YOW's bridge says that the WPP service and characteristic were not found. The bridge also probes WBS08 and WBS12 over their WPP pairs and reports them with <code>supported: false</code></td>
 </tr>
 <tr>
 <td>Scale observations</td>
 <td><strong>addition</strong></td>
 <td>The backend records only successful identity replies to a pending probe on its paired bridge socket. This adds an administrator-only inventory without changing discovery, firmware lookup or the bridge contract.</td>
+</tr>
+<tr>
+<td>Unsupported scale calls</td>
+<td><strong>addition</strong></td>
+<td>An administrator can opt in to observing calls to scale paths or actions DexaFix does not serve. The reply, including 404, is unchanged; observation is asynchronous and bounded. Only calls with a valid active session are recorded unless a second switch includes unverified calls. The sanitized patterns are shown under Admin → Scale unsupported calls and purged after 90 days.</td>
 </tr>
 <tr>
 <td>Time zone and <code>ctp</code></td>

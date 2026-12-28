@@ -16,6 +16,11 @@ func TestRegistryHasTheSevenModelsOfTheDesign(t *testing.T) {
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("%v", names)
 	}
+	for _, name := range []string{"WBS08", "WBS12"} {
+		if _, ok := Lookup(name); ok {
+			t.Errorf("detection-only model %s is served", name)
+		}
+	}
 }
 
 func TestModelsMatchYOWsRegistry(t *testing.T) {
@@ -65,8 +70,14 @@ func TestEveryProfileHasTraitsAndEveryTraitAProfile(t *testing.T) {
 			t.Errorf("%s has no traits", m.Name)
 		}
 	}
-	if len(traits) != len(yowprofile.Profiles()) {
-		t.Errorf("%d traits for %d profiles", len(traits), len(yowprofile.Profiles()))
+	supported := 0
+	for _, p := range yowprofile.Profiles() {
+		if !p.DetectionOnly {
+			supported++
+		}
+	}
+	if len(traits) != supported {
+		t.Errorf("%d traits for %d profiles", len(traits), supported)
 	}
 }
 

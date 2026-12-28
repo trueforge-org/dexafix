@@ -50,6 +50,14 @@ func TestEveryYOWRecipeLoadsAndAgreesWithThePins(t *testing.T) {
 	if _, err := YOW("WBS99"); !errors.Is(err, ErrUnknown) {
 		t.Error(err)
 	}
+	for _, name := range []string{"WBS08", "WBS12"} {
+		if _, err := YOW(name); !errors.Is(err, ErrUnknown) {
+			t.Errorf("YOW(%s) = %v", name, err)
+		}
+		if _, err := set.Recipe(name); !errors.Is(err, ErrUnknown) {
+			t.Errorf("Recipe(%s) = %v", name, err)
+		}
+	}
 	if _, err := parseFor([]byte(goodYOW), "WBS13"); err == nil {
 		t.Error("a recipe of another model was accepted")
 	}

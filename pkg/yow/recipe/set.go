@@ -39,7 +39,10 @@ func YOW(model string) (Recipe, error) {
 	if !ok {
 		return Recipe{}, ErrUnknown
 	}
-	data, _ := upstream.Recipe(p.YOWKey) // a test holds that every profile has one
+	data, ok := upstream.Recipe(p.YOWKey)
+	if !ok {
+		return Recipe{}, ErrUnknown
+	}
 	return parseFor(data, p.YOWKey)
 }
 
@@ -60,6 +63,9 @@ func load(files fs.FS, dir string, yow func(string) (Recipe, error)) (Set, error
 	var s Set
 	for _, p := range yowprofile.Profiles() {
 		r, err := yow(p.Name)
+		if errors.Is(err, ErrUnknown) {
+			continue
+		}
 		if err != nil {
 			return Set{}, err
 		}

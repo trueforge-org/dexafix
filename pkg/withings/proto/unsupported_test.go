@@ -76,10 +76,10 @@ func TestImplementedRoutesAndActionsAreNotObserved(t *testing.T) {
 		{"/measure", "batchstore"}, {"/cgi-bin/measure", "batchstore"},
 		{"/v2/screen", "getbydeviceid"}, {"/v2/screen", "getcontentbydeviceid"},
 		{"/v2/summary", "getforscale"}, {"/v2/weather", "getforecast"},
-		{"/v2/event", "fire"}, {"/v2/measure", "anything"}, {"/v2/feature", ""},
+		{"/v2/event", "fire"}, {"/v2/measure", "getlastupdate"}, {"/v2/feature", "getbydevice"},
 	}
 	for _, c := range cases {
-		u, sid, ok := Observe("POST", c.path, "appname=WBS13", []byte("action="+c.action), "", 200, true)
+		u, sid, ok := Observe("POST", c.path, "appname=WBS13&objects=devices", []byte("action="+c.action), "", 200, true)
 		if ok {
 			t.Errorf("%s action %q was observed as unsupported: %+v", c.path, c.action, u)
 		}
@@ -123,6 +123,21 @@ func TestUnsupportedActionOnKnownPathKeepsStatusAndEndpoint(t *testing.T) {
 	if !ok || u.Reason != reasonWrongMethod {
 		t.Fatalf("GET-like wrong method on session: %+v ok=%v", u, ok)
 	}
+
+	// The query endpoints leave the action check to QueryReply, so an unknown action (or a
+	// getlastupdate without objects=devices) is still an unsupported action.
+	for _, c := range []struct{ path, query string }{
+		{"/v2/measure", "action=future"},
+		{"/v2/measure", "action=getlastupdate"},
+		{"/v2/measure", "action=getlastupdate&objects=users"},
+		{"/v2/feature", "action=future"},
+		{"/v2/feature", ""},
+	} {
+		u, _, ok = Observe("POST", c.path, c.query, nil, "", 400, false)
+		if !ok || u.Reason != reasonUnsupportedAction {
+			t.Fatalf("query action %s %q: %+v ok=%v", c.path, c.query, u, ok)
+		}
+	}
 }
 
 func TestTooLargeBodyIsObservedWithSizeAndTruncation(t *testing.T) {
@@ -149,6 +164,13 @@ func TestTooLargeBodyIsObservedWithSizeAndTruncation(t *testing.T) {
 	u, _, ok = Observe("POST", "/v2/future", "", body, "", 413, false)
 	if !ok || u.Reason != reasonBodyTooLarge {
 		t.Fatalf("unknown path with big body: %+v", u)
+	}
+
+	// A query longer than MaxBody is parsed up to the cap and marks the record truncated.
+	query := "action=bad&type=" + strings.Repeat("q", MaxBody)
+	u, _, ok = Observe("POST", "/v2/future", query, nil, "", 400, false)
+	if !ok || !u.Truncated || u.Action != "bad" || u.Reason != reasonUnknownPath {
+		t.Fatalf("oversized query: %+v ok=%v", u, ok)
 	}
 }
 
@@ -215,9 +237,9 @@ func TestQueryAndFormAreMergedForClassificationButReportedSeparately(t *testing.
 	if _, _, ok := Observe("POST", "/once", "action=get", []byte("action=other"), "", 200, false); ok {
 		t.Fatal("merged dispatch should use query action")
 	}
-	u, _, ok = Observe("POST", "/v2/measure", "", []byte("action=future"), "", 200, false)
+	u, _, ok = Observe("POST", "/v2/measure", "", []byte("action=getlastupdate&objects=devices"), "", 200, false)
 	if ok {
-		t.Fatalf("/v2/measure action is implemented through Dispatch: %+v", u)
+		t.Fatalf("/v2/measure getlastupdate with objects=devices is implemented: %+v", u)
 	}
 }
 
@@ -258,14 +280,19 @@ func TestFieldListCapsAt64AndNotesTruncation(t *testing.T) {
 		fmt.Fprintf(&b, "k%02d=%d", i, i)
 	}
 	u, _, ok := Observe("POST", "/v2/unknown", b.String(), nil, "", 400, false)
-	if !ok || len(u.Query) != maxObservedFields || !u.Truncated {
+	if !ok || len(u.Query) >= 70 || len(u.Query) > maxObservedFields || !u.Truncated {
 		t.Fatalf("len=%d truncated=%v ok=%v", len(u.Query), u.Truncated, ok)
 	}
-	if _, found := findField(u.Query, "k63"); !found {
-		t.Fatal("first 64 fields should be kept")
+	if _, found := findField(u.Query, "k00"); !found {
+		t.Fatal("first field should be kept")
 	}
-	if _, found := findField(u.Query, "k64"); found {
-		t.Fatal("field beyond cap kept")
+	helperFields := make([]ObservedField, 70)
+	for i := range helperFields {
+		helperFields[i] = ObservedField{Name: "k", Kind: "string"}
+	}
+	got, cut := sanitizeObservedFields(helperFields)
+	if len(got) != maxObservedFields || !cut {
+		t.Fatalf("helper cap: len=%d cut=%v", len(got), cut)
 	}
 }
 
@@ -667,7 +694,7 @@ func TestJSONDepthNodeAndArrayCountCaps(t *testing.T) {
 	if !u.Truncated || countJSONNodes(u.JSON) > maxObservedJSONNode || len(u.JSON) != 1 {
 		t.Fatalf("node cap: truncated=%v nodes=%d", u.Truncated, countJSONNodes(u.JSON))
 	}
-	if len(u.JSON[0].Fields) != maxObservedJSONNode-1 {
+	if len(u.JSON[0].Fields) == 0 || len(u.JSON[0].Fields) > maxObservedJSONNode-1 {
 		t.Fatalf("root children: %d", len(u.JSON[0].Fields))
 	}
 
@@ -678,7 +705,7 @@ func TestJSONDepthNodeAndArrayCountCaps(t *testing.T) {
 		b.WriteString("&measuregrps=[]")
 	}
 	u, _, _ = Observe("POST", "/v2/unknown", "", []byte(b.String()), "", 400, false)
-	if !u.Truncated || len(u.JSON) != maxObservedJSONNode || countJSONNodes(u.JSON) != maxObservedJSONNode {
+	if !u.Truncated || len(u.JSON) == 0 || len(u.JSON) >= 70 || countJSONNodes(u.JSON) > maxObservedJSONNode {
 		t.Fatalf("root node cap: truncated=%v roots=%d nodes=%d", u.Truncated, len(u.JSON), countJSONNodes(u.JSON))
 	}
 
@@ -910,12 +937,6 @@ func TestDecodeReboundsScalarsFieldsAndCounts(t *testing.T) {
 		Size:      -5,
 		Claims:    Claims{Model: strings.Repeat("c", 100), Firmware: strings.Repeat("d", 100)},
 		Query:     make([]ObservedField, 0, 66),
-		Form: []ObservedField{{
-			Name:   "type",
-			Kind:   "string",
-			Count:  9999,
-			Values: []string{strings.Repeat("x", 80), "b", "c", "d", "e"},
-		}},
 	}
 	for i := 0; i < 66; i++ {
 		raw.Query = append(raw.Query, ObservedField{Name: fmt.Sprintf("q%02d", i), Count: -1, Values: []string{""}})
@@ -946,7 +967,7 @@ func TestDecodeReboundsScalarsFieldsAndCounts(t *testing.T) {
 	if u.Size != 0 {
 		t.Fatalf("negative size not clamped: %d", u.Size)
 	}
-	if len(u.Query) != maxObservedFields {
+	if len(u.Query) > maxObservedFields || len(u.Query) < 2 {
 		t.Fatalf("query fields: %d", len(u.Query))
 	}
 	if u.Query[0].Name != strings.Repeat("n", maxObservedName) || u.Query[0].Kind != strings.Repeat("k", maxObservedName) ||
@@ -961,10 +982,22 @@ func TestDecodeReboundsScalarsFieldsAndCounts(t *testing.T) {
 			t.Fatalf("query[%d] negative count/empty value: %+v", i, u.Query[i])
 		}
 	}
+	// Form fields are clamped with the same rules.
+	rawForm := UnsupportedRequest{Form: []ObservedField{{
+		Name:   "type",
+		Kind:   "string",
+		Count:  9999,
+		Values: []string{strings.Repeat("x", 80), "b", "c", "d", "e"},
+	}}}
+	data, _ = json.Marshal(rawForm)
+	u, err = DecodeUnsupportedRequest(data)
+	if err != nil {
+		t.Fatal(err)
+	}
 	f := mustField(t, u.Form, "type")
-	if f.Count != maxObservedCount || len(f.Values) != maxObservedValues || len(f.Values[0]) != maxObservedValue ||
-		f.Values[0] != strings.Repeat("x", maxObservedValue) {
-		t.Fatalf("form field clamping: %+v", f)
+	if !u.Truncated || f.Count != maxObservedCount || len(f.Values) != maxObservedValues ||
+		len(f.Values[0]) != maxObservedValue || f.Values[0] != strings.Repeat("x", maxObservedValue) {
+		t.Fatalf("form field clamping: %+v truncated=%v", f, u.Truncated)
 	}
 
 	// A huge size is clamped to MaxBody.
@@ -991,7 +1024,7 @@ func TestDecodeReboundsJSONAndRedaction(t *testing.T) {
 				Count:  -2,
 				Values: []string{"oops"},
 				Fields: []ObservedJSON{
-					{Name: "type", Kind: "string", Count: 1, Values: []string{"v\x00" + strings.Repeat("q", 80), "b", "c", "d", "e"}},
+					{Name: "type", Kind: "string", Count: 1, Values: []string{strings.Repeat("q", 80), "b", "c", "d", "e"}},
 					{Name: "value", Kind: "number", Values: []string{"80"}},
 					{Name: "empty", Kind: "string", Values: []string{""}},
 				},

@@ -1056,6 +1056,11 @@
               "level": 2
             },
             {
+              "id": "yow-scale-unsupported-calls",
+              "title": "Scale unsupported calls",
+              "level": 2
+            },
+            {
               "id": "yow-firmware-store",
               "title": "The firmware store",
               "level": 2
@@ -14380,6 +14385,11 @@
               "id": "what-the-application-checks-before-reboot",
               "title": "What the application checks before reboot",
               "level": 2
+            },
+            {
+              "id": "native-service-update-path",
+              "title": "Native service update path",
+              "level": 2
             }
           ]
         },
@@ -14401,6 +14411,51 @@
               "id": "from-a-local-record-to-an-upload",
               "title": "From a local record to an upload",
               "level": 2
+            },
+            {
+              "id": "service-host-and-redirect-setting",
+              "title": "Service host and redirect setting",
+              "level": 2
+            },
+            {
+              "id": "initial-contact-consequence",
+              "title": "Initial-contact consequence",
+              "level": 3
+            },
+            {
+              "id": "http-request-format",
+              "title": "HTTP request format",
+              "level": 2
+            },
+            {
+              "id": "response-status-and-acknowledgements",
+              "title": "Response status and acknowledgements",
+              "level": 2
+            },
+            {
+              "id": "summary-detail-and-activity-payloads",
+              "title": "Summary, detail and activity payloads",
+              "level": 2
+            },
+            {
+              "id": "summary-maint-type-1",
+              "title": "Summary (maint, type 1)",
+              "level": 3
+            },
+            {
+              "id": "detail-csv-maint-type-4",
+              "title": "Detail CSV (maint, type 4)",
+              "level": 3
+            },
+            {
+              "id": "typed-series-v2measure-storewamhf",
+              "title": "Typed series (v2/measure, storewamhf)",
+              "level": 3
+            },
+            {
+              "id": "activity-v2activity",
+              "title": "Activity (v2/activity)",
+              "level": 3
             }
           ]
         },
@@ -14432,6 +14487,21 @@
             {
               "id": "setup-and-secure-transport",
               "title": "Setup and secure transport",
+              "level": 2
+            },
+            {
+              "id": "application-specific-wpp-command-table",
+              "title": "Application-specific WPP command table",
+              "level": 2
+            },
+            {
+              "id": "bootstrap-redirect-over-wpp",
+              "title": "Bootstrap redirect over WPP",
+              "level": 2
+            },
+            {
+              "id": "what-the-public-live-capture-adds",
+              "title": "What the public live capture adds",
               "level": 2
             }
           ]
@@ -14498,6 +14568,11 @@
               "level": 2
             },
             {
+              "id": "what-is-public-evidence-not-6201-hardware-proof",
+              "title": "What is public evidence, not 6201 hardware proof",
+              "level": 3
+            },
+            {
               "id": "current-dexafix-gaps",
               "title": "Current DexaFix gaps",
               "level": 2
@@ -14508,13 +14583,18 @@
               "level": 2
             },
             {
-              "id": "1-device-profile-and-firmware-pin",
-              "title": "1. Device profile and firmware pin",
+              "id": "0-reachability-spike-decide-route-a-or-route-b-first",
+              "title": "0. Reachability spike: decide Route A or Route B first",
               "level": 3
             },
             {
-              "id": "2-firmware-container-patch-and-update-path",
-              "title": "2. Firmware container, patch and update path",
+              "id": "1-device-profile-model-identity-and-firmware-pin",
+              "title": "1. Device profile, model identity and firmware pin",
+              "level": 3
+            },
+            {
+              "id": "2-firmware-handling-and-update-path",
+              "title": "2. Firmware handling and update path",
               "level": 3
             },
             {
@@ -14523,8 +14603,8 @@
               "level": 3
             },
             {
-              "id": "4-sync-protocol-at-the-dexafix-gateway",
-              "title": "4. Sync protocol at the DexaFix gateway",
+              "id": "4-wsm02-http-sync-protocol-at-the-gateway",
+              "title": "4. WSM02 HTTP sync protocol at the gateway",
               "level": 3
             },
             {
@@ -14533,13 +14613,8 @@
               "level": 3
             },
             {
-              "id": "6-transport-tls-and-deployment",
-              "title": "6. Transport, TLS and deployment",
-              "level": 3
-            },
-            {
-              "id": "7-security-limits-and-compatibility",
-              "title": "7. Security, limits and compatibility",
+              "id": "6-tls-security-deployment-and-compatibility",
+              "title": "6. TLS, security, deployment and compatibility",
               "level": 3
             },
             {
@@ -14548,8 +14623,8 @@
               "level": 2
             },
             {
-              "id": "open-questions-that-block-implementation",
-              "title": "Open questions that block implementation",
+              "id": "open-questions-and-experiments-that-block-implementation",
+              "title": "Open questions and experiments that block implementation",
               "level": 2
             },
             {
@@ -14872,6 +14947,7 @@
     "yow-scale-errors": "developer/yow-protocol",
     "yow-scale-observations": "admin/yow-scales",
     "yow-scale-owners": "user/yow-scales",
+    "yow-scale-unsupported-calls": "admin/yow-scales",
     "yow-scales": "admin/yow-scales",
     "yow-scales-user": "user/yow-scales",
     "yow-security": "admin/yow-scales",

@@ -104,10 +104,11 @@ var traits = map[string]Model{
 //
 // yow:mirror server/ts/models.ts#SCALE_MODELS
 func Models() []Model {
-	profiles := yowprofile.Profiles()
-	out := make([]Model, len(profiles))
-	for i, p := range profiles {
-		out[i] = withTraits(p)
+	var out []Model
+	for _, p := range yowprofile.Profiles() {
+		if !p.DetectionOnly {
+			out = append(out, withTraits(p))
+		}
 	}
 	return out
 }
@@ -127,7 +128,7 @@ func withTraits(p yowprofile.Profile) Model {
 // stored for a scale, never from the request.
 func Lookup(name string) (Model, bool) {
 	p, ok := yowprofile.Lookup(name)
-	if !ok {
+	if !ok || p.DetectionOnly {
 		return Model{}, false
 	}
 	return withTraits(p), true

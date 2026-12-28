@@ -303,11 +303,11 @@ func TestTheLogIsBoundedAndClean(t *testing.T) {
 func TestWhatTheScaleAndTheOperationAreCalled(t *testing.T) {
 	two := []scale.Candidate{{}, {}}
 	for want, s := range map[string]bridgeagent.Snapshot{
-		"No scale connected":                      {},
-		"No scale connected (1 found)":            {Candidates: two[:1]},
-		"No scale connected (2 found)":            {Candidates: two},
-		"Scale connected, not identified yet":     {State: "connected"},
-		"Connected: Body+ (WBS05), firmware 1234": {State: "connected", Device: &scale.Identity{Name: "Body+", Model: "WBS05", FirmwareVersion: 1234}},
+		"No scale connected":                                               {},
+		"No scale connected (1 found)":                                     {Candidates: two[:1]},
+		"No scale connected (2 found)":                                     {Candidates: two},
+		"Scale connected, not identified yet":                              {State: "connected"},
+		"Connected: Body+ (WBS05), firmware 1234, secret 0123456789abcdef": {State: "connected", Device: &scale.Identity{Name: "Body+", Model: "WBS05", FirmwareVersion: 1234, Secret: "0123456789abcdef"}},
 	} {
 		if got := scaleText(s); got != want {
 			t.Errorf("got %q, want %q", got, want)

@@ -154,7 +154,7 @@ func Observe(method, path, rawQuery string, body []byte, contentType string, sta
 	case knownPath && bodyTooLarge:
 		reason = reasonBodyTooLarge
 	case knownPath:
-		if _, ok := Dispatch(endpoint, merged); ok {
+		if _, ok := Dispatch(endpoint, merged); ok && queryActionImplemented(endpoint, merged) {
 			return UnsupportedRequest{}, "", false
 		}
 		reason = reasonUnsupportedAction
@@ -238,6 +238,18 @@ formJSON:
 		sessionID = firstNonEmptyJSON(directValue, "sessionid")
 	}
 	return sanitizeUnsupported(u), sessionID, true
+}
+
+// queryActionImplemented mirrors the action check of QueryReply for the endpoints whose Dispatch
+// accepts every action and leaves the check to QueryReply.
+func queryActionImplemented(endpoint string, f Form) bool {
+	switch endpoint {
+	case EndpointUpdate:
+		return f.Get("action") == "getlastupdate" && f.Get("objects") == "devices"
+	case EndpointFeature:
+		return f.Get("action") == "getbydevice"
+	}
+	return true
 }
 
 // EncodeUnsupportedRequest serializes the sanitized record as deterministic JSON for transfer and

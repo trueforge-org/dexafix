@@ -6,6 +6,14 @@ CertificateVerify context labels. Together these point to picotls or a
 related implementation. Certificate request delimiters, X.509 algorithm
 names and verification diagnostics show support for certificate handling.
 They do not establish how a particular mat obtained its certificate.</p>
+<p>The service-redirect path has separate certificate-verification
+diagnostics: <code>[verify_cert] redir CA</code>, <code>[verify_cert] origin CA</code> and
+<code>[verify_cert] rootca only CA</code>. The session JSON parser also decodes a
+<code>ca</code> field into at most 280 bytes and logs <code>&quot;Redirect: invalid/too big rootca&quot;</code> on failure (see <a href="/docs/research/firmware-analysis-wsm02-6201-05-network-protocol#service-host-and-redirect-setting">network protocol</a>).
+These strings show that a redirected connection and the origin
+connection can use different CA modes; they do not establish the
+certificate type, chain, hostname checks or trust store used by a live
+6201.</p>
 <p>The image contains both <a href="/docs/research/firmware-analysis-wsm02-6201-05-network-protocol">cloud client</a> and
 <a href="/docs/research/firmware-analysis-wsm02-6201-07-ble-setup">BLE WPPS</a> code. A WPPS handshake success diagnostic is at
 <code>0x6e5b4</code>. The strings alone do not identify the negotiated TLS version,
