@@ -20,13 +20,36 @@ import (
 // the backend's gateway door through the in-process transport, with a random yow secret that the
 // backend accepts and nobody else knows, so the same guards apply as with two processes. The
 // listeners are real sockets. Stop it with Close of the returned service, before Close of the server.
-func (s *Server) StartYow(ctx context.Context, listen, tlsListen, version string) (*scalegateway.Service, error) {
+// liveListen, when set, is the UDP address of the Sleep mats' live-stream listener.
+func (s *Server) StartYow(ctx context.Context, listen, tlsListen, liveListen, version string) (*scalegateway.Service, error) {
 	secret := randomHex(32)
 	s.Backend.SetYowSecrets(secret)
 	h := s.Backend.InternalHandler()
-	return scalegateway.Start(ctx, scaleapi.InProcess(h, secret),
-		scalegateway.StartOptions{Listen: listen, TLSListen: tlsListen, Version: version,
-			Sites: []scalegateway.Site{matgateway.Mount(matapi.InProcess(h, secret))}})
+	mats := matapi.InProcess(h, secret)
+	var live *matgateway.Live
+	if liveListen != "" {
+		live = matgateway.NewLive(mats, matgateway.LiveOptions{Listen: liveListen})
+		if err := live.Start(ctx); err != nil {
+			return nil, err
+		}
+	}
+	svc, err := scalegateway.Start(ctx, scaleapi.InProcess(h, secret),
+		scalegateway.StartOptions{Listen: listen, TLSListen: tlsListen, Version: version, OnClose: liveClose(live),
+			Sites: []scalegateway.Site{matgateway.MountWithLive(mats, live)}})
+	if err != nil {
+		if live != nil {
+			live.Close()
+		}
+		return nil, err
+	}
+	return svc, nil
+}
+
+func liveClose(l *matgateway.Live) func() {
+	if l == nil {
+		return nil
+	}
+	return l.Close
 }
 
 // yowBackendOptions gives the backend the YOW tables when the store keeps them (a store opened with

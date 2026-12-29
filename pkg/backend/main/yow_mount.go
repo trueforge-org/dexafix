@@ -314,6 +314,7 @@ const maxYowCall = 512 << 10 // the form is at most 128 KiB, and JSON encodes by
 
 func (s *Backend) yowMountRoutes(mux *http.ServeMux, p string) {
 	s.mountWSM02(mux)
+	s.mountSleepLive(mux)
 	mux.HandleFunc("POST "+p+"/scale", s.yowScale)
 	mux.HandleFunc("GET "+p+"/config", s.yowConfig)
 	mux.HandleFunc("POST "+p+"/heartbeat", s.yowHeartbeat)

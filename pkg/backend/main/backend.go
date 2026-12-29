@@ -97,6 +97,7 @@ type Backend struct {
 	publicOnce    sync.Once
 	publicLimiter *edge.Limiter // see publicGate
 	yow           *yowFeature   // the YOW scale protocol, see yow_mount.go; nil without WithYOW
+	sleepLive     *sleepLive    // the accepted live frames of the Sleep mats, see internal_sleep_live.go
 	devices       deviceHooks   // the feature that runs the shared devices
 	leasePolls    chan struct{} // worker requests waiting for a job
 	completing    sync.Map      // job ids whose result is being applied right now
@@ -165,6 +166,7 @@ func NewBackend(st store.Store, opts ...Option) (*Backend, error) {
 	}
 	s.devices = noDeviceHooks{}
 	s.initYow()
+	s.initSleepLive()
 	// The providers that ship with the program; their settings are read below.
 	s.addWorkerProvider(withingsProvider())
 	s.addWorkerProvider(strengthLevelProviderSpec())

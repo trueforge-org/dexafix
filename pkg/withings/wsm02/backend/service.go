@@ -36,6 +36,9 @@ type Service struct {
 	Active           func(context.Context, int64) (map[int64]models.HouseholdMember, error)
 	Touch            func(context.Context, int64, *int, time.Time) error
 	PutSleep         func(context.Context, string, int64, []models.SleepMinute, []models.SleepRecord) (bodyapi.SleepResult, error)
+	// LiveTarget returns the IPv4:port the mat must send its live UDP stream to; "" turns the
+	// live command and its key off. It is sent only on TLS replies.
+	LiveTarget func(context.Context) string
 }
 
 func ok(body []byte) matapi.Response { return matapi.Response{Status: 200, Body: body} }
@@ -226,5 +229,7 @@ func (s *Service) login(ctx context.Context, r matapi.Request, addr string, now 
 	if s.Touch(ctx, dev.ID, battery, now) != nil || s.UpdateAfterLogin(ctx, dev.ID, fw, r.TLS, now) != nil || s.CreateSession(ctx, session, now) != nil {
 		return refused(503)
 	}
-	return ok(body)
+	resp := ok(body)
+	resp.Headers = s.liveHeaders(ctx, mat, r.TLS)
+	return resp
 }

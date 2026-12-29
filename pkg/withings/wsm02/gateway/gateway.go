@@ -33,10 +33,14 @@ const (
 // Mount is the mats' site for scalegateway.StartOptions.Sites, calling the api through c. Its
 // settings are the WSM02 part of the gateway config.
 func Mount(c *matapi.Client) scalegateway.Site {
+	return mount(c, nil)
+}
+
+func mount(c *matapi.Client, live *Live) scalegateway.Site {
 	return scalegateway.Site{
 		Site: gateway.Site{
 			Match:      matproto.Match,
-			Handle:     handler{c}.handle,
+			Handle:     handler{client: c, live: live}.handle,
 			PlainFrame: plainFrame,
 			BodyCap:    func(_, path string) int { return matproto.BodyLimit(path) },
 			Rate:       rate,
@@ -60,7 +64,10 @@ func failed(status int) gateway.Reply {
 	return gateway.Reply{Raw: plainFrame(time.Now(), status, false)}
 }
 
-type handler struct{ client *matapi.Client }
+type handler struct {
+	client *matapi.Client
+	live   *Live
+}
 
 // handle passes the request to the api and frames its answer. When the api cannot be reached or
 // gives no usable answer, the mat gets a 503 and sends again later.
@@ -84,6 +91,9 @@ func (h handler) handle(r *gateway.Request) gateway.Reply {
 	var raw []byte
 	if err == nil {
 		raw, err = matproto.Frame(time.Now(), resp.Status, resp.Body, resp.Headers...)
+		if err == nil && h.live != nil {
+			h.live.observe(r, p, resp)
+		}
 	}
 	if err != nil {
 		log.Warn().Err(err).Str("id", r.ID).Str("kind", string(p.Kind)).Msg("the api did not answer a mat request")

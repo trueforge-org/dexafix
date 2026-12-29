@@ -117,10 +117,11 @@ func (h *Handlers) Fetch(ctx context.Context) (gateway.Settings, error) {
 
 // Service is a running gateway: its listeners, the settings poll and the heartbeat.
 type Service struct {
-	G      *gateway.Gateway
-	cancel context.CancelFunc
-	errs   chan error
-	lns    []net.Listener
+	G       *gateway.Gateway
+	cancel  context.CancelFunc
+	errs    chan error
+	lns     []net.Listener
+	onClose func()
 }
 
 // StartOptions say where the gateway listens. An empty address is a listener that is off.
@@ -129,6 +130,8 @@ type StartOptions struct {
 	Version           string
 	// Sites are served beside the scales, each on its own host name.
 	Sites []Site
+	// OnClose, when set, runs at Close after the gateway's own listeners and settings poll stopped.
+	OnClose func()
 }
 
 // Start runs a gateway for the scale protocol against the api that c reaches: it listens, pulls the
@@ -137,7 +140,7 @@ func Start(ctx context.Context, c *scaleapi.Client, o StartOptions) (*Service, e
 	h := NewHandlers(c, o.Sites...)
 	g := gateway.New(h.Options())
 	ctx, cancel := context.WithCancel(ctx)
-	s := &Service{G: g, cancel: cancel, errs: make(chan error, 2)}
+	s := &Service{G: g, cancel: cancel, errs: make(chan error, 2), onClose: o.OnClose}
 	go h.obs.run(ctx)
 	for _, l := range []struct {
 		addr string
@@ -186,11 +189,14 @@ func (s *Service) Addrs() []net.Addr {
 // Err delivers the result of a listener that stopped: its error, or nil when Close ended it.
 func (s *Service) Err() <-chan error { return s.errs }
 
-// Close stops the listeners, the poll and the heartbeat.
+// Close stops the listeners, the poll and the heartbeat, and runs StartOptions.OnClose.
 func (s *Service) Close() {
 	s.cancel()
 	s.G.Close()
 	for _, ln := range s.lns {
 		ln.Close()
+	}
+	if s.onClose != nil {
+		s.onClose()
 	}
 }

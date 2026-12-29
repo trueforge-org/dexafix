@@ -30,6 +30,7 @@ import (
 func addYowListenFlags(c *cobra.Command) {
 	c.Flags().String("yow-listen", envOr("DEXAFIX_YOW_LISTEN", ""), "address of the plain HTTP listener for YOW scales, such as :8090 (empty: off)")
 	c.Flags().String("yow-tls-listen", envOr("DEXAFIX_YOW_TLS_LISTEN", ""), "address of the HTTPS listener for YOW scales, such as :8443 (empty: off); its certificate is the YOW certificate of the Admin page")
+	c.Flags().String("yow-live-listen", envOr("DEXAFIX_YOW_LIVE_LISTEN", ""), "UDP address of the listener for the Withings Sleep mat live stream, such as :8446 (empty: off)")
 }
 
 var serveYowCmd = &cobra.Command{
@@ -49,8 +50,9 @@ them every 30 seconds and applies them without a restart. Until it has them it a
 	RunE: func(cmd *cobra.Command, args []string) error {
 		listen, _ := cmd.Flags().GetString("yow-listen")
 		tlsListen, _ := cmd.Flags().GetString("yow-tls-listen")
-		if listen == "" && tlsListen == "" {
-			return errors.New("nothing to serve: give --yow-listen (DEXAFIX_YOW_LISTEN) or --yow-tls-listen (DEXAFIX_YOW_TLS_LISTEN)")
+		liveListen, _ := cmd.Flags().GetString("yow-live-listen")
+		if listen == "" && tlsListen == "" && liveListen == "" {
+			return errors.New("nothing to serve: give --yow-listen (DEXAFIX_YOW_LISTEN), --yow-tls-listen (DEXAFIX_YOW_TLS_LISTEN) or --yow-live-listen (DEXAFIX_YOW_LIVE_LISTEN)")
 		}
 		backend, _ := cmd.Flags().GetString("backend-url")
 		if backend == "" {
@@ -84,8 +86,16 @@ them every 30 seconds and applies them without a restart. Until it has them it a
 		}
 		ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
+		var live *matgateway.Live
+		if liveListen != "" {
+			live = matgateway.NewLive(mats, matgateway.LiveOptions{Listen: liveListen})
+			if err := live.Start(ctx); err != nil {
+				return err
+			}
+			defer live.Close()
+		}
 		svc, err := scalegateway.Start(ctx, client, scalegateway.StartOptions{Listen: listen, TLSListen: tlsListen, Version: Version,
-			Sites: []scalegateway.Site{matgateway.Mount(mats)}})
+			Sites: []scalegateway.Site{matgateway.MountWithLive(mats, live)}})
 		if err != nil {
 			return err
 		}
@@ -101,7 +111,7 @@ them every 30 seconds and applies them without a restart. Until it has them it a
 				log.Error().Err(err).Msg("the health listener stopped")
 			}
 		}()
-		log.Info().Str("listen", listen).Str("tls_listen", tlsListen).Str("backend", backend).Msg("serving the YOW gateway")
+		log.Info().Str("listen", listen).Str("tls_listen", tlsListen).Str("live_listen", liveListen).Str("backend", backend).Msg("serving the YOW gateway")
 		select {
 		case err := <-svc.Err():
 			return fmt.Errorf("YOW listener: %w", err)
@@ -117,14 +127,15 @@ them every 30 seconds and applies them without a restart. Until it has them it a
 func startYowInProcess(ctx context.Context, cmd *cobra.Command, srv *app.Server) (stop func(), err error) {
 	listen, _ := cmd.Flags().GetString("yow-listen")
 	tlsListen, _ := cmd.Flags().GetString("yow-tls-listen")
-	if listen == "" && tlsListen == "" {
+	liveListen, _ := cmd.Flags().GetString("yow-live-listen")
+	if listen == "" && tlsListen == "" && liveListen == "" {
 		return nil, nil
 	}
-	svc, err := srv.StartYow(ctx, listen, tlsListen, Version)
+	svc, err := srv.StartYow(ctx, listen, tlsListen, liveListen, Version)
 	if err != nil {
 		return nil, err
 	}
-	log.Info().Str("listen", listen).Str("tls_listen", tlsListen).Msg("serving the YOW gateway")
+	log.Info().Str("listen", listen).Str("tls_listen", tlsListen).Str("live_listen", liveListen).Msg("serving the YOW gateway")
 	return svc.Close, nil
 }
 
