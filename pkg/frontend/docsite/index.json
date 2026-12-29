@@ -4453,6 +4453,127 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "wsm02-post-merge-guide",
+          "title": "Withings Sleep mats (WSM02): what is left after PR #124 merges",
+          "toc": [
+            {
+              "id": "what-pr-124-already-contains",
+              "title": "What PR #124 already contains",
+              "level": 2
+            },
+            {
+              "id": "phases-left-after-the-merge",
+              "title": "Phases left after the merge",
+              "level": 2
+            },
+            {
+              "id": "full-test-commands",
+              "title": "Full test commands",
+              "level": 2
+            },
+            {
+              "id": "plain-mode-in-memory-sqlite",
+              "title": "Plain mode (in-memory SQLite)",
+              "level": 3
+            },
+            {
+              "id": "split-mode-frontend--backend-over-real-tcp",
+              "title": "Split mode (frontend ↔ backend over real TCP)",
+              "level": 3
+            },
+            {
+              "id": "coverage-merged-100-required",
+              "title": "Coverage (merged, 100% required)",
+              "level": 3
+            },
+            {
+              "id": "postgresql-when-docker-returns",
+              "title": "PostgreSQL (when Docker returns)",
+              "level": 3
+            },
+            {
+              "id": "valkey-when-docker-returns",
+              "title": "Valkey (when Docker returns)",
+              "level": 3
+            },
+            {
+              "id": "compose",
+              "title": "Compose",
+              "level": 3
+            },
+            {
+              "id": "toolsyowcheck",
+              "title": "tools/yowcheck",
+              "level": 3
+            },
+            {
+              "id": "bridge-module",
+              "title": "Bridge module",
+              "level": 3
+            },
+            {
+              "id": "what-stays-blocked-until-docker-returns",
+              "title": "What stays blocked until Docker returns",
+              "level": 3
+            },
+            {
+              "id": "manual-hardware--acceptance-plan-for-a-retail-wsm02-6201bl6-mat",
+              "title": "Manual hardware / acceptance plan for a retail WSM02 6201/BL6 mat",
+              "level": 2
+            },
+            {
+              "id": "safety-steps-do-first-every-time",
+              "title": "Safety steps (do first, every time)",
+              "level": 3
+            },
+            {
+              "id": "test-environment",
+              "title": "Test environment",
+              "level": 3
+            },
+            {
+              "id": "h1h12-acceptance-matrix",
+              "title": "H1–H12 acceptance matrix",
+              "level": 3
+            },
+            {
+              "id": "step-by-step-procedure",
+              "title": "Step-by-step procedure",
+              "level": 3
+            },
+            {
+              "id": "failure-points-and-expected-symptoms--logs",
+              "title": "Failure points and expected symptoms / logs",
+              "level": 3
+            },
+            {
+              "id": "tools-and-commands",
+              "title": "Tools and commands",
+              "level": 3
+            },
+            {
+              "id": "what-constitutes-pass--fail",
+              "title": "What constitutes pass / fail",
+              "level": 3
+            },
+            {
+              "id": "limitations-and-warnings",
+              "title": "Limitations and warnings",
+              "level": 3
+            },
+            {
+              "id": "link-from-the-documentation-index",
+              "title": "Link from the documentation index",
+              "level": 2
+            },
+            {
+              "id": "omissions",
+              "title": "Omissions",
+              "level": 2
+            }
+          ]
         }
       ]
     },
