@@ -181,9 +181,13 @@ type SleepDevice struct {
 
 // SleepMaintenance contains only capabilities and status, never network credentials or keys.
 type SleepMaintenance struct {
-	Wifi, Bluetooth               string
-	WifiCode, BluetoothCode       int
-	CanWifi, CanRekey, CanCommand bool
+	Wifi          string `json:"wifi,omitempty"`
+	Bluetooth     string `json:"bluetooth,omitempty"`
+	WifiCode      int    `json:"wifi_code,omitempty"`
+	BluetoothCode int    `json:"bluetooth_code,omitempty"`
+	CanWifi       bool   `json:"can_wifi,omitempty"`
+	CanRekey      bool   `json:"can_rekey,omitempty"`
+	CanCommand    bool   `json:"can_command,omitempty"`
 }
 
 // SleepMaintenanceForm queues a remote change for the next secure check-in.
