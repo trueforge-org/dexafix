@@ -88,10 +88,19 @@ func TestSecretsInitMakesACertificateForEveryDevice(t *testing.T) {
 		}
 	}
 	// No CA key leaves its folder, and nothing of the devices reaches a process.
+	pinned := map[string]bool{}
+	for _, dev := range devicemodel.DeviceCertificates() {
+		pinned[dev.Folder()] = dev.Kind == devicemodel.CertPinned
+	}
 	for name, v := range files {
 		if key, ok := strings.CutPrefix(name, dirDeviceCAKeys+"/"); ok {
 			for _, dir := range d {
 				_ = filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
+					// A pinned certificate is the server certificate too: its key is also the server's.
+					served := filepath.Join(d["host"], dirDevices, strings.TrimSuffix(key, ".pem"), fileProxyKey)
+					if path == served && pinned[strings.TrimSuffix(key, ".pem")] {
+						return nil
+					}
 					if err == nil && !e.IsDir() && path != filepath.Join(d["host"], dirDeviceCAKeys, key) {
 						if b, _ := os.ReadFile(path); strings.Contains(string(b), strings.TrimSpace(v)) {
 							t.Errorf("%s holds the key %s", path, key)
