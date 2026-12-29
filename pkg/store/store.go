@@ -63,6 +63,12 @@ type BodyStats struct {
 	ScaleReadings int
 }
 
+// SleepCounts is how many sleep minutes and records a write, claim or delete touched.
+type SleepCounts struct {
+	Minutes int
+	Records int
+}
+
 // Cursor marks a position in a listing that is sorted newest first, by measurement time and id.
 // A page is continued with the cursor the previous page returned, which stays correct when
 // readings are added or deleted in between (unlike an offset).
@@ -248,6 +254,38 @@ type BodyStore interface {
 	UnassignScaleReading(ctx context.Context, deviceRef, deviceID string, userID, readingID int64) (int64, time.Time, error)
 	// PurgeUnattributed deletes the groups stored before cutoff, of every device, and returns how many.
 	PurgeUnattributed(ctx context.Context, cutoff time.Time) (int, error)
+
+	// PutSleep stores an upload of a sleep device (userID 0: nobody owns it yet). Minutes are kept
+	// in hour chunks; a detail minute replaces a live one, a live minute never replaces a detail
+	// one, and within the same class the newer upload wins. A minute that already belongs to a user
+	// stays theirs (a resend for 0 does not make an unassigned copy); one that was unassigned moves
+	// to userID when it is set. A record with the same (device, kind, external id) is updated when
+	// it differs and keeps its owner (an unassigned one moves to userID when it is set). An upload
+	// that changes nothing writes nothing and bumps no body version. The body version of every user
+	// whose data changed grows once.
+	PutSleep(ctx context.Context, deviceRef string, userID int64, minutes []models.SleepMinute, records []models.SleepRecord) (SleepCounts, error)
+	// ListSleepMinutes returns the user's minutes in [from, to), oldest first. A zero bound is open
+	// (the export reads all of them).
+	ListSleepMinutes(ctx context.Context, userID int64, from, to time.Time) ([]models.SleepMinute, error)
+	// ListSleepRecords returns the user's records that start in [from, to), oldest first. A zero bound
+	// is open.
+	ListSleepRecords(ctx context.Context, userID int64, from, to time.Time) ([]models.SleepRecord, error)
+	// LastSleep returns the user's newest sleep minute, or ErrNotFound.
+	LastSleep(ctx context.Context, userID int64) (models.SleepMinute, error)
+	// ListUnassignedSleepSpans lists the hour chunks of one device that hold unassigned minutes in
+	// [from, to), with their count and first and last minute, without the values.
+	ListUnassignedSleepSpans(ctx context.Context, deviceRef string, from, to time.Time) ([]models.SleepSpan, error)
+	// ClaimSleep moves the unassigned minutes in [from, to) and the unassigned records that start in
+	// it to a user in one transaction, resealing them, splitting a partly claimed hour. ErrNotFound
+	// means nothing was unassigned in the range. The user's body version grows.
+	ClaimSleep(ctx context.Context, deviceRef string, from, to time.Time, toUserID int64) (SleepCounts, error)
+	// DeleteUnassignedSleep deletes the unassigned minutes in [from, to) and the unassigned records
+	// that start in it, splitting a partly deleted hour.
+	DeleteUnassignedSleep(ctx context.Context, deviceRef string, from, to time.Time) (SleepCounts, error)
+	// PurgeUnassignedSleep deletes unassigned minutes whose minute is before cutoff and unassigned
+	// records that start before cutoff, in batches, and returns how many minutes and records there
+	// were.
+	PurgeUnassignedSleep(ctx context.Context, cutoff time.Time) (int, error)
 
 	// BodyVersion counts the changes to a user's scans and readings (0 when there are none). It
 	// grows in the same transaction as each change, so a reader never sees new data under an old

@@ -69,7 +69,7 @@ func Copy(ctx context.Context, src, dst *Store) (CopyStats, error) {
 	tables := []any{(*scheduleRow)(nil), (*userRow)(nil), (*integrationRow)(nil), (*identityRow)(nil), (*totpRow)(nil), (*recoveryRow)(nil), (*passkeyRow)(nil), (*tokenRow)(nil), (*settingRow)(nil), (*providerRow)(nil), (*auditRow)(nil),
 		(*householdRow)(nil), (*householdMemberRow)(nil), (*sharedDeviceRow)(nil), (*unattributedRefRow)(nil), (*relayRow)(nil), (*deviceNoticeRow)(nil), (*deviceMoveRow)(nil)}
 	if withBody {
-		tables = append(tables, (*dexaRow)(nil), (*scaleRow)(nil), (*measurementRow)(nil), (*deviceRow)(nil), (*seriesRow)(nil), (*bodyStateRow)(nil), (*unattributedRow)(nil))
+		tables = append(tables, (*dexaRow)(nil), (*scaleRow)(nil), (*measurementRow)(nil), (*deviceRow)(nil), (*seriesRow)(nil), (*bodyStateRow)(nil), (*unattributedRow)(nil), (*sleepHourRow)(nil), (*sleepRecordRow)(nil))
 	}
 	for _, m := range tables {
 		q := dst.db.NewSelect().Model(m)
@@ -133,6 +133,12 @@ func Copy(ctx context.Context, src, dst *Store) (CopyStats, error) {
 			if _, err = copyTable[unattributedRow](ctx, srcTx, tx, "id", nil, false); err != nil {
 				return fmt.Errorf("unattributed_readings: %w", err)
 			}
+			if _, err = copyTable[sleepHourRow](ctx, srcTx, tx, "id", nil, false); err != nil {
+				return fmt.Errorf("sleep_hours: %w", err)
+			}
+			if _, err = copyTable[sleepRecordRow](ctx, srcTx, tx, "id", nil, false); err != nil {
+				return fmt.Errorf("sleep_records: %w", err)
+			}
 			if _, err = copyTable[bodyMetaRow](ctx, srcTx, tx, "name", nil, false); err != nil {
 				return fmt.Errorf("body_meta: %w", err)
 			}
@@ -179,7 +185,7 @@ func Copy(ctx context.Context, src, dst *Store) (CopyStats, error) {
 			// Explicit ids do not advance the serial sequences; align them so new inserts do not collide.
 			seqTables := []string{"access_tokens", "audit_log", "households", "shared_devices", "relay_messages", "device_notices", "device_moves"} // users have random ids, no sequence
 			if withBody {
-				seqTables = append(seqTables, "dexa_scans", "scale_readings", "measurements", "devices", "series", "unattributed_readings")
+				seqTables = append(seqTables, "dexa_scans", "scale_readings", "measurements", "devices", "series", "unattributed_readings", "sleep_hours", "sleep_records")
 			}
 			for _, table := range seqTables {
 				q := fmt.Sprintf(`SELECT setval(pg_get_serial_sequence('%[1]s', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM %[1]s`, table)

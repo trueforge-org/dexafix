@@ -60,10 +60,16 @@ const (
 	// goes in HeaderTargetToken (also for a claim). With subject 0 it lists the readings taken on
 	// the device.
 	ScopeDeviceMove Scope = "device-move"
+	// ScopeDeviceSleep stores the sleep minutes and records of one sleep mat and works with the
+	// minutes of that mat that nobody owns yet (subject 0). A call that stores for or claims to a
+	// user carries that user's write token in HeaderTargetToken.
+	ScopeDeviceSleep Scope = "device-sleep"
 )
 
 // IsDevice reports whether s is one of the device scopes.
-func (s Scope) IsDevice() bool { return s == ScopeDeviceUnattributed || s == ScopeDeviceMove }
+func (s Scope) IsDevice() bool {
+	return s == ScopeDeviceUnattributed || s == ScopeDeviceMove || s == ScopeDeviceSleep
+}
 
 func (s Scope) rank() int {
 	switch s {
@@ -209,16 +215,41 @@ type DeviceMoveRequest struct {
 }
 
 // PurgeRequest asks for the unattributed groups older than Days days to be deleted (subject 0, admin).
+// The sleep purge uses it for unassigned sleep data.
 type PurgeRequest struct {
 	Days int `json:"days"`
 }
 
-// Export is all of a user's scans, readings and measurements.
+// SleepPutRequest is what a sleep mat uploads: its device reference, the user it is stored for
+// (0: nobody yet, which then needs no target token), and the minutes and summary/activity records of
+// this upload. Minutes keep their own Detail flag (true for the CSV detail upload).
+type SleepPutRequest struct {
+	DeviceRef  string               `json:"device_ref"`
+	TargetUser int64                `json:"target_user,omitempty"`
+	Minutes    []models.SleepMinute `json:"minutes,omitempty"`
+	Records    []models.SleepRecord `json:"records,omitempty"`
+}
+
+// SleepRange is a window [From, To) for claiming or deleting unassigned sleep data.
+type SleepRange struct {
+	From time.Time `json:"from"`
+	To   time.Time `json:"to"`
+}
+
+// SleepResult is what a sleep write, claim or delete did: the number of minutes and records.
+type SleepResult struct {
+	Minutes int `json:"minutes"`
+	Records int `json:"records"`
+}
+
+// Export is all of a user's scans, readings, measurements and sleep data.
 type Export struct {
 	DexaScans     []models.DexaScan     `json:"dexa_scans"`
 	ScaleReadings []models.ScaleReading `json:"scale_readings"`
 	Measurements  []models.Measurement  `json:"measurements"`
 	Devices       []models.Device       `json:"devices"`
+	SleepMinutes  []models.SleepMinute  `json:"sleep_minutes"`
+	SleepRecords  []models.SleepRecord  `json:"sleep_records"`
 }
 
 // Stats counts what the body service holds.

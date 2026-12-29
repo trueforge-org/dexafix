@@ -23,6 +23,10 @@ import (
 // maxAnswer bounds what a client reads from one answer.
 const maxAnswer = 64 << 20
 
+// maxExportAnswer bounds an export, which holds all of a user's data: a year of sleep minutes alone
+// is about 100 MB.
+const maxExportAnswer = 1 << 30
+
 // Client calls the body service on behalf of the main backend. It makes a token for every call.
 type Client struct {
 	base   *url.URL
@@ -115,7 +119,11 @@ func (c *Client) callAs(ctx context.Context, method, path string, q url.Values, 
 		return nil, &Error{Status: http.StatusServiceUnavailable, Code: CodeUnavailable, Message: "the body service cannot be reached: " + err.Error()}
 	}
 	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxAnswer))
+	limit := int64(maxAnswer)
+	if strings.HasSuffix(path, "/export") {
+		limit = maxExportAnswer
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, limit))
 	if err != nil {
 		return nil, &Error{Status: http.StatusServiceUnavailable, Code: CodeUnavailable, Message: "the body service answer was cut off: " + err.Error()}
 	}
@@ -347,11 +355,92 @@ func (c *Client) EstimatesWindow(ctx context.Context, u Subject, ifNoneMatch str
 	return r, nil
 }
 
-// Export returns all of the user's scans and readings.
+// Export returns all of the user's scans, readings, measurements and sleep data.
 func (c *Client) Export(ctx context.Context, u Subject) (Export, error) {
 	var e Export
 	_, err := c.call(ctx, http.MethodGet, userPath(u.ID, "/export"), nil, u.ID, ScopeRead, nil, nil, nil, &e)
 	return e, err
+}
+
+// ---- sleep ----
+
+func sleepWindowValues(from, to time.Time) url.Values {
+	return url.Values{
+		"from": {from.UTC().Format(time.RFC3339Nano)},
+		"to":   {to.UTC().Format(time.RFC3339Nano)},
+	}
+}
+
+// ListSleepMinutes returns the user's sleep minutes in [from, to), oldest first. The window is at
+// most MaxSleepWindowDays days.
+func (c *Client) ListSleepMinutes(ctx context.Context, u Subject, from, to time.Time) ([]models.SleepMinute, error) {
+	var a pageAnswer[models.SleepMinute]
+	_, err := c.call(ctx, http.MethodGet, userPath(u.ID, "/sleep/minutes"), sleepWindowValues(from, to), u.ID, ScopeRead, nil, nil, nil, &a)
+	return a.Items, err
+}
+
+// ListSleepRecords returns the user's sleep records that start in [from, to), oldest first.
+func (c *Client) ListSleepRecords(ctx context.Context, u Subject, from, to time.Time) ([]models.SleepRecord, error) {
+	var a pageAnswer[models.SleepRecord]
+	_, err := c.call(ctx, http.MethodGet, userPath(u.ID, "/sleep/records"), sleepWindowValues(from, to), u.ID, ScopeRead, nil, nil, nil, &a)
+	return a.Items, err
+}
+
+// LastSleep returns the user's newest sleep minute, or ErrNotFound when there is none.
+func (c *Client) LastSleep(ctx context.Context, u Subject) (models.SleepMinute, error) {
+	var m models.SleepMinute
+	_, err := c.call(ctx, http.MethodGet, userPath(u.ID, "/sleep/last"), nil, u.ID, ScopeRead, nil, nil, nil, &m)
+	return m, err
+}
+
+// PutSleep stores an upload of a sleep device: minutes in hour chunks and summary/activity records.
+// target is the user it is stored for, or 0 for nobody yet (then no target token is sent). When it
+// is not 0, the user's write token travels in HeaderTargetToken.
+func (c *Client) PutSleep(ctx context.Context, device string, target int64, minutes []models.SleepMinute, records []models.SleepRecord) (SleepResult, error) {
+	h := http.Header{}
+	if target > 0 {
+		h.Set(HeaderTargetToken, must.Value(c.signer.Sign(target, ScopeWrite, "", nil, c.now())))
+	}
+	in := SleepPutRequest{DeviceRef: device, TargetUser: target, Minutes: minutes, Records: records}
+	var out SleepResult
+	_, err := c.callAs(ctx, http.MethodPost, devicePath(device, "/sleep"), nil, 0, ScopeDeviceSleep, device, nil, h, in, &out)
+	return out, err
+}
+
+// UnassignedSleep lists the spans of unassigned sleep minutes of the device in [from, to), with
+// their hour start, count and first and last minute, without health values.
+func (c *Client) UnassignedSleep(ctx context.Context, device string, from, to time.Time) ([]models.SleepSpan, error) {
+	var a pageAnswer[models.SleepSpan]
+	_, err := c.callAs(ctx, http.MethodGet, devicePath(device, "/sleep/unassigned"), sleepWindowValues(from, to), 0, ScopeDeviceSleep, device, nil, nil, nil, &a)
+	return a.Items, err
+}
+
+// ClaimSleep moves the unassigned minutes in [from, to) and the unassigned records that start in it
+// to the target user, in one transaction. The target user's write token travels in
+// HeaderTargetToken. ErrNotFound means nothing unassigned was in the range.
+func (c *Client) ClaimSleep(ctx context.Context, device string, from, to time.Time, target int64) (SleepResult, error) {
+	h := http.Header{HeaderTargetToken: {must.Value(c.signer.Sign(target, ScopeWrite, "", nil, c.now()))}}
+	var out SleepResult
+	_, err := c.callAs(ctx, http.MethodPost, devicePath(device, "/sleep/unassigned/claim"), nil, 0, ScopeDeviceSleep, device, nil, h, SleepRange{From: from, To: to}, &out)
+	return out, err
+}
+
+// DeleteUnassignedSleep deletes the unassigned minutes in [from, to) and the unassigned records
+// that start in it.
+func (c *Client) DeleteUnassignedSleep(ctx context.Context, device string, from, to time.Time) (SleepResult, error) {
+	var out SleepResult
+	_, err := c.callAs(ctx, http.MethodDelete, devicePath(device, "/sleep/unassigned"), sleepWindowValues(from, to), 0, ScopeDeviceSleep, device, nil, nil, nil, &out)
+	return out, err
+}
+
+// PurgeUnassignedSleep deletes the unassigned sleep data older than days days, of every device
+// (admin scope, subject 0), and returns how many minutes and records there were.
+func (c *Client) PurgeUnassignedSleep(ctx context.Context, days int) (int, error) {
+	var out struct {
+		Deleted int `json:"deleted"`
+	}
+	_, err := c.call(ctx, http.MethodPost, "/sleep/purge", nil, 0, ScopeAdmin, nil, nil, PurgeRequest{Days: days}, &out)
+	return out.Deleted, err
 }
 
 // DeleteUser removes everything the body service holds for a user. It is not an error when there

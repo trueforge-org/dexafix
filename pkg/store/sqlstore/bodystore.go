@@ -151,12 +151,14 @@ func (b *BodyStore) SchemaVersion(ctx context.Context) (int64, error) {
 // firstEncryptedBody finds one encrypted row of the body domain and the context that seals it.
 func firstEncryptedBody(ctx context.Context, db queryer) (value, sealCtx string, found bool, err error) {
 	var (
-		scale []scaleRow
-		dexa  []dexaRow
-		meas  []measurementRow
-		devs  []deviceRow
-		ser   []seriesRow
-		unat  []unattributedRow
+		scale     []scaleRow
+		dexa      []dexaRow
+		meas      []measurementRow
+		devs      []deviceRow
+		ser       []seriesRow
+		unat      []unattributedRow
+		sleepHrs  []sleepHourRow
+		sleepRecs []sleepRecordRow
 	)
 	if err = db.NewSelect().Model(&scale).Where("data LIKE ?", encPrefix+"%").Limit(1).Scan(ctx); err != nil {
 		return
@@ -193,6 +195,18 @@ func firstEncryptedBody(ctx context.Context, db queryer) (value, sealCtx string,
 	}
 	if len(unat) > 0 {
 		return unat[0].Data, unattributedContext(unat[0].ScaleRef, unat[0].RowUID), true, nil
+	}
+	if err = db.NewSelect().Model(&sleepHrs).Where("data LIKE ?", encPrefix+"%").Limit(1).Scan(ctx); err != nil {
+		return
+	}
+	if len(sleepHrs) > 0 {
+		return sleepHrs[0].Data, sleepHourContext(sleepHrs[0].UserID, sleepHrs[0].RowUID), true, nil
+	}
+	if err = db.NewSelect().Model(&sleepRecs).Where("data LIKE ?", encPrefix+"%").Limit(1).Scan(ctx); err != nil {
+		return
+	}
+	if len(sleepRecs) > 0 {
+		return sleepRecs[0].Data, sleepRecordContext(sleepRecs[0].UserID, sleepRecs[0].RowUID), true, nil
 	}
 	return "", "", false, nil
 }
@@ -342,6 +356,32 @@ func (b *BodyStore) encryptExisting(ctx context.Context) error {
 				return err
 			}
 		}
+		var sleepHrs []sleepHourRow
+		if err := tx.NewSelect().Model(&sleepHrs).Scan(ctx); err != nil {
+			return err
+		}
+		for _, r := range sleepHrs {
+			if !needs(r.Data) {
+				continue
+			}
+			enc := b.cipher.seal(r.Data, sleepHourContext(r.UserID, r.RowUID))
+			if err := exactlyOne(ctx, tx.NewUpdate().Model((*sleepHourRow)(nil)).Set("data = ?", enc).Where("id = ?", r.ID).Where("data = ?", r.Data), fmt.Sprintf("sleep hour %d", r.ID)); err != nil {
+				return err
+			}
+		}
+		var sleepRecs []sleepRecordRow
+		if err := tx.NewSelect().Model(&sleepRecs).Scan(ctx); err != nil {
+			return err
+		}
+		for _, r := range sleepRecs {
+			if !needs(r.Data) {
+				continue
+			}
+			enc := b.cipher.seal(r.Data, sleepRecordContext(r.UserID, r.RowUID))
+			if err := exactlyOne(ctx, tx.NewUpdate().Model((*sleepRecordRow)(nil)).Set("data = ?", enc).Where("id = ?", r.ID).Where("data = ?", r.Data), fmt.Sprintf("sleep record %d", r.ID)); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
 }
@@ -363,7 +403,7 @@ func (b *BodyStore) Rekey(ctx context.Context, dryRun bool) (BodyRekeyStats, err
 	err := b.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		stats = BodyRekeyStats{}
 		if !dryRun { // writers wait on PostgreSQL; every update below also checks what it read
-			if err := lockForRekey(ctx, tx, b.driver, "scale_readings", "dexa_scans", "measurements", "devices", "series", "unattributed_readings"); err != nil {
+			if err := lockForRekey(ctx, tx, b.driver, "scale_readings", "dexa_scans", "measurements", "devices", "series", "unattributed_readings", "sleep_hours", "sleep_records"); err != nil {
 				return err
 			}
 		}
@@ -502,6 +542,46 @@ func (b *BodyStore) Rekey(ctx context.Context, dryRun bool) (BodyRekeyStats, err
 				continue
 			}
 			if _, err := tx.NewUpdate().Model((*unattributedRow)(nil)).Set("data = ?", enc).Where("id = ?", r.ID).Exec(ctx); err != nil {
+				return err
+			}
+		}
+		var sleepHrs []sleepHourRow
+		if err := tx.NewSelect().Model(&sleepHrs).OrderExpr("id").Scan(ctx); err != nil {
+			return err
+		}
+		for _, r := range sleepHrs {
+			enc, err := reseal(fmt.Sprintf("sleep hour %d", r.ID), r.Data, sleepHourContext(r.UserID, r.RowUID))
+			if err != nil {
+				return err
+			}
+			if enc == "" {
+				continue
+			}
+			stats.Changed++
+			if dryRun {
+				continue
+			}
+			if _, err := tx.NewUpdate().Model((*sleepHourRow)(nil)).Set("data = ?", enc).Where("id = ?", r.ID).Exec(ctx); err != nil {
+				return err
+			}
+		}
+		var sleepRecs []sleepRecordRow
+		if err := tx.NewSelect().Model(&sleepRecs).OrderExpr("id").Scan(ctx); err != nil {
+			return err
+		}
+		for _, r := range sleepRecs {
+			enc, err := reseal(fmt.Sprintf("sleep record %d", r.ID), r.Data, sleepRecordContext(r.UserID, r.RowUID))
+			if err != nil {
+				return err
+			}
+			if enc == "" {
+				continue
+			}
+			stats.Changed++
+			if dryRun {
+				continue
+			}
+			if _, err := tx.NewUpdate().Model((*sleepRecordRow)(nil)).Set("data = ?", enc).Where("id = ?", r.ID).Exec(ctx); err != nil {
 				return err
 			}
 		}

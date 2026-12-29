@@ -69,6 +69,10 @@ func seedFaultData(t *testing.T, s *Store) faultData {
 	_, err = s.UseNonce(ctx, "n", at.Add(time.Hour))
 	must(err)
 
+	_, err = s.PutSleep(ctx, "device:1", user.ID, []models.SleepMinute{{At: at.Unix()}},
+		[]models.SleepRecord{{Kind: models.SleepRecordSummary, ExternalID: "s1", Start: at, End: at}})
+	must(err)
+
 	fx := faultData{admin: admin.ID, user: user.ID, at: at}
 	other, err := s.CreateUser(ctx, "other")
 	must(err)
