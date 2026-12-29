@@ -313,7 +313,7 @@ func TestSizeBlockedImagesAndUnknownModelsAreRefused(t *testing.T) {
 	wantError(t, err, "Unsupported")
 }
 
-func TestTheModelFunctionsUseYOWsRecipes(t *testing.T) {
+func TestTheModelFunctionsUseTheEmbeddedRecipes(t *testing.T) {
 	for _, model := range []string{"WS30", "WBS03"} {
 		_, err := patch.Inspect(imagesim.New(model).Stock, model)
 		wantError(t, err, "baseline")

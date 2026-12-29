@@ -1,6 +1,8 @@
 package bridgeapi
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"net/url"
 	"regexp"
@@ -62,6 +64,12 @@ type FirmwarePayload struct {
 	SHA256  string `json:"sha256,omitempty"`
 	// Identity is the scale of FirmwareLookup.
 	Identity *FirmwareIdentity `json:"identity,omitempty"`
+	// ClientCertPEM and ClientKeyPEM are an administrator-supplied TLS client certificate and private
+	// key (PEM), presented to Withings when FirmwareLookup needs one (yowprofile.Profile.
+	// RequiresClientCert). They exist outside the sealed payload only inside the lease, and are never
+	// logged or put in an error.
+	ClientCertPEM string `json:"client_cert_pem,omitempty"`
+	ClientKeyPEM  string `json:"client_key_pem,omitempty"`
 }
 
 // FirmwareIdentity is a real scale, as Withings knows it. Secret is the scale's device secret: it
@@ -85,6 +93,28 @@ func (i FirmwareIdentity) Valid() error {
 	if _, ok := yowprofile.CanonicalMAC(i.MAC); !ok || !firmwareSecretRE.MatchString(i.Secret) || !firmwareModelRE.MatchString(i.ModelCode) ||
 		i.CurrentFirmware < 0 || i.CurrentFirmware > 0xffff || i.ManufacturerID < 0 || i.ManufacturerID > 0x7fffffff {
 		return errors.New("invalid scale identity or firmware lookup values")
+	}
+	return nil
+}
+
+// ValidClientIdentity checks a PEM client certificate and private key an administrator gives for a
+// firmware lookup that needs one. It refuses a certificate with no matching key, and a certificate
+// that is a certificate authority (CA:TRUE) rather than a leaf: a CA has no private key of its own
+// and cannot be presented as a client identity. The error says only what is wrong, never the values.
+func ValidClientIdentity(certPEM, keyPEM string) error {
+	pair, err := tls.X509KeyPair([]byte(certPEM), []byte(keyPEM))
+	if err != nil {
+		return errors.New("the certificate and key do not form a valid pair")
+	}
+	if len(pair.Certificate) == 0 {
+		return errors.New("no certificate was given")
+	}
+	leaf, err := x509.ParseCertificate(pair.Certificate[0])
+	if err != nil {
+		return errors.New("the certificate could not be parsed")
+	}
+	if leaf.IsCA {
+		return errors.New("this is a certificate authority, not the scale's own client certificate")
 	}
 	return nil
 }

@@ -19,7 +19,7 @@ func own(model, base string, offset int, value []byte) recipe.Custom {
 
 func TestAnOwnRecipeIsSealedAndAppliedOnBothBases(t *testing.T) {
 	for _, model := range []string{"WS30", "WBS13", "WBS05S"} {
-		for _, base := range []string{recipe.BaseStock, recipe.BaseYOW} {
+		for _, base := range []string{recipe.BaseStock, "yow100"} {
 			im := imagesim.New(model)
 			value := []byte{0xAA, 0xBB}
 			c, err := patch.Seal(im.Stock, im.Recipe, own(model, base, appStart(model)+32, value))
@@ -31,7 +31,7 @@ func TestAnOwnRecipeIsSealedAndAppliedOnBothBases(t *testing.T) {
 				t.Fatalf("%s %s: %v", model, base, err)
 			}
 			from := im.Stock
-			if base == recipe.BaseYOW {
+			if base == "yow100" {
 				from = im.Release
 			}
 			want := slices.Clone(from)
@@ -67,7 +67,8 @@ func TestOwnRecipesAreRefused(t *testing.T) {
 		{"unknown checker model", good, func(c *patch.Checker) { c.Recipe.Model = "x" }, "Unsupported"},
 		{"another model", own("WS30", recipe.BaseStock, app+32, value), nil, "another model"},
 		{"unknown base", own("WBS06", "x", app+32, value), nil, "base"},
-		{"YOW's release cannot be built", own("WBS06", recipe.BaseYOW, app+32, value), func(c *patch.Checker) { c.Recipe.ExpansionSize = 1 }, "expansion"},
+		{"the base is another recipe", own("WBS06", "yow101", app+32, value), nil, "base"},
+		{"YOW's release cannot be built", own("WBS06", "yow100", app+32, value), func(c *patch.Checker) { c.Recipe.ExpansionSize = 1 }, "expansion"},
 		{"another stock image", good, func(c *patch.Checker) { c.Recipe.SourceSize++ }, "hash/length"},
 		{"stock that fails inspection", good, func(c *patch.Checker) { c.Blocked[imagesim.Hash(im.Stock)] = true }, "defective"},
 		{"bytes that are not hex", recipe.Custom{Model: "WBS06", Base: recipe.BaseStock, Writes: []recipe.Write{{Offset: app + 32, Length: 1, Hex: "z"}}}, nil, "bytes"},

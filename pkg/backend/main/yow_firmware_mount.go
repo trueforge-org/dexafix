@@ -458,8 +458,7 @@ func (s *Backend) yowFirmwareList(w http.ResponseWriter, r *http.Request, _ mode
 		stored[f.SHA256] = true
 		x := apiclient.YOWFirmwareImage{SHA256: f.SHA256, Model: f.Model, Version: f.Version, Kind: f.Kind, Origin: f.Origin,
 			Verified: f.Verified, Size: f.Size, SourceURL: f.SourceURL, StoredAt: f.StoredAt.Unix(), StoredBy: f.StoredBy}
-		_, err := set.Recipe(f.Model)
-		x.Checkable, x.Check = err == nil, checks[f.SHA256]
+		x.Checkable, x.Check = len(set.List(f.Model)) > 0, checks[f.SHA256]
 		if u, ok := names[f.StoredBy]; ok {
 			x.User = userDisplayName(u)
 		}
@@ -469,8 +468,8 @@ func (s *Backend) yowFirmwareList(w http.ResponseWriter, r *http.Request, _ mode
 		p, _ := yowprofile.Lookup(f.Model) // a test holds the pins to the profiles
 		lookup := bridgeapi.FirmwareIdentity{MAC: "000000000000", Secret: "0000000000000000", ModelCode: p.YOWKey}.Valid() == nil
 		status := ""
-		if r, err := set.Recipe(f.Model); err == nil {
-			status = r.Status()
+		if r, err := set.Default(f.Model); err == nil {
+			status = r.ReleaseStatus
 		}
 		out.Models = append(out.Models, apiclient.YOWFirmwareModel{ReleaseStatus: status, Model: p.Name, Label: p.Label, Code: p.YOWKey, Lookup: lookup,
 			StockVersion: f.Stock.Version, PatchedVersion: f.Patched.Version,

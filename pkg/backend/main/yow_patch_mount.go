@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/rs/zerolog/log"
@@ -56,10 +55,8 @@ func init() {
 	auditLabels[auditYowFirmwareVerify] = "YOW firmware check asked"
 }
 
-var embeddedRecipes = sync.OnceValue(func() recipe.Set { return must.Value(recipe.Embedded()) }) // a test holds them
-
 // yowRecipes are the recipes; tests give recipes of synthetic images.
-var yowRecipes = func() recipe.Set { return embeddedRecipes() }
+var yowRecipes = func() recipe.Set { return must.Value(recipe.Embedded()) } // a test holds them
 
 func yowPatchProvider() workerProvider {
 	return workerProvider{
@@ -108,17 +105,17 @@ func leaseYowPatch(ctx context.Context, s *Backend, j models.Job) (any, error) {
 		return nil, permanent(errors.New("unreadable job"))
 	}
 	set := yowRecipes()
-	base, err := set.Recipe(p.Model)
-	if err != nil {
-		return nil, permanent(err)
+	if len(set.List(p.Model)) == 0 {
+		return nil, permanent(recipe.ErrUnknown)
 	}
 	out := bridgeapi.PatchPayload{Mode: p.Mode, Model: p.Model, Recipe: p.Recipe}
 	switch p.Mode {
 	case bridgeapi.PatchBuild:
-		if _, err := set.Expected(p.Model, p.Recipe); err != nil {
-			return nil, permanent(err)
+		e, unknown := set.Get(p.Model, p.Recipe)
+		if unknown != nil {
+			return nil, permanent(unknown)
 		}
-		out.Stock, err = s.patchImage(ctx, base.SourceSHA256, "the stock image is not stored")
+		out.Stock, err = s.patchImage(ctx, e.SourceSHA256, "the stock image is not stored")
 	case bridgeapi.PatchInspect:
 		out.Image, err = s.patchImage(ctx, p.SHA256, "the image is no longer stored")
 	default:
@@ -145,14 +142,14 @@ func applyYowPatch(ctx context.Context, s *Backend, j models.Job, result json.Ra
 			!slices.Contains([]string{bridgeapi.PatchKnownRelease, bridgeapi.PatchKnownStock, bridgeapi.PatchCustom}, r.Classification) {
 			return "", errBadResult
 		}
-		// The recipe, not the worker, says which image is YOW's release and how far it was tried.
+		// The recipe, not the worker, says which image is a release and how far it was tried.
 		r.ReleaseStatus = ""
 		if r.Classification == bridgeapi.PatchKnownRelease {
-			base, err := yowRecipes().Recipe(p.Model)
-			if err != nil || p.SHA256 != base.OutputSHA256 {
+			e, ok := yowRecipes().ByOutput(p.SHA256)
+			if !ok || e.Model != p.Model {
 				return "", errBadResult
 			}
-			r.ReleaseStatus = base.Status()
+			r.ReleaseStatus = e.ReleaseStatus
 		}
 		out, _ := json.Marshal(r) // strings and numbers
 		return string(out), nil
@@ -163,8 +160,7 @@ func applyYowPatch(ctx context.Context, s *Backend, j models.Job, result json.Ra
 }
 
 func (s *Backend) storePatched(ctx context.Context, p patchJob, image []byte) (string, error) {
-	set := yowRecipes()
-	want, err := set.Expected(p.Model, p.Recipe)
+	want, err := yowRecipes().Get(p.Model, p.Recipe)
 	if err != nil {
 		return "", errBadResult
 	}
@@ -173,19 +169,11 @@ func (s *Backend) storePatched(ctx context.Context, p patchJob, image []byte) (s
 	if len(image) != want.Size || sha != want.SHA256 {
 		return "", errBadResult
 	}
-	base, err := set.Recipe(p.Model)
-	if err != nil {
-		return "", errBadResult
-	}
-	f := yowstore.Firmware{SHA256: sha, Model: want.Model, Version: int(base.Version), Kind: yowstore.FirmwarePatched,
+	f := yowstore.Firmware{SHA256: sha, Model: want.Model, Version: int(want.Version), Kind: yowstore.FirmwarePatched,
 		Origin: yowstore.OriginPatch, Verified: yowstore.VerifiedPinned, StoredAt: time.Now(), StoredBy: p.By, Data: image}
 	detail := ""
-	if p.Recipe != "" {
-		own, _ := set.Own(p.Model, p.Recipe) // Expected found it
-		if own.Base == recipe.BaseStock {
-			f.Version = int(base.StockVersion)
-		}
-		f.Origin, f.Verified, detail = yowstore.OriginCustom, yowstore.VerifiedNone, " recipe="+own.ID
+	if !want.Default {
+		f.Origin, f.Verified, detail = yowstore.OriginCustom, yowstore.VerifiedNone, " recipe="+want.Ref
 	}
 	switch err := s.yow.stores.PutFirmware(ctx, f); {
 	case errors.Is(err, yowstore.ErrFirmwareFull):
@@ -209,28 +197,28 @@ func patchKey(p patchJob) string {
 	return bridgeapi.KindPatch + ":" + p.Mode + ":" + what
 }
 
-// ---- automatic patching (YOW's releases only) ----
+// ---- automatic patching (each model's default only) ----
 
-// releaseWanted tells whether YOW's release of a recipe can be built and is not stored: its stock
-// image is, and there is room.
-func releaseWanted(all []yowstore.Firmware, r recipe.Recipe) bool {
+// releaseWanted tells whether the image of a recipe can be built and is not stored: its stock image
+// is, and there is room.
+func releaseWanted(all []yowstore.Firmware, r recipe.Entry) bool {
 	stock, stored, total := false, false, int64(0)
 	for _, f := range all {
 		stock = stock || f.SHA256 == r.SourceSHA256
-		stored = stored || f.SHA256 == r.OutputSHA256
+		stored = stored || f.SHA256 == r.SHA256
 		total += f.Size
 	}
 	if !stock || stored {
 		return false
 	}
-	if len(all) >= yowstore.MaxFirmwareImages || total+int64(r.OutputSize) > yowstore.MaxFirmwareTotal {
+	if len(all) >= yowstore.MaxFirmwareImages || total+int64(r.Size) > yowstore.MaxFirmwareTotal {
 		log.Warn().Str("model", r.Model).Msg("the firmware store is full; the release was not built")
 		return false
 	}
 	return true
 }
 
-// queueRelease queues the build of YOW's release of a model; a failure is logged and fails nothing.
+// queueRelease queues the build of the default image of a model; a failure is logged and fails nothing.
 func (s *Backend) queueRelease(ctx context.Context, model string) (created bool) {
 	job := patchJob{Mode: bridgeapi.PatchBuild, Model: model}
 	_, created, err := s.enqueueJob(ctx, enqueueSpec{Kind: bridgeapi.KindPatch, Origin: models.JobOriginSystem,
@@ -243,8 +231,8 @@ func (s *Backend) queueRelease(ctx context.Context, model string) (created bool)
 
 // patchOnArrival queues the release when a pinned stock image was just stored.
 func (s *Backend) patchOnArrival(ctx context.Context, sha string) {
-	for _, r := range yowRecipes().YOW {
-		if r.SourceSHA256 != sha {
+	for _, r := range yowRecipes().All() {
+		if !r.Default || r.SourceSHA256 != sha {
 			continue
 		}
 		all, err := s.yow.stores.ListFirmware(ctx)
@@ -253,8 +241,7 @@ func (s *Backend) patchOnArrival(ctx context.Context, sha string) {
 			return
 		}
 		if releaseWanted(all, r) {
-			p, _ := yowprofile.Lookup(r.Model) // a recipe is of a known model
-			s.queueRelease(ctx, p.Name)
+			s.queueRelease(ctx, r.Model)
 		}
 	}
 }
@@ -262,7 +249,7 @@ func (s *Backend) patchOnArrival(ctx context.Context, sha string) {
 // wantPatched queues the release a set-up misses. Like wantStockFirmware it is counted in the
 // database: per model at most once an hour and a few times a day.
 func (s *Backend) wantPatched(ctx context.Context, a bridgebackend.Actor, model string, all []yowstore.Firmware) {
-	r, err := yowRecipes().Recipe(model)
+	r, err := yowRecipes().Default(model)
 	if err != nil || !releaseWanted(all, r) {
 		return
 	}
@@ -345,14 +332,12 @@ func (s *Backend) yowFirmwarePatch(w http.ResponseWriter, r *http.Request, u mod
 
 func (s *Backend) patchOneImage(w http.ResponseWriter, r *http.Request, u models.User, in apiclient.YOWFirmwarePatch, stored map[string]bool) {
 	invalid := func(msg string) { internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, msg) }
-	set := yowRecipes()
-	want, err := set.Expected(in.Model, in.Recipe)
-	base, baseErr := set.Recipe(in.Model)
-	if err != nil || baseErr != nil {
+	want, err := yowRecipes().Get(in.Model, in.Recipe)
+	if err != nil {
 		invalid("Choose a model and one of its recipes.")
 		return
 	}
-	if !stored[base.SourceSHA256] {
+	if !stored[want.SourceSHA256] {
 		invalid("Fetch the stock image first.")
 		return
 	}
@@ -360,7 +345,7 @@ func (s *Backend) patchOneImage(w http.ResponseWriter, r *http.Request, u models
 		internalJSON(w, http.StatusOK, apiclient.YOWFirmwareFetched{Message: "That patched image is already stored."})
 		return
 	}
-	queued, created, err := s.queuePatch(r, patchJob{Mode: bridgeapi.PatchBuild, Model: want.Model, Recipe: want.ID, By: u.ID}, auditYowFirmwarePatchAsk, firmwareAsked)
+	queued, created, err := s.queuePatch(r, patchJob{Mode: bridgeapi.PatchBuild, Model: want.Model, Recipe: jobRef(want), By: u.ID}, auditYowFirmwarePatchAsk, firmwareAsked)
 	if err != nil {
 		patchQueueFailed(w, err)
 		return
@@ -372,24 +357,25 @@ func (s *Backend) patchOneImage(w http.ResponseWriter, r *http.Request, u models
 	internalJSON(w, http.StatusOK, out)
 }
 
-// patchAllImages queues every missing image of every model whose stock image is stored.
+// jobRef is how a job names a recipe: the default is not named, so that it keeps one dedupe key.
+func jobRef(e recipe.Entry) string {
+	if e.Default {
+		return ""
+	}
+	return e.Ref
+}
+
+// patchAllImages queues every missing image whose stock image is stored.
 func (s *Backend) patchAllImages(w http.ResponseWriter, r *http.Request, u models.User, stored map[string]bool) {
-	set := yowRecipes()
 	var jobs []patchJob
 	anyStock := false
-	for _, base := range set.YOW {
-		if !stored[base.SourceSHA256] {
+	for _, e := range yowRecipes().All() {
+		if !stored[e.SourceSHA256] {
 			continue
 		}
 		anyStock = true
-		p, _ := yowprofile.Lookup(base.Model) // a recipe is of a known model
-		if !stored[base.OutputSHA256] {
-			jobs = append(jobs, patchJob{Mode: bridgeapi.PatchBuild, Model: p.Name, By: u.ID})
-		}
-		for _, c := range set.Custom {
-			if (c.Model == p.Name || c.Model == p.YOWKey) && !stored[c.OutputSHA256] {
-				jobs = append(jobs, patchJob{Mode: bridgeapi.PatchBuild, Model: p.Name, Recipe: c.ID, By: u.ID})
-			}
+		if !stored[e.SHA256] {
+			jobs = append(jobs, patchJob{Mode: bridgeapi.PatchBuild, Model: e.Model, Recipe: jobRef(e), By: u.ID})
 		}
 	}
 	if !anyStock {
@@ -437,7 +423,7 @@ func (s *Backend) yowFirmwareVerify(w http.ResponseWriter, r *http.Request, u mo
 		return
 	}
 	p, ok := yowprofile.Lookup(all[i].Model)
-	if _, err := yowRecipes().Recipe(all[i].Model); !ok || err != nil {
+	if !ok || len(yowRecipes().List(all[i].Model)) == 0 {
 		internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, "There is no check for this model.")
 		return
 	}
@@ -486,17 +472,20 @@ func (s *Backend) firmwareChecks(ctx context.Context) (map[string]*apiclient.YOW
 	return out, nil
 }
 
-// ownRecipes lists DexaFix's own recipes and what of each is stored.
+// ownRecipes lists the recipes besides each model's default and what of each is stored. Their ID is
+// the reference the patch route takes.
 func ownRecipes(set recipe.Set, stored map[string]bool) []apiclient.YOWFirmwareRecipe {
 	out := []apiclient.YOWFirmwareRecipe{}
-	for _, c := range set.Custom {
-		base, err := set.Recipe(c.Model)
-		if err != nil {
+	for _, e := range set.All() {
+		if e.Default {
 			continue
 		}
-		p, _ := yowprofile.Lookup(c.Model) // Recipe found it
-		out = append(out, apiclient.YOWFirmwareRecipe{ID: c.ID, Label: c.Label, Description: c.Description, Model: p.Name, Base: c.Base,
-			StockStored: stored[base.SourceSHA256], Stored: stored[c.OutputSHA256]})
+		base := recipe.BaseStock
+		if e.AddOn != nil {
+			base = e.AddOn.Base
+		}
+		out = append(out, apiclient.YOWFirmwareRecipe{ID: e.Ref, Label: e.Label, Description: e.Description, Model: e.Model, Base: base,
+			StockStored: stored[e.SourceSHA256], Stored: stored[e.SHA256]})
 	}
 	return out
 }

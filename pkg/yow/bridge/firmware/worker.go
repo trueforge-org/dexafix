@@ -11,6 +11,7 @@ import (
 	"context"
 	"crypto/sha1" // #nosec G505 -- the hash Withings names its offer by; nothing is stored with it
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -53,11 +54,21 @@ var (
 	errAddress     = errors.New("refusing to connect to another address than Withings")
 	errUnreachable = errors.New("could not reach Withings")
 	errTooLarge    = errors.New("the reply of Withings is too large")
-	errCertificate = errors.New("Withings asks for a certificate that only the scale has; give the firmware address instead")
+	// errCertificate is returned when Withings asks for a client certificate and none was given.
+	// errCertificateRejected is returned when one was given and Withings still refused the handshake.
+	errCertificate         = errors.New("Withings asks for a certificate that only the scale has; give the firmware address, or add the scale's client certificate in the admin page")
+	errCertificateRejected = errors.New("Withings did not accept the given client certificate")
+	errBadClientIdentity   = errors.New("the given client certificate and key do not form a valid pair")
 )
 
 // Worker runs the yow.firmware jobs.
-type Worker struct{ http *http.Client }
+type Worker struct {
+	http *http.Client
+	// base is the transport before the allow-list wrap (http.RoundTripper), kept so that a lookup that
+	// needs a TLS client certificate can clone it with one added, per job, without changing the shared
+	// client that every other job uses.
+	base http.RoundTripper
+}
 
 // New returns a worker. A nil client is netguard.OutsideClient, which refuses private and metadata
 // addresses. Whatever the client, the worker sends to the two hosts of Withings only, follows no
@@ -74,7 +85,37 @@ func New(client *http.Client) *Worker {
 	c.Transport = allowed{next}
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	c.Timeout, c.Jar = timeout, nil
-	return &Worker{http: &c}
+	return &Worker{http: &c, base: next}
+}
+
+// clientFor returns the client a lookup should use: the shared one, or, when a client certificate and
+// key are given, a one-off client that presents them over TLS, built from a clone of the base
+// transport. Only a cloneable *http.Transport base can be given a certificate; a test double that
+// replaces it is used unchanged, and no certificate is presented (the test checks that case itself).
+func (w *Worker) clientFor(certPEM, keyPEM string) (client *http.Client, hasCert bool, err error) {
+	if certPEM == "" && keyPEM == "" {
+		return w.http, false, nil
+	}
+	base, ok := w.base.(*http.Transport)
+	if !ok {
+		return w.http, false, nil
+	}
+	pair, err := tls.X509KeyPair([]byte(certPEM), []byte(keyPEM))
+	if err != nil {
+		return nil, false, runner.Permanent(errBadClientIdentity)
+	}
+	t := base.Clone()
+	tlsCfg := t.TLSClientConfig
+	if tlsCfg == nil {
+		tlsCfg = &tls.Config{} // #nosec G402 -- the default config, only Certificates is added
+	} else {
+		tlsCfg = tlsCfg.Clone()
+	}
+	tlsCfg.Certificates = []tls.Certificate{pair}
+	t.TLSClientConfig = tlsCfg
+	c := *w.http
+	c.Transport = allowed{t}
+	return &c, true, nil
 }
 
 // allowed is the allow-list of scheme and host.
@@ -132,7 +173,7 @@ func (w *Worker) run(ctx context.Context, p bridgeapi.FirmwarePayload) (bridgeap
 		if p.Identity == nil || p.Identity.Valid() != nil {
 			return none, runner.Permanent(errors.New("invalid scale identity or firmware lookup values"))
 		}
-		address, hash, offered, err := w.lookup(ctx, *p.Identity)
+		address, hash, offered, err := w.lookup(ctx, *p.Identity, p.ClientCertPEM, p.ClientKeyPEM)
 		if err != nil {
 			return none, err
 		}
@@ -247,10 +288,16 @@ func readReply(resp *http.Response, what string, limit int) ([]byte, error) {
 }
 
 // lookup logs in to Withings as the scale and reads the firmware offer of the session reply. It keeps
-// nothing else of the reply.
+// nothing else of the reply. When certPEM and keyPEM are given (yowprofile.Profile.
+// RequiresClientCert, an administrator-supplied identity), they are presented as the TLS client
+// certificate for every call of this lookup.
 //
 // yow:mirror server/ts/withings_protocol.ts#lookupWithingsFirmware
-func (w *Worker) lookup(ctx context.Context, id bridgeapi.FirmwareIdentity) (address, sha string, offered bool, err error) {
+func (w *Worker) lookup(ctx context.Context, id bridgeapi.FirmwareIdentity, certPEM, keyPEM string) (address, sha string, offered bool, err error) {
+	client, hasCert, err := w.clientFor(certPEM, keyPEM)
+	if err != nil {
+		return "", "", false, err
+	}
 	hexMAC, _ := yowprofile.CanonicalMAC(id.MAC) // checked by Valid
 	hexMAC = strings.ToLower(hexMAC)
 	mac := strings.Join([]string{hexMAC[0:2], hexMAC[2:4], hexMAC[4:6], hexMAC[6:8], hexMAC[8:10], hexMAC[10:12]}, ":")
@@ -258,7 +305,7 @@ func (w *Worker) lookup(ctx context.Context, id bridgeapi.FirmwareIdentity) (add
 	var challenge struct {
 		Once string `json:"once"`
 	}
-	if err := w.call(ctx, id, "once", url.Values{"action": {"get"}}, &challenge); err != nil {
+	if err := w.call(ctx, client, hasCert, id, "once", url.Values{"action": {"get"}}, &challenge); err != nil {
 		return "", "", false, err
 	}
 	if challenge.Once == "" || len(challenge.Once) > maxToken {
@@ -271,7 +318,7 @@ func (w *Worker) lookup(ctx context.Context, id bridgeapi.FirmwareIdentity) (add
 			SHA1 *string `json:"sha1"`
 		} `json:"syp"`
 	}
-	if err := w.call(ctx, id, "session", url.Values{
+	if err := w.call(ctx, client, hasCert, id, "session", url.Values{
 		"action": {"new"}, "auth": {mac}, "hash": {sum256([]byte(mac + ":" + id.Secret + ":" + challenge.Once))},
 		"mfgid": {strconv.Itoa(id.ManufacturerID)}, "currentfw": {strconv.Itoa(id.CurrentFirmware)}, "batterylvl": {"100"},
 		"duration": {"300"}, "wstarget": {"1"}, "enrich": {"t"}, "trademark": {"1"}, "network": {"1"}, "hashmethod": {"sha256"},
@@ -280,7 +327,7 @@ func (w *Worker) lookup(ctx context.Context, id bridgeapi.FirmwareIdentity) (add
 		return "", "", false, err
 	}
 	if session.SessionID != "" && len(session.SessionID) <= maxToken {
-		defer w.close(ctx, id, session.SessionID)
+		defer w.close(ctx, client, hasCert, id, session.SessionID)
 	}
 	blc, hash := session.SYP.BLC, session.SYP.SHA1
 	if blc == nil && hash == nil {
@@ -296,10 +343,10 @@ func (w *Worker) lookup(ctx context.Context, id bridgeapi.FirmwareIdentity) (add
 }
 
 // close ends the session at Withings. It is best effort, and also runs when the job was cancelled.
-func (w *Worker) close(ctx context.Context, id bridgeapi.FirmwareIdentity, session string) {
+func (w *Worker) close(ctx context.Context, client *http.Client, hasCert bool, id bridgeapi.FirmwareIdentity, session string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), closeTimeout)
 	defer cancel()
-	_, _ = w.post(ctx, id, "session", url.Values{"action": {"delete"}, "sessionid": {session}})
+	_, _ = w.post(ctx, client, hasCert, id, "session", url.Values{"action": {"delete"}, "sessionid": {session}})
 }
 
 // Withings' statuses for "too many requests".
@@ -309,8 +356,8 @@ const (
 )
 
 // call posts a form and decodes the body of a reply with status 0 into out.
-func (w *Worker) call(ctx context.Context, id bridgeapi.FirmwareIdentity, path string, form url.Values, out any) error {
-	doc, err := w.post(ctx, id, path, form)
+func (w *Worker) call(ctx context.Context, client *http.Client, hasCert bool, id bridgeapi.FirmwareIdentity, path string, form url.Values, out any) error {
+	doc, err := w.post(ctx, client, hasCert, id, path, form)
 	if err != nil {
 		return err
 	}
@@ -325,7 +372,8 @@ func (w *Worker) call(ctx context.Context, id bridgeapi.FirmwareIdentity, path s
 		return runner.Retryable(errors.New("Withings is busy"), 0)
 	}
 	if *reply.Status != 0 {
-		return runner.Permanent(fmt.Errorf("Withings refused %s (status %d); if this model needs the certificate inside the scale, give the firmware address instead", path, *reply.Status))
+		hint := "if this model needs the certificate inside the scale, give the firmware address, or add the scale's client certificate in the admin page"
+		return runner.Permanent(fmt.Errorf("Withings refused %s (status %d); %s", path, *reply.Status, hint))
 	}
 	if err := json.Unmarshal(reply.Body, out); err != nil {
 		return runner.Permanent(fmt.Errorf("the %s reply of Withings has an unexpected form", path))
@@ -334,16 +382,21 @@ func (w *Worker) call(ctx context.Context, id bridgeapi.FirmwareIdentity, path s
 }
 
 // post sends one form to Withings and returns the reply. No error holds anything of the request or
-// the reply.
-func (w *Worker) post(ctx context.Context, id bridgeapi.FirmwareIdentity, path string, form url.Values) ([]byte, error) {
+// the reply. hasCert says whether client already carries a presented client certificate, so a TLS
+// certificate alert is reported as a rejection of that certificate rather than as one missing.
+func (w *Worker) post(ctx context.Context, client *http.Client, hasCert bool, id bridgeapi.FirmwareIdentity, path string, form url.Values) ([]byte, error) {
 	target := origin + "/" + path + "?" + url.Values{"appliver": {strconv.Itoa(id.CurrentFirmware)}, "appname": {id.ModelCode}, "apppfm": {"device"}}.Encode()
 	req := must.Value(http.NewRequestWithContext(ctx, http.MethodPost, target, strings.NewReader(form.Encode()))) // a fixed address
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Cache-Control", "no-store")
-	resp, err := w.http.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
-		// A TLS alert about a certificate comes from the server: it wants one from us.
+		// A TLS alert about a certificate comes from the server: it wants one from us, or refused the
+		// one we gave.
 		if s := err.Error(); strings.Contains(s, "remote error: tls:") && strings.Contains(s, "certificate") {
+			if hasCert {
+				return nil, runner.Permanent(errCertificateRejected)
+			}
 			return nil, runner.Permanent(errCertificate)
 		}
 		return nil, runner.Retryable(errUnreachable, 0)

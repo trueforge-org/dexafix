@@ -22,13 +22,13 @@ func TestTheRealStockImagesGiveThePinnedReleases(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, r := range set.YOW {
-		t.Run(r.Model, func(t *testing.T) {
-			stock, err := os.ReadFile(filepath.Join(dir, r.SourceSHA256+".bin"))
+	for _, e := range set.All() {
+		t.Run(e.Model+" "+e.Ref, func(t *testing.T) {
+			stock, err := os.ReadFile(filepath.Join(dir, e.SourceSHA256+".bin"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			patched, err := patch.Apply(stock, r)
+			patched, err := patch.Build(stock, e)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -36,11 +36,11 @@ func TestTheRealStockImagesGiveThePinnedReleases(t *testing.T) {
 				image []byte
 				class patch.Class
 			}{{stock, patch.KnownStock}, {patched, patch.KnownRelease}} {
-				report, err := patch.Inspect(tc.image, r.Model)
+				report, err := patch.Inspect(tc.image, e.Model)
 				if err != nil || report.Class != tc.class {
 					t.Fatal(report, err)
 				}
-				checkRepair(t, r.Model, tc.image)
+				checkRepair(t, e.Model, tc.image)
 			}
 		})
 	}
