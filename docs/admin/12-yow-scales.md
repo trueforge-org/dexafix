@@ -417,9 +417,9 @@ Every step needs the one before it. A button stays off while the bridge or the s
 1. **Pair the bridge.** Choose the household the scales are for (or none), choose **Make invitation**, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The status says **Bridge connected** when it worked. Each household has its own pairing: a new one ends your own earlier one for that household, and nothing else. Choosing another household shows that household's pairing. A pairing lasts 7 days; **End the pairing** ends it at once. You can make 10 invitations a day.
 2. **Find and connect.** Put the scale in setup mode, choose the kind (Bluetooth LE for most models, Classic for the WS-30 and WS-50), **Scan**, then **Connect** on the scale in the list.
 3. **Check the scale.** The page probes it and shows the model, address and firmware. **Read configuration** shows the server and Wi-Fi network the scale has, where its firmware can tell.
-4. **Firmware.** **Generate firmware** lets the [server make the firmware](#yow-bridge-program-firmware). Or choose your own image file and choose **Send image** (at most 2 MiB; this needs DexaFix over HTTPS in your browser). Type the confirmation and choose **Install firmware**.
-   - `FLASH` is asked for an image the bridge knows: a YOW release or stock firmware.
-   - `FLASH UNKNOWN` is asked for any other image. Its application has not been verified and could leave the scale unable to start.
+4. **Firmware.** Choose **Generate firmware** to let the [server make the firmware](#yow-bridge-program-firmware). The page shows the firmware recipes for the scale's model, with the default (the one DexaFix pins) preselected; choose another when you want it. The recipe list is hidden when the model has only one. Or choose your own image file and choose **Send image** (at most 2 MiB; this needs DexaFix over HTTPS in your browser). Type the confirmation and choose **Install firmware**.
+   - `FLASH` is asked for an image the bridge knows: a YOW release or stock firmware, including our own recipes and non-default YOW releases. A recipe marked custom or candidate shows a warning: not yet tested on hardware.
+   - `FLASH UNKNOWN` is asked for any other image, including your own upload. Its application has not been verified and could leave the scale unable to start.
    - The update is sent once. The page never repeats it, and waits up to 30 minutes for the answer. It continues on the bridge when you close the page.
    - Afterwards, **Probe** again (or scan and connect) to see the running version.
 5. **Server.** The name and connection come from the public origin. The scale always uses port 443 (HTTPS) or 80 (HTTP), so the name has no port. `localhost` and `127.0.0.1` would point the scale at itself.
@@ -657,20 +657,20 @@ Obtaining a real scale's client certificate and key is not something this server
 
 ### Patching and checking {#yow-firmware-patch}
 
-The server can build the patched image of a model from its stored stock image, with the same recipes YOW's bridge uses. It is kept only when its size and SHA-256 hash are the reviewed ones. So a set-up gets the patched image from this server without a bridge that reaches Withings.
+The server can build the patched image of a recipe from its stored stock image, with that recipe. It is kept only when its size and SHA-256 hash are the reviewed ones. So a set-up gets the patched image from this server without a bridge that reaches Withings.
 
-**Not tried on a real scale.** Flashing can make a scale unusable. YOW marks some releases as not yet tested on hardware (at present the Body+ WBS05); the page shows **YOW: not yet tested on hardware** beside them, and they are patched like the others.
+**Not tried on a real scale.** Flashing can make a scale unusable. YOW marks some releases as not yet tested on hardware (at present the Body+ WBS05); the page shows **YOW: not yet tested on hardware** beside them, and they are patched like the others. A recipe marked custom shows a warning on the page.
 
 It needs YOW scales **On** and a running `yow-patch` worker. `dexafix serve` starts one. A split deployment runs `serve worker --providers yow-patch` (in the Compose file the `worker-yow-patch` service, in the `yow` profile). This worker [has no way out](07-workers.md#patching-yow-firmware).
 
 | To build | Where |
 | --- | --- |
-| One model's patched image | **Models with a recipe**, **Patch** beside a model whose stock image is stored, then **Build patched image** |
+| One recipe's patched image | **Models with a recipe**, **Patch** beside the recipe whose stock image is stored, then **Build patched image** |
 | Every missing image | **Patch stored firmware**, then **Patch all** |
 
 The work is queued: follow it under **Jobs** and reload the page. Fetch the stock image [first](#yow-firmware-fetch).
 
-The server also builds YOW's patched image by itself: when a reviewed stock image is downloaded, and when a set-up misses the patched one. From a set-up this is at most once an hour and 4 times a day for each model. A missing worker or a full store is written to the log and fails nothing. A damaged stored stock image makes the job fail and is not deleted by itself: delete it and fetch it again.
+The server also builds patched images by itself: when a reviewed stock image is downloaded, and when a set-up misses one. From a set-up this is at most once an hour and 4 times a day for each model and recipe. Automatic building on stock arrival still builds only the default; other recipes are built when chosen in a set-up, or with **Patch** / **Patch all**. A missing worker or a full store is written to the log and fails nothing. A damaged stored stock image makes the job fail and is not deleted by itself: delete it and fetch it again.
 
 #### Verify {#yow-firmware-verify}
 
@@ -680,9 +680,11 @@ A check does not say that an image boots on a scale.
 
 #### DexaFix recipes and your own image {#yow-firmware-own}
 
-DexaFix can ship recipes of its own. They are shown in a **DexaFix recipes** card, which is hidden while there is none: **none ships today**. An image built from one is stored as **Not verified**, and the set-up flow never sends it.
+DexaFix can ship recipes of its own, changed only by pull request; the Firmware page lists every recipe of every model, grouped by model and stock version, with its stock and patched image state and **Patch**. A recipe marked custom shows a warning. **None ships today.**
 
-To put such an image (or any image you have) on a scale, **Download** it, then choose it under **Or use your own image** in the [set-up](#yow-setup), step 4 (**Firmware**). The bridge asks you to type `FLASH UNKNOWN`, which only administrators may do.
+To put an image built from such a recipe on a scale, choose it in step 4 (**Firmware**) of the [set-up](#yow-setup): the model's recipes are listed there, default preselected, and the bridge asks you to type `FLASH`. An image of a recipe marked custom or candidate shows a warning first.
+
+To put any image you have (or one downloaded from the store) on a scale, choose it under **Or use your own image** in step 4. The bridge asks you to type `FLASH UNKNOWN`, which only administrators may do.
 
 ## Enrolling a scale by pasting its record {#yow-enrol}
 
