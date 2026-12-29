@@ -45,7 +45,7 @@
 
 {{if .RecipeGroups}}<section class="card flush" id="recipes">
   <div class="card-head"><h2>Firmware recipes</h2></div>
-  <p class="help">Every recipe that can be built, grouped by model and the stock image it starts from. Each row shows whether its stock and patched images are stored; <strong>Patch</strong> asks a worker to build the patched image of a recipe from the stored stock image. Follow it under Jobs below; <strong>Patch all</strong> builds every image that is missing.</p>
+  <p class="help">Every recipe that can be built, grouped by model and the stock image it starts from. Each row shows whether its stock and patched images are stored; <strong>Patch</strong> asks a worker to build the patched image of a recipe from the stored stock image. Follow it under Jobs below{{if .PatchAll}}; <strong>Patch all</strong> builds every image that is missing{{end}}.</p>
   <div class="scroll" tabindex="0" role="region" aria-label="Firmware recipes"><table>
     <thead><tr><th scope="col">Recipe</th><th scope="col">Reference</th><th scope="col">Patched version</th><th scope="col">Status</th><th scope="col">Stock</th><th scope="col">Image</th></tr></thead>
     <tbody>{{range .RecipeGroups}}<tr>

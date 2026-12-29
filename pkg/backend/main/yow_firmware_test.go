@@ -608,7 +608,7 @@ func TestWhatAFetchRefuses(t *testing.T) {
 	r := newAdminRig(t)
 	ctx := context.Background()
 	storeOn(t, r.b, "90")
-	sc := r.enroll("WBS13", "02:00:00:00:00:01", "Bathroom")
+	sc := r.enroll("WBS06", "02:00:00:00:00:01", "Bathroom")
 	typed := apiclient.YOWFirmwareFetch{Mode: "lookup", MAC: "02:00:00:00:00:02", Secret: flowSecret, ModelCode: "wbs06", CurrentFirmware: 1181}
 	try := func(f apiclient.YOWFirmwareFetch) error {
 		_, err := r.api.AdminYOWFirmwareFetch(r.ctx(), f)

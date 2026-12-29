@@ -709,7 +709,7 @@ func TestStoredFirmwareIsPatchedAndCheckedFromThePage(t *testing.T) {
 	shows(t, visitor(t, root, ts.URL, "/admin/firmware/"+stock+"/verify", nil), "The check was queued.")
 	idle(t, r)
 	_, page := body(t, root, ts.URL+"/admin/firmware")
-	shows(t, html.UnescapeString(page), "patched by this server", "DexaFix recipe", "DexaFix recipes", "On stock", "Known stock firmware", "image "+stock[:8])
+	shows(t, html.UnescapeString(page), "patched by this server", "DexaFix recipe", "Firmware recipes", "On stock", "Known stock firmware", "image "+stock[:8])
 }
 
 // useRecipes gives the server a set of recipes of synthetic images and its pins for one test.
@@ -854,7 +854,11 @@ func TestASetUpAsksForTheRecipeItChose(t *testing.T) {
 	if len(jobs) != 1 || jobs[0].DedupeKey != "yow.firmware:known:WBS13 1000" {
 		t.Fatalf("%+v", jobs)
 	}
-	if p, err := firmwareJobOf(jobs[0]); err != nil || p.Mode != bridgeapi.FirmwareKnown || p.Model != "WBS13" || p.Version != 1000 {
+	full, err := r.st.GetJob(ctx, jobs[0].PublicID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, err := firmwareJobOf(full); err != nil || p.Mode != bridgeapi.FirmwareKnown || p.Model != "WBS13" || p.Version != 1000 {
 		t.Fatalf("%+v %v", p, err)
 	}
 	if st, err := y.State(ctx, "WBS13", entry.Ref); err != nil || !st.Working || st.Stock || st.Stored {
@@ -886,7 +890,11 @@ func TestASetUpAsksForTheRecipeItChose(t *testing.T) {
 	if len(pjobs) != 1 || pjobs[0].DedupeKey != "yow.patch:patch:WBS13 1000/yow101" {
 		t.Fatalf("%+v", pjobs)
 	}
-	if p, err := patchJobOf(pjobs[0]); err != nil || p.Mode != bridgeapi.PatchBuild || p.Recipe != "1000/yow101" {
+	pfull, err := r.st.GetJob(ctx, pjobs[0].PublicID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, err := patchJobOf(pfull); err != nil || p.Mode != bridgeapi.PatchBuild || p.Recipe != "1000/yow101" {
 		t.Fatalf("%+v %v", p, err)
 	}
 	if st, err := y.State(ctx, "WBS13", entry.Ref); err != nil || !st.Working || !st.Stock || st.Stored {

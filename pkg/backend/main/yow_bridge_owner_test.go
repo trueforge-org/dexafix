@@ -344,7 +344,7 @@ func TestTheRecipesRouteListsEveryRecipeWithItsStorage(t *testing.T) {
 	if err := r.st.ExecForTests(ctx, "DROP TABLE yow_firmware"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.client.BridgeRecipes(ann.ctx(), h.ID); !apiclient.IsCode(err, apiclient.CodeInternal) {
+	if _, err := r.client.BridgeRecipes(ann.ctx(), h.ID); !errors.Is(err, apiclient.ErrUnavailable) {
 		t.Errorf("without a store: %v", err)
 	}
 }
