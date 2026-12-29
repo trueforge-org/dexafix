@@ -257,6 +257,8 @@ func TestThePurePackagesStayPure(t *testing.T) {
 		"withings/wsm02/proto":   {"withings/proto"},
 		// The sleep mat's firmware extras: the standard library and the live package only.
 		"withings/wsm02/extras": {"withings/wsm02/live"},
+		// The server-side authority of firmware updates over HTTP: standard library and extras.
+		"withings/wsm02/ota": {"withings/wsm02/extras"},
 	}
 	for rel, may := range allowed {
 		out := list(t, "{{join .Imports \"\\n\"}}", module+"pkg/"+rel)
