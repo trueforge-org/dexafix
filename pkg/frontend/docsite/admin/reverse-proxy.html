@@ -183,8 +183,14 @@ DEXAFIX_YOW_TLS_NAMES=yow.example.com
 DEXAFIX_WSM02_TLS_NAMES=wsm02.example.com
 </code></pre>
 <p>The Withings Sleep mat needs a host name of its own, such as
-<code>wsm02.example.com</code>, in <code>DEXAFIX_WSM02_TLS_NAMES</code>. Support for the mats is still
-being built; the certificate is issued and copied for the reverse proxy already.</p>
+<code>wsm02.example.com</code>, in <code>DEXAFIX_WSM02_TLS_NAMES</code>. Use a DNS name of at most
+48 ASCII characters, different from the scale host. Mat support is still in development.
+Forward requests to the YOW gateway over HTTP, preserving the Host header.
+In <strong>Admin → Integrations → Withings Sleep mats</strong>, enter the same name in
+<strong>WSM02 hostname</strong>, without a scheme, port or path. Select <strong>Accept Sleep mat
+traffic</strong> and save. The gateway picks up changes within 30 seconds. Scale traffic
+can stay off. Turning mat traffic off keeps the name reserved for mats, so
+requests to it get a 404 instead of reaching the scale handlers.</p>
 </li>
 <li>
 <p>Run <code>docker compose up -d</code>. After a change of names <code>init</code> issues the

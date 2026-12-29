@@ -209,8 +209,14 @@ Your devices need to trust that CA once. A renewed certificate then needs nothin
    ```
 
    The Withings Sleep mat needs a host name of its own, such as
-   `wsm02.example.com`, in `DEXAFIX_WSM02_TLS_NAMES`. Support for the mats is still
-   being built; the certificate is issued and copied for the reverse proxy already.
+   `wsm02.example.com`, in `DEXAFIX_WSM02_TLS_NAMES`. Use a DNS name of at most
+   48 ASCII characters, different from the scale host. Mat support is still in development.
+   Forward requests to the YOW gateway over HTTP, preserving the Host header.
+   In **Admin → Integrations → Withings Sleep mats**, enter the same name in
+   **WSM02 hostname**, without a scheme, port or path. Select **Accept Sleep mat
+   traffic** and save. The gateway picks up changes within 30 seconds. Scale traffic
+   can stay off. Turning mat traffic off keeps the name reserved for mats, so
+   requests to it get a 404 instead of reaching the scale handlers.
 
 2. Run `docker compose up -d`. After a change of names `init` issues the
    certificate again, and the running containers pick it up within seconds.

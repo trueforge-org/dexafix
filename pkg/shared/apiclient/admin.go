@@ -165,6 +165,7 @@ type AdminPage struct {
 // YOWView is the YOW scales card of the Admin page. Available is false when this server was built
 // without the YOW tables (nothing to show).
 type YOWView struct {
+	WSM02        WSM02Settings
 	Available    bool
 	Enabled      bool
 	Host         string
@@ -191,6 +192,16 @@ type YOWForm struct {
 	KeyPEM       string
 	ClearCert    bool
 	DefaultCert  bool // use the default certificate; ignored where there is none
+}
+
+// WSM02Settings is the independent Sleep mat site on the YOW gateway.
+type WSM02Settings struct {
+	Enabled bool
+	Host    string
+}
+
+func (c *Client) AdminSaveWSM02(ctx context.Context, f WSM02Settings) (AdminResult, error) {
+	return c.adminDo(ctx, http.MethodPost, "/admin/wsm02/settings", f)
 }
 
 // AdminSaveYOW stores the YOW scales settings.

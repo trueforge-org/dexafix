@@ -16,6 +16,14 @@ func (s *Frontend) adminSettingRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/smtp", s.admin(s.adminSaveSMTP))
 	mux.HandleFunc("POST /admin/smtp/test", s.admin(s.adminTestSMTP))
 	mux.HandleFunc("POST /admin/yow", s.admin(s.adminSaveYOW))
+	mux.HandleFunc("POST /admin/wsm02", s.admin(s.adminSaveWSM02))
+}
+
+func (s *Frontend) adminSaveWSM02(w http.ResponseWriter, r *http.Request, _ models.User) {
+	res, err := s.api.AdminSaveWSM02(r.Context(), apiclient.WSM02Settings{
+		Enabled: r.PostFormValue("wsm02_enabled") != "", Host: r.PostFormValue("wsm02_host"),
+	})
+	s.adminDone(w, r, adminIntegrationsPath, res, err)
 }
 
 func (s *Frontend) adminSaveYOW(w http.ResponseWriter, r *http.Request, _ models.User) {

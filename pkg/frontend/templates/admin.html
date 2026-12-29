@@ -278,6 +278,19 @@
 </form>
 {{end}}
 {{if .YOW.Available}}
+<section class="card" id="wsm02-settings">
+  <div class="card-head">
+    <h2>Withings Sleep mats</h2>
+    {{if .YOW.WSM02.Enabled}}<span class="status on">On</span>{{else}}<span class="status">Off</span>{{end}}
+  </div>
+  <p class="help">The YOW gateway can accept Sleep mat traffic even when scale traffic is off.</p>
+  <form method="post" action="/admin/wsm02" class="fields">
+    <label class="check"><input type="checkbox" name="wsm02_enabled" value="1"{{if .YOW.WSM02.Enabled}} checked{{end}}> Accept Sleep mat traffic</label>
+    <label>WSM02 hostname <input type="text" name="wsm02_host" value="{{.YOW.WSM02.Host}}" maxlength="48" placeholder="wsm02.example.com" autocomplete="off" spellcheck="false">
+      <small>Use a separate DNS name on the reverse proxy, up to 48 ASCII characters, without a scheme, port or path. Turning traffic off keeps the name reserved.</small></label>
+    <div class="form-actions"><button type="submit">Save</button></div>
+  </form>
+</section>
 <section class="card" id="yow-settings">
   <div class="card-head">
     <h2>YOW scales</h2>
@@ -287,7 +300,7 @@
   <form method="post" action="/admin/yow" class="fields">
     <label class="check"><input type="checkbox" name="yow_enabled" value="1"{{if .YOW.Enabled}} checked{{end}}> Accept scale traffic</label>
     <label>YOW host <input type="text" name="yow_host" value="{{.YOW.Host}}" placeholder="yow.example.com" autocomplete="off" spellcheck="false">
-      <small>When set, a request whose Host header differs is refused with 403. Empty accepts any host.</small></label>
+      <small>When set, a request whose Host header differs is refused with 403. Empty accepts any host except the Sleep mat host.</small></label>
     <label class="check"><input type="checkbox" name="yow_bind_address" value="1"{{if .YOW.BindAddress}} checked{{end}}> Bind logins and sessions to the scale's address
       <small>Off by default, as in YourOwnWeigh: one scale may reach this server from several addresses. Turn it on only on a fixed network.</small></label>
     <label>Public origin <input type="text" name="yow_public_origin" value="{{.YOW.PublicOrigin}}" placeholder="https://yow.example.com" autocomplete="off" spellcheck="false">

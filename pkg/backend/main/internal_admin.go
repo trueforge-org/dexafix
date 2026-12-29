@@ -52,7 +52,8 @@ func (s *Backend) internalAdminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+p+"/withings", s.internalAdmin(s.internalAdminSaveWithings))
 	mux.HandleFunc("POST "+p+"/server", s.internalAdmin(s.internalAdminSaveServer))
 	mux.HandleFunc("POST "+p+"/smtp", s.internalAdmin(s.internalAdminSaveSMTP))
-	mux.HandleFunc("POST "+p+"/yow/settings", s.internalAdmin(s.internalAdminSaveYow))
+	mux.HandleFunc("POST "+p+"/yow/settings", s.internalAdmin(s.saveScaleSettings))
+	mux.HandleFunc("POST "+p+"/wsm02/settings", s.internalAdmin(s.internalAdminSaveWSM02))
 	mux.HandleFunc("POST "+p+"/yow/firmware/settings", s.internalAdmin(s.internalAdminSaveFirmware))
 	if s.yow != nil {
 		s.yowAdminRoutes(mux)
@@ -164,6 +165,8 @@ func (s *Backend) internalAdminPage(w http.ResponseWriter, r *http.Request, u mo
 	}
 	view.ResetByEmail = s.selfServiceReset(ctx)
 	view.YOW = s.yowView()
+	mat := s.cfg().wsm02
+	view.YOW.WSM02 = apiclient.WSM02Settings{Enabled: mat.Enabled, Host: mat.Host}
 	view.HouseholdCreation = s.householdCreation()
 	if view.TLS, err = s.tlsViewFor(r); err != nil {
 		internalError(w, err)
