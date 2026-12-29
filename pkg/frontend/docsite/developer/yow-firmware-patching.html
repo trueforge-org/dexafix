@@ -238,7 +238,7 @@ repeat the protocol detail.</p>
 hashes are pinned there, in each model's <code>README.md</code>, in the recipes and in DexaFix's
 <code>pkg/yow/profile/firmware.go</code>.</p>
 <h2 id="7-what-dexafix-copies-and-what-it-does-not">7. What DexaFix copies, and what it does not</h2>
-<p>DexaFix copies the seven recipes byte for byte into <code>pkg/yow/upstream/data/</code>, with the patch data
+<p>DexaFix copies the seven recipes byte for byte into <code>pkg/recipes/&lt;model&gt;/&lt;stock version&gt;/&lt;id&gt;.json</code> (<code>yow&lt;version&gt;.json</code> for YOW's own), with the patch data
 (the literal replacement bytes), and keeps the <strong>pins</strong> (per model, the stock and patched version,
 size, SHA-256 and the stock URL) in <code>pkg/yow/profile/firmware.go</code>, with a test that keeps them equal to
 the recipes. The server applies the patch data with <a href="#yow-firmware-go-port">the Go port</a>. It compiles
@@ -256,7 +256,8 @@ with it. The worker is the only server process that parses a firmware image; a t
 the web from importing the package.</p>
 <h3 id="yow-firmware-own-recipes">Own recipes</h3>
 <p>Besides YOW's recipes there can be DexaFix recipes, one JSON file each in
-<a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/recipe/custom/README.md"><code>pkg/yow/recipe/custom</code></a>, embedded in the binary and changed
+<code>pkg/recipes/&lt;model&gt;/&lt;stock version&gt;/&lt;id&gt;.json</code> (own recipes, base <code>stock</code> or another complete recipe
+in the same folder), embedded in the binary and changed
 only by pull request. <strong>None ships.</strong> A recipe writes bytes of the application section on top of the
 stock image or of YOW's release, never over a version word or a checksum, and keeps the size and the
 version. The checksums are recomputed, and the result must have the recipe's size and SHA-256 and

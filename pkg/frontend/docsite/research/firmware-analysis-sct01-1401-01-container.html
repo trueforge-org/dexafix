@@ -271,7 +271,7 @@ SCT01 (no recipe — see below).</li>
 </ul>
 <h2 id="cross-check-against-dexafixs-own-parser">Cross-check against DexaFix's own parser</h2>
 <p>SCT01 is a <strong>new model family</strong>, not in DexaFix's recipe set. <code>yowfirmware</code>
-supports only WBS02/03/04/05/05S/06/13 (<code>ls pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/</code>), so the tool
+supports only WBS02/03/04/05/05S/06/13 (<code>ls pkg/recipes/</code>), so the tool
 refuses the image at <code>profileOf(c.Recipe.Model)</code> before any container parsing:</p>
 <pre><code class="language-text">$ go run ./tools/yowfirmware inspect --model SCT01 firmware-files/sct01_1401_stock.bin
 yowfirmware: Unsupported scale model or recipe

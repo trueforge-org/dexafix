@@ -182,12 +182,12 @@ Thumb reset address with bit 0 set): observed <code>0x1461d</code> (<code>reset_
 window <code>[0x4000, 0x4000+480,788)</code>, and the check <code>app.size+0x4000 ≤ flashLimit</code> (default <code>0x80000</code> = 512 KiB) holds (<code>480,788+0x4000 = 0x79694 &lt; 0x80000</code>).</li>
 <li>Radio/bootloader sections (<code>wifi</code>, <code>bluetooth</code>, <code>bootloader</code>) are checked
 against the recipe's pinned baseline for <code>WS50</code> (<code>pkg/yow/profile/firmware.go</code>,
-mirrored from <code>pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS02.json</code>),
+mirrored from <code>pkg/recipes/WBS02/1721/yow1023.json</code>),
 which pins <strong>stock firmware 1721</strong> (752,448 bytes,
 SHA-256 <code>4aa0d754…5704bb690d86</code>), not 1721 overrides for an older 1701
-baseline.</li>
+baseline.
+<strong>Result of running the real tool, read-only</strong> (<code>go run ./tools/yowfirmware inspect --model WS50 firmware-files/ws50_1701_stock.bin</code>):</li>
 </ul>
-<p><strong>Result of running the real tool, read-only</strong> (<code>go run ./tools/yowfirmware inspect --model WS50 firmware-files/ws50_1701_stock.bin</code>):</p>
 <pre><code>yowfirmware: Runtime or bootloader version differs
 exit status 1
 </code></pre>

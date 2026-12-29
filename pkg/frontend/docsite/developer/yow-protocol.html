@@ -1081,6 +1081,7 @@ device.complete_setup, device.disconnect
 </tr>
 </tbody>
 </table></div>
+<p>A <code>recipe</code> names one recipe of a model: <code>&lt;stock version&gt;/&lt;id&gt;</code> (for example <code>1651/yow100</code>). An empty <code>recipe</code> means the model's default, the recipe whose output is the pinned release. Each recipe starts from one stock image; an add-on (<code>base</code> set to another recipe's id) builds on a complete recipe of the same folder. The page lists recipes grouped by model and stock image, with the default marked.</p>
 <p>The settings and what they mean are in <a href="/docs/admin/yow-scales">the admin guide</a>.</p>
 <h3 id="household-and-scales-pages">Household and Scales pages</h3>
 <p>All under <code>/u/{id}</code>, which must be the signed-in user. What a person may do is decided by the api on every call.</p>

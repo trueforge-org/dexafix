@@ -3362,6 +3362,11 @@
               "level": 2
             },
             {
+              "id": "yow-patching-current",
+              "title": "Current behaviour note",
+              "level": 3
+            },
+            {
               "id": "yow-patching-differences",
               "title": "Where the result differs from the plan",
               "level": 3
@@ -15373,6 +15378,7 @@
     "yow-owner-setup": "user/yow-scales",
     "yow-patch-internals": "developer/yow-internals",
     "yow-patching-added": "developer/yow-server-patching-plan",
+    "yow-patching-current": "developer/yow-server-patching-plan",
     "yow-patching-differences": "developer/yow-server-patching-plan",
     "yow-patching-request": "developer/yow-server-patching-plan",
     "yow-patching-status": "developer/yow-server-patching-plan",

@@ -207,7 +207,7 @@ against <code>pkg/yow/profile/firmware.go</code>'s pinned <code>pinWBS04.Stock</
 973212, the same SHA-256) — i.e. this is byte-identical to the recipe's pinned stock WBS04 image,
 which the recipe itself got from <code>http://cdnfw.withings.net/wbs04/wbs04_2231_1xHtQN.bin</code>
 (<strong>observed</strong> from <code>pkg/yow/profile/firmware.go</code>, not re-downloaded here).</p>
-<p>The <code>WBS04.json</code> recipe (<code>pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS04.json</code>)
+<p>The <code>WBS04.json</code> recipe (<code>pkg/recipes/WBS04/2231/yow101.json</code>)
 additionally records <code>flashLimit: 1048576</code> (1 MiB internal flash budget for the application) and
 <code>expansionAt: 557244</code> (= <code>0x880bc</code> − <code>0x4000</code> + ... i.e. the byte right after the application
 section once rebased to its load address 0x4000; this is the YOW-only &quot;expansion&quot; area the patch

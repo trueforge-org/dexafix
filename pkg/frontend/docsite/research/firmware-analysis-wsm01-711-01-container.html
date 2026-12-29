@@ -306,7 +306,7 @@ yowfirmware: Invalid container header                 (exit 1)
 </code></pre>
 <p>Findings (observed), identical in substance to wsm01_1231:</p>
 <ol>
-<li><strong>DexaFix does not know WSM01.</strong> The embedded recipe set (<code>pkg/yow/recipe</code>)
+<li><strong>DexaFix does not know WSM01.</strong> The embedded recipe set (<code>pkg/recipes</code>)
 carries only WBS03 and WBS06; profile lookup (<code>pkg/yow/profile/firmware.go</code>)
 knows WS30/WS50/WBS04/WBS05/WBS05S/WBS06/WBS13. The WSM sleep line is not a
 supported model. The brief's prediction is confirmed; bytes were parsed

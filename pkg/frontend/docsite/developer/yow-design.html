@@ -21,6 +21,7 @@
 <li><strong>DexaFix has a bridge program of its own</strong>, <code>dexafix-bridge</code>, next to YOW's, which keeps working unchanged (added on 2026-12-24, section 25). With it the firmware store is <strong>on by default</strong>.</li>
 <li><strong>No password again after sign-in</strong> (2026-12-27). No scale, bridge, firmware, household, profile, import or move action asks for the password, or for a recent sign-in. A recent second-factor code is still asked from an account that has two-step verification. Only the account-security actions (password, e-mail, two-step verification, passkeys, access tokens, provider links) still ask. It replaces the password step-up in sections 6.5, 21.3 and 24.</li>
 <li><strong>Only DexaFix's own bridge</strong> (2026-12-28). Support for YOW's Python bridge is removed; <code>dexafix-bridge</code> is the only setup bridge. Gone with it: the bridge routes on the YOW gateway (<code>/api/bridge/exchange</code>, <code>/api/bridge/socket</code>, and the api's <code>/internal/v1/yow/bridge/*</code>) and the gateway's WebSocket upgrade; the <code>kind</code> of a bridge (<code>yow</code> or <code>dexafix</code>; migration <code>00007</code> deletes YOW's pairings and invitations and drops the column); and the path where a bridge builds firmware and the server reads it back (<code>artifact.read</code>). The server always downloads, patches, stores and sends the firmware: the <code>yow_firmware_store</code> switch is removed and its retention setting (<code>yow_firmware_days</code>) stays. Every invitation carries <code>&quot;type&quot;:&quot;dexafix&quot;</code> and the Base URL. The <code>yow.bridge</code> v1 messages, the <code>bridge/</code> program and its door <code>/api/v1/bridge/*</code> are unchanged.</li>
+<li><strong>Several firmware recipes per model and per stock firmware</strong> (2026-12-29). Any number of recipes live at <code>pkg/recipes/&lt;model&gt;/&lt;stock version&gt;/&lt;id&gt;.json</code> (<code>yow&lt;release&gt;.json</code> for YOW's own), each giving its own patched image. A recipe reference is <code>&lt;stock version&gt;/&lt;id&gt;</code>; one default per model, the one matching the pin. Administrators and household owners pick a recipe in the set-up wizard, default preselected; anything an image from a shipped recipe classifies as <code>known_release</code> may be installed with <code>FLASH</code>, including our own recipes and non-default YOW releases; a recipe marked custom or candidate shows the warning. Uploaded own images still need <code>FLASH UNKNOWN</code> (administrators only). Automatic building on stock arrival still builds only the default; others are built when chosen or with <strong>Patch</strong> / <strong>Patch all</strong>. No new recipe ships.</li>
 </ol>
 <p>Decisions that go with them:</p>
 <ul>
@@ -153,6 +154,11 @@
 <tr>
 <td>new</td>
 <td>server-side patching: recipes, <code>pkg/yow/patch</code>, the <code>yow-patch</code> worker (goal 15)</td>
+<td>done</td>
+</tr>
+<tr>
+<td>new</td>
+<td>several recipes per model and stock version at <code>pkg/recipes</code>, recipe choice in the set-up wizard (goal 19)</td>
 <td>done</td>
 </tr>
 <tr>
@@ -2614,7 +2620,7 @@ bridge ─wss──────────────┤                   │
 <tr>
 <td>17</td>
 <td>A bad DexaFix recipe reaching a scale</td>
-<td>No upload of recipes (pull request only), writes inside the application only. The set-up flow never sends such an image; installing one needs <code>FLASH UNKNOWN</code>, which only administrators may type.</td>
+<td>No upload of recipes (pull request only), writes inside the application only. An image built from one is sent by the set-up flow and installed with <code>FLASH</code>, which any owner may type; an image not known to DexaFix still needs <code>FLASH UNKNOWN</code>, administrator only.</td>
 <td>build, api</td>
 </tr>
 </tbody>
@@ -2718,6 +2724,12 @@ bridge ─wss──────────────┤                   │
 <td><code>recipe</code></td>
 <td>pure</td>
 <td>YOW's and our own firmware recipes, loaded strictly; which image each must give</td>
+</tr>
+<tr>
+<td><code>pkg/recipes</code></td>
+<td><code>recipes</code></td>
+<td>pure</td>
+<td>the tree of firmware recipes, <code>&lt;model&gt;/&lt;stock version&gt;/&lt;id&gt;.json</code> (<code>yow&lt;release&gt;.json</code> for YOW's own), read-only; YOW's own are copied unchanged (<code>tools/yowsync</code>)</td>
 </tr>
 <tr>
 <td><code>pkg/yow/patch</code></td>
@@ -2933,7 +2945,7 @@ bridge ─wss──────────────┤                   │
 <li><strong>Sync command.</strong> <code>go run ./tools/yowsync -commit &lt;sha&gt;</code> (a dev tool in <code>tools/</code>, not in the binary; network access only when a developer runs it):
 <ul>
 <li>it downloads the pinned and the new commit's versions of every file in the mirror map and of the <code>upstream/data</code> files;</li>
-<li>it replaces <code>pkg/yow/upstream/data/*</code> (and the copied fixture in <code>pkg/withings/capturecheck/testdata/</code>) and bumps the commit in <code>UPSTREAM.md</code>;</li>
+<li>it replaces <code>pkg/yow/upstream/data/*</code> (and the copied fixture in <code>pkg/withings/capturecheck/testdata/</code>), puts new or changed recipes under <code>pkg/recipes/&lt;model&gt;/&lt;stock version&gt;/&lt;id&gt;.json</code> (<code>yow&lt;version&gt;.json</code> for YOW's own), and bumps the commit in <code>UPSTREAM.md</code>;</li>
 <li>it prints a <strong>per-symbol diff</strong> of the YOW functions we translate (for example <code>scale_api.ts#newSession changed: +12 −3</code>), so the developer knows exactly which Go functions to revisit;</li>
 <li>it lists new or removed YOW files in mirrored folders (a new model folder under <code>firmware/</code>, a new migration, a new contract version).</li>
 </ul>
@@ -3988,6 +4000,13 @@ bridge ─wss──────────────┤                   │
 <td>no</td>
 </tr>
 <tr>
+<td>Flash a shipped recipe's image</td>
+<td>step-up</td>
+<td>step-up</td>
+<td>no</td>
+<td>no</td>
+</tr>
+<tr>
 <td>Remove a scale</td>
 <td>step-up</td>
 <td>step-up</td>
@@ -4030,7 +4049,7 @@ bridge ─wss──────────────┤                   │
 <li><strong>Isolation.</strong> An event goes only to panels of the user and household that paired that bridge, also when both households are the same person's. Snapshots and operations are broadcast per line, never to all panels. A command is accepted only when its user and household are the bridge's, checked when it is posted and again on the instance that holds the bridge. Administrators see that a bridge exists (user, household, last ping) and can revoke it, but do not see its events.</li>
 <li><strong>Status.</strong> <code>status</code> also lists every household the user has a pairing for, and whether it is connected; the wizard shows it.</li>
 <li><strong>Loss of rights.</strong> On every ping (10 s) and every panel recheck (30 s) the api asks whether the user is still an active owner of the household, or an administrator, and whether YOW is on. If not, the pairing is revoked and both sockets close. Demoting or removing a user revokes at once, for that household only; deleting the user revokes all their pairings.</li>
-<li><strong>Command list per role.</strong> Owners may not send <code>device.reveal_secret</code> or <code>artifact.*</code>, or use <code>FLASH UNKNOWN</code>. Their <code>firmware.install</code> must name a hash pinned as a patched release, and their <code>device.set_server</code> host must be that of the YOW public origin. These rules protect honest owners from mistakes: an owner with their own computer can do anything to their own scale.</li>
+<li><strong>Command list per role.</strong> Owners may not send <code>device.reveal_secret</code> or <code>artifact.*</code>, or use <code>FLASH UNKNOWN</code>. Their <code>firmware.install</code> must name the image of a shipped recipe of the model (the default is preselected in the set-up wizard), and their <code>device.set_server</code> host must be that of the YOW public origin. A recipe marked custom or candidate shows a warning. These rules protect honest owners from mistakes: an owner with their own computer can do anything to their own scale.</li>
 <li><strong>Limits:</strong></li>
 </ul>
 <div class="scroll"><table>
@@ -4167,7 +4186,7 @@ bridge ─wss──────────────┤                   │
 <p><code>windowQuota</code> counts in memory per instance. The new daily limits use <code>AddAuditEventCapped</code> instead.</p>
 <h3 id="247-firmware-store">24.7 Firmware store</h3>
 <p>See <a href="/docs/developer/yow-firmware-patching">How YOW patches firmware</a> and <a href="/docs/developer/yow-firmware-discovery">Finding what to patch</a> for how YOW itself builds and validates the images this store holds and transfers.</p>
-<p><strong>Pins.</strong> <code>pkg/yow/profile/firmware.go</code> holds, per model, YOW's stock and patched version, size, SHA-256 and the stock URL, taken from the recipes (MIT). The recipes are copied byte for byte into <code>pkg/yow/upstream/data/</code>, patch data included; the <code>yow-patch</code> worker applies it. A test keeps the pins equal to those copies (<a href="/docs/developer/yow-reuse">what DexaFix uses of YOW</a>). All pinned images are between 0.7 and 1.3 MB.</p>
+<p><strong>Pins.</strong> <code>pkg/yow/profile/firmware.go</code> holds, per model, YOW's stock and patched version, size, SHA-256 and the stock URL, taken from the recipes (MIT). Each recipe file gives exactly one patched image: a complete recipe starts from Withings' stock image, an add-on from the result of a complete recipe in the same folder (or from the stock image). The recipes live at <code>pkg/recipes/&lt;model&gt;/&lt;stock version&gt;/&lt;id&gt;.json</code> (<code>yow&lt;release&gt;.json</code> for YOW's own), copied byte for byte, patch data included; the <code>yow-patch</code> worker applies them. A reference names a recipe within its model: <code>&lt;stock version&gt;/&lt;id&gt;</code>; an empty reference is the model's default, the recipe whose output matches the pin. A test keeps the pins equal to those copies (<a href="/docs/developer/yow-reuse">what DexaFix uses of YOW</a>). All pinned images are between 0.7 and 1.3 MB.</p>
 <p><strong>Table <code>yow_firmware</code>:</strong> <code>sha256</code> (pk), <code>model</code>, <code>version</code>, <code>kind</code> (<code>stock</code>, <code>patched</code>), <code>origin</code> (<code>recipe</code>, <code>bridge</code>, <code>lookup</code>, <code>url</code>, <code>catalogue</code>, <code>patch</code>, <code>custom</code>), <code>verified</code> (<code>pinned</code>, <code>sha1</code>, <code>none</code>), <code>size</code>, <code>source_url</code>, <code>stored_at</code>, <code>stored_by</code>, <code>data</code> (<code>BLOB</code>, <code>BYTEA</code>).</p>
 <ul>
 <li><strong>In the database, not in files.</strong> The api containers are read-only and may be several; backup and <code>db copy</code> then work as usual.</li>
@@ -4175,14 +4194,14 @@ bridge ─wss──────────────┤                   │
 <li><strong>Limits.</strong> 2 MiB for an image a bridge can take, 40 MiB for one that is only stored (the largest known image, the Aura dock, is about 34 MB), 64 images and 120 MiB in all. A full store refuses; it never deletes silently.</li>
 <li><strong>Retention.</strong> Maintenance deletes images whose <code>stored_at</code> is older than the setting; 0 keeps them. Storing the same image again renews the date.</li>
 </ul>
-<p><strong>Set-up flow with the store on.</strong> (Goal 18: the store is always on and the bridge makes no image, so only the server's path remains; the steps where a bridge makes an image and the server reads it back are history.) The browser still sends <code>firmware.generate</code>. The instance that holds the bridge decides:</p>
+<p><strong>Set-up flow with the store on.</strong> (Goal 18: the store is always on and the bridge makes no image, so only the server's path remains.) Step 4 of the wizard shows a firmware recipe list, filtered by the probed model: the description, whether it is the model's default (preselected), and a &quot;not tested on hardware&quot; warning. The choice is hidden when the model has only one recipe. Anything an image from a shipped recipe classifies as <code>known_release</code>, so an owner may install it with <code>FLASH</code>, including our own recipes and non-default YOW releases. The browser sends <code>firmware.generate</code> for the chosen reference, the instance that holds the bridge decides:</p>
 <ol>
-<li><strong>The pinned patched image is stored:</strong> the api sends it with <code>artifact.begin</code>, <code>artifact.chunk</code> (32 KiB) and <code>artifact.finish</code>, then answers the panel as if <code>firmware.generate</code> had succeeded. The bridge downloads nothing from Withings.</li>
-<li><strong>It is not stored:</strong> the command goes to the bridge, which downloads and patches with its own recipe. When the result names a pinned hash, the api reads the image with <code>artifact.read</code>, checks size and hash, stores it, and only then passes the result on. The panel shows &quot;Saving a copy&quot;. If the copy fails or takes over 60 s, the result is passed on anyway.</li>
-<li>In both cases a <code>yow.firmware</code> job is queued when the pinned <strong>stock</strong> image is missing and the store has room, at most once an hour and 4 times a day for each model, counted in the database whoever asked and however earlier jobs ended.</li>
+<li><strong>The patched image of that recipe is stored:</strong> the api sends it with <code>artifact.begin</code>, <code>artifact.chunk</code> (32 KiB) and <code>artifact.finish</code>, then answers the panel as if <code>firmware.generate</code> had succeeded. The bridge downloads nothing from Withings.</li>
+<li><strong>It is not stored:</strong> the command goes to the bridge, which downloads and patches with that recipe. When the result names a pinned hash, the api reads the image with <code>artifact.read</code>, checks size and hash, stores it, and only then passes the result on. The panel shows &quot;Saving a copy&quot;. If the copy fails or takes over 60 s, the result is passed on anyway.</li>
+<li>In both cases a <code>yow.firmware</code> job is queued when the recipe's <strong>stock</strong> image is missing and the store has room, at most once an hour and 4 times a day for each model and recipe, counted in the database whoever asked and however earlier jobs ended.</li>
 </ol>
 <ul>
-<li>In both cases, when the patched image is missing and the pinned stock image is stored, the build of it is queued too (below), at most once an hour and 4 times a day for each model. This set-up does not wait: it goes to the bridge, and a later one gets the server's copy.</li>
+<li>In both cases, when the patched image is missing and the stock image is stored, the build of it is queued too (below), at most once an hour and 4 times a day for each model and recipe. This set-up does not wait: it goes to the bridge, and a later one gets the server's copy. Automatic building on stock arrival still builds only the default; other recipes are built when chosen in a set-up, or with <strong>Patch</strong> / <strong>Patch all</strong>.</li>
 <li>A patched image therefore comes from the <code>yow-patch</code> worker or from a bridge.</li>
 <li>The bridge runs one task at a time, so other browser commands are refused during a transfer, except cancel and describe. Transfer commands have their own reply address (<code>srv-…</code>), which never reaches a panel or the relay. A page that is reloaded meanwhile finds the transfer as the <code>activeOperation</code> of the snapshot, can cancel it, and gets its progress and its result: these go to every panel of the bridge's holder, not only to the one that asked.</li>
 <li>An image whose hash is not pinned is flashed as before, but not stored.</li>
@@ -4231,7 +4250,7 @@ bridge ─wss──────────────┤                   │
 <li><strong>Check</strong> (<code>inspect</code>): the report names the version, bootloader, class (<code>known_release</code>, <code>known_stock</code> or <code>custom</code>) and release status. A failed check is a failed job that names the check. The page takes the latest check of an image from the latest 200 patch jobs, so it goes when the job history does.</li>
 <li><strong>Automatic</strong> (YOW's releases only): when the <code>yow-firmware</code> worker stores a pinned stock image (no cap of its own; one job of the same thing waits at a time), and from a set-up (the caps above). No worker or a full store is logged and fails nothing.</li>
 <li>A damaged stored stock image makes the job fail and say so. It is not deleted by itself.</li>
-<li>Own images are never sent by the set-up flow.</li>
+<li><strong>Own recipes</strong> live at <code>pkg/recipes/&lt;model&gt;/&lt;stock version&gt;/&lt;id&gt;.json</code> (DexaFix-recipes, base <code>stock</code> or another complete recipe in the same folder), changed only by pull request, sealed with <code>yowfirmware seal</code>; they write inside the application only, and an image built from one may be installed from the set-up flow with <code>FLASH</code>.</li>
 </ul>
 <p><strong>What the lookup can and cannot do.</strong> It follows <code>lookupWithingsFirmware</code> (<code>YOW:server/ts/withings_protocol.ts</code>): log in at <code>scalews.withings.net</code> as the scale and read <code>syp.blc</code> (URL) and <code>syp.sha1</code> from the session reply.</p>
 <ul>

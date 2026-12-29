@@ -8,6 +8,15 @@ its own bridge always gets the image from the server; the store has no off switc
 was agreed; <a href="#yow-patching-differences">the differences</a> are listed below. How it works is in
 <a href="/docs/developer/yow-design#247-firmware-store">design section 24.7</a>, how to use it in the
 <a href="/docs/admin/yow-scales#yow-firmware-patch">admin guide</a>.</p>
+<h3 id="yow-patching-current">Current behaviour note</h3>
+<p>Since commit <code>bad7d7dd</code> (&quot;feat: choose a firmware recipe per model and stock version&quot;) a model may have
+several recipes, each starting from one stock image, and each stock version folder can hold YOW's
+<code>yow&lt;version&gt;.json</code> next to DexaFix add-on recipes. A recipe names itself <code>&lt;stock version&gt;/&lt;id&gt;</code>; an
+empty id is the model's default (the pinned release). What this page calls &quot;the recipe of a model&quot; is
+therefore that default; <strong>patch</strong> and <strong>verify</strong> act on one named recipe, and <strong>Patch all</strong> builds every
+missing output of every stored pinned stock image. The historical prose below is kept as it was agreed;
+where it says &quot;the recipe&quot; it means the default of a model, and where it describes one recipe per model
+it now means one default plus any number of alternatives.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -347,7 +356,7 @@ exists. The Compose file of this branch needs the next DexaFix release as well a
 </tr>
 <tr>
 <td><code>bridge/src/yow_bridge/firmware/recipes/*.json</code></td>
-<td><code>pkg/yow/upstream/data/</code></td>
+<td><code>pkg/recipes/&lt;model&gt;/&lt;stock version&gt;/&lt;id&gt;.json</code> (<code>yow&lt;version&gt;.json</code> for YOW's own)</td>
 <td>patching</td>
 </tr>
 </tbody>
@@ -577,8 +586,8 @@ exists. The Compose file of this branch needs the next DexaFix release as well a
 </thead>
 <tbody>
 <tr>
-<td><code>pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/*.json</code> (new)</td>
-<td>byte-for-byte copies, mirroring YOW's paths</td>
+<td><code>pkg/recipes/&lt;model&gt;/&lt;stock version&gt;/&lt;id&gt;.json</code> (moved from <code>pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/*.json</code>)</td>
+<td>byte-for-byte copies of YOW's recipes, plus DexaFix's own add-on recipes</td>
 </tr>
 <tr>
 <td><a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/upstream/upstream.go"><code>upstream.go</code></a></td>
@@ -602,6 +611,13 @@ exists. The Compose file of this branch needs the next DexaFix release as well a
 </tr>
 </tbody>
 </table></div>
+<p>Each stock version folder holds the complete recipes of one stock image: YOW's <code>yow&lt;version&gt;.json</code>
+(<code>YOW-recipe-v1</code>, copied unchanged) and any number of DexaFix complete or add-on recipes
+(<code>DexaFix-image-v1</code> / <code>DexaFix-recipe-v1</code>). A complete recipe starts from the stock image of its
+folder; an add-on (<code>&quot;base&quot;</code> set to another recipe's id of the same folder, or to <code>stock</code>) builds on
+the pinned complete recipe or on the stock image. A recipe names itself <code>&lt;stock version&gt;/&lt;id&gt;</code>; the
+default of a model is the recipe whose output is pinned in <code>pkg/yow/profile/firmware.go</code> (the empty
+id in a reference). <code>pkg/yow/recipe</code> loads the whole tree and indexes recipes by model and reference.</p>
 <p>A sync then: <code>go run ./tools/yowsync -commit &lt;sha&gt;</code> replaces the recipes; the pin test names the pins to update in <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/yow/profile/firmware.go"><code>firmware.go</code></a>; strict decoding flags new recipe fields; changes to <code>__init__.py</code> are reported for translation.</p>
 <h2 id="3-the-patcher-two-pure-packages-and-its-tool">3. The patcher (two pure packages) and its tool</h2>
 <p>The split keeps image parsing out of the api, and a test holds it.</p>
@@ -692,7 +708,7 @@ exists. The Compose file of this branch needs the next DexaFix release as well a
 </table></div>
 <p>Images are untrusted (the <code>url</code> mode stores anything from Withings' host). Every offset is bounds-checked before slicing: Python slices forgive what Go panics on. Fuzz tests cover it.</p>
 <h3 id="our-own-recipes">Our own recipes</h3>
-<p><code>pkg/yow/recipe/custom/&lt;id&gt;.json</code>, embedded, changed only by pull request:</p>
+<p><code>pkg/recipes/&lt;model&gt;/&lt;stock version&gt;/&lt;id&gt;.json</code> (own recipes; the old <code>pkg/yow/recipe/custom/&lt;id&gt;.json</code> is gone), embedded, changed only by pull request:</p>
 <pre><code class="language-json">{&quot;format&quot;: &quot;DexaFix-recipe-v1&quot;, &quot;id&quot;: &quot;wbs06-example&quot;, &quot;label&quot;: &quot;Example&quot;, &quot;description&quot;: &quot;…&quot;,
  &quot;model&quot;: &quot;WBS06&quot;, &quot;base&quot;: &quot;yow&quot;,
  &quot;writes&quot;: [{&quot;offset&quot;: 0, &quot;length&quot;: 4, &quot;hex&quot;: &quot;00000000&quot;, &quot;beforeSha256&quot;: &quot;…&quot;}],
@@ -1003,7 +1019,7 @@ exists. The Compose file of this branch needs the next DexaFix release as well a
 </tr>
 <tr>
 <td>A bad own recipe</td>
-<td>PR review only (no upload of recipes), application-only writes, administrator plus <code>FLASH UNKNOWN</code>, never sent by the set-up flow</td>
+<td>PR review only (no upload of recipes), application-only writes, administrator plus <code>FLASH UNKNOWN</code>, <code>FLASH</code> from the set-up flow</td>
 </tr>
 </tbody>
 </table></div>
