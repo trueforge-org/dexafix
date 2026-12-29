@@ -34,16 +34,27 @@ var (
 type Handlers struct {
 	client *scaleapi.Client
 	obs    *observer
+	sites  []Site
 }
 
-// NewHandlers returns the handlers that call the api through c.
-func NewHandlers(c *scaleapi.Client) *Handlers {
-	return &Handlers{client: c, obs: newObserver(c)}
+// Site is another kind of device served by the same gateway process: its named site and how its
+// run-time settings follow from the gateway config.
+type Site struct {
+	Site     gateway.Site
+	Settings func(scaleapi.GatewayConfig) gateway.SiteSettings
+}
+
+// NewHandlers returns the handlers that call the api through c, with the other sites of the process.
+func NewHandlers(c *scaleapi.Client, sites ...Site) *Handlers {
+	return &Handlers{client: c, obs: newObserver(c), sites: sites}
 }
 
 // Options are the gateway options for the scale protocol.
 func (h *Handlers) Options() gateway.Options {
 	o := gateway.Options{Match: Match, Handle: h.Handle, PlainFrame: scaleproto.PlainFrame}
+	for _, s := range h.sites {
+		o.Sites = append(o.Sites, s.Site)
+	}
 	if h.obs != nil {
 		o.UnmatchedWanted = h.obs.wanted
 		o.ObserveUnmatched = h.obs.enqueue
@@ -97,6 +108,9 @@ func (h *Handlers) Fetch(ctx context.Context) (gateway.Settings, error) {
 			return gateway.Settings{}, errors.New("the YOW certificate: " + err.Error())
 		}
 	}
+	for _, site := range h.sites {
+		s.Sites = append(s.Sites, site.Settings(cfg))
+	}
 	h.obs.configure(cfg)
 	return s, nil
 }
@@ -113,12 +127,14 @@ type Service struct {
 type StartOptions struct {
 	Listen, TLSListen string
 	Version           string
+	// Sites are served beside the scales, each on its own host name.
+	Sites []Site
 }
 
 // Start runs a gateway for the scale protocol against the api that c reaches: it listens, pulls the
 // settings (every ConfigEvery) and reports its heartbeat (every HeartbeatEvery). Stop it with Close.
 func Start(ctx context.Context, c *scaleapi.Client, o StartOptions) (*Service, error) {
-	h := NewHandlers(c)
+	h := NewHandlers(c, o.Sites...)
 	g := gateway.New(h.Options())
 	ctx, cancel := context.WithCancel(ctx)
 	s := &Service{G: g, cancel: cancel, errs: make(chan error, 2)}

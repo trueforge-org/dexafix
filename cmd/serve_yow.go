@@ -16,6 +16,8 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/app"
 	scaleapi "github.com/trueforge-org/dexafix/pkg/withings/api"
 	scalegateway "github.com/trueforge-org/dexafix/pkg/withings/gateway"
+	matapi "github.com/trueforge-org/dexafix/pkg/withings/wsm02/api"
+	matgateway "github.com/trueforge-org/dexafix/pkg/withings/wsm02/gateway"
 )
 
 // `serve yow` is the YOW gateway: the one process that faces the scales (plain HTTP on the LAN, and
@@ -76,9 +78,14 @@ them every 30 seconds and applies them without a restart. Until it has them it a
 			log.Warn().Str("backend", backend).Msg("the backend is reached over plain HTTP at an address that is not private: " +
 				"use a private network or mutual TLS (dexafix secrets mtls --link yow)")
 		}
+		mats, err := matapi.New(backend, hc, secrets[0])
+		if err != nil {
+			return err
+		}
 		ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		svc, err := scalegateway.Start(ctx, client, scalegateway.StartOptions{Listen: listen, TLSListen: tlsListen, Version: Version})
+		svc, err := scalegateway.Start(ctx, client, scalegateway.StartOptions{Listen: listen, TLSListen: tlsListen, Version: Version,
+			Sites: []scalegateway.Site{matgateway.Mount(mats)}})
 		if err != nil {
 			return err
 		}

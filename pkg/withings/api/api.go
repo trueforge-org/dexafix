@@ -11,7 +11,8 @@
 //	POST /internal/v1/yow/unsupported-calls UnsupportedCallsReport -> {"ok":true}
 //
 // A reply other than HTTP 200 is a failure of the link or of the api, never a scale answer: the
-// gateway answers the scale 503 then. The package imports the standard library and pkg/shared only.
+// gateway answers the scale 503 then. The package imports the standard library, pkg/shared and matapi (the
+// sleep mats' part of the gateway config) only.
 package scaleapi
 
 import (
@@ -29,6 +30,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/must"
 	"github.com/trueforge-org/dexafix/pkg/shared/yowapi"
+	matapi "github.com/trueforge-org/dexafix/pkg/withings/wsm02/api"
 )
 
 // The endpoints of the gateway's door, on the api's internal listener.
@@ -91,6 +93,8 @@ type GatewayConfig struct {
 	// additionally accepts calls without a valid active session.
 	ObserveUnsupported bool `json:"observe_unsupported,omitempty"`
 	IncludeUnverified  bool `json:"include_unverified,omitempty"`
+	// WSM02 are the settings of the Withings Sleep mats' site. Absent: off.
+	WSM02 matapi.Config `json:"wsm02,omitzero"`
 }
 
 // UnsupportedCall is one observed request to a scale path/action this server does not implement.

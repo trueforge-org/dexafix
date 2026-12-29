@@ -11,6 +11,8 @@ import (
 	scaleapi "github.com/trueforge-org/dexafix/pkg/withings/api"
 	scalegateway "github.com/trueforge-org/dexafix/pkg/withings/gateway"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
+	matapi "github.com/trueforge-org/dexafix/pkg/withings/wsm02/api"
+	matgateway "github.com/trueforge-org/dexafix/pkg/withings/wsm02/gateway"
 )
 
 // StartYow runs the YOW gateway in this process (design section 16.3, mount file). The gateway calls
@@ -22,7 +24,8 @@ func (s *Server) StartYow(ctx context.Context, listen, tlsListen, version string
 	s.Backend.SetYowSecrets(secret)
 	h := s.Backend.InternalHandler()
 	return scalegateway.Start(ctx, scaleapi.InProcess(h, secret),
-		scalegateway.StartOptions{Listen: listen, TLSListen: tlsListen, Version: version})
+		scalegateway.StartOptions{Listen: listen, TLSListen: tlsListen, Version: version,
+			Sites: []scalegateway.Site{matgateway.Mount(matapi.InProcess(h, secret))}})
 }
 
 // yowBackendOptions gives the backend the YOW tables when the store keeps them (a store opened with
