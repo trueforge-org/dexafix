@@ -1529,6 +1529,7 @@ YOW schema, in `pkg/withings/store/migrations/*/00001_init.sql`:
 | Pair a bridge for a household | step-up | step-up, own household | no | no |
 | Flash, set server, enrol | step-up | step-up | no | no |
 | Flash an unknown image, upload an image, reveal the secret | step-up | **no** | no | no |
+| Flash a shipped recipe's image | step-up | step-up | no | no |
 | Remove a scale | step-up | step-up | no | no |
 | Recapture | yes | yes, limited | no | no |
 | Bind an unbound scale, list and revoke any bridge | yes | no | no | no |

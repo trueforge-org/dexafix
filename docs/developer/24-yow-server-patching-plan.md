@@ -412,7 +412,7 @@ Then `go generate ./pkg/frontend` and `markdownlint`.
 | A patcher bug bricks a scale | the api stores only the expected hash; CI compares with YOW |
 | A malformed image crashes a parser | parsing only in the worker; bounds checks and fuzzing |
 | A compromised patch worker | no egress, no database; sees only public firmware; its output is checked by hash |
-| A bad own recipe | PR review only (no upload of recipes), application-only writes, administrator plus `FLASH UNKNOWN`, never sent by the set-up flow |
+| A bad own recipe | PR review only (no upload of recipes), application-only writes, administrator plus `FLASH UNKNOWN`, `FLASH` from the set-up flow |
 
 ## 11. Order of work: draft PR first, then append to it
 
