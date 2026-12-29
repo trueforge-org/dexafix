@@ -18,7 +18,7 @@ Checked against `main` at `be034f6` and, as text only, against
 | 4 | gateway | named sites, caps and rates done; WSM02 handlers open |
 | 4b | certificate, Compose | done; Docker check owed |
 | 5 | firmware recipe | being built |
-| 6 | bridge sleep adapter | being built |
+| 6 | bridge sleep adapter | Bluetooth core done (simulated mat only); bridge commands open |
 | 7 | pages and wizard | open |
 | W0 | captures and acceptance on a real mat | open, needs a mat |
 | 8 | dashboard and device management | open |
