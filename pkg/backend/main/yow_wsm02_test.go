@@ -2,17 +2,21 @@ package mainbackend
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
+	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/yowapi"
+	"github.com/trueforge-org/dexafix/pkg/store"
 	"github.com/trueforge-org/dexafix/pkg/store/sqlstore"
 	scaleapi "github.com/trueforge-org/dexafix/pkg/withings/api"
 	scale "github.com/trueforge-org/dexafix/pkg/withings/backend"
 	scalegateway "github.com/trueforge-org/dexafix/pkg/withings/gateway"
+	"github.com/trueforge-org/dexafix/pkg/withings/scalesim"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 	matapi "github.com/trueforge-org/dexafix/pkg/withings/wsm02/api"
 	matbackend "github.com/trueforge-org/dexafix/pkg/withings/wsm02/backend"
@@ -258,4 +262,209 @@ func TestWSM02SessionRequiresActiveMatAndIssuingAddress(t *testing.T) {
 	req.Kind, req.Route = p.KindSessionDelete, p.PathSession
 	check(p.OKReply())
 	check(p.LoginAgainReply())
+}
+
+func issueMatSession(t *testing.T, b *Backend, id int64, sid string) time.Time {
+	t.Helper()
+	now := time.Now().UTC()
+	if err := b.yow.mats.CreateSession(t.Context(), matstore.Session{
+		TokenHash: hashToken(sid), DeviceID: id, AddrKey: "192.0.2.1", ExpiresAt: now.Add(time.Hour),
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+	return now
+}
+
+func TestWSM02RemovingAHouseholdMemberClosesTheSleeperAndEndsItsSessions(t *testing.T) {
+	b, _, u, id := testMat(t)
+	ctx := t.Context()
+	now := issueMatSession(t, b, id, "member-session")
+	if err := b.devices.RemoveMember(ctx, id, u.ID); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := b.yow.mats.Sleepers(ctx, id)
+	if err != nil || len(rows) != 1 || rows[0].ValidUntil.IsZero() {
+		t.Fatalf("sleeper after leaving: %+v %v", rows, err)
+	}
+	if _, err := b.yow.mats.Session(ctx, hashToken("member-session"), now); !errors.Is(err, matstore.ErrNotFound) {
+		t.Fatalf("session after leaving: %v", err)
+	}
+}
+
+func TestWSM02DeletingAnAccountRemovesTheirSleepersAndMatSessions(t *testing.T) {
+	r := newAdminRig(t)
+	ctx := t.Context()
+	now := time.Now().UTC()
+	dev, err := r.st.CreateSharedDevice(ctx, models.SharedDevice{Kind: matbackend.DeviceKind, Label: "Bed", Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := r.st.CreateHousehold(ctx, models.Household{Name: "Home", CreatedBy: r.admin.ID}, r.admin.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.st.BindSharedDevice(ctx, dev.ID, h.ID); err != nil {
+		t.Fatal(err)
+	}
+	u := r.user("sleeper", false)
+	if err := r.st.InviteHouseholdMember(ctx, r.admin.ID, models.HouseholdMember{HouseholdID: h.ID, UserID: u.ID, State: models.HouseholdMemberActive}); err != nil {
+		t.Fatal(err)
+	}
+	at := now.Add(-time.Hour)
+	if err := r.mats.AddDevice(ctx, matstore.Device{DeviceID: dev.ID, MAC: matMAC, Secret: matSecret}, at); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.mats.SetSleeper(ctx, dev.ID, u.ID, at); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.mats.CreateSession(ctx, matstore.Session{
+		TokenHash: hashToken("account-session"), DeviceID: dev.ID, AddrKey: "192.0.2.1", ExpiresAt: now.Add(time.Hour),
+	}, now); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := r.api.AdminDeleteUser(r.ctx(), u.ID); err != nil {
+		t.Fatalf("deleting the account: %+v %v", res, err)
+	}
+	if rows, err := r.mats.Sleepers(ctx, dev.ID); err != nil || len(rows) != 0 {
+		t.Fatalf("sleeper rows after deletion: %+v %v", rows, err)
+	}
+	if _, err := r.mats.Session(ctx, hashToken("account-session"), now); !errors.Is(err, matstore.ErrNotFound) {
+		t.Fatalf("session after deletion: %v", err)
+	}
+}
+
+func TestWSM02MaintenancePurgesExpiredCodesAndSessions(t *testing.T) {
+	b, _, _, id := testMat(t)
+	ctx := t.Context()
+	now := time.Now().UTC()
+	m := b.yow.mats
+	cIssued := now.Add(-2 * matstore.CodeTTL)
+	if err := m.IssueCode(ctx, "192.0.2.9", "old-code", cIssued); err != nil {
+		t.Fatal(err)
+	}
+	sIssued := now.Add(-3 * time.Hour)
+	if err := m.CreateSession(ctx, matstore.Session{
+		TokenHash: hashToken("old-session"), DeviceID: id, AddrKey: "192.0.2.9", ExpiresAt: now.Add(-time.Hour),
+	}, sIssued); err != nil {
+		t.Fatal(err)
+	}
+	if codes, err := m.LiveCodes(ctx, cIssued.Add(time.Second)); err != nil || len(codes) != 1 {
+		t.Fatalf("before purge, codes: %+v %v", codes, err)
+	}
+	if _, err := m.Session(ctx, hashToken("old-session"), sIssued.Add(time.Minute)); err != nil {
+		t.Fatalf("before purge, session: %v", err)
+	}
+	b.purgeYow(ctx, now)
+	if codes, err := m.LiveCodes(ctx, cIssued.Add(time.Second)); err != nil || len(codes) != 0 {
+		t.Fatalf("after purge, codes: %+v %v", codes, err)
+	}
+	if err := m.ConsumeCode(ctx, "old-code", cIssued.Add(time.Second)); !errors.Is(err, matstore.ErrNotFound) {
+		t.Fatalf("after purge, code consume: %v", err)
+	}
+	if _, err := m.Session(ctx, hashToken("old-session"), sIssued.Add(time.Minute)); !errors.Is(err, matstore.ErrNotFound) {
+		t.Fatalf("after purge, session: %v", err)
+	}
+}
+
+func TestWSM02DisablingAMatEndsItsSessions(t *testing.T) {
+	b, _, _, id := testMat(t)
+	ctx := t.Context()
+	now := issueMatSession(t, b, id, "disabled-session")
+	req := httptest.NewRequest("POST", "/", nil)
+	refused, err := b.yowSaveScale(req, id, apiclient.YOWScaleForm{Label: "Bed", TimeZone: "UTC", Enabled: false})
+	if err != nil || refused != "" {
+		t.Fatalf("disable: %q %v", refused, err)
+	}
+	if _, err := b.yow.mats.Session(ctx, hashToken("disabled-session"), now); !errors.Is(err, matstore.ErrNotFound) {
+		t.Fatalf("session after disabling: %v", err)
+	}
+}
+
+func TestWSM02DeletingAMatEndsItsSessionsAndCascadesItsRows(t *testing.T) {
+	b, _, _, id := testMat(t)
+	ctx := t.Context()
+	now := issueMatSession(t, b, id, "deleted-session")
+	dev, err := b.removeScale(ctx, id)
+	if err != nil || dev.ID != id {
+		t.Fatalf("remove: %+v %v", dev, err)
+	}
+	if _, err := b.yow.mats.Session(ctx, hashToken("deleted-session"), now); !errors.Is(err, matstore.ErrNotFound) {
+		t.Fatalf("session after deleting: %v", err)
+	}
+	if _, err := b.yow.mats.DeviceByID(ctx, id); !errors.Is(err, matstore.ErrNotFound) {
+		t.Fatalf("mat row after deleting: %v", err)
+	}
+	if _, err := b.store.GetSharedDevice(ctx, id); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("shared device after deleting: %v", err)
+	}
+}
+
+func TestWSM02StoreIsWiredInTheSharedTestRigs(t *testing.T) {
+	for name, makeRig := range map[string]func(*testing.T) *Backend{
+		"yow_rig":   func(t *testing.T) *Backend { return newYowRig(t, scalesim.WBS13).b },
+		"yow_env":   func(t *testing.T) *Backend { return newYowEnv(t).b },
+		"admin_rig": func(t *testing.T) *Backend { return newAdminRig(t).b },
+		"bridge":    func(t *testing.T) *Backend { return newBridgeRig(t).b },
+	} {
+		t.Run(name, func(t *testing.T) {
+			b := makeRig(t)
+			if b.yow == nil || b.yow.mats == nil {
+				t.Fatal("Sleep mat feature is not wired")
+			}
+			if _, err := b.yow.mats.ListDevices(t.Context()); err != nil {
+				t.Fatalf("Sleep mat tables are not registered: %v", err)
+			}
+		})
+	}
+}
+
+func matDeviceOn(r *adminRig, t *testing.T) models.SharedDevice {
+	t.Helper()
+	ctx := t.Context()
+	dev, err := r.st.CreateSharedDevice(ctx, models.SharedDevice{Kind: matbackend.DeviceKind, Label: "Bed", Enabled: true})
+	if err == nil {
+		err = r.mats.AddDevice(ctx, matstore.Device{DeviceID: dev.ID, MAC: matMAC, Secret: matSecret}, time.Now().UTC())
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dev
+}
+
+func TestWSM02BootErrorsAreReportedWhenMatFeatureOrTablesAreMissing(t *testing.T) {
+	t.Run("checking the mat fails", func(t *testing.T) {
+		r := newAdminRig(t)
+		dev := matDeviceOn(r, t)
+		r.faults.set("GetSharedDevice", 1)
+		refused, err := r.b.yowSaveScale(httptest.NewRequest("POST", "/", nil), dev.ID, apiclient.YOWScaleForm{Label: "Bed", TimeZone: "UTC"})
+		if err == nil || refused != "" {
+			t.Fatalf("disable with a failing device lookup: %q %v", refused, err)
+		}
+	})
+	t.Run("ending sessions fails while disabling", func(t *testing.T) {
+		r := newAdminRig(t)
+		dev := matDeviceOn(r, t)
+		breakTable(t, r.st, "wsm02_sessions")
+		if _, err := r.b.yowSaveScale(httptest.NewRequest("POST", "/", nil), dev.ID, apiclient.YOWScaleForm{Label: "Bed", TimeZone: "UTC"}); err == nil {
+			t.Fatal("disable with no sessions table succeeded")
+		}
+	})
+	t.Run("ending sessions fails while removing", func(t *testing.T) {
+		r := newAdminRig(t)
+		dev := matDeviceOn(r, t)
+		breakTable(t, r.st, "wsm02_sessions")
+		if _, err := r.b.removeScale(t.Context(), dev.ID); err == nil {
+			t.Fatal("remove with no sessions table succeeded")
+		}
+	})
+	t.Run("without the mat feature", func(t *testing.T) {
+		b, _, _, id := testMat(t)
+		b.yow.mats = nil
+		if mat, err := b.isWSM02(t.Context(), id); err != nil || mat {
+			t.Fatalf("without mats: %v %v", mat, err)
+		}
+		if _, err := b.removeScale(t.Context(), id); err != nil {
+			t.Fatal(err)
+		}
+	})
 }

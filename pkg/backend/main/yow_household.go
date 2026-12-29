@@ -16,6 +16,7 @@ import (
 	scalebackend "github.com/trueforge-org/dexafix/pkg/withings/backend"
 	devicemodel "github.com/trueforge-org/dexafix/pkg/withings/model"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
+	matbackend "github.com/trueforge-org/dexafix/pkg/withings/wsm02/backend"
 	bridgebackend "github.com/trueforge-org/dexafix/pkg/yow/bridge/backend"
 	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
 )
@@ -315,6 +316,13 @@ func (s *Backend) yowSaveScale(r *http.Request, id int64, in apiclient.YOWScaleF
 		return "", err
 	}
 	if !in.Enabled { // a scale that is switched off keeps no session
+		if mat, err := s.isWSM02(ctx, id); err != nil {
+			return "", err
+		} else if mat {
+			if err := s.deleteWSM02Sessions(ctx, id); err != nil {
+				return "", err
+			}
+		}
 		if err := s.yow.stores.DeleteDeviceSessions(ctx, id); err != nil {
 			return "", err
 		}
@@ -338,6 +346,11 @@ func (s *Backend) removeScale(ctx context.Context, id int64) (models.SharedDevic
 	}
 	// The YOW rows first (they refer to the device), then the device.
 	if s.yow != nil {
+		if dev.Kind == matbackend.DeviceKind {
+			if err := s.deleteWSM02Sessions(ctx, id); err != nil {
+				return dev, err
+			}
+		}
 		if err := s.yow.stores.DeleteScale(ctx, id); err != nil && !errors.Is(err, yowstore.ErrNotFound) {
 			return dev, err
 		}

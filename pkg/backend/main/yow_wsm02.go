@@ -117,6 +117,14 @@ func (s *Backend) closeWSM02Sleeper(ctx context.Context, id, user int64) error {
 	return m.DeleteDeviceSessions(ctx, id)
 }
 
+// deleteWSM02Sessions drops the sessions of a mat when it is switched off or removed.
+func (s *Backend) deleteWSM02Sessions(ctx context.Context, id int64) error {
+	if m := s.yow.mats; m != nil {
+		return m.DeleteDeviceSessions(ctx, id)
+	}
+	return nil
+}
+
 func (s *Backend) removeWSM02User(ctx context.Context, user int64) {
 	m := s.yow.mats
 	if m == nil {

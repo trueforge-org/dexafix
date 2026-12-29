@@ -27,6 +27,7 @@ import (
 	scalegateway "github.com/trueforge-org/dexafix/pkg/withings/gateway"
 	"github.com/trueforge-org/dexafix/pkg/withings/scalesim"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
+	matstore "github.com/trueforge-org/dexafix/pkg/withings/wsm02/store"
 	bridgebackend "github.com/trueforge-org/dexafix/pkg/yow/bridge/backend"
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
 	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/bridgesim"
@@ -64,6 +65,7 @@ type bridgeRig struct {
 	t     *testing.T
 	st    *sqlstore.Store
 	reg   *yowstore.SQL
+	mats  *matstore.SQL
 	admin models.User
 	bridgeNode
 }
@@ -71,12 +73,12 @@ type bridgeRig struct {
 func newBridgeRig(t *testing.T) *bridgeRig {
 	t.Helper()
 	ctx := context.Background()
-	st, err := sqlstore.Open(ctx, sqlstore.DriverSQLite, "file:"+strings.ReplaceAll(t.Name(), "/", "_")+"?mode=memory&cache=shared&_pragma=foreign_keys(1)", yowstore.Options()...)
+	st, err := sqlstore.Open(ctx, sqlstore.DriverSQLite, "file:"+strings.ReplaceAll(t.Name(), "/", "_")+"?mode=memory&cache=shared&_pragma=foreign_keys(1)", append(yowstore.Options(), matstore.Options()...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	r := &bridgeRig{t: t, st: st, reg: yowstore.NewSQL(st.DB(), st.Sealer())}
+	r := &bridgeRig{t: t, st: st, reg: yowstore.NewSQL(st.DB(), st.Sealer()), mats: matstore.NewSQL(st.DB(), st.Sealer())}
 	if r.admin, err = st.CreateUser(ctx, "root"); err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +106,7 @@ func (r *bridgeRig) node() (n bridgeNode) {
 	t.Helper()
 	ctx := context.Background()
 	var err error
-	n.b, err = NewBackend(r.st, testBody(r.st), WithYOW(r.reg, r.reg))
+	n.b, err = NewBackend(r.st, testBody(r.st), WithYOW(r.reg, r.reg), WithWSM02(r.mats, r.mats))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1032,7 +1034,7 @@ func TestInvitationsOfAUserAreCountedAndTheRightToABridgeIsChecked(t *testing.T)
 	ctx := context.Background()
 	f := &adminFaults{calls: map[string]int{}, from: map[string]int{}}
 	faulty := bridgeFaults{r.reg, r.st, f}
-	b, err := NewBackend(faulty, testBody(r.st), WithYOW(faulty, r.reg))
+	b, err := NewBackend(faulty, testBody(r.st), WithYOW(faulty, r.reg), WithWSM02(r.mats, r.mats))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1139,7 +1141,7 @@ func TestTheBridgeMountAnswersCleanlyWhenTheTablesFail(t *testing.T) {
 	r := newBridgeRig(t)
 	f := &adminFaults{calls: map[string]int{}, from: map[string]int{}}
 	faulty := bridgeFaults{r.reg, r.st, f}
-	b, err := NewBackend(faulty, testBody(r.st), WithYOW(faulty, r.reg))
+	b, err := NewBackend(faulty, testBody(r.st), WithYOW(faulty, r.reg), WithWSM02(r.mats, r.mats))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -10,11 +10,13 @@ import (
 	"testing"
 
 	"github.com/trueforge-org/dexafix/pkg/store/sqlstore"
+	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
+	matstore "github.com/trueforge-org/dexafix/pkg/withings/wsm02/store"
 )
 
 func newApp(t *testing.T) (*Server, *httptest.Server) {
 	t.Helper()
-	st, err := sqlstore.Open(context.Background(), sqlstore.DriverSQLite, "file:"+t.Name()+"?mode=memory&cache=shared&_pragma=foreign_keys(1)")
+	st, err := sqlstore.Open(context.Background(), sqlstore.DriverSQLite, "file:"+t.Name()+"?mode=memory&cache=shared&_pragma=foreign_keys(1)", append(yowstore.Options(), matstore.Options()...)...)
 	if err != nil {
 		t.Fatal(err)
 	}

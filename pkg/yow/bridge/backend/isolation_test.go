@@ -18,6 +18,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/store/sqlstore"
 	"github.com/trueforge-org/dexafix/pkg/withings/scalesim"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
+	matstore "github.com/trueforge-org/dexafix/pkg/withings/wsm02/store"
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
 	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/bridgesim"
 )
@@ -63,7 +64,7 @@ func (h *halls) set(user int64, gone, broke bool) {
 
 func newHalls(t *testing.T, instances int, tm Timings) *halls {
 	t.Helper()
-	st, err := sqlstore.Open(context.Background(), sqlstore.DriverSQLite, "file:halls"+strconv.Itoa(int(databases.Add(1)))+"?mode=memory&cache=shared", yowstore.Options()...)
+	st, err := sqlstore.Open(context.Background(), sqlstore.DriverSQLite, "file:halls"+strconv.Itoa(int(databases.Add(1)))+"?mode=memory&cache=shared", append(yowstore.Options(), matstore.Options()...)...)
 	if err != nil {
 		t.Fatal(err)
 	}

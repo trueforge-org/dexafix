@@ -34,6 +34,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/workers/builtin"
 
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
+	matstore "github.com/trueforge-org/dexafix/pkg/withings/wsm02/store"
 )
 
 // yowCert makes a self-signed certificate: kind is "p256", "p384" or "rsa"; names are its DNS names.
@@ -197,16 +198,17 @@ type yowEnv struct {
 // newYowEnv is a backend with the YOW tables over a store and registry that a test can make fail.
 func newYowEnv(t *testing.T) *yowEnv {
 	t.Helper()
-	st, err := sqlstore.Open(context.Background(), sqlstore.DriverSQLite, "file:"+t.Name()+"?mode=memory&cache=shared&_pragma=foreign_keys(1)", yowstore.Options()...)
+	st, err := sqlstore.Open(context.Background(), sqlstore.DriverSQLite, "file:"+t.Name()+"?mode=memory&cache=shared&_pragma=foreign_keys(1)", append(yowstore.Options(), matstore.Options()...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
 	e := &yowEnv{st: st, reg: yowstore.NewSQL(st.DB(), st.Sealer())}
+	mats := matstore.NewSQL(st.DB(), st.Sealer())
 	e.f = &yowFaults{flakyStore: &flakyStore{Store: st}}
 	e.fr = &faultReg{Registry: e.reg, fail: map[string]bool{}}
 	e.fs = &faultState{State: e.reg}
-	e.b, err = NewBackend(e.f, testBody(st), WithYOW(e.fr, e.fs))
+	e.b, err = NewBackend(e.f, testBody(st), WithYOW(e.fr, e.fs), WithWSM02(mats, mats))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -678,7 +680,9 @@ func TestAScaleKeepsWorkingWithTheBindAddressOnAndWithTheStateInValkey(t *testin
 	t.Cleanup(vs.Close)
 	inValkey := func(b *Backend) {
 		st := b.store.(*sqlstore.Store)
+		mats := matstore.NewSQL(st.DB(), st.Sealer())
 		WithYOW(yowstore.NewSQL(st.DB(), st.Sealer()), yowstore.NewValkey(vs.Raw()))(b)
+		WithWSM02(mats, matstore.NewValkey(vs.Raw()))(b)
 	}
 	r := newYowRig(t, scalesim.WBS13, inValkey)
 	alex := r.member("alex", 17, "ALX")
@@ -701,7 +705,7 @@ func TestAScaleKeepsWorkingWithTheBindAddressOnAndWithTheStateInValkey(t *testin
 
 func TestTheAdminPageSavesTheYowSettingsThroughTheFrontendAndRefusesWithoutTheTables(t *testing.T) {
 	skipInSplit(t)
-	st, err := sqlstore.Open(context.Background(), sqlstore.DriverSQLite, "file:"+t.Name()+"?mode=memory&cache=shared&_pragma=foreign_keys(1)", yowstore.Options()...)
+	st, err := sqlstore.Open(context.Background(), sqlstore.DriverSQLite, "file:"+t.Name()+"?mode=memory&cache=shared&_pragma=foreign_keys(1)", append(yowstore.Options(), matstore.Options()...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -710,7 +714,8 @@ func TestTheAdminPageSavesTheYowSettingsThroughTheFrontendAndRefusesWithoutTheTa
 		t.Fatal(err)
 	}
 	reg := yowstore.NewSQL(st.DB(), st.Sealer())
-	srv, err := newStack(st, builtin.Options{}, WithYOW(reg, reg))
+	mats := matstore.NewSQL(st.DB(), st.Sealer())
+	srv, err := newStack(st, builtin.Options{}, WithYOW(reg, reg), WithWSM02(mats, mats))
 	if err != nil {
 		t.Fatal(err)
 	}
