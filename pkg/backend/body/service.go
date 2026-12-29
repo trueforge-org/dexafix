@@ -154,6 +154,7 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET "+p+"/devices/{device}/sleep/clips/unassigned", sleep(sleepNoTarget, s.listUnassignedSleepClips))
 	mux.HandleFunc("DELETE "+p+"/devices/{device}/sleep/clips/unassigned", sleep(sleepNoTarget, s.deleteUnassignedSleepClips))
 	mux.HandleFunc("POST "+p+"/devices/{device}/sleep/clips/unassigned/claim", sleep(sleepRequiredTarget, s.claimSleepClips))
+	mux.HandleFunc("DELETE "+p+"/devices/{device}/sleep/clips/{clip}", sleep(sleepNoTarget, s.deleteSleepClipRef))
 	mux.HandleFunc("POST "+p+"/sleep/purge", global(s.purgeUnassignedSleep))
 	mux.HandleFunc("POST "+p+"/sleep/clips/purge", global(s.purgeSleepClips))
 	return mux

@@ -283,6 +283,7 @@ func (s *Service) login(ctx context.Context, r matapi.Request, addr string, now 
 	if err != nil {
 		return refused(503)
 	}
+	s.queueClipCommand(ctx, mat, fw, sleepers, now)
 	resp := ok(body)
 	resp.Headers = s.liveHeaders(ctx, mat, r.TLS)
 	return s.withControls(ctx, mat, r.TLS, resp)

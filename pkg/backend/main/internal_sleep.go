@@ -1,6 +1,7 @@
 package mainbackend
 
 import (
+	"bytes"
 	"net/http"
 	"strconv"
 	"time"
@@ -18,6 +19,8 @@ func (s *Backend) internalSleepRoutes(mux *http.ServeMux) {
 	p := apiclient.Prefix + "/users/{id}/sleep"
 	mux.HandleFunc("GET "+p, s.internalUser(s.internalSleepOverview))
 	mux.HandleFunc("GET "+p+"/nights/{at}", s.internalUser(s.internalSleepNight))
+	mux.HandleFunc("GET "+p+"/clips", s.internalUser(s.internalSleepClips))
+	mux.HandleFunc("GET "+p+"/clips/{item}", s.internalUser(s.internalSleepClipAudio))
 
 	h := apiclient.Prefix + "/users/{id}/households/{hid}/sleep"
 	mux.HandleFunc("GET "+h, s.internalUser(s.internalHouseholdSleep))
@@ -68,6 +71,39 @@ func (s *Backend) internalSleepNight(w http.ResponseWriter, r *http.Request, u m
 		return
 	}
 	internalJSON(w, http.StatusOK, d)
+}
+
+// internalSleepClips lists the signed-in person's own snoring clips in a window, without audio.
+func (s *Backend) internalSleepClips(w http.ResponseWriter, r *http.Request, u models.User) {
+	from, to, err := sleepQueryRange(r)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	clips, err := s.body.SleepClips(r.Context(), u, from, to)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	internalJSON(w, http.StatusOK, struct {
+		Items []models.SleepClip `json:"items"`
+	}{Items: orEmpty(clips)})
+}
+
+// internalSleepClipAudio serves the playback WAV of one of the signed-in person's clips. Another
+// person's clip is not found. Range requests are answered by http.ServeContent (206 and 416).
+func (s *Backend) internalSleepClipAudio(w http.ResponseWriter, r *http.Request, u models.User) {
+	id, ok := pathID(w, r, "item")
+	if !ok {
+		return
+	}
+	audio, err := s.body.SleepClipData(r.Context(), u, id)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	w.Header().Set("Content-Type", "audio/wav")
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(audio))
 }
 
 // ---- owners and administrators ----

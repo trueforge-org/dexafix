@@ -344,6 +344,38 @@ func (s *BodyStore) DeleteSleepClip(ctx context.Context, userID, id int64) error
 	})
 }
 
+// DeleteSleepClipRef deletes the clip of a device by its clip id (see store.BodyStore).
+func (s *BodyStore) DeleteSleepClipRef(ctx context.Context, deviceRef, clipID string) error {
+	if deviceRef == "" || clipID == "" || len(clipID) > models.MaxSleepClipID {
+		return fmt.Errorf("%w: a device and a clip id are required", store.ErrInvalid)
+	}
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := s.lockSleep(ctx, tx); err != nil {
+			return err
+		}
+		var row sleepClipRow
+		err := tx.NewSelect().Model(&row).Column("id", "user_id").
+			Where("device_ref = ?", deviceRef).Where("clip_id = ?", clipID).Scan(ctx)
+		if errors.Is(err, sql.ErrNoRows) {
+			return store.ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		res, err := tx.NewDelete().Model((*sleepClipRow)(nil)).Where("id = ?", row.ID).Exec(ctx)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return store.ErrNotFound
+		}
+		if row.UserID > 0 {
+			return bumpBodyVersion(ctx, tx, row.UserID)
+		}
+		return nil
+	})
+}
+
 // PurgeSleepClips deletes clips received before cutoff in batches (see store.BodyStore).
 func (s *BodyStore) PurgeSleepClips(ctx context.Context, cutoff time.Time) (int, error) {
 	cutoff = cutoff.UTC()

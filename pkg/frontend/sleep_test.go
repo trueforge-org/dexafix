@@ -159,3 +159,94 @@ func TestTheSleepDevicePagesManageMatsSleepersAndUnassignedNights(t *testing.T) 
 	res = fs.get("/u/1/households/7?sleep_from=2026-01-01&sleep_to=2026-03-01")
 	contains(t, res.body, "The range can cover at most 31 days.")
 }
+
+func TestTheSleepPagesPlayTheSnoringClips(t *testing.T) {
+	fs := newFaultStack(t)
+	fs.fail(answering(200, `{"days":30,"state":"asleep","state_since":"2026-03-01T22:00:00Z","nights":[]}`), "GET", "/users/1/sleep")
+	fs.fail(answering(200, `{"items":[{"id":4,"clip_id":"c","start":"2026-03-01T23:00:00Z","duration_ms":4000,"size":65580,"aborted":true},`+
+		`{"id":5,"clip_id":"d","start":"2026-03-01T23:30:00Z","duration_ms":500,"size":44}]}`), "GET", "/users/1/sleep/clips")
+	res := fs.get("/u/1/sleep")
+	contains(t, res.body, "Snoring clips", `<audio controls preload="none" src="/u/1/sleep/clips/4"></audio>`,
+		`href="/u/1/sleep/clips/4?download=1"`, "64.0 KiB", "4.0 s", "500 ms", "44 B", "cut short", "Asleep")
+	if csp := res.header.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'self'") {
+		t.Errorf("policy: %q", csp)
+	}
+
+	fs.fail(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "audio/wav")
+		w.Header().Set("Accept-Ranges", "bytes")
+		if r.Header.Get("Range") == "bytes=0-3" {
+			w.Header().Set("Content-Range", "bytes 0-3/8")
+			w.WriteHeader(http.StatusPartialContent)
+			w.Write([]byte("RIFF"))
+			return
+		}
+		w.Write([]byte("RIFFdata"))
+	}, "GET", "/users/1/sleep/clips/4")
+	res = fs.get("/u/1/sleep/clips/4")
+	if res.code != 200 || res.body != "RIFFdata" || res.header.Get("Content-Type") != "audio/wav" ||
+		res.header.Get("Cache-Control") != "no-store" || res.header.Get("Content-Disposition") != "" {
+		t.Errorf("audio: %d %v", res.code, res.header)
+	}
+	res = fs.get("/u/1/sleep/clips/4?download=1")
+	if res.header.Get("Content-Disposition") != "attachment; filename=sleep-clip-4.wav" {
+		t.Errorf("download: %v", res.header)
+	}
+	req, _ := http.NewRequest("GET", fs.web.URL+"/u/1/sleep/clips/4", nil)
+	req.Header.Set("Range", "bytes=0-3")
+	res = fs.do(req)
+	if res.code != http.StatusPartialContent || res.body != "RIFF" || res.header.Get("Content-Range") != "bytes 0-3/8" {
+		t.Errorf("range: %d %v", res.code, res.header)
+	}
+
+	for name, tc := range map[string]struct {
+		backend faultFn
+		want    int
+	}{
+		"not mine":     {answering(404, `{"code":"not_found","message":"not found"}`), 404},
+		"signed out":   {answering(401, `{"code":"unauthorized","message":"sign in first"}`), 401},
+		"unreadable":   {answering(403, `not json`), 403},
+		"backend down": {serverError, 503},
+		"cut off":      {cutOff, 503},
+		"no type": {func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte("RIFFdata"))
+		}, 200},
+		"short body": {func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "audio/wav")
+			w.Header().Set("Content-Length", "10")
+			w.WriteHeader(http.StatusOK)
+			w.Write([]byte("RIFF"))
+		}, 200},
+		"bad range": {func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			w.Header().Set("Content-Range", "bytes */8")
+			w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+			w.Write([]byte("invalid range"))
+		}, 416},
+	} {
+		fs.fail(tc.backend, "GET", "/users/1/sleep/clips/4")
+		if res := fs.get("/u/1/sleep/clips/4"); res.code != tc.want {
+			t.Errorf("%s: %d, want %d", name, res.code, tc.want)
+		} else if name == "no type" && res.header.Get("Content-Type") != "audio/wav" {
+			t.Errorf("no type: %v", res.header)
+		}
+	}
+	for _, path := range []string{"/u/1/sleep/clips/x", "/u/2/sleep/clips/4"} {
+		if res := fs.get(path); res.code != 404 {
+			t.Errorf("%s: %d", path, res.code)
+		}
+	}
+	fs.fail(serverError, "GET", "/users/1/sleep/clips")
+	if res := fs.get("/u/1/sleep"); res.code != 503 {
+		t.Errorf("sleep page without clips: %d", res.code)
+	}
+	fs.fail(answering(200, `{"start":"2026-03-01T23:00:00Z","end":"2026-03-02T07:00:00Z","kind":"night"}`), "GET", "/users/1/sleep/nights/1772406000")
+	if res := fs.get("/u/1/sleep/night/1772406000"); res.code != 503 {
+		t.Errorf("night page without clips: %d", res.code)
+	}
+	fs.fail(answering(200, `{"items":[]}`), "GET", "/users/1/sleep/clips")
+	fs.fail(answering(200, `{"days":1,"nights":[]}`), "GET", "/users/1/sleep")
+	if res := fs.get("/u/1/sleep?days=x"); res.code != 200 {
+		t.Errorf("non-numeric days: %d", res.code)
+	}
+}

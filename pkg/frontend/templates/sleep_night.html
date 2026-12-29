@@ -45,6 +45,8 @@
   </table></div>
 </section>
 
+{{if .Clips}}{{template "sleepclips" .Clips}}{{end}}
+
 {{if .HasMinutes}}
 <section class="card" id="timeline">
   <div class="card-head"><h2>Night timeline</h2></div>

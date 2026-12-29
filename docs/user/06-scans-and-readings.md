@@ -181,6 +181,12 @@ diagnosis, and sleep data is not used in the DEXA calibration or the Withings mo
 night is yours alone; in a household, owners only see when a mat has unassigned nights and assign
 them to a member whose sleeper mapping covers them.
 
+When **Record snoring clips** is turned on for a Sleep mat (an owner can do it on the household page,
+an administrator on the Sleep devices page), short bedroom audio clips the mat records appear on
+your Sleep page and on a night's detail with a player and a download link. Clips can contain
+speech. They are stored encrypted in the body service, kept for 7 days, and visible only to you. A
+clip outside your sleeper mapping stays unassigned until an owner assigns it with that night.
+
 ### Wellbeing {#general-page}
 
 Page: `/u/{id}/wellbeing`. Works like the Heart page, with graphs above its lists:

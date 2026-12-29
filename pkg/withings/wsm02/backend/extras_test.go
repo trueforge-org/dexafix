@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/store/sqlstore"
 	matapi "github.com/trueforge-org/dexafix/pkg/withings/wsm02/api"
 	matextras "github.com/trueforge-org/dexafix/pkg/withings/wsm02/extras"
@@ -20,15 +21,21 @@ import (
 type fakeClipBody struct {
 	putErr, deleteErr error
 	puts, deletes     int
+	clipID, deletedID string
+	deviceID          int64
+	target            int64
+	upload            extrasbackend.ClipUpload
 }
 
-func (f *fakeClipBody) PutClip(context.Context, string, int64, extrasbackend.ClipUpload) error {
+func (f *fakeClipBody) PutClip(_ context.Context, clipID string, deviceID, target int64, u extrasbackend.ClipUpload) error {
 	f.puts++
+	f.clipID, f.deviceID, f.target, f.upload = clipID, deviceID, target, u
 	return f.putErr
 }
 
-func (f *fakeClipBody) DeleteClip(context.Context, string) error {
+func (f *fakeClipBody) DeleteClip(_ context.Context, deviceID int64, clipID string) error {
 	f.deletes++
+	f.deviceID, f.deletedID = deviceID, clipID
 	return f.deleteErr
 }
 
@@ -47,11 +54,14 @@ func extrasTestBackend(t *testing.T) (*Service, *matstore.SQL, *sqlstore.Store, 
 		t.Fatal(err)
 	}
 	y := matstore.NewSQL(st.DB(), st.Sealer())
-	mat := matstore.Device{DeviceID: 7, MAC: "AABBCC000001", Secret: "0123456789abcdef", Firmware: 129, State: matstore.StateActive}
+	mat := matstore.Device{DeviceID: 7, MAC: "AABBCC000001", Secret: "0123456789abcdef", Firmware: 129, State: matstore.StateActive, Settings: `{"mm":false}`}
 	if err := y.AddDevice(ctx, mat, at); err != nil {
 		t.Fatal(err)
 	}
-	return &Service{}, y, st, mat, at
+	s := &Service{Registry: y, Active: func(context.Context, int64) (map[int64]models.HouseholdMember, error) {
+		return map[int64]models.HouseholdMember{1: {UserID: 1, State: models.HouseholdMemberActive}}, nil
+	}}
+	return s, y, st, mat, at
 }
 
 func validClipBody(now time.Time) []byte {
@@ -77,15 +87,23 @@ func TestExtrasClipBodyHookStoresAndRollsBackMetadata(t *testing.T) {
 	if body.puts != 1 || body.deletes != 0 {
 		t.Fatalf("clip body calls: %+v", body)
 	}
-	if clips, err := y.Clips(ctx, 7); err != nil || len(clips) != 1 {
+	if body.deviceID != 7 || body.target != 0 || body.upload.Clip.SampleRate != 4076 || body.clipID == "" {
+		t.Fatalf("clip body put: %+v", body)
+	}
+	if clips, err := y.Clips(ctx, 7); err != nil || len(clips) != 1 || clips[0].ID != body.clipID {
 		t.Fatalf("clip metadata: %+v %v", clips, err)
 	}
 	// A body failure removes the metadata row again and reports the error so the mat retries.
 	body.putErr = errors.New("body down")
-	if err := s.handleExtrasUpload(ctx, mat, req, now); !errors.Is(err, body.putErr) {
+	// A failed resend keeps the clip stored before.
+	if err := s.handleExtrasUpload(ctx, mat, req, now); !errors.Is(err, body.putErr) || body.deletes != 0 {
+		t.Fatalf("failed resend: %v %+v", err, body)
+	}
+	other := validClipBody(now.Add(-time.Minute))
+	if err := s.handleExtrasUpload(ctx, mat, matapi.Request{Source: 1, Type: 9, Binary: other, TLS: true}, now); !errors.Is(err, body.putErr) {
 		t.Fatalf("body failure: %v", err)
 	}
-	if body.deletes != 1 {
+	if body.deletes != 1 || body.deviceID != 7 || body.deletedID == "" {
 		t.Fatalf("metadata was not rolled back: %+v", body)
 	}
 	if clips, _ := y.Clips(ctx, 7); len(clips) != 1 {
@@ -101,9 +119,137 @@ func TestExtrasClipBodyHookStoresAndRollsBackMetadata(t *testing.T) {
 	if err := s.handleExtrasUpload(ctx, mat, matapi.Request{Source: 2, Type: 9, Binary: validClipBody(now)}, now); err != nil {
 		t.Fatal(err)
 	}
-	if body.puts != 2 {
+	if body.puts != 3 {
 		t.Fatalf("dropped uploads reached the body: %+v", body)
 	}
+}
+
+func TestExtrasClipsAreStoredForTheConsentingSleeperAndGatedByTheMicrophone(t *testing.T) {
+	s, y, st, mat, now := extrasTestBackend(t)
+	body := &fakeClipBody{}
+	s.ConfigureExtras(y, body)
+	ctx := context.Background()
+	req := matapi.Request{Source: 1, Type: 9, Binary: validClipBody(now), TLS: true}
+
+	// One sleeper consenting over the clip's window owns it.
+	if err := y.SetSleeper(ctx, 7, 1, now.Add(-48*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.handleExtrasUpload(ctx, mat, req, now); err != nil {
+		t.Fatal(err)
+	}
+	if body.puts != 1 || body.target != 1 {
+		t.Fatalf("consenting sleeper was not the target: %+v", body)
+	}
+
+	// A clip outside the sleeper's consent is stored unassigned rather than guessed.
+	early := validClipBody(now)
+	binary.LittleEndian.PutUint32(early[12:], uint32(now.Add(-72*time.Hour).Unix()))
+	if err := s.handleExtrasUpload(ctx, mat, matapi.Request{Source: 1, Type: 9, Binary: early}, now); err != nil {
+		t.Fatal(err)
+	}
+	if body.puts != 2 || body.target != 0 {
+		t.Fatalf("clip outside consent: %+v", body)
+	}
+
+	// Two active sleepers covering the same window leave the clip unassigned.
+	s.Active = func(context.Context, int64) (map[int64]models.HouseholdMember, error) {
+		return map[int64]models.HouseholdMember{1: {UserID: 1}, 2: {UserID: 2}}, nil
+	}
+	if err := st.ExecForTests(ctx, "INSERT INTO wsm02_sleepers (device_id, wire_id, user_id, valid_from, valid_until) VALUES (7, 9, 2, ?, ?)",
+		now.Add(-48*time.Hour), now.Add(48*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.handleExtrasUpload(ctx, mat, req, now); err != nil {
+		t.Fatal(err)
+	}
+	if body.puts != 3 || body.target != 0 {
+		t.Fatalf("ambiguous consent: %+v", body)
+	}
+
+	// A mat that is muted, not opted in or has unreadable settings stores nothing.
+	for _, settings := range []string{`{"mm":true}`, "", `{}`, "{"} {
+		closed := mat
+		closed.Settings = settings
+		late := validClipBody(now.Add(-time.Minute))
+		if err := s.handleExtrasUpload(ctx, closed, matapi.Request{Source: 1, Type: 9, Binary: late, TLS: true}, now); err != nil {
+			t.Fatal(err)
+		}
+		if body.puts != 3 {
+			t.Fatalf("settings %q reached the body: %+v", settings, body)
+		}
+	}
+	// A clip shorter than a millisecond still gets a one-second consent window.
+	tiny := validClipBody(now.Add(-90 * time.Minute))
+	binary.LittleEndian.PutUint16(tiny[10:], 2)
+	tiny = append(tiny[:16], tiny[16:20]...)
+	tiny = append(tiny, 0, 0)
+	if err := s.handleExtrasUpload(ctx, mat, matapi.Request{Source: 1, Type: 9, Binary: tiny, TLS: true}, now); err != nil {
+		t.Fatal(err)
+	}
+	if body.puts != 4 || body.target != 0 {
+		t.Fatalf("tiny clip: %+v", body)
+	}
+	// The resends and the early clip are two clips in all, plus the tiny one.
+	if clips, err := y.Clips(ctx, 7); err != nil || len(clips) != 3 {
+		t.Fatalf("metadata: %+v %v", clips, err)
+	}
+	// A consent lookup failure is reported so the mat retries.
+	s.Registry = failingSleepers{Registry: y}
+	if err := s.handleExtrasUpload(ctx, mat, req, now); err == nil {
+		t.Fatal("sleepers failure was swallowed")
+	}
+}
+
+type failingSleepers struct{ matstore.Registry }
+
+func (failingSleepers) Sleepers(context.Context, int64) ([]matstore.Sleeper, error) {
+	return nil, errors.New("sleepers down")
+}
+
+func TestExtrasClipCommandFollowsMicrophoneAndSleeperConsent(t *testing.T) {
+	s, y, _, mat, now := extrasTestBackend(t)
+	s.ConfigureExtras(y, nil)
+	ctx := context.Background()
+	sleepers := consent{1: matstore.Sleeper{DeviceID: 7, WireID: 1, UserID: 1, ValidFrom: now.Add(-time.Hour)}}
+	for name, tc := range map[string]struct {
+		mat      matstore.Device
+		fw       int
+		sleepers consent
+		want     matlive.Command
+	}{
+		"on with consent":           {mat, 129, sleepers, matlive.CommandClipsOn},
+		"off with muted microphone": {matstore.Device{DeviceID: 7, Settings: `{"mm":true}`}, 129, sleepers, matlive.CommandClipsOff},
+		"off without consent":       {mat, 129, consent{}, matlive.CommandClipsOff},
+		"off without opt-in":        {matstore.Device{DeviceID: 7}, 129, sleepers, matlive.CommandClipsOff},
+		"off with expired consent":  {mat, 129, consent{1: matstore.Sleeper{DeviceID: 7, WireID: 1, UserID: 1, ValidFrom: now.Add(-2 * time.Hour), ValidUntil: now.Add(-time.Hour)}}, matlive.CommandClipsOff},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := y.DeleteCommand(ctx, 7, matlive.CommandClipsOn); err != nil {
+				t.Fatal(err)
+			}
+			if err := y.DeleteCommand(ctx, 7, matlive.CommandClipsOff); err != nil {
+				t.Fatal(err)
+			}
+			s.queueClipCommand(ctx, tc.mat, tc.fw, tc.sleepers, now)
+			cmds, err := y.Commands(ctx, 7)
+			if err != nil || len(cmds) != 1 || cmds[0].Kind != tc.want {
+				t.Fatalf("queued commands: %+v %v", cmds, err)
+			}
+		})
+	}
+	// A build below 109 gets no clip command.
+	for _, kind := range []matlive.Command{matlive.CommandClipsOn, matlive.CommandClipsOff} {
+		if err := y.DeleteCommand(ctx, 7, kind); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.queueClipCommand(ctx, mat, 108, sleepers, now)
+	if cmds, _ := y.Commands(ctx, 7); len(cmds) != 0 {
+		t.Fatalf("old build got a clip command: %+v", cmds)
+	}
+	// Without extras nothing is queued or panics.
+	(&Service{}).queueClipCommand(ctx, mat, 129, sleepers, now)
 }
 
 func TestExtrasHeadersComeOnlyFromTLSAndCarryOffersAndCommands(t *testing.T) {

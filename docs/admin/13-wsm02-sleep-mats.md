@@ -22,7 +22,8 @@ medical diagnosis.
 | Sleep page nights, night detail, Admin Sleep devices, sleeper mapping, unassigned nights | Built and tested with synthetic nights only |
 | Live UDP listener, decoder, arming and ephemeral forwarding | Server side built; **no live view page and no stored history** |
 | Firmware updates over Wi-Fi (`/fw/<token>`, `syp.blc`, `syp.sha1`) | Built and wired (optional, off by default, selected pinned builds only); **not tried on a real mat** |
-| OpenThings' behavioural extras (sleep-state push, commands, snoring clips, calibration, ...) | Push reports, commands and clips are stored; the rest is not built or used |
+| Snoring clips (opt-in microphone gate, encrypted storage, 7-day retention, owner playback) | Built and tested with simulated uploads only; no real mat capture yet |
+| OpenThings' behavioural extras (sleep-state push, signed reports, queued commands, calibration) | Storage and handling built; dual-mat fusion and some device actions are pending |
 
 The server side is served by `dexafix serve yow` (or by `dexafix serve`) as a
 named site on the same gateway as YOW scales, behind the existing `yow_secret`
@@ -237,6 +238,18 @@ Encryption and privacy:
 - Unassigned nights are deleted after **Keep unassigned weigh-ins for (days)** on
   the Admin page (30 by default; `0` keeps them). Removing a mat keeps uploaded
   nights with their owners.
+- Snoring clips are bedroom audio and can contain speech. A mat records and this
+  server stores clips only after **Record snoring clips** is turned on for that
+  mat (on the Admin Sleep devices page or the owner's household page), its
+  microphone setting is not muted, and an active sleeper mapping consents now.
+  The mat is sent `clips_on` in that state and `clips_off` otherwise; a clip
+  uploaded while recording is not opted in is acknowledged and dropped. A clip
+  is stored encrypted in the body service as a playback WAV, kept for 7 days and
+  visible only to the person whose sleeper mapping covers its start time. A clip
+  outside every mapping is unassigned: an owner claims it with the same night
+  range that claims unassigned nights (under the same consent check) or deletes
+  it with the unassigned nights. Owners never see the audio of another member's
+  clips or of unassigned clips.
 
 **No medical diagnosis.** Everything on the Sleep pages is data the device
 recorded. The sleep and recovery scores are DexaFix's own simple formulas from 0
@@ -259,12 +272,13 @@ background job installs anything. See
 Bluetooth OTA remains available through the bridge setup flow.
 
 The following OpenThings behaviour is pinned in the recipes and has protocol
-code, but no server behaviour or page is built for it:
+code, but is not fully built:
 
-- sleep-state push (`/v2/event` types 76 and 77) and minute-accurate bed state;
-- the command channel (`X-Yow-Cmd`), UDP Bluetooth wake, key rotation and
-  Wi-Fi change over the encrypted check-in (`X-Yow-Wifi`);
-- snoring clips (upload route, encrypted storage, retention, playback);
+- minute-accurate bed state from sleep-state pushes (`/v2/event` types 76 and
+  77) on the dashboard;
+- the command channel (`X-Yow-Cmd`) beyond the snoring-clip recorder command,
+  UDP Bluetooth wake, key rotation and Wi-Fi change over the encrypted check-in
+  (`X-Yow-Wifi`);
 - calibration and the calibrated partner rule, dual-mat fusion and shared-bed
   view;
 - the remaining OpenThings builds (durable rollback, radio power save, refill,

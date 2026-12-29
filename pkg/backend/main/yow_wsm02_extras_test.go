@@ -58,6 +58,10 @@ func TestWSM02ExtrasPushReportsClipsAndCommandsThroughTheBackend(t *testing.T) {
 	if !ok {
 		t.Fatal("the backend did not receive the SQL extras store")
 	}
+	// Snoring clips are opted in for this mat.
+	if err := b.yow.mats.SetSettings(ctx, id, `{"mm":false}`, time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	sid := extrasLogin(t, c)
 	at := time.Now().Add(-time.Minute).Unix()
 	call := func(in matapi.Request) matapi.Response {
@@ -121,7 +125,7 @@ func TestWSM02ExtrasPushReportsClipsAndCommandsThroughTheBackend(t *testing.T) {
 		t.Fatalf("key report not applied: %+v %v %v", k, ok, err)
 	}
 
-	// A valid YSNC clip records its metadata even before the body clip hook is attached.
+	// A valid YSNC clip records its metadata and stores its audio in the body service.
 	clip := make([]byte, 16+4+600)
 	copy(clip, "YSNC")
 	clip[4] = 1

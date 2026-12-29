@@ -541,6 +541,13 @@ func (c *Client) DeleteSleepClip(ctx context.Context, u Subject, id int64) error
 	return err
 }
 
+// DeleteSleepClipRef deletes the audio of a clip of a sleep device by its clip id, whoever owns
+// it, or returns ErrNotFound.
+func (c *Client) DeleteSleepClipRef(ctx context.Context, device, clipID string) error {
+	_, err := c.callAs(ctx, http.MethodDelete, devicePath(device, "/sleep/clips/"+clipID), nil, 0, ScopeDeviceSleep, device, nil, nil, nil, nil)
+	return err
+}
+
 // PurgeSleepClips deletes clips received more than days days ago, of every device and owner
 // (admin scope, subject 0). days 0 means the default retention (models.DefaultSleepClipRetentionDays).
 func (c *Client) PurgeSleepClips(ctx context.Context, days int) (int, error) {

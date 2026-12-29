@@ -2,8 +2,9 @@ package matbackend
 
 import (
 	"context"
-	"crypto/rand"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"sort"
 	"time"
 
@@ -18,13 +19,13 @@ import (
 
 // ClipBody is the interface of the body-service side of snoring clips. It is separate from the
 // main store: the audio is encrypted there under the same clip id, while the metadata lives in
-// wsm02_clips. It is nil until the body storage agent supplies an implementation, so clips are
-// acknowledged and their metadata recorded while their audio is not stored yet.
+// wsm02_clips. target is the user consenting to the clip's window, or 0 when nobody owns it yet.
+// A nil ClipBody acknowledges clips and records their metadata without storing their audio.
 type ClipBody interface {
-	// PutClip stores the clip's audio under clipID for deviceID.
-	PutClip(ctx context.Context, clipID string, deviceID int64, upload extrasbackend.ClipUpload) error
-	// DeleteClip removes the audio of clipID, when a later step could not record its metadata.
-	DeleteClip(ctx context.Context, clipID string) error
+	// PutClip stores the clip's audio under clipID for deviceID, for target when it is not 0.
+	PutClip(ctx context.Context, clipID string, deviceID, target int64, upload extrasbackend.ClipUpload) error
+	// DeleteClip removes the audio of clipID of deviceID, when storing it failed afterwards.
+	DeleteClip(ctx context.Context, deviceID int64, clipID string) error
 }
 
 type extrasIntegration struct {
@@ -113,38 +114,101 @@ func (s *Service) handleExtrasUpload(ctx context.Context, mat matstore.Device, r
 		_, err = s.extras.service.HandleWifiReport(ctx, mat.DeviceID, admin, r.Binary, r.TLS)
 		return err
 	case matextras.UploadClip:
-		return s.storeClip(ctx, mat.DeviceID, r.Binary, now)
+		return s.storeClip(ctx, mat, r.Binary, now)
 	default:
 		return nil
 	}
 }
 
-func (s *Service) storeClip(ctx context.Context, deviceID int64, body []byte, now time.Time) error {
+// ClipsAllowed reports whether snoring clips are opted in for the mat: its microphone setting is
+// explicitly unmuted ("mm": false). A missing or unreadable setting is not consent to record
+// bedroom audio.
+func ClipsAllowed(settings string) bool {
+	var ind p.Ind
+	if json.Unmarshal([]byte(settings), &ind) != nil {
+		return false
+	}
+	return ind.MuteMic != nil && !*ind.MuteMic
+}
+
+// clipTarget picks the single sleeper whose consent covers the clip, or 0 (unassigned) when no
+// sleeper or more than one covers it. It never guesses between people.
+func clipTarget(sleepers consent, start, end time.Time) int64 {
+	var target int64
+	for _, sl := range sleepers {
+		if !covers(sl, start, end) {
+			continue
+		}
+		if target != 0 && target != sl.UserID {
+			return 0
+		}
+		target = sl.UserID
+	}
+	return target
+}
+
+func (s *Service) storeClip(ctx context.Context, mat matstore.Device, body []byte, now time.Time) error {
+	if !ClipsAllowed(mat.Settings) {
+		return nil // not opted in: acknowledge and drop, never store bedroom audio
+	}
 	upload, err := extrasbackend.ValidateClip(body, now)
 	if err != nil {
 		return nil // malformed or implausible clip: acknowledge and drop
 	}
-	id := rand.Text()
+	sleepers, err := s.consent(ctx, mat.DeviceID)
+	if err != nil {
+		return err
+	}
+	target := clipTarget(sleepers, upload.Start, upload.Start.Add(upload.Duration()))
+	// One id per mat and start time, so that a resend is the same clip in both stores.
+	id := fmt.Sprintf("c%d-%d", mat.DeviceID, upload.Start.Unix())
 	meta := matstore.Clip{
-		ID: id, DeviceID: deviceID, Start: upload.Start, ReceivedAt: upload.ReceivedAt, ExpiresAt: upload.ExpiresAt,
+		ID: id, DeviceID: mat.DeviceID, Start: upload.Start, ReceivedAt: upload.ReceivedAt, ExpiresAt: upload.ExpiresAt,
 		Duration: upload.Duration(), SampleRate: upload.Clip.SampleRate, Samples: len(upload.Clip.Samples),
 		Shift: upload.Clip.Shift, Aborted: upload.Clip.Aborted,
 	}
-	if err := s.extras.store.AddClip(ctx, meta); err != nil {
-		if errors.Is(err, matstore.ErrTooManyClips) {
-			return nil // bounded per mat: drop the clip and acknowledge it
-		}
+	err = s.extras.store.AddClip(ctx, meta)
+	resent := errors.Is(err, matstore.ErrDuplicate)
+	switch {
+	case errors.Is(err, matstore.ErrTooManyClips):
+		return nil // bounded per mat: drop the clip and acknowledge it
+	case err != nil && !resent:
 		return err
 	}
 	if s.extras.clips == nil {
 		return nil
 	}
-	if err := s.extras.clips.PutClip(ctx, id, deviceID, upload); err != nil {
-		_ = s.extras.store.DeleteClip(ctx, deviceID, id)
-		_ = s.extras.clips.DeleteClip(ctx, id)
+	if err := s.extras.clips.PutClip(ctx, id, mat.DeviceID, target, upload); err != nil {
+		if !resent { // an earlier upload of this clip stays
+			_ = s.extras.store.DeleteClip(ctx, mat.DeviceID, id)
+			_ = s.extras.clips.DeleteClip(ctx, mat.DeviceID, id)
+		}
 		return err
 	}
 	return nil
+}
+
+// queueClipCommand queues the snoring-clip recorder setting for the mat's next TLS reply. Clips
+// are on only for a build that supports them, on a mat that is opted in and has an active sleeper
+// consenting now. The mat keeps the setting, so repeating it is harmless.
+func (s *Service) queueClipCommand(ctx context.Context, mat matstore.Device, fw int, sleepers consent, now time.Time) {
+	if s.extras == nil {
+		return
+	}
+	cmd, other := matlive.CommandClipsOff, matlive.CommandClipsOn
+	if ClipsAllowed(mat.Settings) {
+		for _, sl := range sleepers {
+			if !now.Before(sl.ValidFrom) && (sl.ValidUntil.IsZero() || now.Before(sl.ValidUntil)) {
+				cmd, other = matlive.CommandClipsOn, matlive.CommandClipsOff
+				break
+			}
+		}
+	}
+	if !extrasbackend.CommandSupported(fw, cmd) {
+		return
+	}
+	_ = s.extras.store.DeleteCommand(ctx, mat.DeviceID, other)
+	_, _ = s.extras.service.QueueCommand(ctx, mat.DeviceID, cmd)
 }
 
 // extrasHeaders builds the TLS-only X-Yow-* headers for a permitted reply: the queued command,

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
+	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/edge"
 	scalebackend "github.com/trueforge-org/dexafix/pkg/withings/backend"
@@ -116,6 +117,9 @@ func (s *Backend) purgeWSM02(ctx context.Context, now time.Time) {
 			if _, err := s.body.c.PurgeUnassignedSleep(ctx, days); err != nil && ctx.Err() == nil {
 				log.Error().Msg("purge unassigned Sleep mat data")
 			}
+		}
+		if _, err := s.body.c.PurgeSleepClips(ctx, models.DefaultSleepClipRetentionDays); err != nil && ctx.Err() == nil {
+			log.Error().Msg("purge Sleep mat snoring clips")
 		}
 	}
 }

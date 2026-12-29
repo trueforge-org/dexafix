@@ -1,13 +1,17 @@
 package frontend
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"mime"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/rs/zerolog/log"
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/sleepnight"
@@ -26,9 +30,20 @@ const (
 type sleepOverviewView struct {
 	Days       int
 	Nights     []sleepNightRow
+	Clips      []sleepClipRow
 	State      string
 	StateSince string
 	RangeLinks []chartOption
+}
+
+type sleepClipRow struct {
+	ID          int64
+	When        string
+	Duration    string
+	Size        string
+	Aborted     bool
+	URL         string
+	DownloadURL string
 }
 
 type sleepNightRow struct {
@@ -86,6 +101,7 @@ type sleepNightView struct {
 	RangeNote  string
 	HasMinutes bool
 	NoCharts   bool
+	Clips      []sleepClipRow
 }
 
 type sleepSleeperRow struct {
@@ -116,6 +132,8 @@ type sleepDeviceRow struct {
 	LastUpload  string
 	LastSecure  bool
 	Settings    string
+	// SnoringClips says that snoring clips are opted in.
+	SnoringClips bool
 
 	Members       []apiclient.SleepMember
 	Sleepers      []sleepSleeperRow
@@ -232,6 +250,32 @@ func sleepStateText(state string) string {
 	return ""
 }
 
+func sleepClipDuration(ms int64) string {
+	if ms < 1000 {
+		return fmt.Sprintf("%d ms", ms)
+	}
+	return fmt.Sprintf("%.1f s", float64(ms)/1000)
+}
+
+func sleepClipSize(n int) string {
+	if n < 1024 {
+		return fmt.Sprintf("%d B", n)
+	}
+	return fmt.Sprintf("%.1f KiB", float64(n)/1024)
+}
+
+func sleepClipRows(clips []models.SleepClip, u models.User) []sleepClipRow {
+	out := make([]sleepClipRow, 0, len(clips))
+	for _, c := range clips {
+		url := userPath(u.ID, "sleep/clips/"+strconv.FormatInt(c.ID, 10))
+		out = append(out, sleepClipRow{
+			ID: c.ID, When: whenIn(c.Start, u), Duration: sleepClipDuration(c.DurationMs),
+			Size: sleepClipSize(c.Size), Aborted: c.Aborted, URL: url, DownloadURL: url + "?download=1",
+		})
+	}
+	return out
+}
+
 // sleepOverviewFor loads the Sleep page part of a person.
 func (s *Frontend) sleepOverviewFor(r *http.Request, u models.User) (*sleepOverviewView, error) {
 	days := 30
@@ -250,6 +294,12 @@ func (s *Frontend) sleepOverviewFor(r *http.Request, u models.User) (*sleepOverv
 	if ov.StateSince != nil {
 		v.StateSince = whenIn(*ov.StateSince, u)
 	}
+	now := time.Now().UTC()
+	clips, err := s.api.SleepClips(r.Context(), u.ID, now.Add(-time.Duration(ov.Days)*24*time.Hour), now.Add(12*time.Hour))
+	if err != nil {
+		return nil, err
+	}
+	v.Clips = sleepClipRows(clips, u)
 	for _, n := range ov.Nights {
 		row := sleepNightRow{
 			At: n.Start.Unix(), When: whenIn(n.Start, u), KindLabel: sleepKindText(n.Kind),
@@ -279,8 +329,15 @@ func (s *Frontend) sleepNightPage(w http.ResponseWriter, r *http.Request, u mode
 		s.fail(w, err)
 		return
 	}
+	clips, err := s.api.SleepClips(r.Context(), u.ID, d.Start, d.End)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	v := buildSleepNightView(d, u)
+	v.Clips = sleepClipRows(clips, u)
 	s.render(w, "sleep_night.html", http.StatusOK, pageData{
-		Title: u.DisplayName() + " · sleep night", Tab: "sleep", User: &u, Timezone: u.Location().String(), SleepNight: buildSleepNightView(d, u),
+		Title: u.DisplayName() + " · sleep night", Tab: "sleep", User: &u, Timezone: u.Location().String(), SleepNight: v,
 	})
 }
 
@@ -410,6 +467,57 @@ func buildSleepNightView(d apiclient.SleepNightDetail, u models.User) *sleepNigh
 	return v
 }
 
+// sleepClipAudio streams one of the person's own snoring clips through from the backend. Range
+// requests (206 and 416) are relayed, and ?download=1 saves it as a file.
+func (s *Frontend) sleepClipAudio(w http.ResponseWriter, r *http.Request, u models.User) {
+	id, ok := itemID(r)
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	resp, err := s.api.SleepClipAudio(r.Context(), u.ID, id, r.Header.Get("Range"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	defer func() { _ = resp.Body.Close() }()
+	switch {
+	case resp.StatusCode == http.StatusOK || resp.StatusCode == http.StatusPartialContent || resp.StatusCode == http.StatusRequestedRangeNotSatisfiable:
+		h := w.Header()
+		for _, k := range []string{"Content-Length", "Content-Range", "Accept-Ranges"} {
+			if v := resp.Header.Get(k); v != "" {
+				h.Set(k, v)
+			}
+		}
+		if resp.StatusCode == http.StatusRequestedRangeNotSatisfiable {
+			h.Set("Content-Type", "text/plain; charset=utf-8")
+		} else {
+			h.Set("Content-Type", "audio/wav")
+		}
+		if r.URL.Query().Get("download") == "1" {
+			h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": "sleep-clip-" + strconv.FormatInt(id, 10) + ".wav"}))
+		}
+		w.WriteHeader(resp.StatusCode)
+		if _, err := io.Copy(w, resp.Body); err != nil {
+			log.Warn().Err(err).Int64("clip", id).Msg("the snoring clip download was cut off")
+		}
+	case resp.StatusCode == http.StatusNotFound:
+		http.NotFound(w, r)
+	case resp.StatusCode >= 500:
+		s.fail(w, apiclient.ErrUnavailable)
+	default:
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+		var e apiclient.Error
+		if json.Unmarshal(raw, &e) != nil || e.Message == "" {
+			e = apiclient.Error{Message: "the snoring clip could not be read"}
+		}
+		if e.Status == 0 {
+			e.Status = resp.StatusCode
+		}
+		s.fail(w, &e)
+	}
+}
+
 // ---- devices (Admin and household owners) ----
 
 func sleepDevicesViewOf(page apiclient.SleepDevicesPage, base string, admin bool, u models.User) *sleepDevicesView {
@@ -417,7 +525,7 @@ func sleepDevicesViewOf(page apiclient.SleepDevicesPage, base string, admin bool
 	for _, d := range page.Devices {
 		row := sleepDeviceRow{
 			DeviceID: d.DeviceID, MAC: d.MAC, Label: d.Label, TimeZone: d.TimeZone, Household: d.Household, HouseholdID: d.HouseholdID,
-			State: d.State, Enabled: d.Enabled, LastSecure: d.LastSecure, Settings: d.Settings, Members: d.Members,
+			State: d.State, Enabled: d.Enabled, LastSecure: d.LastSecure, Settings: d.Settings, SnoringClips: d.SnoringClips, Members: d.Members,
 		}
 		switch d.State {
 		case "pending":
@@ -514,6 +622,7 @@ func parseSleepWindowForm(r *http.Request) (from, to time.Time, msg string) {
 
 func (s *Frontend) sleepRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /u/{id}/sleep/night/{at}", s.user(s.sleepNightPage))
+	mux.HandleFunc("GET /u/{id}/sleep/clips/{item}", s.user(s.sleepClipAudio))
 
 	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}", s.user(s.householdAction(s.householdSleepSave)))
 	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/delete", s.user(s.householdAction(s.householdSleepDelete)))
@@ -571,6 +680,7 @@ func (s *Frontend) householdSleepSave(w http.ResponseWriter, r *http.Request, u 
 	return scaleChange(w, r, func(device int64) (apiclient.DeviceResult, error) {
 		return s.api.HouseholdSleepSave(r.Context(), u.ID, hid, device, apiclient.SleepDeviceForm{
 			Label: r.PostFormValue("label"), TimeZone: r.PostFormValue("time_zone"), Enabled: r.PostFormValue("enabled") == "1",
+			SnoringClips: r.PostFormValue("snoring_clips") == "1",
 		})
 	})
 }
@@ -647,6 +757,7 @@ func (s *Frontend) adminSleepSave(w http.ResponseWriter, r *http.Request, _ mode
 	}
 	res, err := s.api.AdminSleepSave(r.Context(), id, apiclient.SleepDeviceForm{
 		Label: r.PostFormValue("label"), TimeZone: r.PostFormValue("time_zone"), Enabled: r.PostFormValue("enabled") == "1",
+		SnoringClips: r.PostFormValue("snoring_clips") == "1",
 	})
 	s.adminSaid(w, r, "/admin/sleep", res.Message, err)
 }

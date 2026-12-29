@@ -117,6 +117,11 @@ func TestSleepClipCallsUseTheirPathsScopesAndTargetTokens(t *testing.T) {
 		primary.Scope != ScopeWrite || primary.Subject != 5 {
 		t.Fatalf("delete: %v %s %s %+v", err, method, path, primary)
 	}
+	if err := c.DeleteSleepClipRef(ctx, dev, "c 1"); err != nil || method != "DELETE" ||
+		path != Prefix+"/devices/device:7/sleep/clips/c%201" || primary.Scope != ScopeDeviceSleep ||
+		primary.Subject != 0 || primary.Device != dev {
+		t.Fatalf("delete ref: %v %s %s %+v", err, method, path, primary)
+	}
 	n, err = c.PurgeSleepClips(ctx, 0)
 	if err != nil || n != 4 || method != "POST" || path != Prefix+"/sleep/clips/purge" ||
 		primary.Scope != ScopeAdmin || primary.Subject != 0 || !strings.Contains(body, `"days":0`) {
@@ -156,6 +161,9 @@ func TestSleepClipCallsReportAFailingService(t *testing.T) {
 	}
 	if err := c.DeleteSleepClip(ctx, u, 1); !errors.Is(err, ErrConflict) {
 		t.Errorf("delete: %v", err)
+	}
+	if err := c.DeleteSleepClipRef(ctx, "device:7", "c1"); !errors.Is(err, ErrConflict) {
+		t.Errorf("delete ref: %v", err)
 	}
 	if _, err := c.PurgeSleepClips(ctx, 7); !errors.Is(err, ErrConflict) {
 		t.Errorf("purge: %v", err)

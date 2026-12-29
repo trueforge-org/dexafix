@@ -145,6 +145,8 @@ type SleepDevice struct {
 	LastSeen   *time.Time `json:"last_seen,omitempty"`
 	LastUpload *time.Time `json:"last_upload,omitempty"`
 	Settings   string     `json:"settings,omitempty"`
+	// SnoringClips says that snoring clips are opted in for the mat.
+	SnoringClips bool `json:"snoring_clips,omitempty"`
 
 	HouseholdID int64  `json:"household_id,omitempty"`
 	Household   string `json:"household,omitempty"`
@@ -161,11 +163,14 @@ type SleepDevicesPage struct {
 	To      time.Time     `json:"to"`
 }
 
-// SleepDeviceForm changes the label, the time zone and whether the mat may log in.
+// SleepDeviceForm changes the label, the time zone, whether the mat may log in and whether it may
+// record snoring clips.
 type SleepDeviceForm struct {
 	Label    string `json:"label"`
 	TimeZone string `json:"time_zone"`
 	Enabled  bool   `json:"enabled"`
+	// SnoringClips opts the mat in to recording and storing snoring clips (bedroom audio).
+	SnoringClips bool `json:"snoring_clips,omitempty"`
 }
 
 // SleepSleeperForm maps the sleeper of a mat, from From (zero: now); UserID 0 closes the open
@@ -214,6 +219,26 @@ func (c *Client) SleepNight(ctx context.Context, userID, at int64) (SleepNightDe
 	var out SleepNightDetail
 	err := c.Get(ctx, sleepUserPath(userID, "/nights/"+strconv.FormatInt(at, 10)), &out)
 	return out, err
+}
+
+// SleepClips returns the person's own snoring clips that start in [from, to), oldest first,
+// without audio. A zero from and to asks for the default window.
+func (c *Client) SleepClips(ctx context.Context, userID int64, from, to time.Time) ([]models.SleepClip, error) {
+	var out struct {
+		Items []models.SleepClip `json:"items"`
+	}
+	err := c.Get(ctx, sleepUserPath(userID, "/clips")+sleepRangeQuery(from, to), &out)
+	return out.Items, err
+}
+
+// SleepClipAudio opens the playback WAV of one of the person's own clips, forwarding a Range
+// header. The caller reads and closes the response body.
+func (c *Client) SleepClipAudio(ctx context.Context, userID, id int64, rangeHeader string) (*http.Response, error) {
+	h := http.Header{}
+	if rangeHeader != "" {
+		h.Set("Range", rangeHeader)
+	}
+	return c.Raw(ctx, http.MethodGet, sleepUserPath(userID, "/clips/"+strconv.FormatInt(id, 10)), nil, h)
 }
 
 func sleepRangeQuery(from, to time.Time) string {

@@ -310,6 +310,9 @@ type BodyStore interface {
 	// DeleteSleepClip deletes one of the user's clips, or returns ErrNotFound. The user's body version
 	// grows.
 	DeleteSleepClip(ctx context.Context, userID, id int64) error
+	// DeleteSleepClipRef deletes the clip of a device by its clip id, whoever owns it, or returns
+	// ErrNotFound. The owner's body version grows when there is one.
+	DeleteSleepClipRef(ctx context.Context, deviceRef, clipID string) error
 	// PurgeSleepClips deletes clips received before cutoff, of every owner and device, in batches,
 	// and returns how many there were. Every affected user's body version grows.
 	PurgeSleepClips(ctx context.Context, cutoff time.Time) (int, error)

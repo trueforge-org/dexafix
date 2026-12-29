@@ -223,6 +223,14 @@ func (s *Service) deleteSleepClip(w http.ResponseWriter, r *http.Request, c body
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (s *Service) deleteSleepClipRef(w http.ResponseWriter, r *http.Request, _, _ bodyapi.Claims) {
+	if err := s.store.DeleteSleepClipRef(r.Context(), r.PathValue("device"), r.PathValue("clip")); err != nil {
+		storeError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Service) purgeSleepClips(w http.ResponseWriter, r *http.Request, _ bodyapi.Claims) {
 	var req bodyapi.PurgeRequest
 	if !decode(w, r, maxSmallBody, &req) {

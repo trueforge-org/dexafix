@@ -2,7 +2,9 @@ package mainbackend
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"sort"
 	"strconv"
@@ -12,6 +14,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/bodyapi"
+	"github.com/trueforge-org/dexafix/pkg/shared/must"
 	"github.com/trueforge-org/dexafix/pkg/sleepnight"
 	"github.com/trueforge-org/dexafix/pkg/store"
 	matbackend "github.com/trueforge-org/dexafix/pkg/withings/wsm02/backend"
@@ -100,6 +103,26 @@ func (b bodyService) ClaimSleep(ctx context.Context, deviceRef string, from, to 
 func (b bodyService) DeleteUnassignedSleep(ctx context.Context, deviceRef string, from, to time.Time) (bodyapi.SleepResult, error) {
 	r, err := b.c.DeleteUnassignedSleep(ctx, deviceRef, from, to)
 	return r, bodyErr(err)
+}
+
+func (b bodyService) SleepClips(ctx context.Context, u models.User, from, to time.Time) ([]models.SleepClip, error) {
+	clips, err := b.c.ListSleepClips(ctx, b.subject(u), from, to)
+	return clips, bodyErr(err)
+}
+
+func (b bodyService) SleepClipData(ctx context.Context, u models.User, id int64) ([]byte, error) {
+	audio, err := b.c.SleepClipData(ctx, b.subject(u), id)
+	return audio, bodyErr(err)
+}
+
+func (b bodyService) ClaimSleepClips(ctx context.Context, deviceRef string, from, to time.Time, target int64) (int, error) {
+	n, err := b.c.ClaimSleepClips(ctx, deviceRef, from, to, target)
+	return n, bodyErr(err)
+}
+
+func (b bodyService) DeleteUnassignedSleepClips(ctx context.Context, deviceRef string, from, to time.Time) (int, error) {
+	n, err := b.c.DeleteUnassignedSleepClips(ctx, deviceRef, from, to)
+	return n, bodyErr(err)
 }
 
 // ---- nights ----
@@ -410,7 +433,7 @@ func (s *Backend) sleepDeviceView(ctx context.Context, d models.SharedDevice, ma
 	v := apiclient.SleepDevice{
 		DeviceID: d.ID, MAC: mat.MAC, Label: d.Label, TimeZone: d.TimeZone, Enabled: d.Enabled,
 		Firmware: mat.Firmware, Bootloader: mat.Bootloader, State: mat.State, LastSecure: mat.LastSecure,
-		LastSeen: d.LastSeenAt, Settings: mat.Settings, HouseholdID: d.HouseholdID, Household: household,
+		LastSeen: d.LastSeenAt, Settings: mat.Settings, SnoringClips: matbackend.ClipsAllowed(mat.Settings), HouseholdID: d.HouseholdID, Household: household,
 		Members: []apiclient.SleepMember{}, Sleepers: []apiclient.SleepSleeper{},
 	}
 	if !mat.LastUploadAt.IsZero() {
@@ -644,7 +667,11 @@ func (s *Backend) sleepClaim(ctx context.Context, d models.SharedDevice, in apic
 	if err != nil {
 		return "", false, err
 	}
-	if res.Minutes == 0 && res.Records == 0 {
+	clips, err := s.body.ClaimSleepClips(ctx, bodyapi.DeviceRef(d.ID), in.From, in.To, in.ToUserID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return "", false, err
+	}
+	if res.Minutes == 0 && res.Records == 0 && clips == 0 {
 		return "No unassigned nights were in that range.", true, nil
 	}
 	return "The unassigned nights were assigned.", false, nil
@@ -659,7 +686,11 @@ func (s *Backend) sleepDeleteUnassigned(ctx context.Context, d models.SharedDevi
 	if err != nil {
 		return "", false, err
 	}
-	if res.Minutes == 0 && res.Records == 0 {
+	clips, err := s.body.DeleteUnassignedSleepClips(ctx, bodyapi.DeviceRef(d.ID), in.From, in.To)
+	if err != nil {
+		return "", false, err
+	}
+	if res.Minutes == 0 && res.Records == 0 && clips == 0 {
 		return "No unassigned nights were in that range.", true, nil
 	}
 	return "The unassigned nights were deleted.", false, nil
@@ -677,6 +708,9 @@ func (s *Backend) sleepSaveDevice(ctx context.Context, d models.SharedDevice, in
 	if err := s.store.UpdateSharedDevice(ctx, d.ID, label, zone, in.Enabled); err != nil {
 		return "", false, err
 	}
+	if err := s.sleepSaveClips(ctx, d.ID, in.SnoringClips); err != nil {
+		return "", false, err
+	}
 	if !in.Enabled && s.yow != nil && s.yow.mats != nil {
 		s.clearWSM02Update(d.ID)
 		if err := s.yow.mats.DeleteDeviceSessions(ctx, d.ID); err != nil {
@@ -684,6 +718,37 @@ func (s *Backend) sleepSaveDevice(ctx context.Context, d models.SharedDevice, in
 		}
 	}
 	return "The Sleep mat was saved.", false, nil
+}
+
+// sleepSaveClips opts a mat in to or out of snoring clips in its settings, keeping the others.
+// Opting out removes the microphone setting and does not mute the mat.
+func (s *Backend) sleepSaveClips(ctx context.Context, deviceID int64, on bool) error {
+	if s.yow == nil || s.yow.mats == nil {
+		return nil
+	}
+	mat, err := s.yow.mats.DeviceByID(ctx, deviceID)
+	if errors.Is(err, matstore.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if matbackend.ClipsAllowed(mat.Settings) == on {
+		return nil
+	}
+	settings := map[string]any{}
+	if mat.Settings != "" {
+		if err := json.Unmarshal([]byte(mat.Settings), &settings); err != nil {
+			return fmt.Errorf("Sleep mat settings: %w", err)
+		}
+	}
+	if on {
+		settings["mm"] = false
+	} else {
+		delete(settings, "mm")
+	}
+	raw := must.Value(json.Marshal(settings)) // a map that was just decoded
+	return s.yow.mats.SetSettings(ctx, deviceID, string(raw), time.Now())
 }
 
 // removeSleepMat removes a mat and its device. The nights already uploaded stay with their owners.

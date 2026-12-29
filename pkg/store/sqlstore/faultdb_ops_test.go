@@ -479,6 +479,7 @@ func faultOps() []faultOp {
 			return e1(s.DeleteUnassignedSleepClips(c, "device:1", f.at.Add(-time.Hour), f.at.Add(time.Hour)))
 		}},
 		{"DeleteSleepClip", func(c context.Context, s *Store, f faultData) error { return s.DeleteSleepClip(c, f.user, 1) }},
+		{"DeleteSleepClipRef", func(c context.Context, s *Store, f faultData) error { return s.DeleteSleepClipRef(c, "device:1", "c1") }},
 		{"PurgeSleepClips", func(c context.Context, s *Store, f faultData) error {
 			return e1(s.PurgeSleepClips(c, f.at.Add(time.Hour)))
 		}},

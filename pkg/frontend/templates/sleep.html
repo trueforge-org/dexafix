@@ -19,6 +19,7 @@
   </table></div>
   {{else}}<div class="empty"><p>No Sleep mat nights in the last {{.Days}} days.</p></div>{{end}}
 </section>
+{{if .Clips}}{{template "sleepclips" .Clips}}{{end}}
 {{end}}
 <div id="sections-data">
 {{$data := false}}{{range .Sections}}{{if or .Rows .Pager.Paged}}{{$data = true}}{{end}}{{end}}

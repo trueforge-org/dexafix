@@ -41,6 +41,7 @@ func TestPersonalResponsesAreNotCacheable(t *testing.T) {
 		{"security settings page", "GET", "/u/1/settings/security", alice, nil},
 		{"data settings page", "GET", "/u/1/settings/data", alice, nil},
 		{"export", "GET", "/u/1/export", alice, nil},
+		{"snoring clip audio", "GET", "/u/1/sleep/clips/1", alice, nil},
 		{"redirect for an anonymous visitor", "GET", "/u/1/scale", anon, nil},
 		{"another user's page", "GET", "/u/99/scale", alice, nil},
 		{"unknown path", "GET", "/nothing-here", alice, nil},

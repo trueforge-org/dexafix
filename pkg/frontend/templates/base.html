@@ -191,6 +191,22 @@
 {{else}}<div class="empty"><p>Nothing submitted yet.</p></div>{{end}}
 {{end}}
 
+{{define "sleepclips"}}
+<section class="card" id="snoring-clips">
+  <div class="card-head"><h2>Snoring clips</h2></div>
+  <p class="help">Short bedroom audio clips your Sleep mat recorded when it detected snoring. They can contain speech. They are stored encrypted in the body service, kept for 7 days, and visible only to you.</p>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Recorded</th><th scope="col">Length</th><th scope="col">Audio</th><th scope="col"></th></tr></thead>
+    <tbody>{{range .}}<tr>
+      <td>{{.When}}{{if .Aborted}} <small>(cut short)</small>{{end}}</td>
+      <td class="num">{{.Duration}}</td>
+      <td><audio controls preload="none" src="{{.URL}}"></audio></td>
+      <td><a href="{{.DownloadURL}}" download>Download <small>{{.Size}}</small></a></td>
+    </tr>{{end}}</tbody>
+  </table></div>
+</section>
+{{end}}
+
 {{define "sleepdevices"}}
 {{range .Devices}}{{$dev := .}}{{$base := $.Base}}
 <section class="card" id="sleep-{{.DeviceID}}">
@@ -204,6 +220,7 @@
         <label>Label <input type="text" name="label" value="{{.Label}}" maxlength="64" required></label>
         <label>Time zone <input type="text" name="time_zone" value="{{.TimeZone}}" maxlength="64" list="timezones" placeholder="Europe/Amsterdam"></label>
         <label class="check"><input type="checkbox" name="enabled" value="1"{{if .Enabled}} checked{{end}}> The Sleep mat may sync</label>
+        <label class="check"><input type="checkbox" name="snoring_clips" value="1"{{if .SnoringClips}} checked{{end}}> Record snoring clips <small>(bedroom audio, can contain speech; tell everyone who sleeps here)</small></label>
       </div>
       <div class="form-actions"><button type="submit">Save</button></div>
     </form>

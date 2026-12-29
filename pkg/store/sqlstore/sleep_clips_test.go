@@ -101,6 +101,11 @@ func TestSleepClipStoreRefusesWhatItCannotKeep(t *testing.T) {
 		"delete without device": func() error {
 			return e1(b.DeleteUnassignedSleepClips(ctx, "", at, at.Add(time.Hour)))
 		},
+		"delete ref without device": func() error { return b.DeleteSleepClipRef(ctx, "", "c") },
+		"delete ref without clip":   func() error { return b.DeleteSleepClipRef(ctx, "d", "") },
+		"delete ref long clip": func() error {
+			return b.DeleteSleepClipRef(ctx, "d", strings.Repeat("x", models.MaxSleepClipID+1))
+		},
 	} {
 		if err := run(); !errors.Is(err, store.ErrInvalid) {
 			t.Errorf("%s: %v", name, err)
@@ -285,6 +290,45 @@ func TestSleepClipsUploadListAudioClaimDeleteAndPurge(t *testing.T) {
 	}
 	if left, _ := b.ListUnassignedSleepClips(ctx, dev, time.Time{}, time.Time{}); len(left) != 1 {
 		t.Fatalf("recent unassigned clip was purged: %+v", left)
+	}
+}
+
+func TestDeleteSleepClipRefRemovesOwnedAndUnassignedClipsAndBumpsTheOwner(t *testing.T) {
+	ctx := context.Background()
+	b := newStore(t).BodyStore
+	const dev = "device:ref"
+	owned, err := b.PutSleepClip(ctx, dev, 5, clipModel("owned", 0), clipAudio(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	free, err := b.PutSleepClip(ctx, dev, 0, clipModel("free", time.Minute), clipAudio(2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v5, _ := b.BodyVersion(ctx, 5)
+	if err := b.DeleteSleepClipRef(ctx, dev, "owned"); err != nil {
+		t.Fatalf("delete owned by ref: %v", err)
+	}
+	if _, err := b.SleepClipAudio(ctx, 5, owned.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("owned clip after delete by ref: %v", err)
+	}
+	if v, _ := b.BodyVersion(ctx, 5); v != v5+1 {
+		t.Errorf("version after delete by ref = %d, want %d", v, v5+1)
+	}
+	if err := b.DeleteSleepClipRef(ctx, dev, "owned"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("delete owned by ref twice: %v", err)
+	}
+	if err := b.DeleteSleepClipRef(ctx, "device:other", "free"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("delete on another device: %v", err)
+	}
+	if err := b.DeleteSleepClipRef(ctx, dev, "free"); err != nil {
+		t.Fatalf("delete unassigned by ref: %v", err)
+	}
+	if _, err := b.SleepClipAudio(ctx, 0, free.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("unassigned clip after delete by ref: %v", err)
+	}
+	if un, err := b.ListUnassignedSleepClips(ctx, dev, time.Time{}, time.Time{}); err != nil || len(un) != 0 {
+		t.Fatalf("unassigned after delete by ref: %+v %v", un, err)
 	}
 }
 

@@ -67,6 +67,13 @@ func (f *faultyStore) DeleteSleepClip(ctx context.Context, userID, id int64) err
 	return f.BodyStore.DeleteSleepClip(ctx, userID, id)
 }
 
+func (f *faultyStore) DeleteSleepClipRef(ctx context.Context, deviceRef, clipID string) error {
+	if err := f.err("DeleteSleepClipRef"); err != nil {
+		return err
+	}
+	return f.BodyStore.DeleteSleepClipRef(ctx, deviceRef, clipID)
+}
+
 func (f *faultyStore) PurgeSleepClips(ctx context.Context, cutoff time.Time) (int, error) {
 	if err := f.err("PurgeSleepClips"); err != nil {
 		return 0, err
@@ -192,6 +199,11 @@ func TestSleepClipCallsRequireTheRightSecretScopeDeviceAndTarget(t *testing.T) {
 		"claim bad body":                  {"POST", "/devices/" + dev + "/sleep/clips/unassigned/claim", true, devSleep, userWrite, "{", 400},
 		"claim bad window":                {"POST", "/devices/" + dev + "/sleep/clips/unassigned/claim", true, devSleep, userWrite, `{"from":"2026-01-02T00:00:00Z","to":"2026-01-01T00:00:00Z"}`, 400},
 		"claim nothing there":             {"POST", "/devices/" + dev + "/sleep/clips/unassigned/claim", true, devSleep, userWrite, claimBody, 404},
+		"delete ref no secret":            {"DELETE", "/devices/" + dev + "/sleep/clips/missing", false, devSleep, "", "", 401},
+		"delete ref wrong scope":          {"DELETE", "/devices/" + dev + "/sleep/clips/missing", true, r.devToken(0, bodyapi.ScopeDeviceUnattributed, dev), "", "", 403},
+		"delete ref another device":       {"DELETE", "/devices/" + dev + "/sleep/clips/missing", true, r.devToken(0, bodyapi.ScopeDeviceSleep, "device:8"), "", "", 403},
+		"delete ref missing":              {"DELETE", "/devices/" + dev + "/sleep/clips/missing", true, devSleep, "", "", 404},
+		"delete ref long clip":            {"DELETE", "/devices/" + dev + "/sleep/clips/" + strings.Repeat("x", models.MaxSleepClipID+1), true, devSleep, "", "", 400},
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := map[string]string{bodyapi.HeaderToken: tc.primary}
@@ -471,6 +483,24 @@ func TestSleepClipsUploadListDownloadClaimDeleteExportAndPurge(t *testing.T) {
 	if exp, err := r.client.Export(ctx, a); err != nil || exp.SleepClips == nil || len(exp.SleepClips) != 0 {
 		t.Fatalf("empty export: %+v, %v", exp.SleepClips, err)
 	}
+
+	// A device can delete a clip by its device and clip id, whoever owns it or not; a missing one
+	// is not found and invalid references are refused.
+	ref, err := r.client.PutSleepClip(ctx, testDev, a.ID, bodyapi.SleepClipPutRequest{
+		ClipID: "by-ref", Start: day(0).Add(4 * time.Minute), DurationMs: 1000, SampleRate: 4076, Audio: audio,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.client.DeleteSleepClipRef(ctx, testDev, "by-ref"); err != nil {
+		t.Fatalf("delete by ref: %v", err)
+	}
+	if err := r.client.DeleteSleepClipRef(ctx, testDev, "by-ref"); !errors.Is(err, bodyapi.ErrNotFound) {
+		t.Fatalf("delete by ref twice: %v", err)
+	}
+	if _, err := r.client.SleepClipData(ctx, a, ref.ID); !errors.Is(err, bodyapi.ErrNotFound) {
+		t.Fatalf("clip after delete by ref: %v", err)
+	}
 }
 
 func TestPurgeSleepClipsDefaultsToSevenDaysAndTakesACallerWindow(t *testing.T) {
@@ -545,6 +575,7 @@ func TestSleepClipStoreFailuresAreAnsweredAsInternalErrors(t *testing.T) {
 			}
 			return 0
 		}},
+		"deleting a clip by ref": {"DeleteSleepClipRef", "DELETE", "/devices/" + testDev + "/sleep/clips/c1", bodyapi.ScopeDeviceSleep, true, false, "", nil},
 		"deleting a clip": {"DeleteSleepClip", "DELETE", "/users/{id}/sleep/clips/1", bodyapi.ScopeWrite, false, false, "", func(fs *faultyStore, uid int64) int64 {
 			c, err := fs.BodyStore.PutSleepClip(context.Background(), testDev, uid, models.SleepClip{ClipID: "c1", Start: from, DurationMs: 1000, SampleRate: 4076}, bodyWAV(1))
 			if err != nil {
