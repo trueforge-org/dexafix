@@ -64,16 +64,18 @@ func TestOnlyTheMountsImportYOWAndWithings(t *testing.T) {
 	}
 }
 
-// The store package depends on none of the process layers.
+// The store packages depend on none of the process layers.
 func TestTheYOWStoreImportsNoProcessLayer(t *testing.T) {
-	deps := strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+"pkg/withings/store"))
-	if len(deps) < 10 {
-		t.Fatalf("suspiciously few dependencies: %v", deps)
-	}
-	for _, d := range deps {
-		for _, f := range []string{"pkg/backend", "pkg/frontend", "pkg/workers", "pkg/app"} {
-			if d == module+f || strings.HasPrefix(d, module+f+"/") {
-				t.Errorf("pkg/withings/store depends on %s", d)
+	for _, store := range []string{"pkg/withings/store", "pkg/withings/wsm02/store"} {
+		deps := strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+store))
+		if len(deps) < 10 {
+			t.Fatalf("%s: suspiciously few dependencies: %v", store, deps)
+		}
+		for _, d := range deps {
+			for _, f := range []string{"pkg/backend", "pkg/frontend", "pkg/workers", "pkg/app"} {
+				if d == module+f || strings.HasPrefix(d, module+f+"/") {
+					t.Errorf("%s depends on %s", store, d)
+				}
 			}
 		}
 	}
