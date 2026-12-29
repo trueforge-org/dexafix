@@ -45,9 +45,7 @@ var models = func() []model {
 		if pins, ok := yowprofile.FirmwareFor(key); ok {
 			m.knownFirm = append(m.knownFirm, int64(pins.Stock.Version))
 		}
-		if key == "WBS06" {
-			m.knownFirm = append(m.knownFirm, legacyWBS06)
-		}
+		m.knownFirm = append(m.knownFirm, wide(p.UpdatableStock)...)
 		out = append(out, m)
 	}
 	return out

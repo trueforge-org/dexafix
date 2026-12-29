@@ -8,9 +8,13 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"encoding/json"
 	"hash/crc32"
+	"path"
 	"slices"
+	"strconv"
 	"strings"
+	"testing/fstest"
 
 	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
 	"github.com/trueforge-org/dexafix/pkg/yow/recipe"
@@ -48,7 +52,11 @@ func Hash(b []byte) string {
 var le = binary.LittleEndian
 
 // New builds the images of a model, by our name or YOW's key.
-func New(model string) Image {
+func New(model string) Image { return NewVersions(model, StockVersion, ReleaseVersion) }
+
+// NewVersions is New with a stock and a release version of its own. Images with the same stock version
+// share the stock image.
+func NewVersions(model string, stockVersion, releaseVersion uint32) Image {
 	p, _ := yowprofile.Lookup(model)
 	bl := bytes.Repeat([]byte{4}, 64)
 	le.PutUint32(bl[60:], Bootloader)
@@ -73,9 +81,9 @@ func New(model string) Image {
 	}
 	le.PutUint32(app, StackPointer)
 	le.PutUint32(app[4:], reset)
-	le.PutUint32(app[RuntimeAt:], StockVersion)
-	le.PutUint32(app[AppSize-4:], StockVersion)
-	stock := build(app, StockVersion, parts)
+	le.PutUint32(app[RuntimeAt:], stockVersion)
+	le.PutUint32(app[AppSize-4:], stockVersion)
+	stock := build(app, stockVersion, parts)
 
 	// The release: the application grown after the runtime word, with a copy of its first words and
 	// the new version in both places.
@@ -83,14 +91,15 @@ func New(model string) Image {
 	grown := slices.Concat(app[:RuntimeAt+4], make([]byte, expansion), app[RuntimeAt+4:])
 	cp := recipe.Copy{SourceOffset: appStart, Offset: at, Length: 16}
 	copy(grown[RuntimeAt+4:], stock[cp.SourceOffset:cp.SourceOffset+cp.Length])
-	le.PutUint32(grown[RuntimeAt:], ReleaseVersion)
-	le.PutUint32(grown[len(grown)-4:], ReleaseVersion)
-	release := build(grown, ReleaseVersion, parts)
+	le.PutUint32(grown[RuntimeAt:], releaseVersion)
+	le.PutUint32(grown[len(grown)-4:], releaseVersion)
+	release := build(grown, releaseVersion, parts)
 
 	base := slices.Concat(stock[:at], make([]byte, expansion), stock[at:])
 	copy(base[cp.Offset:], stock[cp.SourceOffset:cp.SourceOffset+cp.Length])
 	r := recipe.Recipe{
-		Format: recipe.FormatYOW, Model: p.YOWKey, Version: ReleaseVersion, StockVersion: StockVersion, Bootloader: Bootloader,
+		Format: recipe.FormatYOW, Model: p.YOWKey, Version: releaseVersion, StockVersion: stockVersion, Bootloader: Bootloader,
+		ID: "yow" + strconv.Itoa(int(releaseVersion)), Label: "YOW release " + strconv.Itoa(int(releaseVersion)),
 		SourceSize: len(stock), OutputSize: len(release), SourceSHA256: Hash(stock), OutputSHA256: Hash(release),
 		MaxSize: 1 << 20, StackPointer: StackPointer, ExpansionAt: at, ExpansionSize: expansion,
 		SourceCopies: []recipe.Copy{cp}, Writes: Diff(base, release),
@@ -102,6 +111,44 @@ func New(model string) Image {
 		r.Resources = append(r.Resources, recipe.Resource{Index: i + 1, Type: q.kind, Size: len(q.data), Version: q.version, SHA256: Hash(q.data)})
 	}
 	return Image{Stock: stock, Release: release, Recipe: r}
+}
+
+// File is where the recipe of an image lies in a tree of recipes, and what is in the file.
+func (i Image) File() (string, []byte) {
+	r := i.Recipe
+	if r.Format == recipe.FormatYOW {
+		r.ID, r.Label, r.Description = "", "", "" // YOW's files have none
+	}
+	b, _ := json.Marshal(r) // strings and numbers
+	return i.path(i.Recipe.ID), b
+}
+
+// AddOn is where an add-on on the image's stock version lies, and what is in the file.
+func (i Image) AddOn(c recipe.Custom) (string, []byte) {
+	b, _ := json.Marshal(c) // strings and numbers
+	return i.path(c.ID), b
+}
+
+func (i Image) path(id string) string {
+	return path.Join(i.Recipe.Model, strconv.Itoa(int(i.Recipe.StockVersion)), id+".json")
+}
+
+// Pin is the pin that makes the image's recipe the default of its model.
+func (i Image) Pin() yowprofile.Firmware {
+	p, _ := yowprofile.Lookup(i.Recipe.Model)
+	return yowprofile.Firmware{Model: p.Name,
+		Stock:   yowprofile.Image{Version: int(i.Recipe.StockVersion), Size: len(i.Stock), SHA256: Hash(i.Stock)},
+		Patched: yowprofile.Image{Version: int(i.Recipe.Version), Size: len(i.Release), SHA256: Hash(i.Release)}}
+}
+
+// Tree is the recipe files of the images, as pkg/recipes has them.
+func Tree(images ...Image) fstest.MapFS {
+	out := fstest.MapFS{}
+	for _, i := range images {
+		name, data := i.File()
+		out[name] = &fstest.MapFile{Data: data}
+	}
+	return out
 }
 
 // Diff is the writes that turn from into to; both have the same length.

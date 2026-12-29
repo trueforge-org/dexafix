@@ -2,24 +2,34 @@ package yowprofile
 
 import (
 	"encoding/json"
+	"io/fs"
 	"slices"
 	"testing"
 
+	"github.com/trueforge-org/dexafix/pkg/recipes"
 	"github.com/trueforge-org/dexafix/pkg/yow/upstream"
 )
 
-// The pins of firmware.go are those of the recipes copied from YOW; after a sync this test shows
-// which pins to change. A profile without a recipe (WBS08: there is no reviewed firmware for it yet)
+// The pins of firmware.go are those of a recipe copied from YOW; after a sync this test shows which
+// recipes no pin names yet. Older releases stay in the tree and are not pinned. A profile without a recipe (WBS08: there is no reviewed firmware for it yet)
 // has no pin, so Firmwares() counts only the profiles that have recipes.
 func TestThePinsAreThoseOfTheRecipes(t *testing.T) {
 	var pinned int
 	for _, p := range Profiles() {
-		raw, ok := upstream.Recipe(p.YOWKey)
-		if !ok {
+		files, err := fs.Glob(recipes.FS(), p.YOWKey+"/*/yow*.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(files) == 0 {
 			continue // no recipe yet: nothing to pin
 		}
 		pinned++
-		var r struct {
+		pin, ok := FirmwareFor(p.YOWKey)
+		if !ok {
+			t.Errorf("%s: a recipe and no pin", p.YOWKey)
+			continue
+		}
+		type yowRecipe struct {
 			Model        string `json:"model"`
 			StockVersion int    `json:"stockVersion"`
 			Version      int    `json:"version"`
@@ -29,21 +39,29 @@ func TestThePinsAreThoseOfTheRecipes(t *testing.T) {
 			OutputSHA256 string `json:"outputSha256"`
 			URL          string `json:"url"`
 		}
-		if err := json.Unmarshal(raw, &r); err != nil {
-			t.Fatalf("%s: %v", p.YOWKey, err)
+		var r yowRecipe
+		for _, name := range files {
+			raw, err := fs.ReadFile(recipes.FS(), name)
+			var x yowRecipe
+			if err != nil || json.Unmarshal(raw, &x) != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			if x.OutputSHA256 == pin.Patched.SHA256 {
+				r = x
+			}
 		}
 		got, ok := FirmwareFor(r.Model) // the recipes use YOW's keys
 		want := Firmware{Model: got.Model, StockURL: r.URL,
 			Stock:   Image{Version: r.StockVersion, Size: r.SourceSize, SHA256: r.SourceSHA256},
 			Patched: Image{Version: r.Version, Size: r.OutputSize, SHA256: r.OutputSHA256}}
 		if !ok || got != want {
-			t.Errorf("%s: pins %+v, recipe %+v", r.Model, got, want)
+			t.Errorf("%s: pins %+v, recipe %+v", p.YOWKey, pin, want)
 		}
 		if !slices.Contains(p.OwnerFirmware, r.Version) {
 			t.Errorf("%s: patched version %d is not an owner version of the profile", r.Model, r.Version)
 		}
-		if !slices.Contains(upstream.Files, "bridge/src/yow_bridge/firmware/recipes/"+r.Model+".json") {
-			t.Errorf("%s: the recipe is not listed in upstream.Files", r.Model)
+		if !slices.Contains(upstream.Files, "bridge/src/yow_bridge/firmware/recipes/"+p.YOWKey+".json") {
+			t.Errorf("%s: the recipe is not listed in upstream.Files", p.YOWKey)
 		}
 	}
 	if len(Firmwares()) != pinned {

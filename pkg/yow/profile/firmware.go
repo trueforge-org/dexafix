@@ -8,7 +8,8 @@ type Image struct {
 }
 
 // Firmware is what YOW's recipe of a model pins: the stock image it patches, where Withings serves
-// that image, and the patched image it gives. The patch itself is not here.
+// that image, and the patched image it gives. The patch itself is not here: the recipes are
+// pkg/recipes, and the one that gives the pinned patched image is the model's default.
 type Firmware struct {
 	// Model is our name for the model (Profile.Name).
 	Model string

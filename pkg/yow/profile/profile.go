@@ -31,6 +31,10 @@ type Profile struct {
 	Bootloader       int
 	EnrolledFirmware []int
 	OwnerFirmware    []int
+	// UpdatableStock are stock versions that can be updated but not enrolled, besides the pinned one
+	// (FirmwareFor): the scale core knows them without reading a recipe. A recipe for another stock
+	// version than the pinned or an enrolled one needs it here.
+	UpdatableStock []int
 	// ExportFormat is the enrolment record schema and NamePattern the advertised name it must match.
 	ExportFormat string
 	NamePattern  string
@@ -69,6 +73,7 @@ var profiles = []Profile{
 	{
 		Name: "WBS06", YOWKey: "WBS06", Label: "Body (WBS06)", Transport: BLE, HostnameLimit: 48,
 		Bootloader: 4, EnrolledFirmware: []int{1181, 123, 124, 125, 126, 127}, OwnerFirmware: []int{123, 124, 125, 126, 127},
+		UpdatableStock: []int{551}, // over classic Bluetooth only
 		ExportFormat: bleExport, NamePattern: "^Body$",
 	},
 	{
@@ -108,6 +113,7 @@ func Profiles() []Profile {
 func (p Profile) clone() Profile {
 	p.EnrolledFirmware = append([]int(nil), p.EnrolledFirmware...)
 	p.OwnerFirmware = append([]int(nil), p.OwnerFirmware...)
+	p.UpdatableStock = append([]int(nil), p.UpdatableStock...)
 	return p
 }
 
