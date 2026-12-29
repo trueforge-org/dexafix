@@ -105,7 +105,7 @@ func (w *Worker) clientFor(certPEM, keyPEM string) (client *http.Client, hasCert
 		return w.http, false, nil
 	}
 	t := base.Clone()
-	t.DisableKeepAlives = true // a transport per job must not leave connections behind
+	t.DisableKeepAlives = true    // a transport per job must not leave connections behind
 	if t.TLSClientConfig == nil { // Clone has already copied one that is set
 		t.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 	}

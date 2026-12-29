@@ -18,6 +18,7 @@ import (
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/shared/must"
 	"github.com/trueforge-org/dexafix/pkg/store"
 	devicemodel "github.com/trueforge-org/dexafix/pkg/withings/model"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
@@ -187,14 +188,13 @@ func decodeFirmwareClientCerts(v string) (map[string]clientIdentity, error) {
 }
 
 // encodeFirmwareClientCerts makes the stored setting value of a set of identities.
-func encodeFirmwareClientCerts(certs map[string]clientIdentity) (string, error) {
+func encodeFirmwareClientCerts(certs map[string]clientIdentity) string {
 	list := make([]clientIdentity, 0, len(certs))
 	for _, c := range certs {
 		list = append(list, c)
 	}
 	sort.Slice(list, func(i, j int) bool { return list[i].Model < list[j].Model })
-	out, err := json.Marshal(list)
-	return string(out), err
+	return string(must.Value(json.Marshal(list)))
 }
 
 // firmwareCertRefusal says why a lookup of model cannot be queued: Withings asks this model for a
@@ -645,11 +645,7 @@ func (s *Backend) saveFirmwareClientCert(r *http.Request, model string, id *clie
 	} else {
 		certs[model] = *id
 	}
-	v, err := encodeFirmwareClientCerts(certs)
-	if err != nil {
-		return err
-	}
-	if err := s.store.PutSetting(ctx, settingFirmwareClientCerts, v); err != nil {
+	if err := s.store.PutSetting(ctx, settingFirmwareClientCerts, encodeFirmwareClientCerts(certs)); err != nil {
 		return err
 	}
 	return s.reloadSettings(ctx)

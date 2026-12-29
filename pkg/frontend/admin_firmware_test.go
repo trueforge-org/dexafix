@@ -2,9 +2,15 @@ package frontend
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/hex"
+	"encoding/pem"
 	"html"
+	"math/big"
 	"net/http"
 	"net/url"
 	"os/exec"
@@ -12,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trueforge-org/dexafix/pkg/shared/must"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 )
 
@@ -98,6 +105,23 @@ func TestAnAdministratorKeepsTheFirmwareStore(t *testing.T) {
 	}
 }
 
+func TestAnAdministratorKeepsAScalesClientCertificate(t *testing.T) {
+	fs := newScalesStack(t)
+	key := must.Value(ecdsa.GenerateKey(elliptic.P256(), rand.Reader))
+	tpl := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
+	certPEM := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: must.Value(x509.CreateCertificate(rand.Reader, tpl, tpl, key.Public(), key))}))
+	keyPEM := string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: must.Value(x509.MarshalECPrivateKey(key))}))
+
+	contains(t, fs.get("/admin/firmware").body, "needs a client certificate", "Add certificate")
+	page := fs.followed(fs.post("/admin/firmware/client-cert", v("model", "WBS13", "cert_pem", certPEM, "key_pem", keyPEM)))
+	contains(t, page.body, "The client certificate was saved.", "Replace certificate", "Remove certificate")
+	if strings.Contains(page.body, "PRIVATE KEY-----\nM") {
+		t.Error("the page holds the key")
+	}
+	page = fs.followed(fs.post("/admin/firmware/client-cert/WBS13/delete", nil))
+	contains(t, page.body, "The client certificate was removed.", "Add certificate")
+}
+
 func TestTheFirmwareFormsSendWhatWasTypedAndShowTheJobs(t *testing.T) {
 	fs := newScalesStack(t)
 	var sent []string
@@ -168,6 +192,7 @@ func TestEveryFirmwareCallReportsABrokenBackend(t *testing.T) {
 		fs.get("/admin/firmware"), fs.get("/admin/firmware/" + sha), fs.post("/admin/firmware/settings", v("days", "1")),
 		fs.post("/admin/firmware/fetch", nil), fs.post("/admin/firmware/"+sha+"/delete", nil),
 		fs.post("/admin/firmware/patch", nil), fs.post("/admin/firmware/"+sha+"/verify", nil),
+		fs.post("/admin/firmware/client-cert", nil), fs.post("/admin/firmware/client-cert/WBS13/delete", nil),
 	} {
 		if res.code != http.StatusServiceUnavailable && res.code != http.StatusInternalServerError {
 			t.Errorf("%d %s", res.code, res.body)

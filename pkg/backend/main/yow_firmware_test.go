@@ -554,6 +554,14 @@ func TestTheFirmwareRoutesAreForAdministratorsWithStepUp(t *testing.T) {
 				_, err := client.AdminYOWFirmwareDelete(c, f.SHA256)
 				return err
 			},
+			"set certificate": func(c context.Context) error {
+				_, err := client.AdminYOWFirmwareSetClientCert(c, apiclient.YOWFirmwareClientCert{Model: "WBS13"})
+				return err
+			},
+			"clear certificate": func(c context.Context) error {
+				_, err := client.AdminYOWFirmwareClearClientCert(c, "WBS13")
+				return err
+			},
 		}
 		for name, call := range calls {
 			if err := call(ann.ctx()); !apiclient.IsCode(err, apiclient.CodeForbidden) {
