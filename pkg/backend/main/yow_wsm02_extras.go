@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/trueforge-org/dexafix/pkg/shared/bodyapi"
-	"github.com/trueforge-org/dexafix/pkg/withings/wsm02/extrasbackend"
 
 	"errors"
 	"net/http"

@@ -50,6 +50,12 @@ for recipe in "${recipes[@]}"; do
   curl --fail --silent --show-error --retry 3 --max-time 120 --max-filesize 4000000 --output "$work/stock/$sum.bin" "$url"
   echo "$sum  $work/stock/$sum.bin" | sha256sum --check --quiet
 done
+# The Sleep mat (WSM02) recipes use the same stock image of 6201, whose address is not in the
+# OpenThings recipe file. It is the pinned stock image of pkg/yow/profile/sleep.go.
+sleep_url=https://cdnfw.withings.net/wsm02/wsm02_6201_ecJHuz.bin
+sleep_sum=d33481f3a0f6987c8e3f28182ccd5ecb87c6cea471e8ae21e6baf22716a413a3
+curl --fail --silent --show-error --retry 3 --max-time 120 --max-filesize 4000000 --output "$work/stock/$sleep_sum.bin" "$sleep_url"
+echo "$sleep_sum  $work/stock/$sleep_sum.bin" | sha256sum --check --quiet
 
 echo "--- patch and check the real images with DexaFix"
 (cd "$root" && DEXAFIX_TEST_FIRMWARE_DIR="$work/stock" go test -count=1 -run RealStockImages ./pkg/yow/patch)
