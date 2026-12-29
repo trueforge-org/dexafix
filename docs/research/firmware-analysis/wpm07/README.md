@@ -26,6 +26,8 @@ occur in different namespaces and should not be silently treated as an error —
 | Cloud import | unconfirmed | [`developer/21-more-withings-devices-plan.md`](../../../developer/21-more-withings-devices-plan.md) |
 | Firmware version | none known under WPM07; see WPM08 for version 221 | — |
 | Public firmware address | None known | [`developer/21-more-withings-devices-plan.md`](../../../developer/21-more-withings-devices-plan.md) |
+| Firmware URL fetch security standard | not documented | — |
+| Bluetooth stack | not documented under WPM07 naming; see WPM08 for the same hardware family | — |
 
 See the [BPM Vision (WPM08)](wpm08/README.md) page for the firmware version 221 that belongs to this
 same hardware family.

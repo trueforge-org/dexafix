@@ -17,6 +17,8 @@ for it is documented anywhere here.
 | Cloud import | unconfirmed | [`developer/21-more-withings-devices-plan.md`](../../../developer/21-more-withings-devices-plan.md) |
 | Firmware version | none known | — |
 | Public firmware address | None known | [`developer/21-more-withings-devices-plan.md`](../../../developer/21-more-withings-devices-plan.md) |
+| Firmware URL fetch security standard | not documented | — |
+| Bluetooth stack | not documented | — |
 
 No reverse-engineering source covers this specific SKU. GitHub code search for
 `cdnfw.withings.net/wpm06`, the Wayback Machine's CDX index of `withings.net`, and general web

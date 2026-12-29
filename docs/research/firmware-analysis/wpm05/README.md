@@ -20,6 +20,8 @@ for it is documented anywhere here.
 | SHA-256 | `ba5daa1fc92e6dbc246f73ef57170d4ce175b1e687206c7af751a5283889b307` | [`withings-ble-protocol-study/docs/BPM_CONNECT.md`](../../../../research/withings-ble-protocol-study/docs/BPM_CONNECT.md) |
 | File name notation | `wpm05_1501_[REDACTED].bin` (suffix withheld) | [`withings-ble-protocol-study/docs/BPM_CONNECT.md`](../../../../research/withings-ble-protocol-study/docs/BPM_CONNECT.md) |
 | Public firmware address | None — the 6-char download suffix is redacted by the only source | [`developer/33-firmware-download-sources.md`](../../../developer/33-firmware-download-sources.md) |
+| Firmware URL fetch security standard | Standard 1: needs MAC + secret, no client certificate | [`developer/33-firmware-download-sources.md`](../../../developer/33-firmware-download-sources.md) §4; [`withings-ble-protocol-study/docs/BPM_CONNECT.md`](../../../../research/withings-ble-protocol-study/docs/BPM_CONNECT.md) |
+| Bluetooth stack | Open — directly framed WPP messages over BLE; no application-level TLS envelope is visible in the captured setup ([`withings-ble-protocol-study/docs/BPM_CONNECT.md`](../../../../research/withings-ble-protocol-study/docs/BPM_CONNECT.md)) | [`withings-ble-protocol-study/docs/BPM_CONNECT.md`](../../../../research/withings-ble-protocol-study/docs/BPM_CONNECT.md) |
 
 The package is independently verified Ed25519-signed. The signing may be signed-but-static; the study
 did not observe a `0x09B2`/`0x09C1` challenge-bound exchange for WPM05 ([`withings-ble-protocol-study/docs/BPM_CONNECT.md`](../../../../research/withings-ble-protocol-study/docs/BPM_CONNECT.md)).

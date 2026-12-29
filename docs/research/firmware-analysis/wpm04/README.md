@@ -17,6 +17,8 @@ for it is documented anywhere here.
 | Cloud import | Supported via the public Withings API | [`developer/21-more-withings-devices-plan.md`](../../../developer/21-more-withings-devices-plan.md) |
 | Firmware version | none known | — |
 | Public firmware address | None known | [`developer/33-firmware-download-sources.md`](../../../developer/33-firmware-download-sources.md) |
+| Firmware URL fetch security standard | not documented | — |
+| Bluetooth stack | not documented | — |
 
 No reverse-engineering source covers the BPM Core specifically. GitHub code search for
 `cdnfw.withings.net/wpm04`, the Wayback Machine's CDX index of `withings.net`, and general web
