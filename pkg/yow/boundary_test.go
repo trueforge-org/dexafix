@@ -261,7 +261,7 @@ func TestThePurePackagesStayPure(t *testing.T) {
 		"withings/wsm02/ota": {"withings/wsm02/extras"},
 		// Sleep mat extras decisions: pure, using the extras codecs and night analysis.
 		"sleepnight":                   nil,
-		"withings/wsm02/extrasbackend": {"withings/wsm02/extras", "withings/wsm02/live", "sleepnight"},
+		"withings/wsm02/extrasbackend": {"withings/wsm02/extras", "withings/wsm02/live", "withings/wsm02/proto", "sleepnight"},
 	}
 	for rel, may := range allowed {
 		out := list(t, "{{join .Imports \"\\n\"}}", module+"pkg/"+rel)
