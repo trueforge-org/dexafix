@@ -37,8 +37,6 @@ var otherFirmware = []FirmwareImage{
 		Size: 902512, SHA256: "da1e9bc5651e458c5d6ba1610e8fbb3fe265c77ee1ee3e0bc3d3c27eb68ea975"},
 	{Device: "SCT01", Label: "Thermo (SCT01)", Version: 1401, URL: "https://cdnfw.withings.net/sct01/sct01_1401_ZVjZyU.bin",
 		Size: 813080, SHA256: "ae9a70277da808808795d0f35073d7c845a3857c68daf76d42db8ed7d1054a85"},
-	{Device: "WSM02", Label: "Sleep Analyzer (WSM02)", Version: 6201, URL: "https://cdnfw.withings.net/wsm02/wsm02_6201_ecJHuz.bin",
-		Size: 914360, SHA256: "d33481f3a0f6987c8e3f28182ccd5ecb87c6cea471e8ae21e6baf22716a413a3"},
 	{Device: "WSM02", Label: "Sleep Analyzer (WSM02)", Version: 1531, URL: "https://cdnfw.withings.net/wsm02/wsm02_1531_fMvB9s.bin",
 		Size: 863768, SHA256: "d58bbd24cd2dbff5362450216f64e3a6827dd880c9ff48e05fd9524a34e68f26"},
 	{Device: "WSM01", Label: "Aura sleep mat (WSM01)", Version: 711, URL: "https://cdnfw.withings.net/wsm01/wsm01_711.bin",
@@ -57,11 +55,17 @@ var otherFirmware = []FirmwareImage{
 		Size: 32125106, SHA256: "10c102a39b7ee7158cadf0dcec59ad28356b36e6d8a8efaa2ece5fd07fa8c01f"},
 }
 
-// KnownFirmware lists every known stock image: those the recipes pin, then the others.
+// KnownFirmware lists every known stock image: those the recipes pin (the scales' and the sleep
+// mat's), then the others.
 func KnownFirmware() []FirmwareImage {
 	var out []FirmwareImage
 	for _, f := range yowprofile.Firmwares() {
 		p, _ := yowprofile.Lookup(f.Model) // a test of yowprofile holds the pins to the profiles
+		out = append(out, FirmwareImage{Device: p.Name, Label: p.Label, Version: f.Stock.Version, URL: f.StockURL,
+			Size: f.Stock.Size, SHA256: f.Stock.SHA256})
+	}
+	for _, f := range yowprofile.SleepFirmwares() {
+		p, _ := yowprofile.SleepLookup(f.Model) // a test of yowprofile holds the pins to the profiles
 		out = append(out, FirmwareImage{Device: p.Name, Label: p.Label, Version: f.Stock.Version, URL: f.StockURL,
 			Size: f.Stock.Size, SHA256: f.Stock.SHA256})
 	}

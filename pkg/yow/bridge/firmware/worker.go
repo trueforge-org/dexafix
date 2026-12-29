@@ -47,8 +47,29 @@ var (
 	closeTimeout = 5 * time.Second
 )
 
-// pinFor gives the pins of a model (a variable so that tests can pin an image of their own).
-var pinFor = yowprofile.FirmwareFor
+// pinFor gives the pins of a scale model and sleepPinFor those of a sleep mat (variables so that
+// tests can pin images of their own).
+var (
+	pinFor      = yowprofile.FirmwareFor
+	sleepPinFor = yowprofile.SleepFirmwareFor
+)
+
+// stockPin is the pinned stock image of a model.
+type stockPin struct {
+	model, url string
+	stock      yowprofile.Image
+}
+
+// pinnedStock finds the pinned stock image of a scale or a sleep mat.
+func pinnedStock(model string) (stockPin, bool) {
+	if pin, ok := pinFor(model); ok {
+		return stockPin{pin.Model, pin.StockURL, pin.Stock}, true
+	}
+	if pin, ok := sleepPinFor(model); ok {
+		return stockPin{pin.Model, pin.StockURL, pin.Stock}, true
+	}
+	return stockPin{}, false
+}
 
 var (
 	errAddress     = errors.New("refusing to connect to another address than Withings")
@@ -151,19 +172,19 @@ func (w *Worker) run(ctx context.Context, p bridgeapi.FirmwarePayload) (bridgeap
 	res := bridgeapi.FirmwareResult{Offered: true, Model: p.Model}
 	switch p.Mode {
 	case bridgeapi.FirmwarePinned:
-		pin, ok := pinFor(p.Model)
+		pin, ok := pinnedStock(p.Model)
 		if !ok {
 			return none, runner.Permanent(errors.New("there is no pinned firmware for this model"))
 		}
-		u := must.Value(bridgeapi.ParseFirmwareURL(pin.StockURL, "http")) // a test holds the pins to the recipes
-		image, source, err := w.download(ctx, u, true, pin.Stock.Size)
+		u := must.Value(bridgeapi.ParseFirmwareURL(pin.url, "http", "https")) // a test holds the pins to the recipes
+		image, source, err := w.download(ctx, u, true, pin.stock.Size)
 		if err != nil {
 			return none, err
 		}
-		if len(image) != pin.Stock.Size || sum256(image) != pin.Stock.SHA256 {
+		if len(image) != pin.stock.Size || sum256(image) != pin.stock.SHA256 {
 			return none, runner.Permanent(errors.New("the downloaded firmware is not the pinned one"))
 		}
-		res.Model, res.Version, res.Verified = pin.Model, pin.Stock.Version, bridgeapi.VerifiedPinned
+		res.Model, res.Version, res.Verified = pin.model, pin.stock.Version, bridgeapi.VerifiedPinned
 		return filled(res, image, source), nil
 
 	case bridgeapi.FirmwareLookup:

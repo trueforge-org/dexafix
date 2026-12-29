@@ -42,16 +42,16 @@ func application(data []byte, key string) (start, size int, err error) {
 // Repair returns a copy of the image with the checksums recomputed that a change of the application
 // makes stale. It changes nothing else, and the checksums of the other sections stay as they are.
 func Repair(image []byte, model string) ([]byte, error) {
-	p, err := profileOf(model)
+	m, err := modelOf(model)
 	if err != nil {
 		return nil, err
 	}
-	start, size, err := application(image, p.YOWKey)
+	start, size, err := application(image, m.key)
 	if err != nil {
 		return nil, err
 	}
 	out := slices.Clone(image)
-	checksums(out, p.YOWKey, start, size)
+	checksums(out, m.key, start, size)
 	return out, nil
 }
 

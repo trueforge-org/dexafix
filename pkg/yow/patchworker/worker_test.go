@@ -96,3 +96,34 @@ func TestWhatTheWorkerRefusesFailsForGood(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestTheWorkerBuildsAndChecksTheSleepMatsBuilds(t *testing.T) {
+	target, fallback := imagesim.NewSleep(129), imagesim.NewSleep(105)
+	set, err := recipe.Load(imagesim.Tree(target, fallback), []yowprofile.Firmware{target.Pin()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := New(set)
+	ctx := context.Background()
+	for ref, im := range map[string]imagesim.Image{"": target, "1000/ot129": target, "1000/ot105": fallback} {
+		res, err := run(ctx, w, payload(t, bridgeapi.PatchPayload{Mode: bridgeapi.PatchBuild, Model: "WSM02", Recipe: ref, Stock: target.Stock}))
+		if err != nil || !bytes.Equal(res.Image, im.Release) {
+			t.Fatal(ref, err)
+		}
+		res, err = run(ctx, w, payload(t, bridgeapi.PatchPayload{Mode: bridgeapi.PatchInspect, Model: "WSM02", Image: im.Release}))
+		if r := res.Report; err != nil || r == nil || r.Classification != bridgeapi.PatchKnownRelease || r.Model != "WSM02" ||
+			r.SHA256 != im.Recipe.OutputSHA256 || r.Version != uint32(im.Recipe.Version) || r.Bootloader != 6 {
+			t.Fatalf("%s: %+v %v", ref, res.Report, err)
+		}
+	}
+	for name, p := range map[string]bridgeapi.PatchPayload{
+		"an unpinned build":      {Mode: bridgeapi.PatchBuild, Model: "WSM02", Recipe: "1000/ot999", Stock: target.Stock},
+		"an own recipe":          {Mode: bridgeapi.PatchBuild, Model: "WSM02", Recipe: "mine", Stock: target.Stock},
+		"a build of a scale":     {Mode: bridgeapi.PatchBuild, Model: "WBS06", Recipe: "1000/ot105", Stock: target.Stock},
+		"a mat image as a scale": {Mode: bridgeapi.PatchInspect, Model: "WBS06", Image: target.Release},
+	} {
+		if _, err := run(ctx, w, payload(t, p)); err == nil || !runner.IsPermanent(err) {
+			t.Error(name, err)
+		}
+	}
+}

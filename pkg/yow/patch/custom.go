@@ -34,11 +34,11 @@ func (c Checker) Seal(stock []byte, own recipe.Custom) (recipe.Custom, error) {
 }
 
 func (c Checker) buildCustom(stock []byte, own recipe.Custom, seal bool) ([]byte, []recipe.Write, error) {
-	p, err := profileOf(c.Recipe.Model)
+	m, err := modelOf(c.Recipe.Model)
 	if err != nil {
 		return nil, nil, err
 	}
-	if own.Model != p.Name && own.Model != p.YOWKey {
+	if own.Model != m.name && own.Model != m.key {
 		return nil, nil, errors.New("Recipe is for another model")
 	}
 	var base []byte
@@ -58,14 +58,14 @@ func (c Checker) buildCustom(stock []byte, own recipe.Custom, seal bool) ([]byte
 	default:
 		return nil, nil, errors.New("Unknown recipe base")
 	}
-	appStart, appSize, err := application(base, p.YOWKey)
+	appStart, appSize, err := application(base, m.key)
 	if err != nil {
 		return nil, nil, err
 	}
 	// The last word of the application and the word the running code reads are versions.
 	last := appStart + appSize - 4
 	runtime := c.Recipe.ExpansionAt - 4
-	if p.YOWKey == "WBS13" {
+	if m.key == "WBS13" {
 		runtime = c.Recipe.RuntimeVersionOffset
 	}
 	out := slices.Clone(base)
@@ -92,7 +92,7 @@ func (c Checker) buildCustom(stock []byte, own recipe.Custom, seal bool) ([]byte
 		copy(out[w.Offset:end], value)
 	}
 	// The writes stay inside the application, so the layout is still the base's.
-	checksums(out, p.YOWKey, appStart, appSize)
+	checksums(out, m.key, appStart, appSize)
 	report, err := c.Inspect(out)
 	if err != nil {
 		return nil, nil, err

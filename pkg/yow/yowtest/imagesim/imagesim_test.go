@@ -31,3 +31,23 @@ func TestImagesOfOneStockVersionShareTheStockImage(t *testing.T) {
 		t.Fatal(pin)
 	}
 }
+
+func TestTheSleepMatsBuildsShareOneStockImage(t *testing.T) {
+	a, b, c := imagesim.NewSleep(129), imagesim.NewSleep(105), imagesim.New("WSM02")
+	if !bytes.Equal(a.Stock, b.Stock) || !bytes.Equal(a.Stock, c.Stock) || bytes.Equal(a.Release, b.Release) {
+		t.Fatal("the stock images or the releases")
+	}
+	for _, im := range []imagesim.Image{a, b, c} {
+		r := im.Recipe
+		if r.Model != "WSM02" || r.Bootloader != 6 || r.StackPointer != 0x20010000 || r.FlashLimit != 0x7fff8 || r.MaxSize != 1024000 ||
+			r.ExpansionSize != 9216 || r.HostLimit != 48 || len(r.Resources) != 3 || imagesim.Hash(im.Release) != r.OutputSHA256 {
+			t.Errorf("%+v", r)
+		}
+	}
+	if a.Recipe.Version != 129 || b.Recipe.Version != 105 || c.Recipe.Version != imagesim.ReleaseVersion {
+		t.Error("versions")
+	}
+	if name, _ := a.File(); name != "WSM02/1000/ot129.json" || a.Pin().Model != "WSM02" {
+		t.Error(name, a.Pin().Model)
+	}
+}

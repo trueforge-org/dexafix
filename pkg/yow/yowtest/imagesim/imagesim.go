@@ -51,39 +51,49 @@ func Hash(b []byte) string {
 
 var le = binary.LittleEndian
 
-// New builds the images of a model, by our name or YOW's key.
+// New builds the images of a model, by our name or YOW's key, or of the sleep mat.
 func New(model string) Image { return NewVersions(model, StockVersion, ReleaseVersion) }
+
+// NewSleep builds the images of the sleep mat with a release of this version, all from one stock image
+// as the pinned builds of a mat are.
+func NewSleep(version uint32) Image { return NewVersions("WSM02", StockVersion, version) }
 
 // NewVersions is New with a stock and a release version of its own. Images with the same stock version
 // share the stock image.
 func NewVersions(model string, stockVersion, releaseVersion uint32) Image {
 	p, _ := yowprofile.Lookup(model)
+	bootloader, stack, expansion := uint32(Bootloader), uint32(StackPointer), 4096
+	sleep, isSleep := yowprofile.SleepLookup(model)
+	if isSleep {
+		p.YOWKey = sleep.Name
+		bootloader, stack, expansion = uint32(sleep.Bootloader), sleep.StackPointer, sleep.ExpansionSize
+	}
 	bl := bytes.Repeat([]byte{4}, 64)
-	le.PutUint32(bl[60:], Bootloader)
+	le.PutUint32(bl[60:], bootloader)
 	wifi, bt := bytes.Repeat([]byte{12}, 32), bytes.Repeat([]byte{13}, 16)
 	var parts []part
-	var build func([]byte, uint32, []part) []byte
-	appStart, expansion, reset := 0x84, 4096, uint32(0x4001)
+	var container func([]byte, uint32, []part) []byte
+	appStart, reset := 0x84, uint32(0x4001)
 	switch p.YOWKey {
 	case "WBS13":
 		parts = []part{{4, 2, bl}, {12, 3, wifi}, {13, 0, bt}}
-		build, appStart, expansion, reset = tlv, 88, 8192, 0x08008041
+		container, appStart, expansion, reset = tlv, 88, 8192, 0x08008041
 	case "WBS05S":
 		parts = []part{{0x100004, 8, bl}, {0x10000D, 0, wifi}, {0x10000E, 0, bt}}
-		build, appStart = tagged, 0x68
+		container, appStart = tagged, 0x68
 	default:
-		parts = []part{{0x100002, 0, wifi}, {0x100003, 0, bt}, {0x100004, Bootloader, bl}}
-		build = legacy
+		parts = []part{{0x100002, 0, wifi}, {0x100003, 0, bt}, {0x100004, bootloader, bl}}
+		container = legacy
 	}
 	app := make([]byte, AppSize)
 	for i := range app {
 		app[i] = byte(i)
 	}
-	le.PutUint32(app, StackPointer)
+	le.PutUint32(app, stack)
 	le.PutUint32(app[4:], reset)
 	le.PutUint32(app[RuntimeAt:], stockVersion)
 	le.PutUint32(app[AppSize-4:], stockVersion)
-	stock := build(app, stockVersion, parts)
+	stock := container(app, stockVersion, parts)
 
 	// The release: the application grown after the runtime word, with a copy of its first words and
 	// the new version in both places.
@@ -93,19 +103,23 @@ func NewVersions(model string, stockVersion, releaseVersion uint32) Image {
 	copy(grown[RuntimeAt+4:], stock[cp.SourceOffset:cp.SourceOffset+cp.Length])
 	le.PutUint32(grown[RuntimeAt:], releaseVersion)
 	le.PutUint32(grown[len(grown)-4:], releaseVersion)
-	release := build(grown, releaseVersion, parts)
+	release := container(grown, releaseVersion, parts)
 
 	base := slices.Concat(stock[:at], make([]byte, expansion), stock[at:])
 	copy(base[cp.Offset:], stock[cp.SourceOffset:cp.SourceOffset+cp.Length])
 	r := recipe.Recipe{
-		Format: recipe.FormatYOW, Model: p.YOWKey, Version: releaseVersion, StockVersion: stockVersion, Bootloader: Bootloader,
+		Format: recipe.FormatYOW, Model: p.YOWKey, Version: releaseVersion, StockVersion: stockVersion, Bootloader: bootloader,
 		ID: "yow" + strconv.Itoa(int(releaseVersion)), Label: "YOW release " + strconv.Itoa(int(releaseVersion)),
 		SourceSize: len(stock), OutputSize: len(release), SourceSHA256: Hash(stock), OutputSHA256: Hash(release),
-		MaxSize: 1 << 20, StackPointer: StackPointer, ExpansionAt: at, ExpansionSize: expansion,
+		MaxSize: 1 << 20, StackPointer: stack, ExpansionAt: at, ExpansionSize: expansion,
 		SourceCopies: []recipe.Copy{cp}, Writes: Diff(base, release),
 	}
 	if p.YOWKey == "WBS13" {
 		r.Container, r.RuntimeVersionOffset, r.ApplicationMaxSize = "wbs13-tlv", appStart+RuntimeAt, 1<<16
+	}
+	if isSleep {
+		r.MaxSize, r.FlashLimit, r.HostLimit = sleep.MaxSize, sleep.FlashLimit, sleep.HostnameLimit
+		r.ID, r.Label = "ot"+strconv.Itoa(int(releaseVersion)), "OpenThings build "+strconv.Itoa(int(releaseVersion))
 	}
 	for i, q := range parts {
 		r.Resources = append(r.Resources, recipe.Resource{Index: i + 1, Type: q.kind, Size: len(q.data), Version: q.version, SHA256: Hash(q.data)})
@@ -135,8 +149,11 @@ func (i Image) path(id string) string {
 
 // Pin is the pin that makes the image's recipe the default of its model.
 func (i Image) Pin() yowprofile.Firmware {
-	p, _ := yowprofile.Lookup(i.Recipe.Model)
-	return yowprofile.Firmware{Model: p.Name,
+	name := i.Recipe.Model
+	if p, ok := yowprofile.Lookup(name); ok {
+		name = p.Name
+	}
+	return yowprofile.Firmware{Model: name,
 		Stock:   yowprofile.Image{Version: int(i.Recipe.StockVersion), Size: len(i.Stock), SHA256: Hash(i.Stock)},
 		Patched: yowprofile.Image{Version: int(i.Recipe.Version), Size: len(i.Release), SHA256: Hash(i.Release)}}
 }

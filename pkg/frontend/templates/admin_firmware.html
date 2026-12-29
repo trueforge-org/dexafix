@@ -23,7 +23,7 @@
     <thead><tr><th scope="col">Model</th><th scope="col">Version</th><th scope="col">Kind</th><th scope="col">Came from</th><th scope="col">Verified</th><th scope="col">Size</th><th scope="col">Stored</th><th scope="col">SHA-256</th><th scope="col">Last check</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>{{range .Images}}<tr>
       <td>{{.Model}}</td><td>{{if .Version}}{{.Version}}{{end}}</td><td>{{.Kind}}</td>
-      <td>{{.From}}{{if .SourceURL}}<br><small>{{.SourceURL}}</small>{{end}}</td>
+      <td>{{.From}}{{if and .Patcher (eq .Kind "patched")}} ({{.Patcher}} patch){{end}}{{if .SourceURL}}<br><small>{{.SourceURL}}</small>{{end}}</td>
       <td>{{if eq .Verified "none"}}<span class="badge">Not verified</span>{{else}}{{.Verified}}{{end}}</td>
       <td>{{.KiB}} KiB</td>
       <td>{{.At}}{{if .User}}<br><small>{{.User}}</small>{{end}}</td>
@@ -78,6 +78,28 @@
         </form>
       </details>{{end}}</td>
     </tr>{{end}}{{end}}{{end}}</tbody>
+  </table></div>
+</section>{{end}}
+
+{{if .Sleep}}<section class="card flush" id="sleep">
+  <div class="card-head"><h2>Sleep mats</h2></div>
+  <p class="help">A sleep mat is patched with OpenThings' recipe, not YOW's. The server builds the target build by itself once the stock image is stored; another build is made only when you ask. A scale is never sent this firmware.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Sleep mats"><table>
+    <thead><tr><th scope="col">Model</th><th scope="col">Stock</th><th scope="col">Patch</th><th scope="col">Builds</th></tr></thead>
+    <tbody>{{range $m := .Sleep}}<tr>
+      <td>{{$m.Label}}</td>
+      <td>{{$m.StockVersion}}: {{if $m.StockStored}}stored{{else}}not stored{{end}}</td>
+      <td>{{$m.Patcher}}</td>
+      <td>{{range $m.Builds}}<div>{{.Version}}{{if .Target}} (target){{else}} (fallback){{end}}: {{if .Stored}}stored{{else}}not stored{{end}}
+        {{if and $m.StockStored (not .Stored)}}<details><summary>Patch</summary>
+          <form method="post" action="/admin/firmware/patch" class="stack">
+            <input type="hidden" name="mode" value="one">
+            <input type="hidden" name="model" value="{{$m.Model}}">
+            <input type="hidden" name="recipe" value="{{.Recipe}}">
+            <div class="form-actions"><button type="submit">Build {{$m.Patcher}} {{.Version}}</button></div>
+          </form>
+        </details>{{end}}</div>{{end}}</td>
+    </tr>{{end}}</tbody>
   </table></div>
 </section>{{end}}
 

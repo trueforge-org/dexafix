@@ -1,6 +1,10 @@
 package patch
 
-import "errors"
+import (
+	"errors"
+
+	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
+)
 
 // The smallest image there is: every fixed header field of the three containers lies below it.
 const minSize = 0x100
@@ -9,9 +13,16 @@ const minSize = 0x100
 //
 // yow:mirror bridge/src/yow_bridge/firmware/__init__.py#inspect
 func (c Checker) Inspect(data []byte) (Report, error) {
-	p, err := profileOf(c.Recipe.Model)
+	m, err := modelOf(c.Recipe.Model)
 	if err != nil {
 		return Report{}, err
+	}
+	if p, ok := yowprofile.SleepLookup(c.Recipe.Model); ok {
+		if c.Recipe.Bootloader != uint32(p.Bootloader) || c.Recipe.StackPointer != p.StackPointer ||
+			c.Recipe.FlashLimit != p.FlashLimit || c.Recipe.MaxSize != p.MaxSize ||
+			c.Recipe.ExpansionSize != p.ExpansionSize || len(c.Recipe.Resources) != len(p.Resources) {
+			return Report{}, errors.New("Recipe differs from the sleep mat profile")
+		}
 	}
 	h := digest(data)
 	if c.Blocked[h] {
@@ -20,7 +31,7 @@ func (c Checker) Inspect(data []byte) (Report, error) {
 	if len(data) < minSize || len(data) > c.Recipe.MaxSize {
 		return Report{}, errors.New("Image size outside model bounds")
 	}
-	rep := Report{Model: p.Name, Size: len(data), SHA256: h, Bootloader: c.Recipe.Bootloader}
+	rep := Report{Model: m.name, Size: len(data), SHA256: h, Bootloader: c.Recipe.Bootloader}
 	stock := false
 	switch c.Recipe.Model {
 	case "WBS13":

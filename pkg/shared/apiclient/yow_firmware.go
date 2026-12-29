@@ -30,6 +30,8 @@ type YOWFirmwareImage struct {
 	// latest check, when one is in the job history.
 	Checkable bool              `json:"checkable,omitempty"`
 	Check     *YOWFirmwareCheck `json:"check,omitempty"`
+	// Patcher names whose patch the builds of the image's model are, when that is not YOW.
+	Patcher string `json:"patcher,omitempty"`
 }
 
 // YOWFirmwareCheck is the latest check of a stored image. State is the state of its job; Error says
@@ -87,6 +89,28 @@ type YOWFirmwareModel struct {
 	ClientCertSet      bool `json:"clientCertSet,omitempty"`
 }
 
+// YOWFirmwareSleep is a sleep mat: its stock image and the pinned builds of Patcher's patch, the
+// target first.
+type YOWFirmwareSleep struct {
+	Model        string             `json:"model"`
+	Label        string             `json:"label"`
+	Patcher      string             `json:"patcher"`
+	StockVersion int                `json:"stockVersion"`
+	StockStored  bool               `json:"stockStored"`
+	Builds       []YOWFirmwareBuild `json:"builds"`
+}
+
+// YOWFirmwareBuild is one pinned build of a sleep mat. Target is the one the server builds by
+// itself.
+type YOWFirmwareBuild struct {
+	Version int `json:"version"`
+	// Recipe is what the patch route takes to build it.
+	Recipe        string `json:"recipe"`
+	Target        bool   `json:"target"`
+	Stored        bool   `json:"stored"`
+	ReleaseStatus string `json:"releaseStatus,omitempty"`
+}
+
 // YOWFirmwareKnown is a stock image whose address is known. Verified is false when no hash of it was
 // ever published.
 type YOWFirmwareKnown struct {
@@ -120,6 +144,8 @@ type AdminYOWFirmware struct {
 	Jobs   []YOWFirmwareJob   `json:"jobs"`
 
 	Recipes []YOWFirmwareRecipe `json:"recipes"`
+	// Sleep are the sleep mats, which are not in Models.
+	Sleep []YOWFirmwareSleep `json:"sleep"`
 }
 
 // YOWFirmwareFetch asks a worker for an image.
@@ -143,7 +169,7 @@ type YOWFirmwareFetch struct {
 }
 
 // YOWFirmwarePatch asks the patch worker for images. Mode
-// "one" builds the image of Model and Recipe (an own recipe's id, empty for YOW's release); mode
+// "one" builds the image of Model and Recipe (a recipe's reference, empty for the model's default); mode
 // "all" builds every missing image of every model whose stock image is stored.
 type YOWFirmwarePatch struct {
 	Mode   string `json:"mode"`

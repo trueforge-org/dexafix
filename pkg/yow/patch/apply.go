@@ -4,6 +4,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"slices"
+
+	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
 )
 
 // Apply builds the recipe's release from its stock image. It accepts that image only, and gives the
@@ -22,6 +24,9 @@ func (c Checker) Apply(source []byte) ([]byte, error) {
 	allowed, minimum := []int{4096, 8192}, 0x84
 	if p.Model == "WBS13" {
 		allowed, minimum = []int{0, 4096, 8192, 16384}, 0x58
+	}
+	if sp, ok := yowprofile.SleepLookup(p.Model); ok {
+		allowed = []int{sp.ExpansionSize}
 	}
 	if at <= minimum || at >= len(source)-4 || !slices.Contains(allowed, n) {
 		return nil, errors.New("Invalid expansion")

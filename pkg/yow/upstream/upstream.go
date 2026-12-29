@@ -9,6 +9,19 @@ import (
 )
 
 // Repository is the YOW repository and Commit the commit every copied or translated file was taken from.
+// OpenThingsRepository is the OpenThings repository and OpenThingsCommit the commit its Sleep mat
+// recipes (pkg/recipes/WSM02) were taken from; openthings/SOURCE.md lists them.
+const (
+	OpenThingsRepository = "https://github.com/nphil/openthings"
+	OpenThingsCommit     = "8ddcf6dd6e77a27c38534e4b2f2e4b231ff84114"
+)
+
+//go:embed openthings/LICENSE
+var openThingsLicense string
+
+// OpenThingsLicense is OpenThings' MIT licence text, to be shown wherever its recipes are embedded.
+func OpenThingsLicense() string { return openThingsLicense }
+
 const (
 	Repository = "https://github.com/tomanthony/YourOwnWeigh"
 	Commit     = "ae2e533867b6bdecddf050fd435c175dee791e78"
