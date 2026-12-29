@@ -16,3 +16,7 @@ Provided as raw DER (`.der`), PEM (`.pem`) and an `openssl` decode
 
 - The WBS13 model CA is described in [`../09-tls.md`](../09-tls.md) ("The
   model CA"); the SHA-256 here matches that record.
+- The model CA is a `CA:TRUE` trust anchor for verifying Withings' server
+  chain, not a client credential. The per-device client certificate and
+  key are in the scale's DBLIB items `0x12B` and `0x12C`; see
+  [extracting the client identity](../12-client-identity-extraction.md).

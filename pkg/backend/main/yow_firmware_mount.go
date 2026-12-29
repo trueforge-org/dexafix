@@ -25,6 +25,7 @@ import (
 	bridgeapi "github.com/trueforge-org/dexafix/pkg/yow/bridge/api"
 	bridgebackend "github.com/trueforge-org/dexafix/pkg/yow/bridge/backend"
 	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
+	"github.com/trueforge-org/dexafix/pkg/yow/recipe"
 )
 
 // The firmware store in the api (design sections 24.7 to 24.9): the backend half of the yow-firmware
@@ -114,7 +115,8 @@ func firmwarePin(model string) (yowprofile.Firmware, bool) {
 	return yowprofile.Firmware{}, false
 }
 
-// firmwarePinned finds the pinned image with a hash.
+// firmwarePinned finds the image of a hash: a pinned stock or patched image, or the output of any
+// recipe DexaFix ships.
 func firmwarePinned(sha string) (yowprofile.Firmware, yowprofile.Image, string, bool) {
 	for _, f := range yowFirmwarePins() {
 		if f.Stock.SHA256 == sha {
@@ -123,6 +125,10 @@ func firmwarePinned(sha string) (yowprofile.Firmware, yowprofile.Image, string, 
 		if f.Patched.SHA256 == sha {
 			return f, f.Patched, yowstore.FirmwarePatched, true
 		}
+	}
+	if e, ok := yowRecipes().ByOutput(sha); ok {
+		return yowprofile.Firmware{Model: e.Model},
+			yowprofile.Image{Version: int(e.Version), Size: e.Size, SHA256: e.SHA256}, yowstore.FirmwarePatched, true
 	}
 	return yowprofile.Firmware{}, yowprofile.Image{}, "", false
 }
@@ -346,13 +352,29 @@ func firmwareDetail(f yowstore.Firmware) string {
 // yowFirmware is the firmware store as the bridge's broker uses it.
 type yowFirmware struct{ s *Backend }
 
-// Want asks for what is missing of the patched image of a model: the stock image when that is
-// missing and there is room, and the patched one. It reads no image and waits for neither.
-func (y yowFirmware) Want(ctx context.Context, a bridgebackend.Actor, model string) (bridgebackend.FirmwarePlan, error) {
+// imageOf is the patched image a recipe gives.
+func imageOf(e recipe.Entry) yowprofile.Image {
+	return yowprofile.Image{Version: int(e.Version), Size: e.Size, SHA256: e.SHA256}
+}
+
+// stockJob is the download of a recipe's stock image: the default's is fetched as pinned, any other
+// through the list of known images.
+func stockJob(e recipe.Entry) firmwareJob {
+	if e.Default {
+		return firmwareJob{Mode: bridgeapi.FirmwarePinned, Model: e.Model}
+	}
+	return firmwareJob{Mode: bridgeapi.FirmwareKnown, Model: e.Model, Version: int(e.StockVersion)}
+}
+
+// Want asks for what is missing of the patched image of a recipe (empty reference: the model's
+// default): the stock image when that is missing and there is room, and the patched one. It reads no
+// image and waits for neither. An unknown model or reference gives ErrNoFirmware before anything is
+// queued.
+func (y yowFirmware) Want(ctx context.Context, a bridgebackend.Actor, model, ref string) (bridgebackend.FirmwarePlan, error) {
 	s := y.s
 	var none bridgebackend.FirmwarePlan
-	pin, ok := firmwarePin(model)
-	if !ok {
+	e, err := yowRecipes().Get(model, ref)
+	if err != nil {
 		return none, bridgebackend.ErrNoFirmware
 	}
 	all, err := s.yow.stores.ListFirmware(ctx)
@@ -360,27 +382,27 @@ func (y yowFirmware) Want(ctx context.Context, a bridgebackend.Actor, model stri
 		log.Error().Err(err).Msg("could not read the firmware store")
 		return none, errors.New("the firmware store could not be read")
 	}
-	plan := bridgebackend.FirmwarePlan{Pin: pin.Patched}
+	plan := bridgebackend.FirmwarePlan{Pin: imageOf(e)}
 	stock, total := false, int64(0)
 	for _, f := range all {
-		stock = stock || f.SHA256 == pin.Stock.SHA256
-		plan.Stored = plan.Stored || f.SHA256 == pin.Patched.SHA256
+		stock = stock || f.SHA256 == e.SourceSHA256
+		plan.Stored = plan.Stored || f.SHA256 == e.SHA256
 		total += f.Size
 	}
-	if !stock && len(all) < yowstore.MaxFirmwareImages && total+int64(pin.Stock.Size) <= yowstore.MaxFirmwareTotal {
-		s.wantStockFirmware(ctx, a, pin.Model)
+	if !stock && len(all) < yowstore.MaxFirmwareImages && total+int64(e.SourceSize) <= yowstore.MaxFirmwareTotal {
+		s.wantStockFirmware(ctx, a, e)
 	}
 	if !plan.Stored {
-		s.wantPatched(ctx, a, pin.Model, all)
+		s.wantPatched(ctx, a, e, all)
 	}
 	return plan, nil
 }
 
-// State tells whether the patched image of a model is stored, and whether a worker still makes it.
-func (y yowFirmware) State(ctx context.Context, model string) (bridgebackend.FirmwareState, error) {
+// State tells whether the patched image of a recipe is stored, and whether a worker still makes it.
+func (y yowFirmware) State(ctx context.Context, model, ref string) (bridgebackend.FirmwareState, error) {
 	s := y.s
 	var st bridgebackend.FirmwareState
-	pin, _ := firmwarePin(model) // Want found it
+	e, _ := yowRecipes().Get(model, ref) // Want found it
 	// The jobs are read first: one that ends has stored its image before, and the download of the
 	// stock image has queued the patch before.
 	jobs, err := s.store.ListJobs(ctx, models.JobFilter{Kinds: []string{bridgeapi.KindFirmware, bridgeapi.KindPatch},
@@ -392,24 +414,24 @@ func (y yowFirmware) State(ctx context.Context, model string) (bridgebackend.Fir
 	if err != nil {
 		return st, err
 	}
-	stock := firmwareKey(firmwareJob{Mode: bridgeapi.FirmwarePinned, Model: pin.Model})
-	patched := patchKey(patchJob{Mode: bridgeapi.PatchBuild, Model: pin.Model})
+	stock := firmwareKey(stockJob(e))
+	patched := patchKey(patchJob{Mode: bridgeapi.PatchBuild, Model: model, Recipe: jobRef(e)})
 	for _, j := range jobs {
 		st.Working = st.Working || j.DedupeKey == stock || j.DedupeKey == patched
 	}
 	for _, f := range all {
-		st.Stock = st.Stock || f.SHA256 == pin.Stock.SHA256
-		st.Stored = st.Stored || f.SHA256 == pin.Patched.SHA256
+		st.Stock = st.Stock || f.SHA256 == e.SourceSHA256
+		st.Stored = st.Stored || f.SHA256 == e.SHA256
 	}
 	return st, nil
 }
 
-// wantStockFirmware queues the download of a stock image. Anybody who may flash causes it, and it
-// makes a worker call Withings, so it is counted in the database: per model, whoever asked, at most
-// once an hour and a few times a day, however the earlier downloads ended.
-func (s *Backend) wantStockFirmware(ctx context.Context, a bridgebackend.Actor, model string) {
-	job := firmwareJob{Mode: bridgeapi.FirmwarePinned, Model: model}
-	detail := "mode=" + job.Mode + " model=" + strconv.Quote(model) + " for a set-up"
+// wantStockFirmware queues the download of a recipe's stock image. Anybody who may flash causes it,
+// and it makes a worker call Withings, so it is counted in the database: per model and recipe,
+// whoever asked, at most once an hour and a few times a day, however the earlier downloads ended.
+func (s *Backend) wantStockFirmware(ctx context.Context, a bridgebackend.Actor, e recipe.Entry) {
+	job := stockJob(e)
+	detail := "mode=" + job.Mode + " model=" + strconv.Quote(e.Model) + recipeDetail(e) + " for a set-up"
 	now := time.Now()
 	id, ok, err := s.reserve(ctx, yowEnroller{UserID: a.UserID, IP: a.IP}, auditYowFirmwareFetch, detail, store.AuditCap{
 		Since: now.Add(-time.Hour), Max: 1, AnyActor: true, SameDetail: true,
@@ -424,38 +446,41 @@ func (s *Backend) wantStockFirmware(ctx context.Context, a bridgebackend.Actor, 
 	_, created, err := s.enqueueJob(ctx, enqueueSpec{Kind: bridgeapi.KindFirmware, Origin: models.JobOriginSystem,
 		Dedupe: firmwareKey(job), Payload: job, Expires: firmwareWanted})
 	if err != nil {
-		log.Warn().Err(err).Str("model", model).Msg("could not ask for the stock firmware")
+		log.Warn().Err(err).Str("model", e.Model).Str("recipe", e.Ref).Msg("could not ask for the stock firmware")
 	}
 	if !created {
 		s.unreserve(ctx, id) // nothing new will call Withings
 	}
 }
 
-// Load reads the stored patched image of a model. A damaged one goes, so that the next build
+// Load reads the stored patched image of a recipe. A damaged one goes, so that the next build
 // replaces it.
-func (y yowFirmware) Load(ctx context.Context, model string) ([]byte, error) {
+func (y yowFirmware) Load(ctx context.Context, model, ref string) ([]byte, error) {
 	s := y.s
-	pin, _ := firmwarePin(model) // Want found it
-	full, err := s.yow.stores.Firmware(ctx, pin.Patched.SHA256)
+	e, _ := yowRecipes().Get(model, ref) // Want found it
+	full, err := s.yow.stores.Firmware(ctx, e.SHA256)
 	if errors.Is(err, yowstore.ErrFirmwareHash) {
-		if derr := s.yow.stores.DeleteFirmware(ctx, pin.Patched.SHA256); derr != nil {
+		if derr := s.yow.stores.DeleteFirmware(ctx, e.SHA256); derr != nil {
 			log.Warn().Err(derr).Msg("could not remove a damaged firmware image")
 		}
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read the stored firmware image: %w", err)
 	}
-	if len(full.Data) != pin.Patched.Size {
-		return nil, errors.New("the stored firmware image has another size than the pinned one")
+	if len(full.Data) != e.Size {
+		return nil, errors.New("the stored firmware image has another size than the recipe's")
 	}
 	return full.Data, nil
 }
 
-// Sent records a stored image that went to a bridge.
-func (y yowFirmware) Sent(ctx context.Context, a bridgebackend.Actor, model string, pin yowprofile.Image) {
-	p, _ := yowprofile.Lookup(model) // Want found its pin
-	y.s.yowActorAudit(ctx, a, auditYowFirmwareSend, firmwareDetail(yowstore.Firmware{SHA256: pin.SHA256, Model: p.Name,
-		Version: pin.Version, Kind: yowstore.FirmwarePatched}))
+// Sent records a stored image of a recipe that went to a bridge.
+func (y yowFirmware) Sent(ctx context.Context, a bridgebackend.Actor, model, ref string, pin yowprofile.Image) {
+	p, _ := yowprofile.Lookup(model) // Want found it
+	detail := firmwareDetail(yowstore.Firmware{SHA256: pin.SHA256, Model: p.Name, Version: pin.Version, Kind: yowstore.FirmwarePatched})
+	if e, err := yowRecipes().Get(model, ref); err == nil && !e.Default {
+		detail += " recipe=" + e.Ref
+	}
+	y.s.yowActorAudit(ctx, a, auditYowFirmwareSend, detail)
 }
 
 // purgeFirmware removes the images that are older than the retention setting; 0 keeps them.
@@ -537,7 +562,7 @@ func (s *Backend) yowFirmwareList(w http.ResponseWriter, r *http.Request, _ mode
 			StockStored: stored[f.Stock.SHA256], PatchedStored: stored[f.Patched.SHA256],
 			RequiresClientCert: p.RequiresClientCert, ClientCertSet: certSet})
 	}
-	out.Recipes = ownRecipes(set, stored)
+	out.Recipes = allRecipes(set, stored)
 	for _, k := range yowFirmwareCatalogue() {
 		out.Known = append(out.Known, apiclient.YOWFirmwareKnown{Device: k.Device, Label: k.Label, Version: k.Version,
 			Verified: k.SHA256 != "", Stored: knownStored(k, all)})

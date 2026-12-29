@@ -95,6 +95,29 @@ var commands = map[string]map[string]param{
 	CmdOperationCancel: {"operationId": str},
 }
 
+// dexafixParams are the parameters DexaFix adds to YOW's commands. They are kept apart from commands,
+// which a test holds equal to YOW's commands.json, and never reach the bridge: the server answers
+// firmware.generate itself.
+var dexafixParams = map[string]map[string]param{
+	CmdFirmwareGenerate: {"recipe": {kind: "string", pattern: `^[1-9][0-9]*/(?:yow[0-9]+|[a-z0-9][a-z0-9-]{0,63})$`}},
+}
+
+// rulesFor is the parameters of a command: YOW's, with what DexaFix adds.
+func rulesFor(name string) map[string]param {
+	base, extra := commands[name], dexafixParams[name]
+	if len(extra) == 0 {
+		return base
+	}
+	out := make(map[string]param, len(base)+len(extra))
+	for k, v := range base {
+		out[k] = v
+	}
+	for k, v := range extra {
+		out[k] = v
+	}
+	return out
+}
+
 // Commands lists the command names, sorted.
 func Commands() []string {
 	out := make([]string, 0, len(commands))
@@ -123,7 +146,7 @@ func Private(name string) bool {
 // ValidateParameters checks the parameters object of a command against YOW's schema: no unknown
 // member, every required one, and each of the right type and range.
 func ValidateParameters(name string, raw json.RawMessage) error {
-	rules, ok := commands[name]
+	rules, ok := rulesFor(name)
 	if !ok {
 		return fmt.Errorf("%w: unknown command", ErrInvalid)
 	}

@@ -39,6 +39,9 @@ stock 1311 image; it is not a hardware test or a DexaFix support profile.
   CRC, version and FUS checks and external-flash staging strings. The
   application's chunked update stores an offered URL and 40-hex SHA-1,
   verifies the digest, and selects HTTP or TLS from the URL scheme.
+- [Client identity](12-client-identity-extraction.md): DBLIB items `0x12B`
+  and `0x12C` hold the per-device TLS client certificate (two-byte length,
+  then DER) and key; not in the public image.
 - [Storage](05-storage-and-flash.md): DBLIB items, two banks with
   valid/dirty/invalid flags, flash cache/CFS logs, and the only credential
   in the public image (the model CA). The two high-entropy windows are
@@ -87,7 +90,8 @@ and artifact policy, see
 `04-boot-and-firmware-update.md`, `05-storage-and-flash.md`, `06-wifi.md`,
 `07-bluetooth-wpp.md`, `08-cloud-protocol.md`, `09-tls.md`,
 `10-measurement-body-composition.md`,
-`11-display-recognition-console-power.md`, `functions.md`, `strings.md`.
+`11-display-recognition-console-power.md`,
+`12-client-identity-extraction.md`, `functions.md`, `strings.md`.
 
 ## Extracted certificates
 

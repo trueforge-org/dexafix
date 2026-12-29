@@ -18,6 +18,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/store"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
+	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
 )
 
 // The bridge of a household owner (design sections 24.3, 24.4 and 24.9): each pairs their own, one
@@ -47,6 +48,7 @@ func (s *Backend) yowBridgeRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+ownerBridgePrefix+"/commands", s.yowBridgeOfHousehold(s.yowOwnerCommand))
 	mux.HandleFunc("POST "+ownerBridgePrefix+"/revoke", s.yowBridgeOfHousehold(s.yowOwnerRevoke))
 	mux.HandleFunc("GET "+ownerBridgePrefix+"/status", s.yowBridgeOfHousehold(s.yowBridgeStatus))
+	mux.HandleFunc("GET "+ownerBridgePrefix+"/recipes", s.yowBridgeOfHousehold(s.yowBridgeRecipes))
 	mux.HandleFunc("GET "+ownerBridgeUISocket, s.yowBridgeOfHousehold(s.yowOwnerUI))
 	mux.HandleFunc("GET "+adminBridgesPath, s.internalAdmin(s.yowAdminBridges))
 	mux.HandleFunc("POST "+adminBridgesPath+"/{helper}/revoke", s.internalAdmin(s.yowAdminBridgeRevoke))
@@ -194,6 +196,31 @@ func (s *Backend) yowOwnerCommand(w http.ResponseWriter, r *http.Request, u mode
 		return
 	}
 	s.yowSendCommand(w, r, u, household, cmd)
+}
+
+// yowBridgeRecipes lists the recipes a set-up may choose: every recipe of every model, with its
+// stock and patched version, its status and whether its image is stored.
+func (s *Backend) yowBridgeRecipes(w http.ResponseWriter, r *http.Request, _ models.User, _ int64) {
+	all, err := s.yow.stores.ListFirmware(r.Context())
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	stored := map[string]bool{}
+	for _, f := range all {
+		stored[f.SHA256] = true
+	}
+	out := apiclient.YOWBridgeRecipes{Recipes: []apiclient.YOWBridgeRecipe{}}
+	for _, e := range yowRecipes().All() {
+		label := e.Model
+		if p, ok := yowprofile.Lookup(e.Model); ok {
+			label = p.Label
+		}
+		out.Recipes = append(out.Recipes, apiclient.YOWBridgeRecipe{Model: e.Model, ModelLabel: label, Reference: e.Ref,
+			Label: e.Label, Description: e.Description, StockVersion: int(e.StockVersion), Version: int(e.Version),
+			ReleaseStatus: e.ReleaseStatus, Default: e.Default, Stored: stored[e.SHA256]})
+	}
+	internalJSON(w, http.StatusOK, out)
 }
 
 // yowOwnerRevoke ends one's own pairing for a household.

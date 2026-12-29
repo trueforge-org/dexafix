@@ -37,7 +37,7 @@ items: <code>DBLIB_IE_MACADDRESS, DBLIB_IE_SECRET, DBLIB_IE_TLS_CLIENT_KEYS</cod
 </tr>
 <tr>
 <td><code>0x12B</code> / <code>0x12C</code></td>
-<td>TLS client certificate and key buffers loaded by the client-identity initializer <code>FUN_08070F1A</code> (<a href="/docs/research/firmware-analysis-wbs13-1311-09-tls">TLS</a>).</td>
+<td>TLS client certificate and key buffers loaded by the client-identity initializer <code>FUN_08070F1A</code> (<a href="/docs/research/firmware-analysis-wbs13-1311-09-tls">TLS</a>); item format in <a href="/docs/research/firmware-analysis-wbs13-1311-12-client-identity-extraction">client identity</a>.</td>
 </tr>
 <tr>
 <td><code>0x58</code></td>
@@ -63,7 +63,8 @@ independently confirmed against a flash dump here.</p>
 <h2 id="credentials-in-the-image">Credentials in the image</h2>
 <p>Only the kind, location, size and hash are recorded. The per-device
 secret and the factory TLS client certificate/key are stored in DBLIB on
-the device; they are not in this public image.</p>
+the device; they are not in this public image. The item format and how
+to recover them are in <a href="/docs/research/firmware-analysis-wbs13-1311-12-client-identity-extraction">client identity</a>.</p>
 <div class="scroll"><table>
 <thead>
 <tr>

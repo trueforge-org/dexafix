@@ -1,0 +1,103 @@
+<h1 id="extracting-the-wbs13-client-identity-from-dblib">Extracting the WBS13 client identity from DBLIB</h1>
+<p>The WBS13 presents a per-device Ed25519 client certificate and key to
+<code>scalews.withings.net</code> when the server asks for one (<a href="/docs/research/firmware-analysis-wbs13-1311-09-tls">TLS</a>).
+Both are factory data stored in the device's DBLIB item store; they are
+not in any public firmware image (<a href="/docs/research/firmware-analysis-wbs13-1311-05-storage-and-flash">storage</a>).
+This page records where the firmware reads them and how to recover them
+from a real scale for DexaFix's lookup
+(<a href="/docs/admin/yow-scales#yow-firmware-client-cert">client certificate for a lookup</a>).</p>
+<p>Nothing here was tried on hardware. Only the static image was inspected.</p>
+<h2 id="what-the-firmware-reads">What the firmware reads</h2>
+<p>The initializer <code>FUN_08070F1A</code> (application offset <code>0x70F1A</code>) calls the
+DBLIB getter <code>FUN_080298A0(item, buffer, maximum)</code> twice:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>DBLIB item</th>
+<th>Hex</th>
+<th style="text-align:right">Buffer</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>299</code></td>
+<td><code>0x12B</code></td>
+<td style="text-align:right"><code>0x202</code> bytes</td>
+<td>Two-byte <strong>little-endian</strong> certificate length (at most <code>0x200</code>), then the certificate bytes (X.509, almost certainly DER).</td>
+</tr>
+<tr>
+<td><code>300</code></td>
+<td><code>0x12C</code></td>
+<td style="text-align:right"><code>0x40</code> bytes</td>
+<td>The Ed25519 private key, passed straight to picotls. No length prefix is read. An Ed25519 private key for picotls is a 32-byte seed.</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>The certificate item is read first. A failed read logs
+<code>Client certif not provisioned</code> and returns <code>0x207</code>; the key item is
+only read when the certificate was there. A scale may therefore hold
+no identity at all.</li>
+<li>The item ids are 16-bit values passed to <code>FUN_080298A0</code>, which is why
+the string <code>DBLIB_IE_TLS_CLIENT_KEYS</code> covers both items.</li>
+<li>The public model CA in <a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs13/1311/certificates/README.md"><code>certificates/</code></a> is a
+different thing: it is a <code>CA:TRUE</code> trust anchor the scale uses to
+verify <strong>Withings'</strong> server chain, has no private key, and is not a
+client identity.</li>
+</ul>
+<h2 id="reading-the-two-items-from-a-scale">Reading the two items from a scale</h2>
+<p>The public image does not map the on-flash layout of the DBLIB item
+store: there are two banks with validity and dirty markers, the record
+encoding was not traced, and no console command to print an item was
+found in the strings (<a href="/docs/research/firmware-analysis-wbs13-1311-05-storage-and-flash">storage</a>,
+<a href="/docs/research/firmware-analysis-wbs13-1311-11-display-recognition-console-power">display and console</a>). So a
+flash dump of the device is needed, taken with whatever access the
+hardware allows (a debug header, SWD, or a flash programmer).</p>
+<ol>
+<li>Search the dump for the two-byte little-endian item id
+(<code>2b 01</code> for <code>0x12B</code>, <code>2c 01</code> for <code>0x12C</code>). A DBLIB record carries
+its id in the clear, so there are few candidates.</li>
+<li>Check the candidate for <code>0x12B</code> as a certificate: the two bytes after
+the id are a little-endian length, and the certificate starts after
+them. Save those bytes and run <code>openssl x509 -inform der</code>; the
+subject, the public key and the certificate itself tell a real match
+from noise.</li>
+<li>Check the candidate for <code>0x12C</code> as the key: the 32 bytes after the
+record header are the Ed25519 seed. Its public key must equal the
+public key in the certificate (<code>openssl pkey -pubout</code> against
+<code>openssl x509 -pubkey</code>). If the record holds 64 bytes, the first 32
+are the seed and the rest is the public key (RFC 8032's expanded
+form).</li>
+<li>If the console shows <code>Client certif not provisioned</code> at boot, the
+scale holds no certificate and there is nothing to extract for it.</li>
+</ol>
+<p>Whether Withings' server checks anything beyond the chain of the
+presented certificate (a subject, a serial or a binding to the MAC) is
+not known from the image.</p>
+<h2 id="turning-the-items-into-the-pem-pair-dexafix-asks-for">Turning the items into the PEM pair DexaFix asks for</h2>
+<p><code>0x12B</code> with its two-byte length prefix saved as <code>item-0x12B.bin</code>:</p>
+<pre><code class="language-bash">L=$(od -An -tu2 --endian=little -N2 item-0x12B.bin | tr -d ' ')
+dd if=item-0x12B.bin of=cert.der bs=1 skip=2 count=&quot;$L&quot;
+openssl x509 -inform der -in cert.der -out cert.pem
+</code></pre>
+<p>The 32-byte seed saved as <code>seed.bin</code>, wrapped in the PKCS#8 header of
+RFC 8410 (<code>302e020100300506032b657004220420</code> followed by the seed):</p>
+<pre><code class="language-bash">(printf '\x30\x2e\x02\x01\x00\x30\x05\x06\x03\x2b\x65\x70\x04\x22\x04\x20'; cat seed.bin) &gt; key.der
+openssl pkey -inform der -in key.der -out key.pem
+</code></pre>
+<p>Check that they match and that the certificate is a leaf:</p>
+<pre><code class="language-bash">openssl pkey -in key.pem -pubout -out keypub.pem
+openssl x509 -in cert.pem -pubkey -noout &gt; certpub.pem
+cmp keypub.pem certpub.pem
+openssl x509 -in cert.pem -noout -subject -issuer -text | grep -E 'CA:|Public Key Algorithm'
+</code></pre>
+<p>These commands were run on a synthetic Ed25519 key and certificate of
+the same shape, not on a real scale. Paste <code>cert.pem</code> and <code>key.pem</code> into
+<strong>Admin → Firmware</strong>, on the model's row (<strong>Add certificate</strong>). The
+server refuses a certificate authority and a key that does not match
+the certificate, and keeps both encrypted at rest like every setting.</p>
+<p>The pair belongs to one physical scale: keep a copy, do not commit it
+(<code>docs/developer/32-firmware-analysis.md</code>: no credentials in the
+catalog), and note that the same scale's certificate may be accepted by
+Withings only for that scale.</p>

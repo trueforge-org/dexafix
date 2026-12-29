@@ -10652,6 +10652,27 @@
           ]
         },
         {
+          "slug": "firmware-analysis-wbs13-1311-12-client-identity-extraction",
+          "title": "Extracting the WBS13 client identity from DBLIB",
+          "toc": [
+            {
+              "id": "what-the-firmware-reads",
+              "title": "What the firmware reads",
+              "level": 2
+            },
+            {
+              "id": "reading-the-two-items-from-a-scale",
+              "title": "Reading the two items from a scale",
+              "level": 2
+            },
+            {
+              "id": "turning-the-items-into-the-pem-pair-dexafix-asks-for",
+              "title": "Turning the items into the PEM pair DexaFix asks for",
+              "level": 2
+            }
+          ]
+        },
+        {
           "slug": "firmware-analysis-wbs13-1311-readme",
           "title": "WBS13 1311 — Body Smart",
           "toc": [

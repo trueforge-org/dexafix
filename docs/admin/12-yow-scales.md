@@ -651,7 +651,7 @@ A lookup of such a model fails with a message naming the certificate until you a
 - **Remove** clears the stored pair; **Replace** overwrites it. Saving or clearing is written to the audit log, never the key.
 - Without a certificate, use the address way ([Known firmware](#yow-firmware-known)) or ask the scale's manufacturer-side records for the image instead.
 
-Obtaining a real scale's client certificate and key is outside DexaFix: it is a question for whoever services that hardware, not something this server can derive.
+Obtaining a real scale's client certificate and key is not something this server can derive; it takes access to the scale's own hardware. [Extracting the WBS13 client identity from DBLIB](../research/firmware-analysis/wbs13/1311/12-client-identity-extraction.md) records where the firmware keeps the two items and how to turn them into the PEM pair.
 
 `dexafix serve` starts the worker. A split deployment runs `serve worker --providers yow-firmware` (in the Compose file the `worker-yow-firmware` service, started by the `yow` profile). Storing, sending, fetching, downloading and deleting an image are written to the audit log, and so are patching and checking.
 

@@ -31,6 +31,7 @@ type scaleSetupView struct {
 	HouseholdName string
 	Back          string // the page the wizard was opened from
 	Verify        string // where the two-step code is entered
+	Recipes       []apiclient.YOWBridgeRecipe // the firmware recipes a set-up may choose
 }
 
 // scaleSetup takes the suggestions from the YOW settings: the public origin, or else the YOW host.
@@ -70,6 +71,20 @@ func (s *Frontend) adminScaleSetup(w http.ResponseWriter, r *http.Request, u mod
 				v.HouseholdID = h.ID
 			}
 		}
+		if v.Recipes, err = s.setupRecipes(r, v.HouseholdID); err != nil {
+			s.fail(w, err)
+			return
+		}
 	}
 	s.render(w, "device_setup.html", http.StatusOK, pageData{Title: "Scale setup · DexaFix", Tab: "admin", Section: "setup", User: &u, ScaleSetup: v})
+}
+
+// setupRecipes are the firmware recipes a set-up of a household's bridge may choose. A server
+// without YOW support has none.
+func (s *Frontend) setupRecipes(r *http.Request, household int64) ([]apiclient.YOWBridgeRecipe, error) {
+	list, err := s.api.BridgeRecipes(r.Context(), household)
+	if apiclient.IsCode(err, apiclient.CodeNotFound) {
+		return nil, nil
+	}
+	return list.Recipes, err
 }

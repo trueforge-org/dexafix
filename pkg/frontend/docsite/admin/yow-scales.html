@@ -743,7 +743,7 @@ the scale.</p>
 <li><strong>Remove</strong> clears the stored pair; <strong>Replace</strong> overwrites it. Saving or clearing is written to the audit log, never the key.</li>
 <li>Without a certificate, use the address way (<a href="#yow-firmware-known">Known firmware</a>) or ask the scale's manufacturer-side records for the image instead.</li>
 </ul>
-<p>Obtaining a real scale's client certificate and key is outside DexaFix: it is a question for whoever services that hardware, not something this server can derive.</p>
+<p>Obtaining a real scale's client certificate and key is not something this server can derive; it takes access to the scale's own hardware. <a href="/docs/research/firmware-analysis-wbs13-1311-12-client-identity-extraction">Extracting the WBS13 client identity from DBLIB</a> records where the firmware keeps the two items and how to turn them into the PEM pair.</p>
 <p><code>dexafix serve</code> starts the worker. A split deployment runs <code>serve worker --providers yow-firmware</code> (in the Compose file the <code>worker-yow-firmware</code> service, started by the <code>yow</code> profile). Storing, sending, fetching, downloading and deleting an image are written to the audit log, and so are patching and checking.</p>
 <h3 id="yow-firmware-patch">Patching and checking</h3>
 <p>The server can build the patched image of a model from its stored stock image, with the same recipes YOW's bridge uses. It is kept only when its size and SHA-256 hash are the reviewed ones. So a set-up gets the patched image from this server without a bridge that reaches Withings.</p>

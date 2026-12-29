@@ -388,7 +388,7 @@ func auditDetail(c bridgeproto.Command) (string, bool) {
 	var p map[string]any
 	_ = json.Unmarshal(c.Parameters, &p) // validated
 	out := "name=" + c.Name + " operation=" + c.OperationID
-	for _, k := range []string{"model", "host", "transport", "ssid", "artifactId", "sha256", "confirmation", "label", "timeZone"} {
+	for _, k := range []string{"model", "recipe", "host", "transport", "ssid", "artifactId", "sha256", "confirmation", "label", "timeZone"} {
 		if v, ok := p[k].(string); ok {
 			out += " " + k + "=" + strconv.Quote(v)
 		}
@@ -398,7 +398,7 @@ func auditDetail(c bridgeproto.Command) (string, bool) {
 
 // dispatch sends a command to the bridge of this instance, if it is the actor's own.
 func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) error {
-	var p struct{ Label, TimeZone, OperationID, Model string }
+	var p struct{ Label, TimeZone, OperationID, Model, Recipe string }
 	_ = json.Unmarshal(c.Parameters, &p) // validated
 	l := h.line
 	if l.holder != actor.holder() { // a line's holder never changes
@@ -415,7 +415,7 @@ func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) err
 	// The bridge makes no image, so its firmware.generate never goes to it (a closed broker's sockets
 	// take nothing).
 	if !done && c.Name == bridgeproto.CmdFirmwareGenerate && !b.closed {
-		b.startImage(h, actor, c, p.Model)
+		b.startImage(h, actor, c, p.Model, p.Recipe)
 		b.mu.Unlock()
 		return nil
 	}

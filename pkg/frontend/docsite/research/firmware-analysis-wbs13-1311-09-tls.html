@@ -117,7 +117,8 @@ DBLIB items <code>0x12B</code> and <code>0x12C</code> (item 299 and 300; the cer
 buffer is allocated at 0x202 bytes and the key buffer is 0x40 bytes).
 Strings include <code>Client certif available</code>, <code>Client certif not provisioned</code>, <code>[emit_certif] %s</code>, <code>[sign_certif] %s</code> and
 <code>ptls_init_ed25519_client_certificate_dynamic:</code>. The per-device identity
-is not in the public image.</p>
+is not in the public image; how to recover it from a device is in
+<a href="/docs/research/firmware-analysis-wbs13-1311-12-client-identity-extraction">extracting the client identity</a>.</p>
 <p>The string <code>[AES_CMAC] set aes key error !!</code> is referenced by
 <code>FUN_080287C4</code>, which zeroes a 0x168-byte context, calls
 <code>FUN_08049F34(..., 0x80)</code>, <code>FUN_0804A0D4</code> (AES tables) and key-schedule

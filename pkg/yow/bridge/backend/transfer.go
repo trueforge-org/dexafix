@@ -67,17 +67,18 @@ type FirmwarePlan struct {
 	Stored bool             // that image is in the store
 }
 
-// Firmware is the firmware store as the broker uses it. model is YOW's key of a model.
+// Firmware is the firmware store as the broker uses it. model is YOW's key of a model; ref names
+// the recipe within it ("<stock version>/<id>"), empty for the model's default.
 type Firmware interface {
-	// Want asks the workers for what is missing of the patched image of a model: ErrNoFirmware when
-	// there is no pin for the model.
-	Want(ctx context.Context, actor Actor, model string) (FirmwarePlan, error)
+	// Want asks the workers for what is missing of the patched image of a recipe: ErrNoFirmware when
+	// there is no such model or recipe.
+	Want(ctx context.Context, actor Actor, model, ref string) (FirmwarePlan, error)
 	// State tells how far that is.
-	State(ctx context.Context, model string) (FirmwareState, error)
+	State(ctx context.Context, model, ref string) (FirmwareState, error)
 	// Load reads the stored image that Want told of.
-	Load(ctx context.Context, model string) ([]byte, error)
+	Load(ctx context.Context, model, ref string) ([]byte, error)
 	// Sent records that a stored image went to a bridge.
-	Sent(ctx context.Context, actor Actor, model string, pin yowprofile.Image)
+	Sent(ctx context.Context, actor Actor, model, ref string, pin yowprofile.Image)
 }
 
 // transfer is the one image that moves to the bridge of a line.
@@ -256,15 +257,15 @@ func (b *Broker) disconnected(t *transfer) {
 }
 
 // startImage answers the firmware.generate of a panel. The caller holds mu, as for startTransfer.
-func (b *Broker) startImage(h *helperConn, actor Actor, c bridgeproto.Command, model string) {
-	b.startTransfer(h, c, b.t.Prepare+b.t.Transfer, func(t *transfer) { b.serveImage(t, actor, model) })
+func (b *Broker) startImage(h *helperConn, actor Actor, c bridgeproto.Command, model, ref string) {
+	b.startTransfer(h, c, b.t.Prepare+b.t.Transfer, func(t *transfer) { b.serveImage(t, actor, model, ref) })
 	h.line.transfer.preparing = true
 }
 
-// serveImage waits for the stored image of a model and gives it to the bridge. Whatever goes wrong,
+// serveImage waits for the stored image of a recipe and gives it to the bridge. Whatever goes wrong,
 // the command is never forwarded: the bridge makes no image.
-func (b *Broker) serveImage(t *transfer, actor Actor, model string) {
-	pin, err := b.awaitImage(t, actor, model)
+func (b *Broker) serveImage(t *transfer, actor Actor, model, ref string) {
+	pin, err := b.awaitImage(t, actor, model, ref)
 	var artifact json.RawMessage
 	sending := false
 	b.mu.Lock()
@@ -277,7 +278,7 @@ func (b *Broker) serveImage(t *transfer, actor Actor, model string) {
 		t.ctx = ctx
 		var image []byte
 		b.progress(t, bridgeproto.KindProgress, stageSending, 0, pin.Size)
-		if image, err = b.cfg.Firmware.Load(t.ctx, model); err == nil {
+		if image, err = b.cfg.Firmware.Load(t.ctx, model, ref); err == nil {
 			artifact, err = b.upload(t, model, pin, image)
 		}
 	}
@@ -305,22 +306,22 @@ func (b *Broker) serveImage(t *transfer, actor Actor, model string) {
 	case err != nil:
 		b.toPanelError(t, "FIRMWARE_NOT_READY", err.Error(), true)
 	default:
-		b.cfg.Firmware.Sent(b.ctx, actor, model, pin)
+		b.cfg.Firmware.Sent(b.ctx, actor, model, ref, pin)
 		b.toPanel(t, bridgeproto.BrowserEvent{Kind: bridgeproto.KindResult, Result: artifact})
 	}
 }
 
-// awaitImage asks for the patched image of a model and waits until it is stored, telling the panel
+// awaitImage asks for the patched image of a recipe and waits until it is stored, telling the panel
 // what it waits for. It gives up at once when nothing is being made.
-func (b *Broker) awaitImage(t *transfer, actor Actor, model string) (yowprofile.Image, error) {
+func (b *Broker) awaitImage(t *transfer, actor Actor, model, ref string) (yowprofile.Image, error) {
 	var none yowprofile.Image
 	ctx, cancel := context.WithTimeout(t.ctx, b.t.Prepare)
 	defer cancel()
-	plan, err := b.cfg.Firmware.Want(ctx, actor, model)
+	plan, err := b.cfg.Firmware.Want(ctx, actor, model, ref)
 	missing, kind := errStoreRead, bridgeproto.KindAccepted
 	for err == nil {
 		var st FirmwareState
-		if st, err = b.cfg.Firmware.State(ctx, model); err != nil {
+		if st, err = b.cfg.Firmware.State(ctx, model, ref); err != nil {
 			break
 		}
 		if st.Stored {

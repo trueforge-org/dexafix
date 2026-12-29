@@ -116,7 +116,8 @@ buffer is allocated at 0x202 bytes and the key buffer is 0x40 bytes).
 Strings include `Client certif available`, `Client certif not
 provisioned`, `[emit_certif] %s`, `[sign_certif] %s` and
 `ptls_init_ed25519_client_certificate_dynamic:`. The per-device identity
-is not in the public image.
+is not in the public image; how to recover it from a device is in
+[extracting the client identity](12-client-identity-extraction.md).
 
 The string `[AES_CMAC] set aes key error !!` is referenced by
 `FUN_080287C4`, which zeroes a 0x168-byte context, calls

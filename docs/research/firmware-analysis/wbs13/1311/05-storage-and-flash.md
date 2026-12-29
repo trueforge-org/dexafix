@@ -23,7 +23,7 @@ Observed item ids and uses:
 | `2` | Host name buffer read with a 64-byte limit by `FUN_080459CC`; `:80` is removed in place and item `0xD1` controls the beta rewrite ([cloud protocol](08-cloud-protocol.md)). |
 | `3` | Read into a 17-byte buffer by `FUN_0806AF60`; zeroed on failure. It is the secret in the login hash `auth:secret:once` and is also used in personalization code. |
 | `0xD1` (209) | One-byte flag read by `FUN_080459CC`; value 1 enables the `ws.beta.withings.net` rewrite. |
-| `0x12B` / `0x12C` | TLS client certificate and key buffers loaded by the client-identity initializer `FUN_08070F1A` ([TLS](09-tls.md)). |
+| `0x12B` / `0x12C` | TLS client certificate and key buffers loaded by the client-identity initializer `FUN_08070F1A` ([TLS](09-tls.md)); item format in [client identity](12-client-identity-extraction.md). |
 | `0x58` | Two-byte value compared with the bootloader-version helper by `FUN_080166A0`; a change logs `New bootloader version = %d`. |
 
 Storage uses two banks with validity and dirty markers:
@@ -55,7 +55,8 @@ independently confirmed against a flash dump here.
 
 Only the kind, location, size and hash are recorded. The per-device
 secret and the factory TLS client certificate/key are stored in DBLIB on
-the device; they are not in this public image.
+the device; they are not in this public image. The item format and how
+to recover them are in [client identity](12-client-identity-extraction.md).
 
 | Kind | Location (application offset / VA) | Size | SHA-256 |
 | --- | --- | ---: | --- |

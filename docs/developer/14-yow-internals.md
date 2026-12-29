@@ -138,7 +138,7 @@ A model with `yowprofile.Profile.RequiresClientCert` (today the WBS13) is asked 
 - The lease of a `lookup` job carries `client_cert_pem` and `client_key_pem`, as it carries the scale's secret. They are not in the job's stored payload.
 - The worker clones its transport for that job, adds the certificate and keeps no connection open. A TLS certificate alert then means "not accepted"; without a certificate it means "asks for one".
 
-It has been run against test servers only, not against Withings.
+The identity comes from the scale's DBLIB items `0x12B` and `0x12C`; [extracting the WBS13 client identity](../research/firmware-analysis/wbs13/1311/12-client-identity-extraction.md) has the item format and the conversion. It has been run against test servers only, not against Withings.
 
 ### Patching and checking {#yow-patch-internals}
 

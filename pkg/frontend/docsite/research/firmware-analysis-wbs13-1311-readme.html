@@ -38,6 +38,9 @@ metabolic age and status).</li>
 CRC, version and FUS checks and external-flash staging strings. The
 application's chunked update stores an offered URL and 40-hex SHA-1,
 verifies the digest, and selects HTTP or TLS from the URL scheme.</li>
+<li><a href="/docs/research/firmware-analysis-wbs13-1311-12-client-identity-extraction">Client identity</a>: DBLIB items <code>0x12B</code>
+and <code>0x12C</code> hold the per-device TLS client certificate (two-byte length,
+then DER) and key; not in the public image.</li>
 <li><a href="/docs/research/firmware-analysis-wbs13-1311-05-storage-and-flash">Storage</a>: DBLIB items, two banks with
 valid/dirty/invalid flags, flash cache/CFS logs, and the only credential
 in the public image (the model CA). The two high-entropy windows are
@@ -83,7 +86,8 @@ and artifact policy, see
 <code>04-boot-and-firmware-update.md</code>, <code>05-storage-and-flash.md</code>, <code>06-wifi.md</code>,
 <code>07-bluetooth-wpp.md</code>, <code>08-cloud-protocol.md</code>, <code>09-tls.md</code>,
 <code>10-measurement-body-composition.md</code>,
-<code>11-display-recognition-console-power.md</code>, <code>functions.md</code>, <code>strings.md</code>.</p>
+<code>11-display-recognition-console-power.md</code>,
+<code>12-client-identity-extraction.md</code>, <code>functions.md</code>, <code>strings.md</code>.</p>
 <h2 id="extracted-certificates">Extracted certificates</h2>
 <p>Certificates and public keys recovered from this image are collected in
 <a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs13/1311/certificates/README.md"><code>certificates/</code></a>.</p>

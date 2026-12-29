@@ -67,6 +67,13 @@
 <section class="card" aria-labelledby="h-firmware">
   <div class="card-head"><h2 id="h-firmware">4. Firmware</h2><span id="done-firmware" class="badge"></span></div>
   <p class="help">Skip this step when the scale already runs YOW firmware. Flashing can make a scale unusable: keep it close, with good batteries, and do not interrupt it.</p>
+  {{if .Recipes}}<div id="recipe-choice" hidden class="stack">
+    <label>Firmware recipe <select id="firmware-recipe">
+      {{range .Recipes}}<option value="{{.Reference}}" data-model="{{.Model}}" data-description="{{.Description}}" data-status="{{.ReleaseStatus}}" data-default="{{.Default}}">{{.Label}} ({{.Reference}})</option>{{end}}
+    </select></label>
+    <p id="recipe-description" class="help"></p>
+    <p id="recipe-warning" class="notice" role="alert" hidden>This recipe has not been released or tested on hardware.</p>
+  </div>{{end}}
   <div class="form-actions"><button type="button" id="generate">Generate firmware</button></div>
   <p class="help">The server may keep a copy of the image, or send the bridge the copy it has. Wait until that is done.</p>
   <p id="artifact" class="help digest" hidden></p>

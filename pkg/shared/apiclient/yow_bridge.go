@@ -95,6 +95,27 @@ type YOWPairedBridge struct {
 	Connected   bool   `json:"connected"`
 }
 
+// YOWBridgeRecipe is one recipe a set-up may choose. Reference names it within its model ("<stock
+// version>/<id>"); Default is the model's default, stored in the firmware store. Status is the
+// recipe's release status ("released", "candidate" or "custom").
+type YOWBridgeRecipe struct {
+	Model         string `json:"model"`
+	ModelLabel    string `json:"modelLabel,omitempty"`
+	Reference     string `json:"reference"`
+	Label         string `json:"label"`
+	Description   string `json:"description,omitempty"`
+	StockVersion  int    `json:"stockVersion"`
+	Version       int    `json:"version"`
+	ReleaseStatus string `json:"releaseStatus,omitempty"`
+	Default       bool   `json:"default,omitempty"`
+	Stored        bool   `json:"stored"`
+}
+
+// YOWBridgeRecipes are the recipes of every model, for the set-up wizard.
+type YOWBridgeRecipes struct {
+	Recipes []YOWBridgeRecipe `json:"recipes"`
+}
+
 // YOWCommandResult answers a command that was taken.
 type YOWCommandResult struct {
 	Accepted    bool   `json:"accepted"`
@@ -121,6 +142,13 @@ func (c *Client) BridgeCommand(ctx context.Context, household int64, command jso
 func (c *Client) BridgeStatus(ctx context.Context, household int64) (YOWBridgeStatus, error) {
 	var out YOWBridgeStatus
 	err := c.Get(ctx, ownerBridge+"/status"+bridgeQuery(household), &out)
+	return out, err
+}
+
+// BridgeRecipes returns the recipes a set-up for a household's bridge may choose.
+func (c *Client) BridgeRecipes(ctx context.Context, household int64) (YOWBridgeRecipes, error) {
+	var out YOWBridgeRecipes
+	err := c.Get(ctx, ownerBridge+"/recipes"+bridgeQuery(household), &out)
 	return out, err
 }
 

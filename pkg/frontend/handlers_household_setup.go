@@ -49,6 +49,10 @@ func (s *Frontend) householdScaleSetup(w http.ResponseWriter, r *http.Request, u
 	default:
 		v.Available, v.Enabled, v.Origin = true, st.Enabled, st.Origin
 		v.Host, v.Transport = ownerServer(st.Origin)
+		if v.Recipes, err = s.setupRecipes(r, h.ID); err != nil {
+			s.fail(w, err)
+			return
+		}
 	}
 	s.render(w, "device_setup.html", http.StatusOK, pageData{Title: "Scale setup · DexaFix", Tab: "households", User: &u, ScaleSetup: v})
 }

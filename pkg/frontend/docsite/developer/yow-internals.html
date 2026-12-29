@@ -190,7 +190,7 @@ worker (yow-patch) ──worker secret──&gt; api /internal/v1/worker   (call
 <li>The lease of a <code>lookup</code> job carries <code>client_cert_pem</code> and <code>client_key_pem</code>, as it carries the scale's secret. They are not in the job's stored payload.</li>
 <li>The worker clones its transport for that job, adds the certificate and keeps no connection open. A TLS certificate alert then means &quot;not accepted&quot;; without a certificate it means &quot;asks for one&quot;.</li>
 </ul>
-<p>It has been run against test servers only, not against Withings.</p>
+<p>The identity comes from the scale's DBLIB items <code>0x12B</code> and <code>0x12C</code>; <a href="/docs/research/firmware-analysis-wbs13-1311-12-client-identity-extraction">extracting the WBS13 client identity</a> has the item format and the conversion. It has been run against test servers only, not against Withings.</p>
 <h3 id="yow-patch-internals">Patching and checking</h3>
 <pre><code class="language-text">admin button, a stored stock image, or a set-up
   └─&gt; job yow.patch (names and hashes only)

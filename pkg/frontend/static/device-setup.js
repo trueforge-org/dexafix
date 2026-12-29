@@ -214,6 +214,43 @@
     update();
   }
 
+  // showRecipes filters the recipes by the model the scale reports, preselects its default and
+  // hides the choice when the model has only one recipe.
+  function showRecipes() {
+    var choice = $("recipe-choice");
+    if (!choice) { return; }
+    var d = device(), model = d && d.model, select = $("firmware-recipe");
+    var list = Array.from(select.options).filter(function (o) { return o.getAttribute("data-model") === model; });
+    Array.from(select.options).forEach(function (o) {
+      var match = list.indexOf(o) >= 0;
+      o.hidden = !match;
+      o.disabled = !match;
+    });
+    choice.hidden = list.length <= 1;
+    var chosen = select.options[select.selectedIndex];
+    if (!chosen || chosen.disabled) {
+      var preferred = list.find(function (o) { return o.getAttribute("data-default") === "true"; }) || list[0];
+      if (preferred) { select.value = preferred.value; }
+    }
+    showRecipe();
+  }
+
+  function showRecipe() {
+    var choice = $("recipe-choice");
+    if (!choice) { return; }
+    var select = $("firmware-recipe"), o = choice.hidden ? null : select.options[select.selectedIndex];
+    $("recipe-description").textContent = o ? (o.getAttribute("data-description") || "") : "";
+    $("recipe-warning").hidden = !o || o.getAttribute("data-status") === "released";
+  }
+
+  // chosenRecipe is the reference of the recipe the person chose, or "" for the model's default.
+  function chosenRecipe(model) {
+    var choice = $("recipe-choice");
+    if (!choice || choice.hidden) { return ""; }
+    var select = $("firmware-recipe"), o = select.options[select.selectedIndex];
+    return o && !o.disabled && o.getAttribute("data-model") === model ? o.value : "";
+  }
+
   function showIdentity() {
     var d = device(), list = $("identity");
     list.replaceChildren();
@@ -233,6 +270,7 @@
       if (!$("enroll-label").value) { $("enroll-label").value = (NAMES[d.model] || "Scale").replace(/ \(.*/, "") + " " + String(d.mac).slice(-4); }
     }
     $("generate").textContent = d && NAMES[d.model] ? "Generate firmware for " + NAMES[d.model] : "Generate firmware";
+    showRecipes();
     update();
   }
 
@@ -532,11 +570,15 @@
     });
   });
 
+  if ($("firmware-recipe")) { $("firmware-recipe").addEventListener("change", showRecipe); }
+
   $("generate").addEventListener("click", function () {
-    var model = device().model;
+    var model = device().model, recipe = chosenRecipe(model);
+    var params = { model: model };
+    if (recipe) { params.recipe = recipe; }
     action("Preparing the firmware.", async function () {
       showArtifact(null);
-      showArtifact(await command("firmware.generate", { model: model }));
+      showArtifact(await command("firmware.generate", params));
       return "The firmware is ready to install.";
     });
   });

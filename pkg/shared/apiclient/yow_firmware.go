@@ -47,15 +47,24 @@ type YOWFirmwareCheck struct {
 	ReleaseStatus  string `json:"releaseStatus,omitempty"`
 }
 
-// YOWFirmwareRecipe is one of DexaFix's own recipes. Base is what it writes on: "stock" or "yow".
+// YOWFirmwareRecipe is one recipe, YOW's release or DexaFix's own. Reference names it within its
+// model ("<stock version>/<id>"). Base is what it starts from: "stock" or the id of a complete
+// recipe of the folder. ReleaseStatus is "released", "candidate" or "custom". Default says that it
+// is the model's default, the recipe of its pinned release. StockStored and Stored say whether its
+// stock image and its patched image are in the store.
 type YOWFirmwareRecipe struct {
-	ID          string `json:"id"`
-	Label       string `json:"label"`
-	Description string `json:"description,omitempty"`
-	Model       string `json:"model"`
-	Base        string `json:"base"`
-	StockStored bool   `json:"stockStored"`
-	Stored      bool   `json:"stored"`
+	Model         string `json:"model"`
+	ModelLabel    string `json:"modelLabel,omitempty"`
+	Reference     string `json:"reference"`
+	Label         string `json:"label"`
+	Description   string `json:"description,omitempty"`
+	StockVersion  int    `json:"stockVersion"`
+	Version       int    `json:"version"`
+	ReleaseStatus string `json:"releaseStatus,omitempty"`
+	Base          string `json:"base"`
+	Default       bool   `json:"default,omitempty"`
+	StockStored   bool   `json:"stockStored"`
+	Stored        bool   `json:"stored"`
 }
 
 // YOWFirmwareModel is a model with a recipe, and which of its two pinned images are stored. Lookup
@@ -101,7 +110,8 @@ type YOWFirmwareJob struct {
 }
 
 // AdminYOWFirmware is what the firmware page shows. Days is how long an image is kept; 0 is without
-// end. Recipes are DexaFix's own. Jobs are the latest first.
+// end. Recipes are every recipe, grouped on the page by model and stock version. Jobs are the
+// latest first.
 type AdminYOWFirmware struct {
 	Days   int                `json:"days"`
 	Images []YOWFirmwareImage `json:"images"`
