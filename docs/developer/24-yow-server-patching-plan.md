@@ -222,7 +222,7 @@ Feature by feature, the comparison stays in [the parity page](17-yow-feature-par
 
 | File | Change |
 | --- | --- |
-| `pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/*.json` (new) | byte-for-byte copies, mirroring YOW's paths |
+| `pkg/recipes/<model>/<stock version>/<id>.json` (moved from `pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/*.json`) | byte-for-byte copies of YOW's recipes, plus DexaFix's own add-on recipes |
 | [`upstream.go`](../../pkg/yow/upstream/upstream.go) | `//go:embed` them; `Recipe(key)` returns a copy |
 | [`mirror.go`](../../pkg/yow/upstream/mirror.go) | add `.../firmware/__init__.py` to `Files` |
 | [`UPSTREAM.md`](../../pkg/yow/upstream/UPSTREAM.md) | recipes move to "copied unchanged"; drop "the patch data is not copied" |
@@ -272,7 +272,7 @@ Images are untrusted (the `url` mode stores anything from Withings' host). Every
 
 ### Our own recipes
 
-`pkg/yow/recipe/custom/<id>.json`, embedded, changed only by pull request:
+`pkg/recipes/<model>/<stock version>/<id>.json` (own recipes; the old `pkg/yow/recipe/custom/<id>.json` is gone), embedded, changed only by pull request:
 
 ```json
 {"format": "DexaFix-recipe-v1", "id": "wbs06-example", "label": "Example", "description": "…",

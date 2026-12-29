@@ -146,8 +146,8 @@ func Private(name string) bool {
 // ValidateParameters checks the parameters object of a command against YOW's schema: no unknown
 // member, every required one, and each of the right type and range.
 func ValidateParameters(name string, raw json.RawMessage) error {
-	rules, ok := rulesFor(name)
-	if !ok {
+	rules := rulesFor(name)
+	if rules == nil {
 		return fmt.Errorf("%w: unknown command", ErrInvalid)
 	}
 	m, err := decodeObject(raw)

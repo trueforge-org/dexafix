@@ -1131,7 +1131,7 @@ This is documented in `pkg/yow/upstream/UPSTREAM.md`. What is used of YOW, and w
 
 1. **Sync command.** `go run ./tools/yowsync -commit <sha>` (a dev tool in `tools/`, not in the binary; network access only when a developer runs it):
    - it downloads the pinned and the new commit's versions of every file in the mirror map and of the `upstream/data` files;
-   - it replaces `pkg/yow/upstream/data/*` (and the copied fixture in `pkg/withings/capturecheck/testdata/`) and bumps the commit in `UPSTREAM.md`;
+   - it replaces `pkg/yow/upstream/data/*` (and the copied fixture in `pkg/withings/capturecheck/testdata/`), puts new or changed recipes under `pkg/recipes/<model>/<stock version>/<id>.json` (`yow<version>.json` for YOW's own), and bumps the commit in `UPSTREAM.md`;
    - it prints a **per-symbol diff** of the YOW functions we translate (for example `scale_api.ts#newSession changed: +12 −3`), so the developer knows exactly which Go functions to revisit;
    - it lists new or removed YOW files in mirrored folders (a new model folder under `firmware/`, a new migration, a new contract version).
 2. **Hand-written tables, tested against the data.** The model profiles (`pkg/yow/profile`), the model traits and the measure-type table (`pkg/withings/model`) are written by hand, and a test compares them with the embedded YOW data (the model list and `METRICS`, as `yowsync` extracts them). A difference after a sync fails that test and shows exactly what to add. `command.schema.json` and the time vectors are embedded as they are. There is no TypeScript-to-Go generator.
@@ -1599,7 +1599,7 @@ The household comes from the **bridge row**, never from the browser or the bridg
 
 See [How YOW patches firmware](22-yow-firmware-patching.md) and [Finding what to patch](23-yow-firmware-discovery.md) for how YOW itself builds and validates the images this store holds and transfers.
 
-**Pins.** `pkg/yow/profile/firmware.go` holds, per model, YOW's stock and patched version, size, SHA-256 and the stock URL, taken from the recipes (MIT). The recipes are copied byte for byte into `pkg/yow/upstream/data/`, patch data included; the `yow-patch` worker applies it. A test keeps the pins equal to those copies ([what DexaFix uses of YOW](25-yow-reuse.md)). All pinned images are between 0.7 and 1.3 MB.
+**Pins.** `pkg/yow/profile/firmware.go` holds, per model, YOW's stock and patched version, size, SHA-256 and the stock URL, taken from the recipes (MIT). The recipes are copied byte for byte into `pkg/recipes/<model>/<stock version>/<id>.json` (`yow<version>.json` for YOW's own), patch data included; the `yow-patch` worker applies it. A test keeps the pins equal to those copies ([what DexaFix uses of YOW](25-yow-reuse.md)). All pinned images are between 0.7 and 1.3 MB.
 
 **Table `yow_firmware`:** `sha256` (pk), `model`, `version`, `kind` (`stock`, `patched`), `origin` (`recipe`, `bridge`, `lookup`, `url`, `catalogue`, `patch`, `custom`), `verified` (`pinned`, `sha1`, `none`), `size`, `source_url`, `stored_at`, `stored_by`, `data` (`BLOB`, `BYTEA`).
 

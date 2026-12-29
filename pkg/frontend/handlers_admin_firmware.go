@@ -5,6 +5,7 @@ import (
 	"mime"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,16 +22,15 @@ import (
 // is never shown again.
 
 type firmwareView struct {
-	Available bool // false when this server has no YOW support
-	Days      int
-	Images    []firmwareImageRow
-	Devices   []firmwareDevice // the devices of the known images, for the first dropdown
-	Known     []apiclient.YOWFirmwareKnown
-	Models    []apiclient.YOWFirmwareModel
-	Jobs      []firmwareJobRow
-	Recipes   []firmwareRecipeRow  // DexaFix's own
-	PatchAll  bool                 // a stock image of a model with a recipe is stored
-	Scales    []apiclient.YOWScale // the registered scales a lookup can be made as
+	Available    bool // false when this server has no YOW support
+	Days         int
+	Images       []firmwareImageRow
+	Devices      []firmwareDevice // the devices of the known images, for the first dropdown
+	Known        []apiclient.YOWFirmwareKnown
+	Jobs         []firmwareJobRow
+	RecipeGroups []firmwareRecipeGroup
+	PatchAll     bool                 // a stock image of a recipe is stored
+	Scales       []apiclient.YOWScale // the registered scales a lookup can be made as
 }
 
 type firmwareImageRow struct {
@@ -41,9 +41,18 @@ type firmwareImageRow struct {
 	LastCheck string // empty before the first check
 }
 
-type firmwareRecipeRow struct {
-	apiclient.YOWFirmwareRecipe
-	On string // what the recipe writes on
+// firmwareRecipeGroup is a model's recipes: the lookup and client certificate of the model, and its
+// recipes grouped by the stock image they start from.
+type firmwareRecipeGroup struct {
+	Model, Label                              string
+	Lookup, RequiresClientCert, ClientCertSet bool
+	Stocks                                    []firmwareStockGroup
+}
+
+type firmwareStockGroup struct {
+	Version     int
+	StockStored bool
+	Recipes     []apiclient.YOWFirmwareRecipe
 }
 
 type firmwareDevice struct{ Name, Label string }
@@ -130,7 +139,7 @@ func (s *Frontend) adminFirmwarePage(w http.ResponseWriter, r *http.Request, u m
 			return
 		}
 	}
-	v.Days, v.Models = page.Days, page.Models
+	v.Days = page.Days
 	at := func(unix int64) string { return whenIn(time.Unix(unix, 0), u) }
 	for _, x := range page.Images {
 		row := firmwareImageRow{YOWFirmwareImage: x, KiB: (x.Size + 1023) / 1024, Short: shortHash(x.SHA256), At: at(x.StoredAt), From: firmwareName(firmwareOrigins, x.Origin)}
@@ -139,15 +148,11 @@ func (s *Frontend) adminFirmwarePage(w http.ResponseWriter, r *http.Request, u m
 		}
 		v.Images = append(v.Images, row)
 	}
-	for _, x := range page.Models {
-		v.PatchAll = v.PatchAll || x.StockStored
-	}
-	for _, x := range page.Recipes {
-		on := "Stock firmware"
-		if x.Base == "yow" {
-			on = "YOW's release"
+	v.RecipeGroups = groupRecipes(page.Recipes, page.Models)
+	for _, g := range v.RecipeGroups {
+		for _, st := range g.Stocks {
+			v.PatchAll = v.PatchAll || st.StockStored
 		}
-		v.Recipes = append(v.Recipes, firmwareRecipeRow{YOWFirmwareRecipe: x, On: on})
 	}
 	v.Known = page.Known
 	seen := map[string]bool{}
@@ -167,6 +172,40 @@ func (s *Frontend) adminFirmwarePage(w http.ResponseWriter, r *http.Request, u m
 }
 
 func shortHash(sha string) string { return sha[:min(8, len(sha))] }
+
+// groupRecipes puts the recipes under their model and the stock image they start from, keeping the
+// backend's order.
+func groupRecipes(all []apiclient.YOWFirmwareRecipe, models []apiclient.YOWFirmwareModel) []firmwareRecipeGroup {
+	info := map[string]apiclient.YOWFirmwareModel{}
+	for _, m := range models {
+		info[m.Model] = m
+	}
+	var out []firmwareRecipeGroup
+	byModel := map[string]int{}
+	for _, x := range all {
+		i, ok := byModel[x.Model]
+		if !ok {
+			m := info[x.Model]
+			label := x.ModelLabel
+			if label == "" {
+				label = x.Model
+			}
+			out = append(out, firmwareRecipeGroup{Model: x.Model, Label: label, Lookup: m.Lookup,
+				RequiresClientCert: m.RequiresClientCert, ClientCertSet: m.ClientCertSet})
+			i = len(out) - 1
+			byModel[x.Model] = i
+		}
+		g := &out[i]
+		s := slices.IndexFunc(g.Stocks, func(st firmwareStockGroup) bool { return st.Version == x.StockVersion })
+		if s < 0 {
+			g.Stocks = append(g.Stocks, firmwareStockGroup{Version: x.StockVersion})
+			s = len(g.Stocks) - 1
+		}
+		g.Stocks[s].StockStored = g.Stocks[s].StockStored || x.StockStored
+		g.Stocks[s].Recipes = append(g.Stocks[s].Recipes, x)
+	}
+	return out
+}
 
 // formNumber reads a whole number of a form; an empty field is 0.
 func formNumber(r *http.Request, name string) (int64, bool) {

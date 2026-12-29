@@ -43,36 +43,43 @@
   {{else}}<div class="empty"><p>No image is stored.</p></div>{{end}}
 </section>
 
-<section class="card flush" id="models">
-  <div class="card-head"><h2>Models with a recipe</h2></div>
-  <div class="scroll" tabindex="0" role="region" aria-label="Models with a recipe"><table>
-    <thead><tr><th scope="col">Model</th><th scope="col">Stock</th><th scope="col">Patched</th><th scope="col">Lookup</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
-    <tbody>{{range .Models}}<tr>
-      <td>{{.Label}}</td>
-      <td>{{.StockVersion}}: {{if .StockStored}}stored{{else}}not stored{{end}}</td>
-      <td>{{.PatchedVersion}}: {{if .PatchedStored}}stored{{else}}not stored{{end}}{{if eq .ReleaseStatus "candidate"}} <span class="badge">YOW: not yet tested on hardware</span>{{end}}</td>
-      <td>{{if .Lookup}}possible{{if .RequiresClientCert}}<br><small>needs a client certificate {{help "yow-firmware-client-cert"}}{{if .ClientCertSet}}: saved{{end}}</small>{{end}}{{else}}not possible{{end}}</td>
-      <td>{{if and .StockStored (not .PatchedStored)}}<details><summary>Patch</summary>
+{{if .RecipeGroups}}<section class="card flush" id="recipes">
+  <div class="card-head"><h2>Firmware recipes</h2></div>
+  <p class="help">Every recipe that can be built, grouped by model and the stock image it starts from. Each row shows whether its stock and patched images are stored; <strong>Patch</strong> asks a worker to build the patched image of a recipe from the stored stock image. Follow it under Jobs below; <strong>Patch all</strong> builds every image that is missing.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Firmware recipes"><table>
+    <thead><tr><th scope="col">Recipe</th><th scope="col">Reference</th><th scope="col">Patched version</th><th scope="col">Status</th><th scope="col">Stock</th><th scope="col">Image</th></tr></thead>
+    <tbody>{{range .RecipeGroups}}<tr>
+      <th colspan="6" scope="rowgroup">{{.Label}} ({{.Model}}) &middot; {{if .Lookup}}Lookup: possible{{if .RequiresClientCert}} (needs a client certificate {{help "yow-firmware-client-cert"}}{{if .ClientCertSet}}: saved{{end}}){{end}}{{else}}Lookup: not possible{{end}}
+        {{if .RequiresClientCert}}<details><summary>{{if .ClientCertSet}}Replace certificate{{else}}Add certificate{{end}}</summary>
+          <form method="post" action="/admin/firmware/client-cert" class="stack">
+            <input type="hidden" name="model" value="{{.Model}}">
+            <label>Certificate (PEM) <textarea name="cert_pem" rows="4" required></textarea></label>
+            <label>Private key (PEM) <textarea name="key_pem" rows="4" required></textarea></label>
+            <div class="form-actions"><button type="submit">Save certificate</button></div>
+          </form>
+        </details>{{if .ClientCertSet}}
+        <form method="post" action="/admin/firmware/client-cert/{{.Model}}/delete" class="stack" data-confirm="Remove the stored client certificate of {{.Label}}?">
+          <div class="form-actions"><button class="link" type="submit">Remove certificate</button></div>
+        </form>{{end}}{{end}}</th>
+    </tr>
+    {{range .Stocks}}<tr><th colspan="6" scope="rowgroup">Stock {{.Version}}: {{if .StockStored}}stored{{else}}not stored{{end}}</th></tr>
+    {{range .Recipes}}<tr>
+      <td>{{.Label}}{{if .Description}}<br><small>{{.Description}}</small>{{end}}</td>
+      <td><code>{{.Reference}}</code>{{if .Default}} <span class="badge">Default</span>{{end}}{{if ne .Base "stock"}}<br><small>Add-on on {{.Base}}</small>{{end}}</td>
+      <td>{{.Version}}</td>
+      <td>{{.ReleaseStatus}}{{if eq .ReleaseStatus "candidate"}} <span class="badge">YOW: not yet tested on hardware</span>{{end}}</td>
+      <td>{{if .StockStored}}stored{{else}}not stored{{end}}</td>
+      <td>{{if .Stored}}stored{{else}}not stored{{end}}{{if and .StockStored (not .Stored)}}<details><summary>Patch</summary>
         <form method="post" action="/admin/firmware/patch" class="stack">
           <input type="hidden" name="mode" value="one">
           <input type="hidden" name="model" value="{{.Model}}">
+          <input type="hidden" name="recipe" value="{{.Reference}}">
           <div class="form-actions"><button type="submit">Build patched image</button></div>
         </form>
-      </details>{{end}}
-      {{if .RequiresClientCert}}<details><summary>{{if .ClientCertSet}}Replace certificate{{else}}Add certificate{{end}}</summary>
-        <form method="post" action="/admin/firmware/client-cert" class="stack">
-          <input type="hidden" name="model" value="{{.Model}}">
-          <label>Certificate (PEM) <textarea name="cert_pem" rows="4" required></textarea></label>
-          <label>Private key (PEM) <textarea name="key_pem" rows="4" required></textarea></label>
-          <div class="form-actions"><button type="submit">Save certificate</button></div>
-        </form>
-      </details>{{if .ClientCertSet}}
-      <form method="post" action="/admin/firmware/client-cert/{{.Model}}/delete" class="stack" data-confirm="Remove the stored client certificate of {{.Label}}?">
-        <div class="form-actions"><button class="link" type="submit">Remove certificate</button></div>
-      </form>{{end}}{{end}}</td>
-    </tr>{{end}}</tbody>
+      </details>{{end}}</td>
+    </tr>{{end}}{{end}}{{end}}</tbody>
   </table></div>
-</section>
+</section>{{end}}
 
 {{if .PatchAll}}<section class="card" id="patch">
   <h2>Patch stored firmware</h2>
@@ -81,28 +88,6 @@
     <input type="hidden" name="mode" value="all">
     <div class="form-actions"><button type="submit">Patch all</button></div>
   </form>
-</section>{{end}}
-
-{{if .Recipes}}<section class="card flush" id="recipes">
-  <div class="card-head"><h2>DexaFix recipes</h2></div>
-  <p class="help">DexaFix's own changes to firmware, not YOW's releases. An image built from one is shown as not verified. Each needs the stored stock image of its model.</p>
-  <div class="scroll" tabindex="0" role="region" aria-label="DexaFix recipes"><table>
-    <thead><tr><th scope="col">Recipe</th><th scope="col">Model</th><th scope="col">Written on</th><th scope="col">Stock</th><th scope="col">Image</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
-    <tbody>{{range .Recipes}}<tr>
-      <td>{{.Label}}{{if .Description}}<br><small>{{.Description}}</small>{{end}}</td>
-      <td>{{.Model}}</td><td>{{.On}}</td>
-      <td>{{if .StockStored}}stored{{else}}not stored{{end}}</td>
-      <td>{{if .Stored}}stored{{else}}not stored{{end}}</td>
-      <td>{{if and .StockStored (not .Stored)}}<details><summary>Patch</summary>
-        <form method="post" action="/admin/firmware/patch" class="stack">
-          <input type="hidden" name="mode" value="one">
-          <input type="hidden" name="model" value="{{.Model}}">
-          <input type="hidden" name="recipe" value="{{.ID}}">
-          <div class="form-actions"><button type="submit">Build patched image</button></div>
-        </form>
-      </details>{{end}}</td>
-    </tr>{{end}}</tbody>
-  </table></div>
 </section>{{end}}
 
 <section class="card" id="fetch">

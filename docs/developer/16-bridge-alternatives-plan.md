@@ -254,7 +254,7 @@ WBS13, WBS06, WBS03 and other scales (**code**).
 
 - A pure package, `pkg/yow/patch`: `Apply(stock, model)` and `Inspect(image, model)`, standard
   library only. About 350 lines, mostly inspection, plus tests.
-- The recipe files are copied unchanged into `pkg/yow/upstream/data/`, pinned to the upstream commit
+- The recipe files are copied unchanged into `pkg/recipes/<model>/<stock version>/<id>.json` (`yow<version>.json` for YOW's own), pinned to the upstream commit
   like the other copied files, and listed in `UPSTREAM.md` and `THIRD_PARTY_NOTICES`.
 - The api runs it when a pinned stock image is stored and the patched one is missing. The existing
   store and `artifact.begin`, `chunk`, `finish` then deliver it, so **the Python bridge needs no

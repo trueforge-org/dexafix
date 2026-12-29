@@ -279,7 +279,7 @@ func (b *Broker) serveImage(t *transfer, actor Actor, model, ref string) {
 		var image []byte
 		b.progress(t, bridgeproto.KindProgress, stageSending, 0, pin.Size)
 		if image, err = b.cfg.Firmware.Load(t.ctx, model, ref); err == nil {
-			artifact, err = b.upload(t, model, pin, image)
+			artifact, err = b.upload(t, model, ref, pin, image)
 		}
 	}
 	b.mu.Lock()
@@ -355,9 +355,13 @@ func (b *Broker) awaitImage(t *transfer, actor Actor, model, ref string) (yowpro
 
 // upload is artifact.begin, the chunks and artifact.finish; it returns what the panel may see of the
 // artifact.
-func (b *Broker) upload(t *transfer, model string, pin yowprofile.Image, image []byte) (json.RawMessage, error) {
+func (b *Broker) upload(t *transfer, model, ref string, pin yowprofile.Image, image []byte) (json.RawMessage, error) {
+	filename := fmt.Sprintf("%s_yow_%d.bin", strings.ToLower(model), pin.Version)
+	if ref != "" { // another recipe includes its reference, the default keeps its name
+		filename = fmt.Sprintf("%s_%s_yow_%d.bin", strings.ToLower(model), strings.ReplaceAll(ref, "/", "-"), pin.Version)
+	}
 	e, err := b.ask(t, bridgeproto.CmdArtifactBegin, map[string]any{"model": model, "size": pin.Size, "sha256": pin.SHA256,
-		"filename": fmt.Sprintf("%s_yow_%d.bin", strings.ToLower(model), pin.Version)})
+		"filename": filename})
 	if err != nil {
 		return nil, err
 	}
