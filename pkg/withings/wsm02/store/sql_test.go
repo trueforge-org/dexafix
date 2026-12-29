@@ -21,7 +21,7 @@ func TestFoldersAgreeAndTheDomainRoundTrips(t *testing.T) {
 			t.Fatalf("%s missing: %v", tb.Name, err)
 		}
 	}
-	if len(DomainTables()) != 4 {
+	if len(DomainTables()) != 11 {
 		t.Fatal("a table of the migration is not listed")
 	}
 	exists := func() bool { return s.ExecForTests(ctx, "SELECT 1 FROM wsm02_devices") == nil }
@@ -36,7 +36,7 @@ func TestFoldersAgreeAndTheDomainRoundTrips(t *testing.T) {
 			t.Fatalf("%s is still there after down", tb.Name)
 		}
 	}
-	if _, err := s.MigrateDomainTo(ctx, DomainName, 1); err != nil || !exists() {
+	if _, err := s.MigrateDomainTo(ctx, DomainName, 2); err != nil || !exists() {
 		t.Fatalf("up: %v exists=%v", err, exists())
 	}
 	if got := s.MigrationDomains(); len(got) != 1 || got[0] != DomainName {

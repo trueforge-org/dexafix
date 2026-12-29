@@ -43,6 +43,7 @@ func (s *Backend) initWSM02() {
 	m.HashToken, m.Keyed = hashToken, s.yowKeyed
 	m.Device, m.Active, m.Touch = s.store.GetSharedDevice, s.activeMembers, s.store.TouchSharedDevice
 	m.PutSleep = s.body.c.PutSleep
+	s.initWSM02Extras()
 }
 
 func (s *Backend) mountWSM02(mux *http.ServeMux) {
@@ -92,6 +93,9 @@ func (s *Backend) purgeWSM02(ctx context.Context, now time.Time) {
 	if m := s.yow.mats; m != nil {
 		if _, err := m.Purge(ctx, now, 1000); err != nil && ctx.Err() == nil {
 			log.Error().Msg("purge Sleep mat codes and sessions")
+		}
+		if _, err := m.PurgeExtras(ctx, now, 1000); err != nil && ctx.Err() == nil {
+			log.Error().Msg("purge Sleep mat extras state")
 		}
 		if days := s.cfg().unattributedDays; days > 0 {
 			if _, err := s.body.c.PurgeUnassignedSleep(ctx, days); err != nil && ctx.Err() == nil {

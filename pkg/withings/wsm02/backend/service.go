@@ -39,6 +39,8 @@ type Service struct {
 	// LiveTarget returns the IPv4:port the mat must send its live UDP stream to; "" turns the
 	// live command and its key off. It is sent only on TLS replies.
 	LiveTarget func(context.Context) string
+	// extras holds the firmware-extras repository and clip body hook, when configured.
+	extras *extrasIntegration
 }
 
 func ok(body []byte) matapi.Response { return matapi.Response{Status: 200, Body: body} }
@@ -116,17 +118,32 @@ func (s *Service) Handle(ctx context.Context, r matapi.Request) matapi.Response 
 	case p.KindDevice:
 		return ok(p.DeviceReply())
 	case p.KindEvent:
-		if event, err := p.ParseEvent(r.Proto(), now); err != nil || !event.Trusted {
+		event, err := p.ParseEvent(r.Proto(), now)
+		if err != nil || !event.Trusted {
 			return refused(400)
 		}
-		return ok(p.OKReply())
+		if err := s.handleExtrasEvent(ctx, mat, event); err != nil {
+			return refused(503)
+		}
+		resp := ok(p.OKReply())
+		resp.Headers = s.extrasHeaders(ctx, mat, r.TLS)
+		return resp
 	case p.KindOther:
 		if r.Source == 1 && (r.Type == 1 || r.Type == 4) {
 			return refused(400)
 		}
-		return ok(p.OKReply()) // non-sleep telemetry
+		if err := s.handleExtrasUpload(ctx, mat, r, now); err != nil {
+			return refused(503)
+		}
+		resp := ok(p.OKReply())
+		resp.Headers = s.extrasHeaders(ctx, mat, r.TLS)
+		return resp // non-sleep telemetry or an extras upload
 	}
-	return s.upload(ctx, mat.DeviceID, r, now)
+	resp := s.upload(ctx, mat.DeviceID, r, now)
+	if resp.Status == 200 {
+		resp.Headers = append(resp.Headers, s.extrasHeaders(ctx, mat, r.TLS)...)
+	}
+	return resp
 }
 
 func enabled(d models.SharedDevice) bool {

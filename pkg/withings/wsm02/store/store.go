@@ -1,6 +1,8 @@
 // Package matstore holds the main-store tables of the Withings Sleep mat (WSM02): wsm02_devices,
-// wsm02_sleepers, wsm02_once and wsm02_sessions, behind the Store interface. The tables are a
-// migration domain of their own (see Migrations, DomainName and VersionTable), keyed by the id of
+// wsm02_sleepers, wsm02_once, wsm02_sessions and the persistent state of the firmware extras
+// (queued commands, sleep state and transitions, Wi-Fi and Bluetooth key changes, calibration and
+// clip metadata), behind the Store interface. The tables are a migration domain of their own
+// (see Migrations, DomainName and VersionTable), keyed by the id of
 // the generic device in our main schema; the device row and the sleeper mapping link to
 // shared_devices with a foreign key. Sealed columns go through sqlstore.Sealer with a context that
 // names the column and the row. The one-time codes and sessions are kept in SQL or, with --valkey-url,
@@ -67,6 +69,13 @@ func DomainTables() []sqlstore.DomainTable {
 		{Name: "wsm02_sleepers", OrderBy: "device_id, wire_id"},
 		{Name: "wsm02_once", OrderBy: "code"},
 		{Name: "wsm02_sessions", OrderBy: "token_hash"},
+		{Name: "wsm02_commands", OrderBy: "device_id, kind"},
+		{Name: "wsm02_sleep_state", OrderBy: "device_id"},
+		{Name: "wsm02_sleep_transitions", OrderBy: "transition_id"},
+		{Name: "wsm02_wifi_state", OrderBy: "device_id"},
+		{Name: "wsm02_key_state", OrderBy: "device_id"},
+		{Name: "wsm02_calibration", OrderBy: "device_id"},
+		{Name: "wsm02_clips", OrderBy: "clip_id"},
 	}
 }
 
@@ -87,6 +96,21 @@ func SealedColumns() []sqlstore.SealedColumn {
 		}},
 		{Table: "wsm02_devices", Column: "account_secret", Key: dev, Context: func(k map[string]any) string {
 			return fmt.Sprintf("wsm02_devices.account_secret:%v", k["device_id"])
+		}},
+		{Table: "wsm02_sleep_state", Column: "data", Key: dev, Context: func(k map[string]any) string {
+			return fmt.Sprintf("wsm02_sleep_state.data:%v", k["device_id"])
+		}},
+		{Table: "wsm02_sleep_transitions", Column: "data", Key: []string{"transition_id"}, Context: func(k map[string]any) string {
+			return fmt.Sprintf("wsm02_sleep_transitions.data:%v", k["transition_id"])
+		}},
+		{Table: "wsm02_wifi_state", Column: "data", Key: dev, Context: func(k map[string]any) string {
+			return fmt.Sprintf("wsm02_wifi_state.data:%v", k["device_id"])
+		}},
+		{Table: "wsm02_key_state", Column: "data", Key: dev, Context: func(k map[string]any) string {
+			return fmt.Sprintf("wsm02_key_state.data:%v", k["device_id"])
+		}},
+		{Table: "wsm02_clips", Column: "data", Key: []string{"clip_id"}, Context: func(k map[string]any) string {
+			return fmt.Sprintf("wsm02_clips.data:%v", k["clip_id"])
 		}},
 	}
 }
@@ -220,4 +244,5 @@ type Registry interface {
 type Store interface {
 	Registry
 	State
+	Extras
 }

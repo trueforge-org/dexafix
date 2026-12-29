@@ -1,0 +1,170 @@
+package matbackend
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"sort"
+	"time"
+
+	matapi "github.com/trueforge-org/dexafix/pkg/withings/wsm02/api"
+	matextras "github.com/trueforge-org/dexafix/pkg/withings/wsm02/extras"
+	"github.com/trueforge-org/dexafix/pkg/withings/wsm02/extrasbackend"
+	"github.com/trueforge-org/dexafix/pkg/withings/wsm02/extrasstore"
+	matlive "github.com/trueforge-org/dexafix/pkg/withings/wsm02/live"
+	p "github.com/trueforge-org/dexafix/pkg/withings/wsm02/proto"
+	matstore "github.com/trueforge-org/dexafix/pkg/withings/wsm02/store"
+)
+
+// ClipBody is the interface of the body-service side of snoring clips. It is separate from the
+// main store: the audio is encrypted there under the same clip id, while the metadata lives in
+// wsm02_clips. It is nil until the body storage agent supplies an implementation, so clips are
+// acknowledged and their metadata recorded while their audio is not stored yet.
+type ClipBody interface {
+	// PutClip stores the clip's audio under clipID for deviceID.
+	PutClip(ctx context.Context, clipID string, deviceID int64, upload extrasbackend.ClipUpload) error
+	// DeleteClip removes the audio of clipID, when a later step could not record its metadata.
+	DeleteClip(ctx context.Context, clipID string) error
+}
+
+type extrasIntegration struct {
+	service *extrasbackend.Service
+	store   matstore.Extras
+	clips   ClipBody
+}
+
+// ConfigureExtras connects the persistent extras repository and the optional body clip storage.
+// With store nil the extras paths do nothing and the mat still syncs normally.
+func (s *Service) ConfigureExtras(store matstore.Extras, clips ClipBody) {
+	if store == nil {
+		s.extras = nil
+		return
+	}
+	s.extras = &extrasIntegration{
+		service: extrasbackend.New(extrasbackend.Options{Repo: extrasstore.NewRepo(store)}),
+		store:   store,
+		clips:   clips,
+	}
+}
+
+// PurgeExtras applies bounded cleanup to the extras tables; with no extras configured it does
+// nothing.
+func (s *Service) PurgeExtras(ctx context.Context, now time.Time, batch int) (int64, error) {
+	if s.extras == nil {
+		return 0, nil
+	}
+	return s.extras.store.PurgeExtras(ctx, now, batch)
+}
+
+// handleExtrasEvent applies a sleep-state push (75/76/77) when the extras are configured. Storage
+// failures are returned so the caller answers 503 and the mat tries again. Unknown event types are
+// ignored by the extras service.
+func (s *Service) handleExtrasEvent(ctx context.Context, mat matstore.Device, event p.Event) error {
+	if s.extras == nil {
+		return nil
+	}
+	_, err := s.extras.service.HandleSleepEvent(ctx, mat.DeviceID, event)
+	return err
+}
+
+// handleExtrasUpload routes binary /maint type 9 uploads: signed key and Wi-Fi reports are checked
+// against the pending offer, and a clip is validated and its metadata recorded. Bad or unknown
+// uploads are dropped (the mat is always answered status 0); storage failures are returned so the
+// mat retries.
+func (s *Service) handleExtrasUpload(ctx context.Context, mat matstore.Device, r matapi.Request, now time.Time) error {
+	if s.extras == nil || r.Source != 1 || r.Type != 9 || len(r.Binary) == 0 {
+		return nil
+	}
+	switch matextras.ClassifyUpload(r.Binary) {
+	case matextras.UploadKeyReport:
+		_, err := s.extras.service.HandleKeyReport(ctx, mat.DeviceID, mat.Firmware, mat.MAC, mat.Secret, r.Binary, r.TLS)
+		return err
+	case matextras.UploadWifiReport:
+		admin, err := matlive.AdminKey(mat.MAC, mat.Secret)
+		if err != nil {
+			return nil // the mat's key is not known yet: no signed report can prove anything
+		}
+		_, err = s.extras.service.HandleWifiReport(ctx, mat.DeviceID, admin, r.Binary, r.TLS)
+		return err
+	case matextras.UploadClip:
+		return s.storeClip(ctx, mat.DeviceID, r.Binary, now)
+	default:
+		return nil
+	}
+}
+
+func (s *Service) storeClip(ctx context.Context, deviceID int64, body []byte, now time.Time) error {
+	upload, err := extrasbackend.ValidateClip(body, now)
+	if err != nil {
+		return nil // malformed or implausible clip: acknowledge and drop
+	}
+	id := rand.Text()
+	meta := matstore.Clip{
+		ID: id, DeviceID: deviceID, Start: upload.Start, ReceivedAt: upload.ReceivedAt, ExpiresAt: upload.ExpiresAt,
+		Duration: upload.Duration(), SampleRate: upload.Clip.SampleRate, Samples: len(upload.Clip.Samples),
+		Shift: upload.Clip.Shift, Aborted: upload.Clip.Aborted,
+	}
+	if err := s.extras.store.AddClip(ctx, meta); err != nil {
+		if errors.Is(err, matstore.ErrTooManyClips) {
+			return nil // bounded per mat: drop the clip and acknowledge it
+		}
+		return err
+	}
+	if s.extras.clips == nil {
+		return nil
+	}
+	if err := s.extras.clips.PutClip(ctx, id, deviceID, upload); err != nil {
+		_ = s.extras.store.DeleteClip(ctx, deviceID, id)
+		_ = s.extras.clips.DeleteClip(ctx, id)
+		return err
+	}
+	return nil
+}
+
+// extrasHeaders builds the TLS-only X-Yow-* headers for a permitted reply: the queued command,
+// a pending Wi-Fi or Bluetooth key offer, and the live key/target when a live command is sent.
+// Header failures are ignored so a store hiccup cannot lose an upload that was already stored.
+func (s *Service) extrasHeaders(ctx context.Context, mat matstore.Device, tls bool) []p.Header {
+	if s.extras == nil || !tls || mat.MAC == "" || mat.Secret == "" {
+		return nil
+	}
+	hs := map[string]string{}
+	if matextras.AtLeast(mat.Firmware, matextras.BuildAdminKey) {
+		if admin, err := matlive.AdminKey(mat.MAC, mat.Secret); err == nil {
+			if offer, ok, err := s.extras.service.WifiHeader(ctx, mat.DeviceID, admin, tls); err == nil && ok && offer != "" {
+				hs[matextras.HeaderWifi] = offer
+			}
+		}
+	}
+	if matextras.AtLeast(mat.Firmware, matextras.BuildKeyChange) {
+		if proof, err := matextras.ProofKey(mat.Firmware, mat.MAC, mat.Secret); err == nil {
+			if offer, ok, err := s.extras.service.KeyHeader(ctx, mat.DeviceID, proof, tls); err == nil && ok && offer != "" {
+				hs[matextras.HeaderBluetoothKey] = offer
+			}
+		}
+	}
+	if cmd, ok, err := s.extras.service.NextCommand(ctx, mat.DeviceID, mat.Firmware, tls); err == nil && ok {
+		hs[matlive.HeaderCommand] = string(cmd)
+		if cmd == matlive.CommandLive && s.LiveTarget != nil {
+			if target := s.LiveTarget(ctx); target != "" {
+				if key, err := matlive.LiveKey(mat.MAC, mat.Secret); err == nil && !key.IsZero() {
+					hs[matlive.HeaderLiveKey] = key.Hex()
+					hs[matlive.HeaderLiveTarget] = target
+				}
+			}
+		}
+	}
+	if len(hs) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(hs))
+	for name := range hs {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	out := make([]p.Header, len(names))
+	for i, name := range names {
+		out[i] = p.Header{Name: name, Value: hs[name]}
+	}
+	return out
+}
