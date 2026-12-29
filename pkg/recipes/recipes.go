@@ -1,6 +1,7 @@
 // Package recipes is the folder tree of the firmware recipes, <model>/<stock version>/<id>.json, and
-// nothing else: pkg/yow/recipe reads and checks it. The yow<version>.json files are YOW's, copied
-// unchanged (pkg/yow/upstream/UPSTREAM.md); README.md says how to add one.
+// nothing else: pkg/yow/recipe reads and checks it. The yow<version>.json files are YOW's
+// (pkg/yow/upstream/UPSTREAM.md) and the ot<version>.json files OpenThings'
+// (pkg/yow/upstream/openthings/SOURCE.md), copied unchanged; README.md says how to add one.
 package recipes
 
 import (
@@ -8,9 +9,9 @@ import (
 	"io/fs"
 )
 
-// Every model folder is named after YOW's key, so a new model or version folder is embedded as it is.
+// A scale's folder is named after YOW's key and a sleep mat's after our name, so a new model or version folder is embedded as it is.
 //
-//go:embed WBS*
+//go:embed WBS* WSM*
 var files embed.FS
 
 // FS returns the tree, read-only.

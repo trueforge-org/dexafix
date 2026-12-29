@@ -25,7 +25,7 @@ func inTree(pkg string) bool {
 
 // isSimulator reports whether a package is one of the simulators.
 func isSimulator(pkg string) bool {
-	return strings.HasPrefix(pkg, module+"pkg/yow/yowtest") || pkg == module+"pkg/withings/scalesim"
+	return strings.HasPrefix(pkg, module+"pkg/yow/yowtest") || pkg == module+"pkg/withings/scalesim" || pkg == module+"pkg/withings/wsm02/sim"
 }
 
 // mountFiles is the allow-list of packages outside the two trees that may import them: the mount files of
@@ -64,16 +64,18 @@ func TestOnlyTheMountsImportYOWAndWithings(t *testing.T) {
 	}
 }
 
-// The store package depends on none of the process layers.
+// The store packages depend on none of the process layers.
 func TestTheYOWStoreImportsNoProcessLayer(t *testing.T) {
-	deps := strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+"pkg/withings/store"))
-	if len(deps) < 10 {
-		t.Fatalf("suspiciously few dependencies: %v", deps)
-	}
-	for _, d := range deps {
-		for _, f := range []string{"pkg/backend", "pkg/frontend", "pkg/workers", "pkg/app"} {
-			if d == module+f || strings.HasPrefix(d, module+f+"/") {
-				t.Errorf("pkg/withings/store depends on %s", d)
+	for _, store := range []string{"pkg/withings/store", "pkg/withings/wsm02/store"} {
+		deps := strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+store))
+		if len(deps) < 10 {
+			t.Fatalf("%s: suspiciously few dependencies: %v", store, deps)
+		}
+		for _, d := range deps {
+			for _, f := range []string{"pkg/backend", "pkg/frontend", "pkg/workers", "pkg/app"} {
+				if d == module+f || strings.HasPrefix(d, module+f+"/") {
+					t.Errorf("%s depends on %s", store, d)
+				}
 			}
 		}
 	}
@@ -103,7 +105,7 @@ func TestNoProductionCodeImportsTheYOWSimulators(t *testing.T) {
 
 // The simulators stay independent of the code they test (design section 23, rule 1).
 func TestTheScaleSimulatorImportsNoYOWProtocolCode(t *testing.T) {
-	for _, pkg := range []string{"pkg/withings/scalesim", "pkg/yow/yowtest/wppsim"} {
+	for _, pkg := range []string{"pkg/withings/scalesim", "pkg/yow/yowtest/wppsim", "pkg/yow/yowtest/matwppsim", "pkg/withings/wsm02/sim"} {
 		deps := strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+pkg))
 		if len(deps) < 10 {
 			t.Fatalf("%s: suspiciously few dependencies: %v", pkg, deps)
@@ -122,7 +124,7 @@ func TestTheScaleSimulatorImportsNoYOWProtocolCode(t *testing.T) {
 func TestTheGatewayPackagesImportNoBackendStoreOrDatabase(t *testing.T) {
 	forbidden := []string{module + "pkg/backend", module + "pkg/store", module + "pkg/frontend", module + "pkg/workers", module + "pkg/app",
 		module + "pkg/mailer", "github.com/uptrace/bun", "modernc.org/sqlite", "github.com/jackc/pgx", "github.com/pressly/goose", "database/sql"}
-	for _, pkg := range []string{"pkg/gateway", "pkg/withings/gateway", "pkg/withings/api", "pkg/yow/bridge/api"} {
+	for _, pkg := range []string{"pkg/gateway", "pkg/withings/gateway", "pkg/withings/api", "pkg/withings/wsm02/gateway", "pkg/withings/wsm02/api", "pkg/yow/bridge/api"} {
 		deps := strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+pkg))
 		if len(deps) < 10 {
 			t.Fatalf("%s: suspiciously few dependencies: %v", pkg, deps)
@@ -177,13 +179,15 @@ func TestTheCapturePackagesKeepTheirLayers(t *testing.T) {
 }
 
 // The WebSocket library is the one new dependency: only the bridge's socket on the server side, the
-// bridge program's client and the bridge simulator use it (tests may). The YOW gateway's bridge door
-// is gone, so no other package of the trees may import it.
+// bridge program's client, the bridge simulator and the main backend's Sleep mat live view use it
+// (tests may). The YOW gateway's bridge door is gone, so no other package of the trees may import
+// it.
 func TestOnlyTheBridgeUsesTheWebSocketLibrary(t *testing.T) {
 	allowed := map[string]bool{
 		"pkg/yow/bridge/backend":    true,
 		"pkg/yow/bridge/client":     true,
 		"pkg/yow/yowtest/bridgesim": true,
+		"pkg/backend/main":          true,
 	}
 	out := list(t, "{{.ImportPath}} {{join .Imports \",\"}}", module+"...")
 	n := 0
@@ -236,6 +240,7 @@ func TestThePurePackagesStayPure(t *testing.T) {
 		"yow/upstream": nil, "yow/profile": nil, "yow/bridge/record": nil,
 		"yow/bridge/proto": yow,
 		"yow/bridge/scale": {"yow/profile"},
+		"yow/bridge/sleep": {"yow/bridge/scale"},
 		// The order of the Bluetooth steps; the libraries of each system are in bridge/.
 		"yow/bridge/ble":     {"yow/bridge/scale"},
 		"yow/bridge/classic": {"yow/bridge/scale", "yow/bridge/ble"},
@@ -247,6 +252,18 @@ func TestThePurePackagesStayPure(t *testing.T) {
 		"yow/patch":                 {"yow/profile", "yow/recipe"},
 		"withings/model":            {"yow/profile"},
 		"withings/proto":            {"withings/model", "yow/profile", "yow/upstream"},
+		// The sleep mat's live UDP frames and command headers: standard library only.
+		"withings/wsm02/live": nil,
+		// The armed mats of the live stream: it sends through a function it is given.
+		"withings/wsm02/livehub": {"withings/wsm02/live"},
+		"withings/wsm02/proto":   {"withings/proto"},
+		// The sleep mat's firmware extras: the standard library and the live package only.
+		"withings/wsm02/extras": {"withings/wsm02/live"},
+		// The server-side authority of firmware updates over HTTP: standard library and extras.
+		"withings/wsm02/ota": {"withings/wsm02/extras"},
+		// Sleep mat extras decisions: pure, using the extras codecs and night analysis.
+		"sleepnight":                   nil,
+		"withings/wsm02/extrasbackend": {"withings/wsm02/extras", "withings/wsm02/live", "withings/wsm02/proto", "sleepnight"},
 	}
 	for rel, may := range allowed {
 		out := list(t, "{{join .Imports \"\\n\"}}", module+"pkg/"+rel)
@@ -276,12 +293,14 @@ func TestOnlyTheRecipeLoaderImportsTheRecipeTree(t *testing.T) {
 	}
 }
 
-// The scale core does no I/O of its own: it is also meant to run in a browser.
+// The scale and sleep cores do no I/O of their own: they are also meant to run in a browser.
 func TestTheScaleCoreDoesNoIO(t *testing.T) {
-	out := list(t, "{{join .Imports \"\\n\"}}", module+"pkg/yow/bridge/scale")
-	for _, imp := range strings.Fields(out) {
-		if imp == "os" || imp == "net" || imp == "syscall" || strings.HasPrefix(imp, "net/") || strings.HasPrefix(imp, "os/") {
-			t.Errorf("pkg/yow/bridge/scale imports %s", imp)
+	for _, pkg := range []string{"pkg/yow/bridge/scale", "pkg/yow/bridge/sleep"} {
+		out := list(t, "{{join .Imports \"\\n\"}}", module+pkg)
+		for _, imp := range strings.Fields(out) {
+			if imp == "os" || imp == "net" || imp == "syscall" || strings.HasPrefix(imp, "net/") || strings.HasPrefix(imp, "os/") {
+				t.Errorf("%s imports %s", pkg, imp)
+			}
 		}
 	}
 }

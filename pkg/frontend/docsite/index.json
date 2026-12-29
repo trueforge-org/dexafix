@@ -521,6 +521,26 @@
               "level": 2
             },
             {
+              "id": "wsm02-proxy",
+              "title": "Withings Sleep mats (WSM02)",
+              "level": 2
+            },
+            {
+              "id": "wsm02-proxy-nginx",
+              "title": "nginx",
+              "level": 3
+            },
+            {
+              "id": "wsm02-proxy-caddy",
+              "title": "Caddy",
+              "level": 3
+            },
+            {
+              "id": "wsm02-proxy-udp",
+              "title": "Live stream and UDP",
+              "level": 3
+            },
+            {
               "id": "proxy-protocol",
               "title": "PROXY protocol",
               "level": 2
@@ -915,6 +935,16 @@
               "level": 3
             },
             {
+              "id": "admin-sleep",
+              "title": "Sleep devices",
+              "level": 2
+            },
+            {
+              "id": "admin-wsm02-updates",
+              "title": "Sleep mat update settings",
+              "level": 2
+            },
+            {
               "id": "admin-yow",
               "title": "YOW scales",
               "level": 2
@@ -1127,6 +1157,62 @@
             },
             {
               "id": "yow-troubleshooting",
+              "title": "Troubleshooting",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "wsm02-sleep-mats",
+          "title": "Withings Sleep mats (WSM02)",
+          "toc": [
+            {
+              "id": "wsm02-status",
+              "title": "Current state",
+              "level": 2
+            },
+            {
+              "id": "wsm02-firmware",
+              "title": "Supported mats and firmware",
+              "level": 2
+            },
+            {
+              "id": "wsm02-flow",
+              "title": "Protocol flow",
+              "level": 2
+            },
+            {
+              "id": "wsm02-hostname",
+              "title": "Hostname and Admin settings",
+              "level": 2
+            },
+            {
+              "id": "wsm02-reverse-proxy",
+              "title": "Reverse proxy and TLS",
+              "level": 2
+            },
+            {
+              "id": "wsm02-live",
+              "title": "Live UDP stream",
+              "level": 2
+            },
+            {
+              "id": "wsm02-remote",
+              "title": "Remote Wi-Fi, Bluetooth key and commands",
+              "level": 2
+            },
+            {
+              "id": "wsm02-limits",
+              "title": "Limits, encryption and privacy",
+              "level": 2
+            },
+            {
+              "id": "wsm02-pending",
+              "title": "Firmware updates and pending extras",
+              "level": 2
+            },
+            {
+              "id": "wsm02-troubleshooting",
               "title": "Troubleshooting",
               "level": 2
             }
@@ -4151,6 +4237,345 @@
             {
               "id": "related-pages",
               "title": "Related pages",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "wsm02-sleep-plan",
+          "title": "Plan: Withings Sleep mats (WSM02)",
+          "toc": [
+            {
+              "id": "progress",
+              "title": "Progress",
+              "level": 2
+            },
+            {
+              "id": "context",
+              "title": "Context",
+              "level": 2
+            },
+            {
+              "id": "design-decisions-made-while-building",
+              "title": "Design decisions made while building",
+              "level": 2
+            },
+            {
+              "id": "where-things-stand-today",
+              "title": "Where things stand today",
+              "level": 2
+            },
+            {
+              "id": "decisions",
+              "title": "Decisions",
+              "level": 2
+            },
+            {
+              "id": "1-firmware-alterations-needed",
+              "title": "1. Firmware alterations needed",
+              "level": 2
+            },
+            {
+              "id": "2-bridge-work-needed",
+              "title": "2. Bridge work needed",
+              "level": 2
+            },
+            {
+              "id": "3-setup-procedure-and-feature-needed",
+              "title": "3. Setup procedure and feature needed",
+              "level": 2
+            },
+            {
+              "id": "4-server-protocol-and-apis-needed",
+              "title": "4. Server protocol and APIs needed",
+              "level": 2
+            },
+            {
+              "id": "what-openthings-hub-answers",
+              "title": "What OpenThings' hub answers",
+              "level": 3
+            },
+            {
+              "id": "5-ui-core-functional-pages",
+              "title": "5. UI (core functional pages)",
+              "level": 2
+            },
+            {
+              "id": "6-phase-8-full-sleep-dashboard-and-device-management-openthings-style",
+              "title": "6. Phase 8: full sleep dashboard and device management (OpenThings-style)",
+              "level": 2
+            },
+            {
+              "id": "order-of-work",
+              "title": "Order of work",
+              "level": 2
+            },
+            {
+              "id": "phases-and-stages-one-non-stop-project-same-branch-and-draft-pr",
+              "title": "Phases and stages (one non-stop project, same branch and draft PR)",
+              "level": 3
+            },
+            {
+              "id": "verification",
+              "title": "Verification",
+              "level": 2
+            },
+            {
+              "id": "items-beyond-the-core-the-stage-that-adds-each-and-what-it-is",
+              "title": "Items beyond the core: the stage that adds each, and what it is",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "wsm02-extras-protocol",
+          "title": "WSM02 extras: live stream and command channel",
+          "toc": [
+            {
+              "id": "wsm02-extras-builds",
+              "title": "Builds at a glance",
+              "level": 2
+            },
+            {
+              "id": "wsm02-extras-headers",
+              "title": "Command headers",
+              "level": 2
+            },
+            {
+              "id": "wsm02-extras-live",
+              "title": "Live stream",
+              "level": 2
+            },
+            {
+              "id": "wsm02-extras-live-key",
+              "title": "The live key",
+              "level": 3
+            },
+            {
+              "id": "wsm02-extras-live-start",
+              "title": "Start, refresh and end",
+              "level": 3
+            },
+            {
+              "id": "wsm02-extras-live-frame",
+              "title": "Telemetry frame",
+              "level": 3
+            },
+            {
+              "id": "wsm02-extras-live-replay",
+              "title": "Replay rules",
+              "level": 3
+            },
+            {
+              "id": "wsm02-extras-live-control",
+              "title": "Control packet",
+              "level": 3
+            },
+            {
+              "id": "wsm02-extras-push",
+              "title": "Sleep-state push",
+              "level": 2
+            },
+            {
+              "id": "wsm02-extras-wake",
+              "title": "Bluetooth wake",
+              "level": 2
+            },
+            {
+              "id": "wsm02-extras-rekey",
+              "title": "Key change",
+              "level": 2
+            },
+            {
+              "id": "wsm02-extras-wifi",
+              "title": "Wi-Fi change",
+              "level": 2
+            },
+            {
+              "id": "wsm02-extras-clips",
+              "title": "Snoring clips",
+              "level": 2
+            },
+            {
+              "id": "wsm02-extras-calibration",
+              "title": "Calibration limits",
+              "level": 2
+            },
+            {
+              "id": "wsm02-extras-calibration-workflow",
+              "title": "DexaFix calibration workflow",
+              "level": 3
+            },
+            {
+              "id": "wsm02-extras-ota",
+              "title": "Firmware update over Wi-Fi",
+              "level": 2
+            },
+            {
+              "id": "wsm02-extras-risks",
+              "title": "Risks",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "wsm02-sleep-analysis",
+          "title": "WSM02 sleep analysis",
+          "toc": [
+            {
+              "id": "wsm02-analysis-assumptions",
+              "title": "What is assumed",
+              "level": 2
+            },
+            {
+              "id": "nights-and-naps",
+              "title": "Nights and naps",
+              "level": 2
+            },
+            {
+              "id": "per-session",
+              "title": "Per session",
+              "level": 2
+            },
+            {
+              "id": "wsm02-analysis-scores",
+              "title": "The scores",
+              "level": 2
+            },
+            {
+              "id": "sleep-score",
+              "title": "Sleep score",
+              "level": 3
+            },
+            {
+              "id": "recovery-score",
+              "title": "Recovery score",
+              "level": 3
+            },
+            {
+              "id": "bed-state",
+              "title": "Bed state",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "wsm02-post-merge-guide",
+          "title": "Withings Sleep mats (WSM02): what is left after PR #124 merges",
+          "toc": [
+            {
+              "id": "what-pr-124-already-contains",
+              "title": "What PR #124 already contains",
+              "level": 2
+            },
+            {
+              "id": "phases-left-after-the-merge",
+              "title": "Phases left after the merge",
+              "level": 2
+            },
+            {
+              "id": "full-test-commands",
+              "title": "Full test commands",
+              "level": 2
+            },
+            {
+              "id": "plain-mode-in-memory-sqlite",
+              "title": "Plain mode (in-memory SQLite)",
+              "level": 3
+            },
+            {
+              "id": "split-mode-frontend--backend-over-real-tcp",
+              "title": "Split mode (frontend ↔ backend over real TCP)",
+              "level": 3
+            },
+            {
+              "id": "coverage-merged-100-required",
+              "title": "Coverage (merged, 100% required)",
+              "level": 3
+            },
+            {
+              "id": "postgresql-when-docker-returns",
+              "title": "PostgreSQL (when Docker returns)",
+              "level": 3
+            },
+            {
+              "id": "valkey-when-docker-returns",
+              "title": "Valkey (when Docker returns)",
+              "level": 3
+            },
+            {
+              "id": "compose",
+              "title": "Compose",
+              "level": 3
+            },
+            {
+              "id": "toolsyowcheck",
+              "title": "tools/yowcheck",
+              "level": 3
+            },
+            {
+              "id": "bridge-module",
+              "title": "Bridge module",
+              "level": 3
+            },
+            {
+              "id": "what-stays-blocked-until-docker-returns",
+              "title": "What stays blocked until Docker returns",
+              "level": 3
+            },
+            {
+              "id": "manual-hardware--acceptance-plan-for-a-retail-wsm02-6201bl6-mat",
+              "title": "Manual hardware / acceptance plan for a retail WSM02 6201/BL6 mat",
+              "level": 2
+            },
+            {
+              "id": "safety-steps-do-first-every-time",
+              "title": "Safety steps (do first, every time)",
+              "level": 3
+            },
+            {
+              "id": "test-environment",
+              "title": "Test environment",
+              "level": 3
+            },
+            {
+              "id": "h1h12-acceptance-matrix",
+              "title": "H1–H12 acceptance matrix",
+              "level": 3
+            },
+            {
+              "id": "step-by-step-procedure",
+              "title": "Step-by-step procedure",
+              "level": 3
+            },
+            {
+              "id": "failure-points-and-expected-symptoms--logs",
+              "title": "Failure points and expected symptoms / logs",
+              "level": 3
+            },
+            {
+              "id": "tools-and-commands",
+              "title": "Tools and commands",
+              "level": 3
+            },
+            {
+              "id": "what-constitutes-pass--fail",
+              "title": "What constitutes pass / fail",
+              "level": 3
+            },
+            {
+              "id": "limitations-and-warnings",
+              "title": "Limitations and warnings",
+              "level": 3
+            },
+            {
+              "id": "link-from-the-documentation-index",
+              "title": "Link from the documentation index",
+              "level": 2
+            },
+            {
+              "id": "omissions",
+              "title": "Omissions",
               "level": 2
             }
           ]
@@ -15200,11 +15625,13 @@
     "admin-password-login": "admin/the-admin-page",
     "admin-providers": "admin/the-admin-page",
     "admin-signup": "admin/the-admin-page",
+    "admin-sleep": "admin/the-admin-page",
     "admin-status": "admin/the-admin-page",
     "admin-tls": "admin/the-admin-page",
     "admin-two-step": "admin/the-admin-page",
     "admin-users": "admin/the-admin-page",
     "admin-workers": "admin/the-admin-page",
+    "admin-wsm02-updates": "admin/the-admin-page",
     "admin-yow": "admin/the-admin-page",
     "api-estimates-smoother": "developer/json-api",
     "api-measurements": "developer/json-api",
@@ -15321,6 +15748,40 @@
     "withings-model-page": "admin/the-admin-page",
     "withings-options": "admin/workers",
     "withings-workers": "admin/the-admin-page",
+    "wsm02-analysis-assumptions": "developer/wsm02-sleep-analysis",
+    "wsm02-analysis-scores": "developer/wsm02-sleep-analysis",
+    "wsm02-extras-builds": "developer/wsm02-extras-protocol",
+    "wsm02-extras-calibration": "developer/wsm02-extras-protocol",
+    "wsm02-extras-calibration-workflow": "developer/wsm02-extras-protocol",
+    "wsm02-extras-clips": "developer/wsm02-extras-protocol",
+    "wsm02-extras-headers": "developer/wsm02-extras-protocol",
+    "wsm02-extras-live": "developer/wsm02-extras-protocol",
+    "wsm02-extras-live-control": "developer/wsm02-extras-protocol",
+    "wsm02-extras-live-frame": "developer/wsm02-extras-protocol",
+    "wsm02-extras-live-key": "developer/wsm02-extras-protocol",
+    "wsm02-extras-live-replay": "developer/wsm02-extras-protocol",
+    "wsm02-extras-live-start": "developer/wsm02-extras-protocol",
+    "wsm02-extras-ota": "developer/wsm02-extras-protocol",
+    "wsm02-extras-push": "developer/wsm02-extras-protocol",
+    "wsm02-extras-rekey": "developer/wsm02-extras-protocol",
+    "wsm02-extras-risks": "developer/wsm02-extras-protocol",
+    "wsm02-extras-wake": "developer/wsm02-extras-protocol",
+    "wsm02-extras-wifi": "developer/wsm02-extras-protocol",
+    "wsm02-firmware": "admin/wsm02-sleep-mats",
+    "wsm02-flow": "admin/wsm02-sleep-mats",
+    "wsm02-hostname": "admin/wsm02-sleep-mats",
+    "wsm02-limits": "admin/wsm02-sleep-mats",
+    "wsm02-live": "admin/wsm02-sleep-mats",
+    "wsm02-pending": "admin/wsm02-sleep-mats",
+    "wsm02-proxy": "admin/reverse-proxy",
+    "wsm02-proxy-caddy": "admin/reverse-proxy",
+    "wsm02-proxy-nginx": "admin/reverse-proxy",
+    "wsm02-proxy-udp": "admin/reverse-proxy",
+    "wsm02-remote": "admin/wsm02-sleep-mats",
+    "wsm02-reverse-proxy": "admin/wsm02-sleep-mats",
+    "wsm02-sleep-mats": "admin/wsm02-sleep-mats",
+    "wsm02-status": "admin/wsm02-sleep-mats",
+    "wsm02-troubleshooting": "admin/wsm02-sleep-mats",
     "yow-bind": "admin/yow-scales",
     "yow-bridge-addresses": "admin/yow-scales",
     "yow-bridge-api": "developer/yow-protocol",

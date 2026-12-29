@@ -61,12 +61,16 @@ func init() {
 var stepUpCommands = map[string]bool{
 	bridgeproto.CmdFirmwareInstall: true, bridgeproto.CmdSetServer: true,
 	bridgeproto.CmdEnroll: true, bridgeproto.CmdRevealSecret: true,
+	bridgeproto.CmdSleepInstall: true, bridgeproto.CmdSleepSetServer: true,
+	bridgeproto.CmdSleepWifiJoin: true, bridgeproto.CmdSleepComplete: true, bridgeproto.CmdSleepEnroll: true,
 }
 
 // initYowBridge builds the broker; it runs with initYow.
 func (s *Backend) initYowBridge() {
 	s.yow.bridge = bridgebackend.New(bridgebackend.Config{
 		Store: s.yow.stores, Relay: s.store, Enrol: s.yowBridgeEnrol, Observe: s.yowObserveScale, Timings: yowBridgeTimings,
+		SleepOwner: s.yowSleepOwner, SleepHost: s.yowSleepHost,
+		SleepEnrol: s.yowBridgeSleepEnrol, SleepAccount: s.yowBridgeSleepAccount, SleepComplete: s.yowBridgeSleepComplete,
 		Allowed: s.yowBridgeAllowed, Reserved: s.yowBridgeReserved, Paired: s.yowTellPaired, Firmware: yowFirmware{s},
 		Audit: func(ctx context.Context, a bridgebackend.Actor, detail string) {
 			s.yowActorAudit(ctx, a, auditYowCommand, detail)
@@ -325,6 +329,16 @@ func yowBrowserCommand(raw []byte, u models.User, now time.Time) (cmd bridgeprot
 	}
 	var name string
 	_ = json.Unmarshal(m["name"], &name) // checked by the parser
+	// Confirmation belongs to the browser contract only, not the bridge wire format.
+	if name == bridgeproto.CmdSleepInstall {
+		var p map[string]json.RawMessage
+		var word string
+		if json.Unmarshal(m["parameters"], &p) != nil || json.Unmarshal(p["confirmation"], &word) != nil || word != bridgeproto.Flash {
+			return cmd, bridgeproto.ErrInvalid
+		}
+		delete(p, "confirmation")
+		m["parameters"], _ = json.Marshal(p)
+	}
 	if name == bridgeproto.CmdSetTime {
 		var p struct {
 			TimeZone string `json:"timeZone"`
@@ -374,9 +388,14 @@ func yowReadCommand(w http.ResponseWriter, r *http.Request, u models.User) (brid
 // of it.
 func (s *Backend) yowSendCommand(w http.ResponseWriter, r *http.Request, u models.User, household int64, cmd bridgeproto.Command) {
 	err := s.yow.bridge.Command(r.Context(), bridgebackend.Actor{UserID: u.ID, Household: household, IP: clientIP(r)}, cmd)
+	var refused bridgebackend.Refusal
 	switch {
+	case errors.Is(err, bridgebackend.ErrSleepDenied):
+		internalFail(w, http.StatusForbidden, apiclient.CodeForbidden, err.Error())
+	case errors.As(err, &refused):
+		internalFail(w, http.StatusConflict, apiclient.CodeExists, string(refused))
 	case errors.Is(err, bridgebackend.ErrDisconnected), errors.Is(err, bridgebackend.ErrNoPanel), errors.Is(err, bridgebackend.ErrReused),
-		errors.Is(err, bridgebackend.ErrTransferring):
+		errors.Is(err, bridgebackend.ErrTransferring), errors.Is(err, bridgebackend.ErrSleepBusy):
 		internalFail(w, http.StatusConflict, apiclient.CodeExists, err.Error())
 	case errors.Is(err, bridgebackend.ErrPendingFull), errors.Is(err, bridgebackend.ErrRate), errors.Is(err, bridgebackend.ErrSlowBridge):
 		internalFail(w, http.StatusTooManyRequests, apiclient.CodeThrottled, err.Error())
@@ -404,8 +423,10 @@ func (s *Backend) socketOrigin(r *http.Request) bool {
 func (s *Backend) yowBridgeState(ctx context.Context, userID, householdID int64) (apiclient.YOWBridgeStatus, error) {
 	st, err := s.yow.bridge.Status(ctx, userID, householdID)
 	y := s.cfg().yow
+	matHost := s.yowSleepHost(ctx)
 	out := apiclient.YOWBridgeStatus{Enabled: y.enabled, Origin: y.origin, Connected: st.Connected, HelperID: st.HelperID, HouseholdID: st.HouseholdID, Run: st.Run,
-		LastPing: unixOrZero(st.LastPing), ExpiresAt: unixOrZero(st.ExpiresAt)}
+		LastPing: unixOrZero(st.LastPing), ExpiresAt: unixOrZero(st.ExpiresAt),
+		WSM02Enabled: matHost != "", WSM02Host: matHost}
 	if err != nil {
 		return out, err
 	}

@@ -69,6 +69,14 @@ func seedFaultData(t *testing.T, s *Store) faultData {
 	_, err = s.UseNonce(ctx, "n", at.Add(time.Hour))
 	must(err)
 
+	_, err = s.PutSleep(ctx, "device:1", user.ID, []models.SleepMinute{{At: at.Unix()}},
+		[]models.SleepRecord{{Kind: models.SleepRecordSummary, ExternalID: "s1", Start: at, End: at}})
+	must(err)
+	_, err = s.PutSleepClip(ctx, "device:1", user.ID, models.SleepClip{ClipID: "c1", Start: at, DurationMs: 1000, SampleRate: 4076}, []byte("audio"))
+	must(err)
+	_, err = s.PutSleepClip(ctx, "device:1", 0, models.SleepClip{ClipID: "c2", Start: at.Add(time.Minute), DurationMs: 1000, SampleRate: 4076}, []byte("audio"))
+	must(err)
+
 	fx := faultData{admin: admin.ID, user: user.ID, at: at}
 	other, err := s.CreateUser(ctx, "other")
 	must(err)
@@ -448,6 +456,32 @@ func faultOps() []faultOp {
 		{"DeleteMeasurement", func(c context.Context, s *Store, f faultData) error { return s.DeleteMeasurement(c, f.user, 1) }},
 		{"DeleteMeasurements", func(c context.Context, s *Store, f faultData) error {
 			return e1(s.DeleteMeasurements(c, f.user, []int64{1}))
+		}},
+		{"PutSleepClip", func(c context.Context, s *Store, f faultData) error {
+			_, err := s.PutSleepClip(c, "device:1", f.user, models.SleepClip{ClipID: "new", Start: f.at.Add(2 * time.Hour), DurationMs: 1000, SampleRate: 4076}, []byte("audio"))
+			return err
+		}},
+		{"PutSleepClip update", func(c context.Context, s *Store, f faultData) error {
+			_, err := s.PutSleepClip(c, "device:1", f.user, models.SleepClip{ClipID: "c1", Start: f.at, DurationMs: 2000, SampleRate: 4076}, []byte("changed"))
+			return err
+		}},
+		{"ListSleepClips", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.ListSleepClips(c, f.user, f.at.Add(-time.Hour), f.at.Add(time.Hour)))
+		}},
+		{"SleepClipAudio", func(c context.Context, s *Store, f faultData) error { return e1(s.SleepClipAudio(c, f.user, 1)) }},
+		{"ListUnassignedSleepClips", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.ListUnassignedSleepClips(c, "device:1", f.at.Add(-time.Hour), f.at.Add(time.Hour)))
+		}},
+		{"ClaimSleepClips", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.ClaimSleepClips(c, "device:1", f.at.Add(-time.Hour), f.at.Add(time.Hour), f.other))
+		}},
+		{"DeleteUnassignedSleepClips", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.DeleteUnassignedSleepClips(c, "device:1", f.at.Add(-time.Hour), f.at.Add(time.Hour)))
+		}},
+		{"DeleteSleepClip", func(c context.Context, s *Store, f faultData) error { return s.DeleteSleepClip(c, f.user, 1) }},
+		{"DeleteSleepClipRef", func(c context.Context, s *Store, f faultData) error { return s.DeleteSleepClipRef(c, "device:1", "c1") }},
+		{"PurgeSleepClips", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.PurgeSleepClips(c, f.at.Add(time.Hour)))
 		}},
 		{"BodyVersion", func(c context.Context, s *Store, f faultData) error { return e1(s.BodyVersion(c, f.user)) }},
 		{"DeleteUserBodyData", func(c context.Context, s *Store, f faultData) error { return s.DeleteUserBodyData(c, f.user) }},

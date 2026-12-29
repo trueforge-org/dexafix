@@ -21,6 +21,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/store/sqlstore"
 	devicemodel "github.com/trueforge-org/dexafix/pkg/withings/model"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
+	matstore "github.com/trueforge-org/dexafix/pkg/withings/wsm02/store"
 )
 
 var errFault = errors.New("injected fault")
@@ -192,6 +193,7 @@ type adminRig struct {
 	t      *testing.T
 	st     *sqlstore.Store
 	reg    *yowstore.SQL
+	mats   *matstore.SQL
 	b      *Backend
 	api    *apiclient.Client
 	url    string
@@ -203,15 +205,16 @@ type adminRig struct {
 func newAdminRig(t *testing.T) *adminRig {
 	t.Helper()
 	ctx := context.Background()
-	st, err := sqlstore.Open(ctx, sqlstore.DriverSQLite, "file:"+t.Name()+"?mode=memory&cache=shared&_pragma=foreign_keys(1)", yowstore.Options()...)
+	st, err := sqlstore.Open(ctx, sqlstore.DriverSQLite, "file:"+t.Name()+"?mode=memory&cache=shared&_pragma=foreign_keys(1)", append(yowstore.Options(), matstore.Options()...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
 	reg := yowstore.NewSQL(st.DB(), st.Sealer())
+	mats := matstore.NewSQL(st.DB(), st.Sealer())
 	f := &adminFaults{calls: map[string]int{}, from: map[string]int{}}
 	fs := faultStore{st, f}
-	b, err := NewBackend(fs, testBody(fs), WithYOW(faultYow{reg, f}, faultYow{reg, f}))
+	b, err := NewBackend(fs, testBody(fs), WithYOW(faultYow{reg, f}, faultYow{reg, f}), WithWSM02(mats, mats))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -224,7 +227,7 @@ func newAdminRig(t *testing.T) *adminRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &adminRig{t: t, st: st, reg: reg, b: b, api: api, url: srv.URL, faults: f}
+	r := &adminRig{t: t, st: st, reg: reg, mats: mats, b: b, api: api, url: srv.URL, faults: f}
 	r.admin = r.user("root", true)
 	return r
 }

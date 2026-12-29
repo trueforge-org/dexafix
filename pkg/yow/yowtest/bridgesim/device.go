@@ -79,6 +79,7 @@ type device struct {
 	active                 map[string]any
 	running                *operation
 	sequence               int
+	mat                    *matState // nil: the bridge knows no sleep commands
 }
 
 func newDevice(s *scalesim.Scale) device {
@@ -135,7 +136,7 @@ func (d *device) identity() map[string]any {
 func (d *device) snapshot() map[string]any {
 	var identity any
 	if d.identified && d.Connected {
-		identity = d.identity()
+		identity = d.identity() // never of a mat: connecting to one forgets it
 	}
 	artifacts := []map[string]any{}
 	for _, a := range d.artifacts {
@@ -145,10 +146,20 @@ func (d *device) snapshot() map[string]any {
 	var id any
 	if d.Connected {
 		state, id = "connected", deviceID
+		if d.toMat() {
+			id = matDeviceID
+		}
 	}
-	return map[string]any{"helperVersion": "bridgesim", "os": "simulated", "simulated": true, "models": wireModels,
+	out := map[string]any{"helperVersion": "bridgesim", "os": "simulated", "simulated": true, "models": wireModels,
 		"backends": []string{}, "deviceId": id, "connectionGeneration": d.generation, "state": state, "device": identity,
 		"candidates": append([]map[string]any{}, d.candidates...), "activeOperation": d.active, "artifacts": artifacts}
+	if d.mat != nil {
+		out["sleep"] = map[string]any{"version": 1}
+		if d.toMat() && d.mat.identified {
+			out["mat"] = d.matIdentity()
+		}
+	}
+	return out
 }
 
 func (d *device) candidate(id string) map[string]any {
@@ -156,15 +167,6 @@ func (d *device) candidate(id string) map[string]any {
 		if c["deviceId"] == id {
 			return c
 		}
-	}
-	return nil
-}
-
-// fresh refuses a device command of an old connection.
-func (d *device) fresh(c command) error {
-	needs := strings.HasPrefix(c.Name, "device.") && c.Name != "device.scan.start" && c.Name != "device.connect" || c.Name == "firmware.install"
-	if needs && (!d.Connected || c.DeviceID == nil || *c.DeviceID != deviceID || c.ConnectionGeneration == nil || *c.ConnectionGeneration != d.generation) {
-		return errors.New("STALE_CONNECTION: reconnect and probe before continuing")
 	}
 	return nil
 }
@@ -194,7 +196,7 @@ func (d *device) instant(c command) (any, error) {
 		return nil, errors.New("CANNOT_CANCEL_AT_STAGE: OTA has already started")
 	}
 	if op != nil {
-		if c.Name == "device.scan.stop" {
+		if c.Name == "device.scan.stop" || c.Name == "sleep.scan.stop" {
 			op.done()
 		} else if op.c.OperationID != text(c.Parameters, "operationId") {
 			return nil, errors.New("Unknown active operation")
@@ -219,6 +221,9 @@ func (d *device) scan(p map[string]any) ([]map[string]any, error) {
 		return nil, errors.New("Scan duration must be 1–60 seconds")
 	}
 	d.candidates = nil
+	if d.mat != nil {
+		d.mat.scanned = false
+	}
 	if (model == "WBS02" || model == "WBS03") == d.profile.classic {
 		d.candidates = []map[string]any{{"deviceId": deviceID, "name": d.profile.name, "rssi": -45, "modelCandidate": model, "presence": "seen"}}
 	}
@@ -251,12 +256,18 @@ func (d *device) configuration(now time.Time) map[string]any {
 // execute runs a command on the connected scale or on the local artifacts.
 func (d *device) execute(c command, scale *scalesim.Scale, now time.Time) (any, error) {
 	p, observed := c.Parameters, now.UTC().Format(time.RFC3339)
+	if strings.HasPrefix(c.Name, "sleep.") {
+		return d.sleep(c, now)
+	}
 	switch c.Name {
 	case "device.connect":
-		if d.Connected || c.DeviceID == nil || d.candidate(*c.DeviceID) == nil {
+		if d.Connected || c.DeviceID == nil || d.candidate(*c.DeviceID) == nil || *c.DeviceID != deviceID {
 			return nil, errors.New("Disconnect first, then select a device from this scan")
 		}
 		d.Connected, d.identified = true, false
+		if d.mat != nil {
+			d.mat.linked = false
+		}
 		d.generation++
 		return map[string]any{"deviceId": deviceID, "connectionGeneration": d.generation, "state": "identification_required"}, nil
 	case "device.disconnect":
@@ -305,7 +316,7 @@ func (d *device) execute(c command, scale *scalesim.Scale, now time.Time) (any, 
 		}
 		// As the real bridge, an image is known by its hash, however it got there.
 		classification := "custom"
-		if u.sha == digest(Image(u.model, d.target)) {
+		if u.sha == digest(Image(u.model, d.target)) || u.model == "WSM02" && u.sha == digest(Image("WSM02", matPatched)) {
 			classification = "known_release"
 		}
 		return d.add(u.data, u.model, u.filename, classification), nil
@@ -422,6 +433,9 @@ func digest(data []byte) string {
 func (d *device) add(data []byte, model, filename, classification string) map[string]any {
 	meta := map[string]any{"artifactId": randomHex(16), "model": model, "filename": filename, "version": d.target, "size": len(data),
 		"sha256": digest(data), "classification": classification, "compatible": d.Connected && d.identified && model == d.profile.wire}
+	if model == "WSM02" {
+		meta["version"], meta["compatible"] = matPatched, d.toMat() && d.mat.identified
+	}
 	if len(d.artifacts) == 4 {
 		d.artifacts = d.artifacts[1:]
 	}

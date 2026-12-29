@@ -17,9 +17,13 @@
   var household = Number(root.getAttribute("data-household")) || 0;
   var of = "?household=" + household;
   var originTransport = $("server-transport").value;
+  var scaleHost = $("server-host").value, scaleTransport = $("server-transport").value;
+  var transportLocked = $("server-transport").disabled;
+  var wsm02 = root.getAttribute("data-wsm02") === "true";
+  var wsm02Host = root.getAttribute("data-wsm02-host") || "";
   var HTTP_ONLY = { WBS02: true, WBS03: true };
   var CHUNK = 32768, MAX_IMAGE = 2 * 1024 * 1024;
-  var NAMES = { WBS06: "Body (WBS06)", WBS03: "WS-30 (WBS03)", WBS02: "WS-50 (WBS02)", WBS13: "Body Smart (WBS13)", WBS04: "Body Cardio (WBS04)", WBS05: "Body+ (WBS05)", WBS05S: "Body+ (WBS05S)" };
+  var NAMES = { WSM02: "Sleep Analyzer (WSM02)", WBS06: "Body (WBS06)", WBS03: "WS-30 (WBS03)", WBS02: "WS-50 (WBS02)", WBS13: "Body Smart (WBS13)", WBS04: "Body Cardio (WBS04)", WBS05: "Body+ (WBS05)", WBS05S: "Body+ (WBS05S)" };
 
   var socket, clientId = "", connected = false, helperId = "", snapshot = {};
   var busy = false, sequence = 0, running = null, artifact = null, retry = null;
@@ -28,6 +32,7 @@
   var following = ""; // the firmware update seen running: only its end is news
   var moving = ""; // the server's firmware transfer that another load of the page asked for
   var pending = new Map();
+  var sleepMode = false; // the wizard is working with a Sleep mat (WSM02)
 
   function uuid() {
     var b = crypto.getRandomValues(new Uint8Array(16)); // randomUUID needs HTTPS
@@ -81,7 +86,7 @@
   // envelope: deviceId and connectionGeneration of the scale to connect to, for example.
   function command(name, parameters, extra) {
     if (!clientId || !connected) { return Promise.reject(new Error("The bridge is not connected.")); }
-    var id = uuid(), operationId = uuid(), install = name === "firmware.install";
+    var id = uuid(), operationId = uuid(), install = isUpdateName(name);
     return new Promise(function (resolve, reject) {
       var entry = { name: name, operationId: operationId };
       entry.settle = function (error, result) {
@@ -139,27 +144,51 @@
     }
   }
 
-  function device() { return snapshot.device || null; }
+  function isUpdateName(name) { return name === "firmware.install" || name === "sleep.install"; }
+  function hasSleep() { return wsm02 && !!snapshot.sleep && snapshot.sleep.version === 1; }
+  function device() { return snapshot.device || snapshot.mat || null; }
+  function isSleep() { return sleepMode || !!snapshot.mat; }
   function linked() { return snapshot.state === "connected" || snapshot.state === "identification_required"; }
   function needsClassic(d) { return !!d && d.model === "WBS06" && d.firmwareVersion === 551 && d.transport !== "classic"; }
   function unknownImage(a) { return a.classification !== "known_release" && a.classification !== "known_stock"; }
-  function phrase() { return admin && artifact && unknownImage(artifact) ? "FLASH UNKNOWN" : "FLASH"; }
+  function phrase() {
+    if (isSleep()) { return "FLASH"; }
+    return admin && artifact && unknownImage(artifact) ? "FLASH UNKNOWN" : "FLASH";
+  }
   // An owner installs a patched release only.
   function mayInstall(a) { return admin || a.classification === "known_release"; }
   // serverRefusal says why an owner cannot point this scale at this server, or "".
   function serverRefusal(d) {
+    if (isSleep()) { return wsm02Host ? "" : "Sleep mat setup is not configured. Ask an administrator."; }
     if (admin || !d) { return ""; }
     var transports = (d.capabilities && d.capabilities.serverTransports) || [];
     var fits = transports.length ? transports.indexOf(originTransport) >= 0 : !(HTTP_ONLY[d.model] && originTransport === "https");
     return fits ? "" : "This scale cannot use " + originTransport.toUpperCase() + ", the address of this server, so an owner cannot set it up. Ask an administrator.";
   }
+  // syncServerFields shows the server a scale or Sleep mat should use.
+  function syncServerFields() {
+    if (isSleep()) {
+      $("server-host").value = wsm02Host;
+      $("server-transport").value = "https";
+    } else {
+      $("server-host").value = scaleHost;
+      $("server-transport").value = scaleTransport;
+    }
+  }
 
   function update() {
     var d = device(), caps = (d && d.capabilities) || {}, supported = !!d && d.supported !== false;
-    var updating = !!snapshot.activeOperation && snapshot.activeOperation.state === "running" && snapshot.activeOperation.name === "firmware.install";
-    var scanning = !!running && running.name === "device.scan.start";
+    var sleep = isSleep();
+    var updating = !!snapshot.activeOperation && snapshot.activeOperation.state === "running" && isUpdateName(snapshot.activeOperation.name);
+    var scanning = !!running && (running.name === "device.scan.start" || running.name === "sleep.scan.start");
     var generating = serverMoves(snapshot.activeOperation);
     var idle = connected && !busy && !updating && !generating;
+    var sleepOption = $("scan-model-sleep");
+    if (sleepOption) {
+      sleepOption.disabled = !hasSleep();
+      if (!hasSleep() && $("scan-model").value === "WSM02") { $("scan-model").value = "WBS06"; }
+    }
+    if ($("clock-card")) { $("clock-card").hidden = sleep; }
 
     $("bridge-status").textContent = !clientId ? "Connecting to the server" : connected ? "Bridge connected" : "Bridge not connected";
     $("bridge-status").classList.toggle("corrected", connected);
@@ -169,7 +198,7 @@
     $("scan-model").disabled = !idle || linked();
     $("disconnect").disabled = $("finish-disconnect").disabled = !idle || !linked();
     $("probe").disabled = !idle || !linked();
-    $("read-configuration").disabled = !idle || !supported || !(caps.serverRead || caps.wifiRead);
+    $("read-configuration").disabled = !idle || !supported || sleep || !(caps.serverRead || caps.wifiRead);
     $("generate").disabled = !idle || !supported;
     if (admin) { $("image").disabled = $("upload").disabled = !idle || !supported; }
     var ready = supported && !!artifact && artifact.model === d.model && !!caps.ota && !needsClassic(d) && !installUnknown && mayInstall(artifact);
@@ -177,16 +206,23 @@
     var refusal = serverRefusal(d);
     $("server-warning").textContent = refusal;
     $("server-warning").hidden = !refusal;
-    $("set-server").disabled = !idle || !supported || !caps.serverWrite || !!refusal || !$("server-host").value;
-    $("connect-wifi").disabled = !idle || !supported || !caps.wifiWrite;
-    $("set-time").disabled = !idle || !supported || caps.setTime === false;
-    $("enroll").disabled = !idle || !supported || caps.enrollment === false;
+    var canWriteServer = sleep ? !!caps.serverTarget : !!caps.serverWrite;
+    $("set-server").disabled = !idle || !supported || !canWriteServer || !!refusal || !$("server-host").value;
+    $("connect-wifi").disabled = !idle || !supported || !(sleep ? caps.wifi : caps.wifiWrite);
+    $("set-time").disabled = !idle || !supported || sleep || caps.setTime === false;
+    $("enroll").disabled = !idle || !supported || (!sleep && caps.enrollment === false);
     $("complete").disabled = !idle || !supported || !caps.completeSetup;
 
     var transports = caps.serverTransports;
-    if (admin && transports && transports.length) {
-      Array.from($("server-transport").options).forEach(function (o) { o.disabled = transports.indexOf(o.value) < 0; });
-      if (transports.indexOf($("server-transport").value) < 0) { $("server-transport").value = transports[0]; }
+    if (sleep) {
+      $("server-transport").value = "https";
+      $("server-transport").disabled = true;
+    } else {
+      $("server-transport").disabled = transportLocked;
+      if (admin && transports && transports.length) {
+        Array.from($("server-transport").options).forEach(function (o) { o.disabled = transports.indexOf(o.value) < 0; });
+        if (transports.indexOf($("server-transport").value) < 0) { $("server-transport").value = transports[0]; }
+      }
     }
     Array.from($("candidates").querySelectorAll("button")).forEach(function (b) {
       b.disabled = !connected || linked() || updating || generating || (busy && !scanning);
@@ -252,22 +288,27 @@
   }
 
   function showIdentity() {
-    var d = device(), list = $("identity");
+    var d = device(), list = $("identity"), sleep = isSleep();
     list.replaceChildren();
     $("no-identity").hidden = !!d;
     var warning = d && (d.connectionWarning || (needsClassic(d) ? "This Body (WBS06) on firmware 551 needs Bluetooth Classic for a firmware update." : ""));
-    if (d && d.supported === false) { warning = "This scale is not supported: it cannot be set up here."; }
+    if (d && d.supported === false) { warning = sleep ? "This Sleep mat is not supported: it cannot be set up here." : "This scale is not supported: it cannot be set up here."; }
     $("connection-warning").textContent = warning || "";
     $("connection-warning").hidden = !warning;
     if (d) {
-      [["Model", NAMES[d.model] || d.name], ["Address", d.mac], ["Secret", d.secret], ["Firmware", d.firmwareVersion], ["Bootloader", d.bootloaderVersion],
-        ["Connection", d.transport === "classic" ? "Bluetooth Classic" : "Bluetooth LE"]].forEach(function (pair) {
+      var rows = [["Model", NAMES[d.model] || d.name], ["Address", d.mac]];
+      if (!sleep && d.secret !== undefined) { rows.push(["Secret", d.secret]); }
+      rows.push(["Firmware", d.firmwareVersion], ["Bootloader", d.bootloaderVersion],
+        ["Connection", d.transport === "classic" ? "Bluetooth Classic" : "Bluetooth LE"]);
+      rows.forEach(function (pair) {
         var term = document.createElement("dt"), value = document.createElement("dd");
         term.textContent = pair[0];
         value.textContent = pair[1];
         list.append(term, value);
       });
-      if (!$("enroll-label").value) { $("enroll-label").value = (NAMES[d.model] || "Scale").replace(/ \(.*/, "") + " " + String(d.mac).slice(-4); }
+      if (!$("enroll-label").value) {
+        $("enroll-label").value = (sleep ? "Sleep mat" : (NAMES[d.model] || "Scale").replace(/ \(.*/, "")) + " " + String(d.mac).slice(-4);
+      }
     }
     $("generate").textContent = d && NAMES[d.model] ? "Generate firmware for " + NAMES[d.model] : "Generate firmware";
     showRecipes();
@@ -310,12 +351,12 @@
       moving = op.operationId;
       stage(op);
     }
-    if (!op || op.name !== "firmware.install") { return; }
+    if (!op || !isUpdateName(op.name)) { return; }
     var total = op.bytesTotal, done = op.bytesDone || 0;
     if (op.state === "running") {
       following = op.operationId;
       var part = total ? done / total : null;
-      say("Updating the firmware: " + String(op.stage || "starting").replace(/_/g, " ") + (total ? ", " + Math.round(part * 100) + "%" : "") + ". Do not switch off the scale or the bridge.");
+      say("Updating the firmware: " + String(op.stage || "starting").replace(/_/g, " ") + (total ? ", " + Math.round(part * 100) + "%" : "") + ". Do not switch off the scale, Sleep mat or bridge.");
       bar(part);
       return;
     }
@@ -324,7 +365,7 @@
     following = "";
     bar(null);
     if (op.state === "complete") {
-      if (mine) { mine.settle(null, op.result || {}); } else if (!busy) { say("The firmware was transferred. Probe the scale again to check the version."); }
+      if (mine) { mine.settle(null, op.result || {}); } else if (!busy) { say("The firmware was transferred. Probe the device again to check the version."); }
     } else if (mine) {
       mine.settle(failure(op.error));
     } else if (!busy) {
@@ -359,10 +400,11 @@
       if (data.helperId && helperId && data.helperId !== helperId) { snapshot = {}; }
       if (data.snapshot) { snapshot = data.snapshot; }
       if (data.helperId) { helperId = data.helperId; }
+      if (snapshot.mat) { sleepMode = true; syncServerFields(); }
       if (connected) {
         $("invitation").hidden = true;
         $("invitation-text").value = "";
-        if (!was && !busy) { say("The bridge is connected. Scan for the scale."); }
+        if (!was && !busy) { say("The bridge is connected. Scan for a scale or Sleep mat."); }
       }
       if (!artifact && device()) {
         var mine = (snapshot.artifacts || []).filter(function (a) { return a.model === device().model; }).pop();
@@ -380,7 +422,7 @@
       list.push(data.candidate);
       snapshot.candidates = list;
       showCandidates();
-    } else if ((data.kind === "progress" || data.kind === "accepted") && data.name !== "firmware.install" && data.progress && (running || data.operationId === moving)) {
+    } else if ((data.kind === "progress" || data.kind === "accepted") && !isUpdateName(data.name) && data.progress && (running || data.operationId === moving)) {
       stage(data.progress);
     }
     // A transfer that ended is not active, also when no snapshot without it came.
@@ -405,7 +447,7 @@
       connected = false;
       // The answers go to this page's socket. An update is followed on the next one.
       Array.from(pending.values()).forEach(function (entry) {
-        if (entry.name !== "firmware.install") { entry.settle(new Error("The connection to the server was lost. Wait for it to return before going on.")); }
+        if (!isUpdateName(entry.name)) { entry.settle(new Error("The connection to the server was lost. Wait for it to return before going on.")); }
       });
       say("The connection to the server was lost. Trying again.");
       update();
@@ -436,21 +478,26 @@
   }
 
   async function probe() {
-    var d = await command("device.probe");
-    snapshot.device = d;
+    var sleep = isSleep();
+    var d = await command(sleep ? "sleep.probe" : "device.probe");
+    if (sleep) { snapshot.mat = d; snapshot.device = null; } else { snapshot.device = d; snapshot.mat = null; }
     installUnknown = false;
     mark("probe", true);
     showIdentity();
-    return "The scale is identified.";
+    return sleep ? "The Sleep mat is identified." : "The scale is identified.";
   }
 
   function connect(candidate) {
-    action("Connecting to the scale.", async function () {
-      var result = await command("device.connect", {}, { deviceId: candidate.deviceId });
+    var sleep = candidate.modelCandidate === "WSM02" || sleepMode;
+    sleepMode = sleep;
+    syncServerFields();
+    action(sleep ? "Connecting to the Sleep mat." : "Connecting to the scale.", async function () {
+      var result = await command(sleep ? "sleep.connect" : "device.connect", {}, { deviceId: candidate.deviceId });
       snapshot.deviceId = result.deviceId || candidate.deviceId;
       snapshot.connectionGeneration = result.connectionGeneration;
       snapshot.state = "connected";
       snapshot.device = null;
+      snapshot.mat = null;
       mark("connect", true);
       showCandidates();
       showIdentity();
@@ -517,30 +564,39 @@
   });
 
   $("scan").addEventListener("click", function () {
-    var model = $("scan-model").value;
+    var model = $("scan-model").value, sleep = model === "WSM02";
+    if (sleep && !hasSleep()) {
+      complain("This bridge does not support Sleep mats. Update the DexaFix bridge.");
+      return;
+    }
+    sleepMode = sleep;
+    syncServerFields();
     action("Scanning for 15 seconds.", async function () {
       snapshot.candidates = [];
       showCandidates();
-      var result = await command("device.scan.start", { model: model, durationSeconds: 15 });
+      var result = await command(sleep ? "sleep.scan.start" : "device.scan.start", sleep ? { durationSeconds: 15 } : { model: model, durationSeconds: 15 });
       snapshot.candidates = result.candidates || [];
       showCandidates();
-      return snapshot.candidates.length ? "Choose the scale and connect." : "No scale found. Check that it is in setup mode and that the computer may use Bluetooth.";
+      if (snapshot.candidates.length) { return sleep ? "Choose the Sleep mat and connect." : "Choose the scale and connect."; }
+      return sleep ? "No Sleep mat found. Check that it is in setup mode and that the computer may use Bluetooth." : "No scale found. Check that it is in setup mode and that the computer may use Bluetooth.";
     });
   });
   var disconnect = function () {
+    var sleep = isSleep();
     action("Disconnecting.", async function () {
-      await command("device.disconnect");
+      await command(sleep ? "sleep.disconnect" : "device.disconnect");
       snapshot.state = "disconnected";
       snapshot.device = null;
+      snapshot.mat = null;
       snapshot.candidates = [];
       showIdentity();
       showCandidates();
-      return "The scale is disconnected.";
+      return sleep ? "The Sleep mat is disconnected." : "The scale is disconnected.";
     });
   };
   $("disconnect").addEventListener("click", disconnect);
   $("finish-disconnect").addEventListener("click", disconnect);
-  $("probe").addEventListener("click", function () { action("Probing the scale.", probe); });
+  $("probe").addEventListener("click", function () { action(isSleep() ? "Probing the Sleep mat." : "Probing the scale.", probe); });
 
   $("read-configuration").addEventListener("click", function () {
     action("Reading the configuration.", async function () {
@@ -609,37 +665,51 @@
 
   $("flash-word").addEventListener("input", update);
   submit("flash-form", function () {
-    var image = artifact, word = $("flash-word").value;
+    var image = artifact, word = $("flash-word").value, sleep = isSleep();
     if ($("flash").disabled || !image || word !== phrase()) { return; }
     $("flash-word").value = "";
     action("Asking the bridge to install the firmware.", async function () {
       try {
-        await command("firmware.install", { artifactId: image.artifactId, sha256: image.sha256, confirmation: word });
+        if (sleep) {
+          await command("sleep.install", { artifactId: image.artifactId, sha256: image.sha256, confirmation: "FLASH" });
+        } else {
+          await command("firmware.install", { artifactId: image.artifactId, sha256: image.sha256, confirmation: word });
+        }
       } catch (error) {
         installUnknown = !!error.unknown;
         throw error;
       }
       snapshot.device = null;
+      snapshot.mat = null;
       mark("firmware", true);
       showIdentity();
-      return "The firmware was transferred. When the scale has restarted, probe it again (or scan and connect) to check the version.";
+      return sleep ? "The firmware was transferred. When the Sleep mat has restarted, probe it again (or scan and connect) to check the version." :
+        "The firmware was transferred. When the scale has restarted, probe it again (or scan and connect) to check the version.";
     }, { once: true }); // an update is never sent again by the page
   });
 
   submit("server-form", function () {
-    var host = $("server-host").value.trim(), transport = $("server-transport").value;
-    action("Setting the server on the scale.", async function () {
-      var r = await command("device.set_server", { host: host, transport: transport });
+    var sleep = isSleep(), host = sleep ? wsm02Host : $("server-host").value.trim(), transport = sleep ? "https" : $("server-transport").value;
+    action(sleep ? "Setting the server on the Sleep mat." : "Setting the server on the scale.", async function () {
+      var r = await command(sleep ? "sleep.set_server" : "device.set_server", { host: host, transport: transport });
       mark("server", true);
+      if (sleep) { return "The Sleep mat stored " + (r.transport || "https") + "://" + (r.host || host) + "."; }
       var self = /^(localhost|127\.)/.test(r.host) ? " This address points the scale at itself: use the name or address of the server on your network." : "";
       return "The scale stored " + r.transport + "://" + r.host + "." + self;
     }, { once: true });
   });
 
   submit("wifi-form", function () {
-    var ssid = $("wifi-ssid").value, password = take("wifi-password");
-    action("Connecting the scale to Wi-Fi. This can take a minute.", async function () {
+    var sleep = isSleep(), ssid = $("wifi-ssid").value, password = take("wifi-password");
+    action(sleep ? "Connecting the Sleep mat to Wi-Fi. This can take a minute." : "Connecting the scale to Wi-Fi. This can take a minute.", async function () {
       if (!password) { throw new Error("Enter the password of the network."); }
+      if (sleep) {
+        var m = await command("sleep.wifi.join", { ssid: ssid, password: password });
+        password = "";
+        if (!m.saved) { throw new Error("The Sleep mat could not join the network. Check the name and password, and that it is 2.4 GHz WPA2."); }
+        mark("wifi", true);
+        return "The Sleep mat joined the network.";
+      }
       var r = await command("device.connect_wifi", { ssid: ssid, password: password });
       password = "";
       if (r.joinStatus !== "success") { throw new Error("The scale could not join the network. Check the name and password, and that it is 2.4 GHz WPA2."); }
@@ -649,6 +719,7 @@
   });
 
   submit("time-form", function () {
+    if (isSleep()) { return; }
     var zone = $("time-zone").value.trim();
     action("Setting the clock.", async function () {
       checkZone(zone);
@@ -659,20 +730,21 @@
   });
 
   submit("enroll-form", function () {
-    var label = $("enroll-label").value.trim(), zone = $("enroll-zone").value.trim();
-    action("Adding the scale.", async function () {
+    var sleep = isSleep(), label = $("enroll-label").value.trim(), zone = $("enroll-zone").value.trim();
+    action(sleep ? "Adding the Sleep mat." : "Adding the scale.", async function () {
       if (zone) { checkZone(zone); }
-      await command("device.enroll", { approved: true, label: label, timeZone: zone });
+      await command(sleep ? "sleep.enroll" : "device.enroll", { approved: true, label: label, timeZone: zone });
       mark("enroll", true);
-      return "The scale is added to DexaFix.";
+      return sleep ? "The Sleep mat is added to DexaFix." : "The scale is added to DexaFix.";
     }, { once: true });
   });
 
   $("complete").addEventListener("click", function () {
+    var sleep = isSleep();
     action("Completing setup.", async function () {
-      await command("device.complete_setup");
+      await command(sleep ? "sleep.complete" : "device.complete_setup");
       mark("finish", true);
-      return "Setup is complete. The scale may disconnect and sync over Wi-Fi.";
+      return sleep ? "Setup is complete. The Sleep mat may disconnect and sync over Wi-Fi." : "Setup is complete. The scale may disconnect and sync over Wi-Fi.";
     });
   });
 
@@ -683,6 +755,8 @@
     try {
       if (target.name === "device.scan.start") {
         await command("device.scan.stop");
+      } else if (target.name === "sleep.scan.start") {
+        await command("sleep.scan.stop");
       } else {
         await command("operation.cancel", { operationId: target.operationId });
       }

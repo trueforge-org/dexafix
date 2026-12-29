@@ -1,0 +1,493 @@
+<h1 id="withings-sleep-mats-wsm02-what-is-left-after-pr-124-merges">Withings Sleep mats (WSM02): what is left after PR #124 merges</h1>
+<p>Status: <strong>reference; nothing here ran on a real mat.</strong> PR #124 is the draft pull request on <code>feat/wsm02</code> that
+adds the Sleep mat core: patched firmware built from OpenThings' recipes, BLE setup through DexaFix's own
+bridge, the WSM02 site on the <code>serve yow</code> gateway, the HTTP sync routes (<code>/once</code>, <code>/session</code>, <code>/maint</code>,
+<code>/v2/*</code>), encrypted storage in the body service, the Sleep nights page, night detail, sleeper mapping,
+unassigned-night claim/delete, the Admin Sleep devices page, the live UDP listener and decoder, calibration
+over the live stream, and optional firmware updates over Wi-Fi (<code>/fw/&lt;token&gt;</code>). None of it has been tried
+on a retail WSM02 6201/BL6 mat.</p>
+<p>This page is the work order for everything still to do after PR #124 merges into <code>main</code>. It is practical,
+not a proposal: each phase lists exactly what is missing, what test to run, what command to use, and what
+counts as pass or fail. Nothing in it is a medical diagnosis, and sleep data stays out of the DEXA
+calibration and the Withings model in every phase (<code>AGENTS.md</code>).</p>
+<h2 id="what-pr-124-already-contains">What PR #124 already contains</h2>
+<p>Before reading the open work, confirm the merged state by reading these pages:</p>
+<ul>
+<li><code>docs/developer/37-wsm02-sleep-plan.md</code> — the living plan and its progress table (steps 0–11).</li>
+<li><code>docs/developer/38-wsm02-extras-protocol.md</code> — the wire contract of the OpenThings extras (builds,
+command headers, live stream, push, wake, key change, Wi-Fi change, clips, calibration, OTA).</li>
+<li><code>docs/developer/39-wsm02-sleep-analysis.md</code> — how minutes become nights, naps, scores and bed state
+(pure package <code>pkg/sleepnight</code>, synthetic nights only).</li>
+<li><code>docs/admin/13-wsm02-sleep-mats.md</code> — deployment, hostname, certificate, limits, privacy and pending
+extras for operators.</li>
+<li><code>docs/admin/05-reverse-proxy.md</code> — the WSM02 proxy entry (<code>wsm02.example.com</code>, TLS 1.3, UDP live port).</li>
+</ul>
+<p>Built and unit-tested with simulated traffic only:</p>
+<ul>
+<li><code>pkg/withings/wsm02/proto</code>, <code>sim</code>, <code>gateway</code>, <code>api</code>, <code>backend</code>, <code>store</code>, <code>live</code>, <code>extras</code>, <code>ota</code>,
+<code>extrasbackend</code>, <code>extrasstore</code>, <code>livehub</code> — protocol, gateway, backend flow and storage code plus tests.</li>
+<li><code>pkg/frontend</code> sleep pages and templates (<code>sleep.html</code>, <code>sleep_night.html</code>, <code>sleep_live.html</code>,
+<code>sleep_calibration.html</code>, <code>admin_sleep.html</code>), <code>sleep-live.js</code>, the Admin WSM02 settings card, the
+device-setup wizard Sleep mat option, and the Firmware page Sleep mats card.</li>
+<li><code>pkg/sleepnight</code> — night cutting and scores on synthetic input.</li>
+</ul>
+<p>Not built yet (this page):</p>
+<ul>
+<li>The sleep-state push (<code>/v2/event</code> types 76/77), minute-accurate bed state, the command channel
+(<code>X-Yow-Cmd</code>), UDP Bluetooth wake, key rotation, Wi-Fi change over the encrypted check-in.</li>
+<li>Snoring clips upload route, encrypted storage, retention, playback.</li>
+<li>Calibration's live-session wire behaviour beyond what is wired, dual-mat fusion, shared-bed view.</li>
+<li>A browser set-up wizard for Sleep mats (the wizard has a Sleep mat option, but no mat-specific steps).</li>
+<li>Device actions to change Wi-Fi or re-flash firmware over Bluetooth, per-mat sleep settings form, a
+diagnostics summary, the full OpenThings-style sleep dashboard.</li>
+<li>History import from Withings (not planned).</li>
+</ul>
+<h2 id="phases-left-after-the-merge">Phases left after the merge</h2>
+<p>The plan keeps one branch and one draft PR until everything lands. After PR #124 merges, continue on
+<code>feat/wsm02</code> from <code>main</code>, commit per stage, and push as each phase goes green. Hardware checks are done
+when a mat is on the bench; nothing is &quot;supported&quot; before its hardware check.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Phase</th>
+<th>What</th>
+<th>Depends on</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>8</td>
+<td>Full sleep dashboard and device management: night state and scores, hypnogram and timeline charts, night detail, shared-bed view, Admin → Sleep devices with settings edit, diagnostics summary, BLE re-flash and Wi-Fi actions, wizard polish</td>
+<td>core (PR #124)</td>
+</tr>
+<tr>
+<td>9a</td>
+<td>Sleep-state push: handle <code>/v2/event</code> types 76/77, derive minute-accurate Away/In bed/Falling asleep/Asleep, store as state transitions</td>
+<td>8</td>
+</tr>
+<tr>
+<td>9b</td>
+<td>Command channel, Bluetooth wake, key rotation: <code>X-Yow-Cmd</code> headers (reboot, ble, live, offers), UDP wake to the mat's last address, rekey the Bluetooth login key on <code>-6</code></td>
+<td>9a</td>
+</tr>
+<tr>
+<td>9c</td>
+<td>Wi-Fi change over the encrypted check-in: sealed <code>X-Yow-Wifi</code> offer, signed <code>YWFS</code> report on type 9 <code>/maint</code>, confirm/rollback, bed-empty check, UI form</td>
+<td>9b</td>
+</tr>
+<tr>
+<td>9d</td>
+<td>Snoring clips: capture the clip upload path, encrypted body-service storage (7-day retention), scoped download route, audio player, microphone setting gate</td>
+<td>8</td>
+</tr>
+<tr>
+<td>9e</td>
+<td>Calibration and calibrated partner rule; dual-mat fusion: calibration wizard over the live stream, thresholds to the mat by command 4, cross-correlate two mats on one bed</td>
+<td>10a–10c</td>
+</tr>
+<tr>
+<td>9f</td>
+<td>Remaining behaviour builds (119 durable rollback, 121 radio nap, 122 no pump at restart, 123/129 clip timing, 124 edge, 126 refill, 127–128 stay ending), pinned recommended recipe, hardware test per build</td>
+<td>9a–9e</td>
+</tr>
+<tr>
+<td>10a</td>
+<td>Live UDP stream: listener and decoder on <code>serve yow</code> (UDP 8446, published port, no proxy), frame decode, stream-key check, rate/size bounds, control packets, forward to api over <code>yow_secret</code></td>
+<td>9b</td>
+</tr>
+<tr>
+<td>10b</td>
+<td>Arming the live stream: <code>X-Yow-Cmd: live</code> with key and UDP target on TLS session replies, re-arm at check-in</td>
+<td>10a</td>
+</tr>
+<tr>
+<td>10c</td>
+<td>Live consumption: ephemeral frames to the browser over the sealed UI relay, nothing stored long-term</td>
+<td>10b</td>
+</tr>
+<tr>
+<td>10d</td>
+<td>Live view UI: heart rate and breathing as they arrive, experimental label, real-time presence state</td>
+<td>10c</td>
+</tr>
+<tr>
+<td>10e</td>
+<td><code>WPP 0x0808</code> BLE live interval pull: capture reply, bridge command, simulator</td>
+<td>6, 10d</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Firmware updates over HTTP: <code>syp.blc</code>/<code>syp.sha1</code> offers, <code>/fw/&lt;token&gt;</code> HEAD/GET/Range with SHA-1 and chunk framing, bed-empty offer, expiry, retry, rollback by bootloader</td>
+<td>9f</td>
+</tr>
+</tbody>
+</table></div>
+<p>Not planned as phases: stock-firmware redirect (Route A), WPPS/TLS BLE transport, pasted <code>kl_secret</code> for
+mats still paired to Withings, history import.</p>
+<h2 id="full-test-commands">Full test commands</h2>
+<p>Do not run these now — write and document them, execute only when all implementation is done and a test
+run is explicitly asked for. Test output is noisy JSON log lines; filter with
+<code>| grep -v '^{'</code> or redirect to a file and grep for <code>^(ok|FAIL|--- FAIL|panic)</code>.</p>
+<h3 id="plain-mode-in-memory-sqlite">Plain mode (in-memory SQLite)</h3>
+<pre><code class="language-bash">go build ./... &amp;&amp; go vet ./...
+gofmt -l .
+go test -count=1 ./pkg/withings/wsm02/... ./pkg/sleepnight/... ./pkg/frontend ./pkg/backend/...
+</code></pre>
+<p><code>-race</code> made <code>pkg/estimate</code> take about an hour, so CI runs <code>pkg/estimate</code> without <code>-race</code>:</p>
+<pre><code class="language-bash">go test -race -count=1 -timeout 60m $(go list ./... | grep -v '/pkg/estimate$')
+go test -count=1 ./pkg/estimate
+go test -race -count=1 -run '^TestConcurrentCalls$' ./pkg/estimate
+</code></pre>
+<h3 id="split-mode-frontend--backend-over-real-tcp">Split mode (frontend ↔ backend over real TCP)</h3>
+<p>The frontend has no database; it talks to a separate <code>serve api</code> over TCP. This covers every internal
+route that crosses the process boundary, including the WSM02 internal door
+<code>/internal/v1/yow/wsm02/*</code>:</p>
+<pre><code class="language-bash">DEXAFIX_TEST_SPLIT=1 go test -race -count=1 ./pkg/backend/... ./pkg/frontend
+</code></pre>
+<h3 id="coverage-merged-100-required">Coverage (merged, 100% required)</h3>
+<p>Measure after any change to a <code>.go</code> file. Plain run, split run, and (when a PostgreSQL server is
+available) the store run:</p>
+<pre><code class="language-bash">S=$(mktemp -d); mkdir $S/plain $S/split
+go test -count=1 -cover -coverpkg=./... ./... -args -test.gocoverdir=$S/plain
+DEXAFIX_TEST_SPLIT=1 go test -count=1 -cover -coverpkg=./... ./pkg/backend/... ./pkg/frontend -args -test.gocoverdir=$S/split
+go tool covdata textfmt -i=$S/plain,$S/split -o=$S/merged.out
+go tool cover -func=$S/merged.out | grep -v '100.0%'
+</code></pre>
+<p>A line that is not <code>100.0%</code> in a package you touched means more tests are needed. New or changed code
+comes with its tests in the same commit, at the level where it can fail: unit test, backend flow test,
+split test when it crosses the process boundary. Do not add a seam to production code only to reach a
+line. Cover an error branch by making the real thing fail (wrap the store so one method fails, close
+the body service, point the client at a fake server answering 500 or garbage), and assert what a person
+would notice (status code, message, a row that is or is not there).</p>
+<h3 id="postgresql-when-docker-returns">PostgreSQL (when Docker returns)</h3>
+<pre><code class="language-bash">docker run -d --rm --name dexa-pg -e POSTGRES_PASSWORD=x -p 5432:5432 postgres:18
+DEXAFIX_TEST_POSTGRES_DSN='postgres://postgres:x@localhost:5432/postgres?sslmode=disable' \
+  go test ./pkg/store/sqlstore/
+</code></pre>
+<p>If the Docker daemon is on another host than your shell, use the container's IP instead of <code>localhost</code>.
+Add a third coverage directory for the store and <code>cmd</code> run and merge it too (see
+<code>docs/developer/01-development.md</code>, section &quot;Measuring&quot;). Each test gets its own schema; the shared
+roles/database run holds the advisory lock <code>provisionLockKey</code>.</p>
+<h3 id="valkey-when-docker-returns">Valkey (when Docker returns)</h3>
+<p>Valkey holds failed-attempt counters, single-use nonces and sessions, with <code>--maxmemory-policy noeviction</code>. Wrong passwords are counted in Valkey and none in <code>auth_failures</code>. Stop Valkey: sign-in is
+refused and <code>/status</code> shows it down; start it again and sign-in works. There is no Compose-driven
+Valkey-only matrix; test <code>pkg/store/valkeystate</code> directly plus the plain <code>go test ./...</code> run with
+<code>DEXAFIX_VALKEY_URL_FILE</code> set where the code path reads it.</p>
+<h3 id="compose">Compose</h3>
+<pre><code class="language-bash">docker compose -f deploy/docker-compose.yaml config -q
+</code></pre>
+<p>Set <code>DEXAFIX_IMAGE</code> and <code>DEXAFIX_VERSION</code> if needed; create temporary empty secret files in a scratch
+copy, never in the repository. Then run for real from a fresh state with a plain
+<code>docker compose up -d</code> and no other step: <code>db-setup</code> exits 0, sign-up, a reading through web → api →
+body, isolation between the database roles, stopping and starting <code>body</code>, a wrong body key refused, and
+a second <code>up</code> that changes nothing. For UDP 8446, publish it in a <code>docker-compose.override.yaml</code>:</p>
+<pre><code class="language-yaml">services:
+  yow:
+    ports:
+      - &quot;127.0.0.1:8446:8446/udp&quot;
+    environment:
+      DEXAFIX_YOW_LIVE_LISTEN: &quot;:8446&quot;
+</code></pre>
+<p>Do not publish the internal API port (8081). The YOW gateway is on profile <code>yow</code>:
+<code>docker compose --profile yow up -d</code>.</p>
+<h3 id="toolsyowcheck">tools/yowcheck</h3>
+<p><code>tools/yowcheck/run.sh</code> walks the set-up wizard with <code>tools/yowbridge</code> against <code>tools/yowsim</code> and checks
+what the scale received, what the panel got and what the server holds. It needs Docker (YOW's code runs
+only inside its container) and reads the pinned commit from <code>pkg/yow/upstream/UPSTREAM.md</code>. It is for
+scales; there is no Sleep-mat equivalent yet. When a mat is on the bench, adapt <code>run.sh</code>'s walk to the
+Sleep wizard (scan → pair → probe → flash → target → Wi-Fi → secret → reboot → enrol) and report the
+gaps it exposes.</p>
+<h3 id="bridge-module">Bridge module</h3>
+<p><code>bridge/</code> is its own Go module (<code>replace =&gt; ../</code>). Run inside it:</p>
+<pre><code class="language-bash">go vet ./... &amp;&amp; go test ./...
+</code></pre>
+<p>CI job <code>bridge</code> runs on Linux, Windows and macOS. The Bluetooth core is <code>pkg/yow/bridge/sleep</code>; its
+simulated mat is <code>pkg/yow/yowtest/matwppsim</code>.</p>
+<h3 id="what-stays-blocked-until-docker-returns">What stays blocked until Docker returns</h3>
+<p>Per the plan's &quot;Owed before the pull request leaves draft&quot; note (2026-12-28): the store and body tests
+on PostgreSQL, the real Valkey tests, <code>docker compose config</code> and a Compose start, the proxy recipe,
+and <code>tools/yowcheck</code>. List them as blocked in any status report; do not mark them passed from simulation
+alone.</p>
+<h2 id="manual-hardware--acceptance-plan-for-a-retail-wsm02-6201bl6-mat">Manual hardware / acceptance plan for a retail WSM02 6201/BL6 mat</h2>
+<p><strong>Do not claim anything ran on hardware.</strong> Every test below is written as an explicit pass/fail test;
+a blocked test is reported as blocked, never as passed. The owner's retail mat is the only source of
+truth for the capture questions (<code>C1</code>–<code>C16</code> in <code>docs/research/firmware-analysis/wsm02/6201/ 10-dexafix-support-requirements.md</code>).</p>
+<h3 id="safety-steps-do-first-every-time">Safety steps (do first, every time)</h3>
+<ol>
+<li><strong>Bed empty.</strong> The mat must have nobody and nothing on it before any flash, calibration, update or
+BLE operation. A person in bed changes Wi-Fi behaviour, presence state and calibration.</li>
+<li><strong>Record the baseline.</strong> Before changing anything, note the firmware (<code>currentfw</code>), bootloader,
+model, hardware revision, GATT layout, security mode and last successful sync state. Use the same
+anonymous run id in radio and server notes, never a real MAC address.</li>
+<li><strong>Backup / recovery.</strong> The stock 6201 image is pinned (<code>wsm02_6201_ecJHuz.bin</code>, 914,360 bytes,
+SHA-256 <code>d33481f3…13a3</code>). Keep a copy of it off the mat. A failed flash can leave the mat unable to
+start; recovery is a factory reset (pinhole, 5 s until the LED blinks) and re-flash over BLE, not a
+DexaFix function. <code>0x0123</code> is a factory-reset command, not evidence that a failed installation can be
+recovered.</li>
+<li><strong>Use a disposable network.</strong> Run the test server on a hostname and certificate you control, on a
+network nothing important depends on.</li>
+<li><strong>No medical claims.</strong> Everything shown is device data, not a diagnosis. The sleep and recovery scores
+are DexaFix's own simple formulas from 0 to 100, not Withings' score, not tuned or validated on real
+nights. AFib probability, AHI, apnea index and HRV are shown as sent with missing/sentinel handling,
+never interpreted clinically.</li>
+</ol>
+<h3 id="test-environment">Test environment</h3>
+<ul>
+<li>A retail WSM02 6201/BL6 mat, factory-reset or new (mats still linked to a Withings account answer the
+identity probe with <code>0x0128</code>; DexaFix does not support those yet).</li>
+<li>A computer with Bluetooth near the mat, running DexaFix's own bridge (<code>dexafix-bridge</code>, its own Go
+module in <code>bridge/</code>).</li>
+<li>A running DexaFix stack: <code>serve body</code>, <code>serve api</code> (with <code>--body-url</code>), <code>serve web</code>, <code>serve worker</code>,
+and <code>serve yow</code> (profile <code>yow</code>), or the single-process <code>dexafix serve</code> with <code>--yow-listen</code> and
+<code>--yow-tls-listen</code>.</li>
+<li>A reverse proxy terminating TLS 1.3 for the mat hostname (<code>wsm02.example.com</code>), forwarding plain
+HTTP/1.1 to <code>--yow-listen</code> (8090 in Compose), preserving <code>Host</code>, <code>Content-Length</code>,
+<code>Connection: keep-alive</code> and chunked CSV POST bodies. UDP 8446 is published directly (the proxy does
+not pass UDP).</li>
+<li><code>tools/yowsim</code> (simulated scale or bridge against a running server) and <code>tools/yowbridge</code> (bridge
+without a window or Bluetooth) for pre-checks; neither replaces a real mat.</li>
+<li><code>tools/yowcheck</code> for the scale walk; adapt to the Sleep wizard only when a mat is available.</li>
+</ul>
+<h3 id="h1h12-acceptance-matrix">H1–H12 acceptance matrix</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Test</th>
+<th>Pass condition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>H1</td>
+<td>Discover and pair retail 6201/BL6 with DexaFix bridge</td>
+<td>Both GATT layouts handled or exact layout identified; SMP Just Works pairing succeeds; no secret in logs; identity on <code>0x0101</code> returns WSM02, model 63, firmware 6201, bootloader 6</td>
+</tr>
+<tr>
+<td>H2</td>
+<td>Complete Sleep setup (Wi-Fi, time, config, completion)</td>
+<td>Mat reports connected and completed, survives disconnect/reboot; setup state recorded; Wi-Fi credentials absent from logs; account secret installed sealed</td>
+</tr>
+<tr>
+<td>H3</td>
+<td>First successful normal session</td>
+<td><code>/once</code> + <code>/session action=new</code> + delete complete with exact captured replies; no login failure; status <code>2555</code> only on wrong hash/unknown session</td>
+</tr>
+<tr>
+<td>H4</td>
+<td>Summary upload</td>
+<td>A real summary appears in DexaFix; mat advances its cursor/deletes local record only after success</td>
+</tr>
+<tr>
+<td>H5</td>
+<td>Detailed intervals upload</td>
+<td>A real night's rows parse/store exactly (count, timestamps, stages, signed fields, tenths) and appear in the night view</td>
+</tr>
+<tr>
+<td>H6</td>
+<td>Retry / reboot / idempotency</td>
+<td>Pull Wi-Fi or the server during upload; mat retries; after recovery no duplicates and no data loss; revised-record policy verified</td>
+</tr>
+<tr>
+<td>H7</td>
+<td>Typed / activity / event / device endpoints</td>
+<td>Every endpoint actually called is recorded, handled and acknowledged; unsupported optional commands do not loop</td>
+</tr>
+<tr>
+<td>H8</td>
+<td>Unassigned / NINBED and sleeper attribution</td>
+<td>Unknown ids stay pending; <code>NINBED</code> is not a sleeper; verified mappings route to the correct member</td>
+</tr>
+<tr>
+<td>H9</td>
+<td>Firmware update over Wi-Fi (if enabled)</td>
+<td><code>HEAD</code>/GET Range and <code>CHKD</code> framing download succeeds, digest matches, boot succeeds, <code>currentfw</code> shows the target build; failure path recovers to the known-good image</td>
+</tr>
+<tr>
+<td>H10</td>
+<td>Regression</td>
+<td>Existing YOW/scale protocols, Withings imports, DEXA calibration and tests pass unchanged</td>
+</tr>
+<tr>
+<td>H11</td>
+<td>Live stream (phase 10)</td>
+<td><code>X-Yow-Cmd: live</code> reaches the mat, UDP 8446 frames arrive, SipHash tag verifies, replay checks reject old frames</td>
+</tr>
+<tr>
+<td>H12</td>
+<td>Calibration (phase 9e)</td>
+<td>Empty-bed and occupied phases collect 50 frames spanning ≥10 s each, limits computed and clamped, control operation 4 echoed on frames, stored only after echo</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="step-by-step-procedure">Step-by-step procedure</h3>
+<ol>
+<li>
+<p><strong>Reset / factory state.</strong> Hold the pinhole about 5 s until the LED blinks. The mat advertises in
+factory mode (NOAUTH) and returns identity on <code>0x0101</code>. An associated mat answers <code>0x0128</code> — tell the
+user to reset (or, later, paste its 32-character <code>kl_secret</code>; not planned).</p>
+</li>
+<li>
+<p><strong>Debug probe.</strong> Scan with the bridge, connect to the Sleep candidate (name/service hint only — never
+the UUID or name alone), probe <code>0x0101</code>, inspect both GATT layouts (model-specific <code>003f</code> pair and
+the shared WBS12/WSM02 pair), confirm model WSM02, firmware 6201, bootloader 6, factory state 1,
+hardware <code>0xffffff</code>. Stop on a <code>0x0128</code> challenge.</p>
+</li>
+<li>
+<p><strong>Flash 129 (patched).</strong> Build the patched image from OpenThings' recipe with <code>yow-patch</code> against the
+pinned stock image; verify the build reproduces the pinned output SHA-256 byte-for-byte. Flash over
+Bluetooth OTA (<code>0x0401</code> start, raw chunks, <code>0x0402</code> acks per window, <code>0x0403</code> done), report progress,
+wait for the mat to drop the link itself. Keep build 105 as the set-up fallback (923,576 bytes for
+129; 105 is known to have run on a real mat since 2026-12-28; 129 has not).</p>
+</li>
+<li>
+<p><strong>Host / TLS proxy setup.</strong> The mat gets its own DNS name (at most 48 ASCII characters, no scheme,
+port or path, not an IP, different from the YOW scales' host), e.g. <code>wsm02.example.com</code>. Put it in
+<code>DEXAFIX_WSM02_TLS_NAMES</code> in the <code>.env</code> next to the Compose file; <code>dexafix secrets init</code> issues a
+certificate from the deployment CA to <code>./secrets/proxy/wsm02/fullchain.pem</code> and <code>privkey.pem</code>.
+Terminate TLS 1.3 at the reverse proxy (ChaCha20-Poly1305, X25519 — not checked on a real mat by
+DexaFix) and forward plain HTTP/1.1 to <code>--yow-listen</code>. Preserve <code>Host</code>, <code>Content-Length</code>,
+<code>Connection: keep-alive</code>; accept chunked CSV POST; no redirects. On the Admin page, Integrations →
+Withings Sleep mats, enter the same name in <strong>WSM02 hostname</strong>, select <strong>Accept Sleep mat traffic</strong>.</p>
+</li>
+<li>
+<p><strong>First login / sync.</strong> The mat joins Wi-Fi (from build 116 it saves the network only after reaching
+<code>/once</code> on the server it was given), POSTs <code>/once</code> (<code>get</code>, <code>probe</code>), then <code>/session action=new</code> with
+the SHA-256 hex digest of <code>&lt;mac&gt;:&lt;secret&gt;:&lt;once&gt;</code> (the factory login secret from <code>0x0101</code>, not the
+account secret). Expect compact JSON <code>{&quot;status&quot;:0,&quot;body&quot;:…}</code> with <code>sessionid</code>, <code>syp</code>, <code>ctp</code>, <code>sp</code>,
+<code>ind</code>, explicit <code>Content-Length</code> and <code>Connection: keep-alive</code>. Unknown session or failed login →
+<code>status 2555</code>; the mat logs in again. The first verified login completes enrolment; until then the
+device is pending and may not upload.</p>
+</li>
+<li>
+<p><strong>Uploads.</strong> Minute rows arrive every few minutes; the CSV (<code>type=4</code>) every few hours replaces live
+minutes and carries <code>still_awake</code>, <code>afib_proba</code>, <code>mcu_temp</code>, <code>mic_rms</code>, <code>hrrr_gain</code>. Summaries
+(<code>type=1</code>) and activity are kept as records. Stage 15 means empty bed; negative sentinels are kept as
+sent and shown as missing.</p>
+</li>
+</ol>
+<h3 id="failure-points-and-expected-symptoms--logs">Failure points and expected symptoms / logs</h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Expected cause / where to look</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Wrong hash / session <code>2555</code></td>
+<td>The login hash (<code>&lt;mac&gt;:&lt;secret&gt;:&lt;once&gt;</code>) did not match; the mat logs in again. Check the secret in use (factory login secret vs account secret) and the once-value pool (single use, 120 s, bounded).</td>
+</tr>
+<tr>
+<td>Missing pin</td>
+<td>A mat still linked to Withings answers <code>0x0128</code>; DexaFix does not support pasted <code>kl_secret</code>. Reset the mat.</td>
+</tr>
+<tr>
+<td>Bad host / cert / TLS record size</td>
+<td>TLS 1.3 handshake fails. The proxy must offer TLS 1.3; the exact accepted suites are unchecked on a real mat. The gateway's direct-TLS profile (TLS 1.2 P-256) is the scale profile and is not used for WSM02.</td>
+</tr>
+<tr>
+<td>Wi-Fi join fails</td>
+<td>From build 116 the mat saves the network only after reaching <code>/once</code>. The proxy, its certificate, the Host forwarding and the gateway must all work first. A failed move never been seen; recovery is Bluetooth setup after a pinhole reset.</td>
+</tr>
+<tr>
+<td>UDP NAT / no live data</td>
+<td>UDP 8446 does not pass the HTTP proxy. Publish it directly, set <code>wsm02_live_target</code> to an IPv4 address the mat can reach, start the gateway with <code>--yow-live-listen :8446</code>. A mat in bed drops Wi-Fi after a sync unless a stream runs, so a <code>START</code> control packet may not reach it (OpenThings bug B26).</td>
+</tr>
+<tr>
+<td>OTA offer failures</td>
+<td><code>wsm02_offer_updates</code> off, no selected pinned build, image not stored/verified, or bed not empty. Offers are limited to three per stage, expire after two hours, retry after partial transfer or bootloader rollback. No background job installs anything.</td>
+</tr>
+<tr>
+<td>Bed occupied</td>
+<td>Flash, calibration and Wi-Fi change require the bed empty; a mat in bed refuses <code>X-Yow-Cmd: ble</code> and drops Wi-Fi after sync.</td>
+</tr>
+<tr>
+<td>State push</td>
+<td><code>/v2/event</code> types 76 (asleep) / 77 (awake again) sent when the real-time asleep flag changes while in bed. A push can get lost; later minute rows are the check. Leaving the bed sends type 75, not 77.</td>
+</tr>
+<tr>
+<td>Clips</td>
+<td>Off until <code>X-Yow-Cmd: clips_on</code>; at most 6 clips a night, ≥10 minutes apart, recorded in bed with Wi-Fi off; 16 s clips from 129 on no mat yet. Upload is acknowledged <code>{&quot;status&quot;:0,&quot;body&quot;:{}}</code> and dropped; any other answer makes the mat resend.</td>
+</tr>
+<tr>
+<td>Calibration</td>
+<td>Needs firmware 104+, <code>wsm02_live_target</code> set, empty bed then one person, 50 frames spanning ≥10 s per phase. Not verified on hardware; fixed exit ticks 15, partner limits off.</td>
+</tr>
+<tr>
+<td>Rollback / firmware update</td>
+<td>The bootloader takes an image only if checksums match; no signature check. Offer only with both sides of the bed empty. Version check after reboot; rollback by bootloader. A successful download is not a successful installation.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="tools-and-commands">Tools and commands</h3>
+<ul>
+<li><code>dexafix-bridge</code> — scan, pair, probe, flash, Wi-Fi, secret, enrolment; <code>bridge/internal/radio</code> for real
+radio support (simulated mat only today).</li>
+<li><code>tools/yowsim</code> — simulated scale or bridge against a running server; <code>tools/yowbridge</code> — bridge without a
+window or Bluetooth on <code>yowsim wpp</code>. Use both for pre-checks before hardware.</li>
+<li><code>tools/yowcheck</code> — <code>tools/yowcheck/run.sh</code> walks the wizard with <code>yowbridge</code>; needs Docker; adapt to
+Sleep when a mat is available.</li>
+<li><code>tools/yowfirmware</code> — inspects and patches firmware images with recipes, seals a new recipe.</li>
+<li><code>tools/yowsync -commit &lt;sha&gt;</code> — what changed in YourOwnWeigh since the pinned commit (network, writes
+what is copied from YOW).</li>
+<li><code>dexafix secrets init</code> — creates the third certificate for <code>./secrets/proxy/wsm02</code> (<code>--wsm02-name</code>,
+<code>DEXAFIX_WSM02_TLS_NAMES</code>), renews it like <code>web</code> and <code>yow</code>.</li>
+<li><code>dexafix db provision</code> — makes the PostgreSQL roles, database and schema <code>body</code> (includes sleep tables).</li>
+<li><code>dexafix healthcheck &lt;url&gt;</code> — <code>/healthz</code> and <code>/readyz</code> on the container's loopback listener.</li>
+<li><code>dexafix tls-check &lt;host[:port]&gt;</code> — checks a YOW TLS endpoint as a scale sees it (scale profile; no
+WSM02 profile yet).</li>
+</ul>
+<h3 id="what-constitutes-pass--fail">What constitutes pass / fail</h3>
+<ul>
+<li><strong>Pass:</strong> the behaviour above happens on a real retail 6201/BL6 mat, with sanitized captures kept as
+fixtures (<code>pkg/withings/wsm02/proto/testdata/</code>, <code>pkg/yow/bridge/sleep/testdata/</code>), and the code paths
+are covered by unit, store, backend-flow and split tests at 100% merged statement coverage.</li>
+<li><strong>Fail:</strong> any H1–H12 item that does not happen as described, or any test that reveals a mismatch
+between the code and the mat (hash formula, reply fields, CSV header, TLS profile, OTA framing).</li>
+<li><strong>Blocked:</strong> anything that needs a mat and no mat is available. Report it as blocked; never mark it
+passed from simulation alone. PostgreSQL, Valkey, Compose, proxy recipe and <code>tools/yowcheck</code> are
+blocked until Docker returns.</li>
+</ul>
+<h3 id="limitations-and-warnings">Limitations and warnings</h3>
+<ul>
+<li><strong>No mat has been set up or synced with DexaFix.</strong> All protocol facts come from OpenThings (MIT,
+commit <code>8ddcf6dd6e77a27c38534e4b2f2e4b231ff84114</code>) and the 6201 image analysis, not from DexaFix
+hardware captures.</li>
+<li><strong>TLS 1.3 suites for the mat (ChaCha20-Poly1305, X25519) are reported by OpenThings, not checked by
+DexaFix on a real mat.</strong> Whether the patched mat accepts a CA-issued leaf is unchecked; OpenThings
+reports a self-signed P-256 certificate.</li>
+<li><strong>Sleep data is sensitive health data.</strong> Night detail is visible only to the person it belongs to; a
+household owner sees only unassigned-night metadata (when and how many minutes, no health values);
+an administrator manages devices, sleeper mappings and assignment metadata, not another account's
+night detail.</li>
+<li><strong>No medical diagnosis.</strong> Sleep and recovery scores are DexaFix's own formulas from 0 to 100, not tuned
+or validated on real nights. Stage codes, ranges and timing assumptions are unverified on a mat.
+Sleep data stays out of the DEXA calibration and the Withings model.</li>
+<li><strong>A failed Wi-Fi change can strand a mat.</strong> Recovery is Bluetooth setup after a pinhole reset. Key
+change writes flash in two non-atomic steps and failed on real mats with builds 112 and 113.</li>
+<li><strong>Build 129 has run on no real mat yet; build 105 is the set-up fallback.</strong> From build 116 the
+Bluetooth Wi-Fi join changed and is unproven on a factory-reset mat.</li>
+</ul>
+<h2 id="link-from-the-documentation-index">Link from the documentation index</h2>
+<p>The page is listed in <code>docs/index.md</code> under &quot;Developing DexaFix&quot; and the admin page
+<code>docs/admin/13-wsm02-sleep-mats.md</code> points to it from its pending-extras section. The in-app docs are
+regenerated with:</p>
+<pre><code class="language-bash">go generate ./pkg/frontend
+</code></pre>
+<p><code>TestGeneratedDocsAreUpToDate</code> fails if the committed <code>pkg/frontend/docsite/</code> does not match
+<code>tools/docsgen</code>'s output. Do not edit <code>docsite/</code> by hand; the generator fails on a link to a missing
+page or heading.</p>
+<h2 id="omissions">Omissions</h2>
+<p>This page deliberately does not cover:</p>
+<ul>
+<li>The exact hash operand order, minimal session reply fields, CSV header semantics, activity-ID rules or
+any capture-gated wire detail (<code>C1</code>–<code>C16</code> in <code>10-dexafix-support-requirements.md</code>) — these require a
+real mat.</li>
+<li>The CHKD / chunk framing of firmware updates over HTTP — not recorded by OpenThings; captured only
+from hardware in phase 11.</li>
+<li>Stock-firmware redirect (Route A), WPPS/TLS BLE transport, pasted <code>kl_secret</code> and history import — not
+planned.</li>
+<li>Any statement about a retail mat's behaviour — nothing here ran on hardware.</li>
+</ul>

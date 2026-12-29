@@ -54,13 +54,24 @@ type Output struct {
 	ReleaseStatus string
 }
 
-var embedded = sync.OnceValues(func() (Set, error) { return Load(recipes.FS(), yowprofile.Firmwares()) })
+var embedded = sync.OnceValues(func() (Set, error) { return Load(recipes.FS(), Pins()) })
+
+// Pins are the pins that name the default recipe of each model: YOW's releases of the scales and the
+// target build of each sleep mat.
+func Pins() []yowprofile.Firmware {
+	out := yowprofile.Firmwares()
+	for _, f := range yowprofile.SleepFirmwares() {
+		target, _ := f.Target() // a test holds that there is one
+		out = append(out, yowprofile.Firmware{Model: f.Model, StockURL: f.StockURL, Stock: f.Stock, Patched: target.Image})
+	}
+	return out
+}
 
 // Embedded returns every recipe in the binary (pkg/recipes), read once.
 func Embedded() (Set, error) { return embedded() }
 
 // Load reads a tree of recipes, <YOW's model key>/<stock version>/<id>.json; README.md files are left
-// alone. The pins name the default recipe of each of their models: the one that gives the pinned
+// alone. A model key is YOW's for a scale and our name for a sleep mat. The pins name the default recipe of each of their models: the one that gives the pinned
 // patched image. The entries are in the order of the profiles, the stock versions and the ids.
 func Load(files fs.FS, pins []yowprofile.Firmware) (Set, error) {
 	models, err := readDir(files, ".")
@@ -69,22 +80,22 @@ func Load(files fs.FS, pins []yowprofile.Firmware) (Set, error) {
 	}
 	present := map[string]bool{}
 	for _, m := range models {
-		if p, ok := yowprofile.Lookup(m.Name()); !m.IsDir() || !ok || p.YOWKey != m.Name() {
+		if p, ok := modelOf(m.Name()); !m.IsDir() || !ok || p.key != m.Name() {
 			return Set{}, fmt.Errorf("%s: Invalid recipe: not the folder of a model", m.Name())
 		}
 		present[m.Name()] = true
 	}
 	var s Set
-	for _, p := range yowprofile.Profiles() {
-		if !present[p.YOWKey] {
+	for _, p := range allModels() {
+		if !present[p.key] {
 			continue
 		}
-		versions, err := stockVersions(files, p.YOWKey)
+		versions, err := stockVersions(files, p.key)
 		if err != nil {
 			return Set{}, err
 		}
 		for _, v := range versions {
-			entries, err := loadFolder(files, p, v, pinned(pins, p.Name))
+			entries, err := loadFolder(files, p, v, pinned(pins, p.name))
 			if err != nil {
 				return Set{}, err
 			}
@@ -107,14 +118,14 @@ func Load(files fs.FS, pins []yowprofile.Firmware) (Set, error) {
 	return s, nil
 }
 
-// pinned is the SHA-256 of the pinned patched image of a model (our name); empty without a pin.
-func pinned(pins []yowprofile.Firmware, model string) string {
+// pinned is the pin of a model (our name), empty without one.
+func pinned(pins []yowprofile.Firmware, name string) yowprofile.Firmware {
 	for _, f := range pins {
-		if f.Model == model {
-			return f.Patched.SHA256
+		if f.Model == name {
+			return f
 		}
 	}
-	return ""
+	return yowprofile.Firmware{}
 }
 
 // readDir lists a folder of the tree without its README.md.
@@ -151,7 +162,7 @@ func stockVersions(files fs.FS, key string) ([]uint32, error) {
 }
 
 // readFolder reads the recipes of one folder, each in order of the ids; the add-ons only if asked.
-func readFolder(files fs.FS, dir string, p yowprofile.Profile, stock uint32, withAddOns bool) (complete []Recipe, addOns []Custom, err error) {
+func readFolder(files fs.FS, dir string, p model, stock uint32, withAddOns bool) (complete []Recipe, addOns []Custom, err error) {
 	entries, err := readDir(files, dir)
 	if err != nil {
 		return nil, nil, err
@@ -181,7 +192,7 @@ func readFolder(files fs.FS, dir string, p yowprofile.Profile, stock uint32, wit
 			if err != nil {
 				return nil, nil, fmt.Errorf("%s: %w", name, err)
 			}
-			if m, _ := yowprofile.Lookup(c.Model); m.Name != p.Name {
+			if m, _ := modelOf(c.Model); m != p {
 				return fail("it is for another model than its folder")
 			}
 			if c.ID != id {
@@ -196,7 +207,7 @@ func readFolder(files fs.FS, dir string, p yowprofile.Profile, stock uint32, wit
 			return nil, nil, fmt.Errorf("%s: %w", name, err)
 		}
 		switch {
-		case r.Model != p.YOWKey:
+		case r.Model != p.key:
 			return fail("it is for another model than its folder")
 		case r.StockVersion != stock:
 			return fail("it is for another stock version than its folder")
@@ -233,7 +244,7 @@ func baseOf(complete []Recipe, base, pin string) (Recipe, error) {
 // Base reads from one version folder the complete recipe that an add-on there with this base is built
 // with. The add-ons of the folder are not read, so that one can be sealed there.
 func Base(folder fs.FS, model string, stockVersion uint32, base string) (Recipe, error) {
-	p, ok := yowprofile.Lookup(model)
+	p, ok := modelOf(model)
 	if !ok {
 		return Recipe{}, ErrUnknown
 	}
@@ -241,21 +252,24 @@ func Base(folder fs.FS, model string, stockVersion uint32, base string) (Recipe,
 	if err != nil {
 		return Recipe{}, err
 	}
-	return baseOf(complete, base, pinned(yowprofile.Firmwares(), p.Name))
+	return baseOf(complete, base, pinned(Pins(), p.name).Patched.SHA256)
 }
 
-func loadFolder(files fs.FS, p yowprofile.Profile, stock uint32, pin string) ([]Entry, error) {
+func loadFolder(files fs.FS, p model, stock uint32, pin yowprofile.Firmware) ([]Entry, error) {
 	version := strconv.FormatUint(uint64(stock), 10)
-	dir := path.Join(p.YOWKey, version)
+	dir := path.Join(p.key, version)
 	complete, addOns, err := readFolder(files, dir, p, stock, true)
 	if err != nil {
 		return nil, err
 	}
 	var out []Entry
 	add := func(e Entry, r Recipe) {
-		e.Model, e.Ref, e.StockVersion, e.Recipe = p.Name, version+"/"+e.ID, stock, r
+		e.Model, e.Ref, e.StockVersion, e.Recipe = p.name, version+"/"+e.ID, stock, r
 		e.SourceSize, e.SourceSHA256, e.URL = r.SourceSize, r.SourceSHA256, r.URL
-		e.Default = e.SHA256 == pin
+		if e.URL == "" && r.SourceSHA256 == pin.Stock.SHA256 {
+			e.URL = pin.StockURL // OpenThings' recipes do not say where the stock image is
+		}
+		e.Default = e.SHA256 == pin.Patched.SHA256
 		out = append(out, e)
 	}
 	for _, r := range complete {
@@ -263,7 +277,7 @@ func loadFolder(files fs.FS, p yowprofile.Profile, stock uint32, pin string) ([]
 			SHA256: r.OutputSHA256, ReleaseStatus: r.Status()}, r)
 	}
 	for _, c := range addOns {
-		base, err := baseOf(complete, c.Base, pin)
+		base, err := baseOf(complete, c.Base, pin.Patched.SHA256)
 		if err != nil {
 			return nil, fmt.Errorf("%s/%s.json: %w", dir, c.ID, err)
 		}
@@ -283,10 +297,10 @@ func (s Set) All() []Entry { return slices.Clone(s.entries) }
 
 // List returns the recipes of a model, by our name or by YOW's key.
 func (s Set) List(model string) []Entry {
-	p, ok := yowprofile.Lookup(model)
+	p, ok := modelOf(model)
 	var out []Entry
 	for _, e := range s.entries {
-		if ok && e.Model == p.Name {
+		if ok && e.Model == p.name {
 			out = append(out, e)
 		}
 	}

@@ -203,3 +203,45 @@ func TestWrongArgumentsGiveTheUsageAndMainExitsWithTheCodeOfRun(t *testing.T) {
 		t.Errorf("exit code %d", got)
 	}
 }
+
+func TestTheSleepMatIsInspectedPatchedAndChecked(t *testing.T) {
+	r := newRig(t)
+	target, fallback := imagesim.NewSleep(129), imagesim.NewSleep(105)
+	set, err := recipe.Load(imagesim.Tree(r.im, target, fallback), []yowprofile.Firmware{r.im.Pin(), target.Pin()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.set = set
+	stock := filepath.Join(r.dir, target.Recipe.SourceSHA256+".bin")
+	write(t, stock, target.Stock)
+	for name, want := range map[string]struct {
+		args []string
+		im   imagesim.Image
+	}{
+		"target":   {nil, target},
+		"fallback": {[]string{"--recipe", "1000/ot105"}, fallback},
+	} {
+		out := filepath.Join(r.dir, name+".bin")
+		r.wants(t, 0, "bytes written", append([]string{"patch", "--model", "WSM02", "--stock", stock, "--out", out}, want.args...)...)
+		if got, err := os.ReadFile(out); err != nil || !bytes.Equal(got, want.im.Release) {
+			t.Fatal(name, err)
+		}
+		_, text, _ := r.run("inspect", out, "--model", "WSM02")
+		var report struct{ Model, Classification, SHA256 string }
+		if err := json.Unmarshal([]byte(text), &report); err != nil || report.Model != "WSM02" || report.Classification != "known_release" ||
+			report.SHA256 != want.im.Recipe.OutputSHA256 {
+			t.Error(name, text, err)
+		}
+	}
+	r.wants(t, 0, "ok WSM02 1000/ot129", "check", "--stock-dir", r.dir)
+	r.wants(t, 0, "ok WSM02 1000/ot105", "check", "--stock-dir", r.dir)
+	out := filepath.Join(r.dir, "none")
+	r.wants(t, 1, "Unsupported", "patch", "--model", "WSM02", "--recipe", "1000/ot999", "--stock", stock, "--out", out)
+	r.wants(t, 1, "Unsupported", "patch", "--model", "WSM02", "--recipe", "mine", "--stock", stock, "--out", out)
+	r.wants(t, 1, "Unsupported", "patch", "--model", "WBS06", "--recipe", "1000/ot105", "--stock", r.stock, "--out", out)
+	// A scale's image is not a mat's, nor the reverse.
+	r.wants(t, 1, "yowfirmware:", "inspect", "--model", "WSM02", r.stock)
+	r.wants(t, 1, "yowfirmware:", "inspect", "--model", "WBS06", stock)
+	write(t, stock, []byte("damaged"))
+	r.wants(t, 1, "FAIL WSM02 1000/ot129", "check", "--stock-dir", r.dir)
+}

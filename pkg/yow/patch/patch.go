@@ -92,12 +92,12 @@ func Inspect(image []byte, model string) (Report, error) {
 // is a known release. The stock image of a recipe is checked against that one; anything else is what
 // the first complete recipe that accepts it says, the default first, or the default's refusal.
 func InspectSet(set recipe.Set, image []byte, model string) (Report, error) {
-	p, err := profileOf(model)
+	m, err := modelOf(model)
 	if err != nil {
 		return Report{}, err
 	}
 	var complete []recipe.Recipe
-	for _, e := range set.List(p.Name) {
+	for _, e := range set.List(m.name) {
 		switch {
 		case e.AddOn != nil:
 		case e.Default:
@@ -110,7 +110,7 @@ func InspectSet(set recipe.Set, image []byte, model string) (Report, error) {
 		return Report{}, recipe.ErrUnknown
 	}
 	h := digest(image)
-	if e, ok := set.ByOutput(h); ok && e.Model == p.Name {
+	if e, ok := set.ByOutput(h); ok && e.Model == m.name {
 		report, err := NewChecker(e.Recipe).Inspect(image)
 		if err == nil {
 			report.Class, report.ReleaseStatus = KnownRelease, e.ReleaseStatus
@@ -170,10 +170,15 @@ func crc(b []byte) uint32 { return crc32.ChecksumIEEE(b) }
 
 var errUnsupported = errors.New("Unsupported scale model")
 
-func profileOf(model string) (yowprofile.Profile, error) {
-	p, ok := yowprofile.Lookup(model)
-	if !ok {
-		return p, errUnsupported
+// modelInfo is a model's display name and the key of its container layout.
+type modelInfo struct{ name, key string }
+
+func modelOf(model string) (modelInfo, error) {
+	if p, ok := yowprofile.Lookup(model); ok {
+		return modelInfo{p.Name, p.YOWKey}, nil
 	}
-	return p, nil
+	if p, ok := yowprofile.SleepLookup(model); ok {
+		return modelInfo{p.Name, p.Name}, nil
+	}
+	return modelInfo{}, errUnsupported
 }

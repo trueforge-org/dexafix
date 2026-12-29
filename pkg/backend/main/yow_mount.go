@@ -57,6 +57,7 @@ const (
 
 // yowFeature is the YOW module inside the backend.
 type yowFeature struct {
+	mats   *matFeature
 	stores yowStores
 	svc    *scalebackend.Service
 	quota  *windowQuota
@@ -78,6 +79,7 @@ func (s *Backend) initYow() {
 	if s.yow == nil {
 		return
 	}
+	s.initWSM02()
 	s.yow.svc = scalebackend.New(scalebackend.Config{
 		Store: s.yow.stores, Members: yowMembers{s}, Readings: yowReadings{s}, Failures: yowFailures{s},
 		Limits: s.yow.quota, Audit: yowAudit{s},
@@ -311,6 +313,8 @@ func nonNegative(n int) int {
 const maxYowCall = 512 << 10 // the form is at most 128 KiB, and JSON encodes bytes as base64
 
 func (s *Backend) yowMountRoutes(mux *http.ServeMux, p string) {
+	s.mountWSM02(mux)
+	s.mountSleepLive(mux)
 	mux.HandleFunc("POST "+p+"/scale", s.yowScale)
 	mux.HandleFunc("GET "+p+"/config", s.yowConfig)
 	mux.HandleFunc("POST "+p+"/heartbeat", s.yowHeartbeat)
@@ -346,12 +350,22 @@ func (s *Backend) yowHandle(ctx context.Context, in scaleapi.ScaleCallRequest) s
 		return refused(http.StatusServiceUnavailable, "service unavailable")
 	}
 	defer release()
+	// The scale site can be a catch-all. Never process a named mat site as a scale.
+	if s.yow.mats != nil && in.Host != "" {
+		cfg, err := s.wsm02Config(ctx)
+		if err != nil {
+			return refused(http.StatusServiceUnavailable, "service unavailable")
+		}
+		if cfg.Host != "" && strings.EqualFold(matHost(cfg.Host), matHost(in.Host)) {
+			return refused(http.StatusNotFound, scaleproto.TextNotFound)
+		}
+	}
 	return s.yow.svc.Handle(ctx, in)
 }
 
 func (s *Backend) yowConfig(w http.ResponseWriter, r *http.Request) {
 	l := s.cfg()
-	cfg := scaleapi.GatewayConfig{Enabled: l.yow.enabled, Host: l.yow.host, ProxyProtocol: l.proxyProtocol,
+	cfg := scaleapi.GatewayConfig{WSM02: l.wsm02.Config, Enabled: l.yow.enabled, Host: l.yow.host, ProxyProtocol: l.proxyProtocol,
 		ObserveUnsupported: l.yow.observeUnsupported, IncludeUnverified: l.yow.observeUnverified}
 	if l.yow.cert != "" && l.yow.key != "" {
 		cfg.TLSCert, cfg.TLSKey = l.yow.cert, l.yow.key
@@ -387,6 +401,7 @@ func (s *Backend) purgeYow(ctx context.Context, now time.Time) {
 	if s.yow == nil {
 		return
 	}
+	s.purgeWSM02(ctx, now)
 	s.yowRequeueCaptures(ctx)
 	if _, err := s.yow.stores.PurgeExpired(ctx, now, scalebackend.CodeTTL); err != nil && ctx.Err() == nil {
 		log.Error().Err(err).Msg("purge YOW codes and sessions")
@@ -402,6 +417,7 @@ func (s *Backend) yowRemoveUser(ctx context.Context, userID int64) {
 	if s.yow == nil {
 		return
 	}
+	s.removeWSM02User(ctx, userID)
 	slots, err := s.yow.stores.SlotsOfUser(ctx, userID)
 	if err != nil {
 		log.Warn().Err(err).Int64("user", userID).Msg("could not look up the scale slots of a deleted user")
@@ -519,6 +535,9 @@ func (y yowDevices) referenceFor(ctx context.Context, u models.User) string {
 }
 
 func (y yowDevices) AddMember(ctx context.Context, deviceID int64, u models.User) error {
+	if mat, err := y.s.isWSM02(ctx, deviceID); mat || err != nil {
+		return err
+	} // joining does not grant sleep consent
 	slots, err := y.s.yow.stores.ListSlots(ctx, deviceID)
 	if err != nil {
 		return err
@@ -545,6 +564,11 @@ func (y yowDevices) AddMember(ctx context.Context, deviceID int64, u models.User
 }
 
 func (y yowDevices) RemoveMember(ctx context.Context, deviceID, userID int64) error {
+	if mat, err := y.s.isWSM02(ctx, deviceID); err != nil {
+		return err
+	} else if mat {
+		return y.s.closeWSM02Sleeper(ctx, deviceID, userID)
+	}
 	var removed []int
 	err := y.update(ctx, deviceID, func(slots []yowstore.Slot) ([]yowstore.Slot, error) {
 		removed = nil

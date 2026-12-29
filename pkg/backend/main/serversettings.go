@@ -83,8 +83,9 @@ type liveSettings struct {
 	analytics              apiclient.Analytics // the optional measuring and ad services; the frontend loads them
 	adsTxt                 string              // served at /ads.txt
 	generation             int64               // the settings generation this set was read at; workers compare it
-	yow                    yowSettings         // the YOW scales settings, see yow_mount.go
-	usersMayMakeHouseholds bool                // not only administrators create households
+	wsm02                  wsm02Settings
+	yow                    yowSettings // the YOW scales settings, see yow_mount.go
+	usersMayMakeHouseholds bool        // not only administrators create households
 }
 
 // smtpSettings is what the Admin page shows and saves for e-mail.
@@ -248,6 +249,12 @@ func (s *Backend) reload(ctx context.Context, generate bool) error {
 		} else {
 			l.mailer = &jobMailer{s: s} // a worker sends it; the backend makes no connection
 		}
+	}
+	if l.wsm02, err = s.wsm02Config(ctx); err != nil {
+		return err
+	}
+	if s.yow != nil && s.yow.mats != nil && s.yow.mats.ota != nil {
+		s.yow.mats.ota.configure(l.wsm02)
 	}
 	if l.yow, err = s.loadYowSettings(ctx); err != nil {
 		return err

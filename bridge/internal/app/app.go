@@ -338,6 +338,18 @@ var operations = map[string]string{
 	"artifact.finish":           "Receiving firmware from the server",
 	"artifact.discard":          "Removing a received firmware",
 	"artifact.read":             "Sending a file to the server",
+	"sleep.scan.start":          "Searching for Sleep mats",
+	"sleep.connect":             "Connecting to the Sleep mat",
+	"sleep.disconnect":          "Disconnecting the Sleep mat",
+	"sleep.probe":               "Identifying the Sleep mat",
+	"sleep.artifact.begin":      "Receiving firmware from the server",
+	"sleep.install":             "Updating the Sleep mat's firmware",
+	"sleep.wifi.scan":           "Searching for Wi-Fi networks",
+	"sleep.wifi.join":           "Connecting the Sleep mat to Wi-Fi",
+	"sleep.set_server":          "Setting the Sleep mat's server address",
+	"sleep.set_account":         "Setting the Sleep mat's account",
+	"sleep.complete":            "Completing the set-up",
+	"sleep.enroll":              "Reading the enrolment record",
 }
 
 // View returns what the bridge is doing.
@@ -380,6 +392,9 @@ func scaleText(s bridgeagent.Snapshot) string {
 		default:
 			return fmt.Sprintf("No scale connected (%d found)", n)
 		}
+	}
+	if s.Mat != nil {
+		return fmt.Sprintf("Connected: Sleep mat (WSM02), firmware %d", s.Mat.FirmwareVersion)
 	}
 	if s.Device == nil {
 		return "Scale connected, not identified yet"

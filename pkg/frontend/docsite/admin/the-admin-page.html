@@ -34,7 +34,7 @@
 <tr>
 <td>Integrations</td>
 <td><code>/admin/integrations</code></td>
-<td><a href="#withings-app">Withings application</a> and <a href="#admin-yow">YOW settings</a></td>
+<td><a href="#withings-app">Withings application</a>, <a href="/docs/admin/wsm02-sleep-mats#wsm02-hostname">Withings Sleep mats settings</a>, <a href="#admin-wsm02-updates">Sleep mat update settings</a> and <a href="#admin-yow">YOW settings</a></td>
 </tr>
 <tr>
 <td>Site</td>
@@ -50,6 +50,11 @@
 <td>Scales</td>
 <td><code>/admin/scales</code></td>
 <td><a href="/docs/admin/yow-scales">Scales that run YOW firmware</a>, with <strong>Households</strong>, <strong>Firmware</strong>, <strong>Setup wizard</strong>, <strong>Scale observations</strong> and <strong>Scale unsupported calls</strong> below it</td>
+</tr>
+<tr>
+<td>Sleep devices</td>
+<td><code>/admin/sleep</code></td>
+<td><a href="#admin-sleep">Withings Sleep mats</a>: label, time zone, sync, firmware, transport/secure, last check-in, update availability, sleep settings, diagnostics, sleeper mappings and unassigned nights</td>
 </tr>
 <tr>
 <td>Withings model</td>
@@ -242,6 +247,43 @@ administrator resumes them.</p>
 <p>Always on; there is no setting for it. The Kalman smoother that estimates the fat-free mass assumes by itself that a change of weight is lean in proportion to the fat-free share, which is about 80 %. Forbes' rule, as used in the body weight models of Chow and Hall, says that a small change of weight splits as <code>ΔFFM / ΔW = 10.4 / (10.4 + fat mass in kg)</code>, so about 35 to 55 % of it is lean for a typical person, and a person with much fat loses relatively more fat. The smoother uses that rule to predict how the fat-free share moves while the weight does. How much weight the rule gets, from 0 (the plain smoother) to 1 (the full rule), is learned for each person from their own readings and scans; it starts at 0.5 and is never pooled between people. The weight change is taken from a 28-day average of the weight, so a day of water does not move it.</p>
 <p>What to expect, from the <a href="/docs/developer/calibration-ideas#calibration-idea-forbes">backtest</a>: the estimates change only while the weight changes steadily over weeks (a cut or a bulk), and there they were closer to the truth in simulated histories, by 0.1 to 0.2 points of body fat % on the days after the second scan, with honest uncertainty bands more often. With a steady weight nothing changes. It was not better in every simulated case (a typical cut with a scale whose error follows the lean mass was 0.05 points worse), and on the one real export it was a tie. It needs scans on both sides of a change of weight to learn the strength; without them the estimates lean on the starting 0.5. The strength found for a person is <code>smoother.forbes_strength</code> in <a href="/docs/developer/json-api#api-estimates-smoother">the JSON API</a>.</p>
 <p><strong>Both together.</strong> The two work on different things: the time-of-day correction changes the readings before the smoother, and Forbes' rule changes how the smoother predicts between days. In the backtest the gains mostly added up, and on the one real export both together were better than the plain smoother in all four error measures (a shift of the estimates equal to the sum of the two). Two things to know. When a person's water wanders a lot, the strength found for Forbes' rule falls and its gain shrinks. And in simulations where the hydration follows the lean mass closely, the time-of-day correction alone made the estimates a little worse while the lean mass rose and fell; with Forbes' rule on, most of that went away. Details and numbers: <a href="/docs/developer/kalman-smoother#kalman-additions-together">the covariates and the Forbes prior together</a>.</p>
+<h2 id="admin-sleep">Sleep devices</h2>
+<p>Administrators manage Withings Sleep mats (WSM02) on <strong>Sleep devices</strong> (<code>/admin/sleep</code>); the host
+name and traffic switch are on <strong>Integrations</strong>, described in <a href="/docs/admin/wsm02-sleep-mats">Withings Sleep mats</a>.
+Each mat shows its label, household, firmware and bootloader, setup state, whether the last login was over
+TLS, the last check-in, update availability and its last upload. You can
+change its label, time zone and whether it may sync, edit the sleep settings
+sent in its next session reply (microphone, presence, apnea eligibility,
+high-frequency sync and locale), and remove it; uploaded nights stay with their
+owners. A diagnostics summary shows the same versions and connection facts
+without secrets. The setup wizard link is how Wi-Fi changes and Bluetooth
+re-flashing are reached; dedicated Sleep mat actions are still pending. No
+secret is shown.</p>
+<p>Under <strong>Sleeper mapping</strong>, a sleeper number of the mat is mapped to an active member of its
+household (an account or a guest/child profile) over a time range. That mapping is the sleep-specific
+consent for that sleeper and range: only an active member can be mapped, changing it closes the
+current mapping at the chosen time and starts the next sleeper number, and an older mapping is never
+rewritten. <strong>Unassigned nights</strong> are shown as metadata only (when and how many minutes, no health
+values). Assigning one needs the target to be an active member whose sleeper mapping covers that
+night; it never crosses another member's mapping. Deleting removes the unassigned minutes and their
+records. An administrator manages the devices and the metadata, not another account's night detail:
+the detail of a night is visible only to the member it belongs to. The night analysis and its
+assumptions are described in <a href="/docs/developer/wsm02-sleep-analysis">WSM02 sleep analysis</a>.</p>
+<h2 id="admin-wsm02-updates">Sleep mat update settings</h2>
+<p>The <strong>Withings Sleep mats</strong> card on the Integrations page holds the host name and traffic toggle,
+the public origin for download links, and the firmware update choices. <strong>Offer firmware updates
+over Wi-Fi</strong> is off by default. When it is on, each checked pinned patched build in the list is
+offered to a mat that runs an older build and whose bed is empty; the server lists the pinned
+target and fallback builds and refuses any other version. The mat installs an offered update
+automatically on its next empty-bed check-in, with no prompt on the device, so leave a build off
+until you want it installed. Only a build whose verified pinned image is stored can be offered;
+the server never stages a build that is not pinned and verified for the Sleep mat. Each offer is
+kept for two hours and offered at most three times, is retried after a partial transfer or bootloader
+rollback, and is cleared once the mat reports the new build. The public origin is the URL prefix
+of <code>syp.blc</code> (for example <code>https://wsm02.example.com</code>, no path, same host name as the WSM02 host);
+empty uses <code>https://</code> followed by the host name. There is no background install job: updates are
+decided only when the mat checks in. See
+<a href="/docs/developer/wsm02-extras-protocol#wsm02-extras-ota">firmware update over Wi-Fi</a>.</p>
 <h2 id="admin-yow">YOW scales</h2>
 <p>Off by default; the card appears when the deployment includes the YOW feature. Switch on to let <code>dexafix serve yow</code> pass scale requests to the api. Fields: the host name, the public origin, binding of codes and sessions to the address, the toggle <strong>Use the default self-signed certificate</strong> (there when <code>init</code> issued <a href="/docs/admin/reverse-proxy#default-certificate">one</a>, and on until you save your own), and your own certificate and key for the gateway, used while the toggle is off (ECDSA P-256 only; a certificate whose TLS handshake record would exceed 4096 bytes is refused, as scales cannot take it). Saving is audited as a <code>yow</code> settings change and the gateway picks it up within 30 seconds. The key is never shown again; <strong>Clear certificate</strong> removes both. The scales themselves, the people on them and the paired bridges are managed on <strong>Scales</strong> (<code>/admin/scales</code>), the groups that share scales on <strong>Households</strong> (<code>/admin/households</code>), and stored firmware on <strong>Firmware</strong> (<code>/admin/firmware</code>); all are described in <a href="/docs/admin/yow-scales">Scales that run YOW firmware</a>. <strong>Scale setup</strong> (<code>/admin/scales/setup</code>) flashes and sets up a scale through the DexaFix bridge; see <a href="/docs/admin/yow-scales#yow-setup">Setting up a scale</a>.</p>
 <h2 id="admin-analytics">Analytics and ads</h2>

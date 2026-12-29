@@ -53,6 +53,7 @@ func (s *Frontend) householdScaleSetup(w http.ResponseWriter, r *http.Request, u
 			s.fail(w, err)
 			return
 		}
+		v.WSM02, v.WSM02Host = st.WSM02Enabled && st.WSM02Host != "", st.WSM02Host
 	}
 	s.render(w, "device_setup.html", http.StatusOK, pageData{Title: "Scale setup · DexaFix", Tab: "households", User: &u, ScaleSetup: v})
 }

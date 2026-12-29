@@ -11,7 +11,7 @@ import (
 func TestTheCombinedServerRunsTheGatewayThroughTheInProcessDoor(t *testing.T) {
 	srv, _ := newApp(t)
 	t.Cleanup(srv.Close)
-	svc, err := srv.StartYow(context.Background(), "127.0.0.1:0", "", "v-test")
+	svc, err := srv.StartYow(context.Background(), "127.0.0.1:0", "", "127.0.0.1:0", "v-test")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,8 +30,14 @@ func TestTheCombinedServerRunsTheGatewayThroughTheInProcessDoor(t *testing.T) {
 	// is serving and reads it.
 	other, _ := newApp(t)
 	t.Cleanup(other.Close)
-	if _, err := other.StartYow(context.Background(), "not an address", "", "v"); err == nil {
+	if _, err := other.StartYow(context.Background(), "not an address", "", "127.0.0.1:0", "v"); err == nil {
 		t.Fatal("a bad address was accepted")
+	}
+	if _, err := other.StartYow(context.Background(), "127.0.0.1:0", "", "not an address", "v"); err == nil {
+		t.Fatal("a bad live UDP address was accepted")
+	}
+	if liveClose(nil) != nil {
+		t.Fatal("liveClose(nil) is not nil")
 	}
 }
 

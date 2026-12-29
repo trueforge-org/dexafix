@@ -18,6 +18,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/store/sqlstore"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
+	matstore "github.com/trueforge-org/dexafix/pkg/withings/wsm02/store"
 )
 
 const scaleRecord = `{"format":"YOW-BLE-device-v1","model":"WBS13","name":"Body Smart","mac":"02:00:00:00:00:21","session_secret":"0123456789abcdef",
@@ -39,7 +40,7 @@ func (f *faultStack) household(scaleID int64) {
 // newScalesStack is newFaultStack with a backend that has the YOW tables.
 func newScalesStack(t *testing.T) *faultStack {
 	t.Helper()
-	st, err := sqlstore.Open(context.Background(), sqlstore.DriverSQLite, "file:"+t.Name()+"?mode=memory&cache=shared&_pragma=foreign_keys(1)", yowstore.Options()...)
+	st, err := sqlstore.Open(context.Background(), sqlstore.DriverSQLite, "file:"+t.Name()+"?mode=memory&cache=shared&_pragma=foreign_keys(1)", append(yowstore.Options(), matstore.Options()...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +50,8 @@ func newScalesStack(t *testing.T) *faultStack {
 		t.Fatal(err)
 	}
 	reg := yowstore.NewSQL(st.DB(), st.Sealer())
-	b, err := mainbackend.NewBackend(st, mainbackend.WithBody(bodyClient), mainbackend.WithYOW(reg, reg))
+	mats := matstore.NewSQL(st.DB(), st.Sealer())
+	b, err := mainbackend.NewBackend(st, mainbackend.WithBody(bodyClient), mainbackend.WithYOW(reg, reg), mainbackend.WithWSM02(mats, mats))
 	if err != nil {
 		t.Fatal(err)
 	}

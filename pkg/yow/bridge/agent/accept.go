@@ -67,6 +67,10 @@ func check(raw map[string]json.RawMessage) (command, error) {
 	if !bridgeproto.IsCommand(c.name) || !isObject {
 		return c, errCommand
 	}
+	// The sleep commands are ours: their schema is checked here too.
+	if bridgeproto.IsSleepCommand(c.name) && bridgeproto.ValidateParameters(c.name, raw["parameters"]) != nil {
+		return c, errCommand
+	}
 	for _, key := range []string{"id", "operationId"} {
 		v, ok := text(raw[key])
 		if !ok || !bridgeproto.ValidID(v) {
@@ -131,7 +135,8 @@ func (a *Agent) accept(ctx context.Context, raw map[string]json.RawMessage) (fun
 	}
 	a.mu.Unlock()
 	switch c.name {
-	case bridgeproto.CmdDescribe, bridgeproto.CmdOperationGet, bridgeproto.CmdOperationCancel, bridgeproto.CmdScanStop:
+	case bridgeproto.CmdDescribe, bridgeproto.CmdOperationGet, bridgeproto.CmdOperationCancel, bridgeproto.CmdScanStop,
+		bridgeproto.CmdSleepScanStop:
 		return a.immediate(c)
 	}
 	if err := a.stopScanFor(ctx, c); err != nil {
@@ -142,9 +147,8 @@ func (a *Agent) accept(ctx context.Context, raw map[string]json.RawMessage) (fun
 	if a.task != nil {
 		return nil, errBusy
 	}
-	needsScale := strings.HasPrefix(c.name, "device.") && c.name != bridgeproto.CmdScanStart && c.name != bridgeproto.CmdConnect
-	if (needsScale || c.name == bridgeproto.CmdFirmwareInstall) && !a.current(c) {
-		return nil, errStale
+	if err := a.usable(c); err != nil {
+		return nil, err
 	}
 	a.active = &Operation{OperationID: c.operationID, Name: c.name, State: StateRunning, Stage: "accepted"}
 	members := map[string]any{"progress": a.active}
@@ -153,12 +157,41 @@ func (a *Agent) accept(ctx context.Context, raw map[string]json.RawMessage) (fun
 		kind: bridgeproto.KindAccepted, members: members, event: event})
 	// The command runs on when the connection that brought it ends.
 	opCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	if c.name == bridgeproto.CmdScanStart {
+	if _, scan := scanOf[c.name]; scan {
 		a.scanCtx, a.stopScan = context.WithCancel(opCtx)
 	}
 	t := &task{cancel: cancel, done: make(chan struct{})}
 	a.task, a.opCtx = t, opCtx
 	return func() { go a.run(opCtx, t, c) }, nil
+}
+
+// scanOf are the scan commands, by the command that connects to what they find.
+var (
+	scanFor = map[string]string{bridgeproto.CmdConnect: bridgeproto.CmdScanStart, bridgeproto.CmdSleepConnect: bridgeproto.CmdSleepScanStart}
+	scanOf  = map[string]bool{bridgeproto.CmdScanStart: true, bridgeproto.CmdSleepScanStart: true}
+)
+
+// usable refuses a command for the other kind of device, or for a connection that is gone. a.mu is
+// held.
+func (a *Agent) usable(c command) error {
+	var needsLink bool
+	switch {
+	case bridgeproto.IsSleepCommand(c.name):
+		needsLink = c.name != bridgeproto.CmdSleepScanStart && c.name != bridgeproto.CmdSleepConnect &&
+			c.name != bridgeproto.CmdSleepArtifactBegin
+		if needsLink && a.connected && a.mat == nil {
+			return errNotMat
+		}
+	case strings.HasPrefix(c.name, "device.") || c.name == bridgeproto.CmdFirmwareInstall:
+		needsLink = c.name != bridgeproto.CmdScanStart && c.name != bridgeproto.CmdConnect
+		if needsLink && a.connected && a.mat != nil {
+			return errIsMat
+		}
+	}
+	if needsLink && !a.current(c) {
+		return errStale
+	}
+	return nil
 }
 
 // current reports whether the command is for the scale that is connected now. a.mu is held.
@@ -173,7 +206,8 @@ func (a *Agent) current(c command) bool {
 func (a *Agent) stopScanFor(ctx context.Context, c command) error {
 	a.mu.Lock()
 	t := a.task
-	if c.name != bridgeproto.CmdConnect || t == nil || a.active.Name != bridgeproto.CmdScanStart {
+	scan, connects := scanFor[c.name]
+	if !connects || t == nil || a.active.Name != scan {
 		a.mu.Unlock()
 		return nil
 	}

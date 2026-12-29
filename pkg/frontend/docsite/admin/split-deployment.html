@@ -226,12 +226,12 @@ it, and run the other containers as it), but then the same rule holds.</p>
 </tr>
 <tr>
 <td><code>./secrets/proxy/</code> on the host</td>
-<td>Copies of the default certificates for browsers (<code>web</code>) and scales (<code>yow</code>) with their keys, for <a href="/docs/admin/reverse-proxy#proxy-certificates">a reverse proxy</a>. No need to back them up</td>
+<td>Copies of the default certificates for browsers (<code>web</code>), scales (<code>yow</code>) and Withings Sleep mats (<code>wsm02</code>) with their keys, for <a href="/docs/admin/reverse-proxy#proxy-certificates">a reverse proxy</a>. No need to back them up</td>
 <td>When the certificate is issued again</td>
 </tr>
 <tr>
 <td>Volume <code>secrets-api</code></td>
-<td>The api's connection string and encryption key, the service, worker, body and yow secrets, the body token signing key, the Valkey URL, the api's certificates, the default certificates for browsers and scales and the certificate of the CA that issued them (not its key)</td>
+<td>The api's connection string and encryption key, the service, worker, body and yow secrets, the body token signing key, the Valkey URL, the api's certificates, the default certificates for browsers, scales and Sleep mats and the certificate of the CA that issued them (not its key)</td>
 <td>The secrets and the key are kept; the mutual TLS certificates are new at every run; the default ones when a name or the CA changed or less than half of their validity is left</td>
 </tr>
 <tr>
@@ -383,7 +383,7 @@ household or a small team:</p>
 <td>256 MB</td>
 <td>1</td>
 <td>256</td>
-<td>The YOW gateway: parsing scale requests, no database</td>
+<td>The YOW gateway: parsing scale and Sleep mat requests, no database</td>
 </tr>
 <tr>
 <td><code>valkey</code></td>
@@ -421,32 +421,42 @@ limit then. Check the PostgreSQL side too: each of <code>api</code> and <code>bo
 20 connections, so the server's <code>max_connections</code> (100 by default) must cover
 every <code>api</code> and <code>body</code> container you run, plus some for yourself.</p>
 <h2 id="the-yow-gateway">The YOW gateway</h2>
-<p><code>dexafix serve yow</code> is the process that faces YOW scales. It has no database and no
-key, and it decides nothing: it parses each scale request, keeps it within hard
-limits, passes it to the api process on <code>/internal/v1/yow</code> with the yow secret, and
-writes the api's answer back with the exact framing the scales expect. Flags (see
+<p><code>dexafix serve yow</code> is the process that faces YOW scales and Withings Sleep mats
+(WSM02). It has no database and no key, and it decides nothing: it parses each
+scale request, keeps it within hard limits, passes it to the api process on
+<code>/internal/v1/yow</code> with the yow secret, and writes the api's answer back with
+the exact framing the scales expect. Flags (see
 <a href="/docs/admin/configuration">Configuration</a>): <code>--backend-url</code>, <code>--yow-secret-file</code>, the
 mutual TLS client files <code>--backend-ca-file</code>, <code>--backend-client-cert-file</code>,
 <code>--backend-client-key-file</code> and <code>--backend-server-name</code>, <code>--health-listen</code>,
-<code>--yow-listen</code> (plain HTTP) and <code>--yow-tls-listen</code> (HTTPS). The single-process
-<code>dexafix serve</code> takes the two listen flags too and runs the gateway inside the
-process.</p>
+<code>--yow-listen</code> (plain HTTP), <code>--yow-tls-listen</code> (HTTPS) and <code>--yow-live-listen</code>
+(UDP for the Sleep mat live stream). The single-process <code>dexafix serve</code> takes
+the listen flags too and runs the gateway inside the process. The Compose <code>yow</code>
+service sets only the two HTTP listeners; <code>--yow-live-listen</code> and a published
+UDP port must be added in an override if you need the live stream.</p>
 <pre><code class="language-bash">dexafix serve yow --backend-url https://api:8081 --yow-secret-file /run/secrets/yow_secret \
   --backend-ca-file mtls_ca --backend-client-cert-file mtls_cert --backend-client-key-file mtls_key \
   --yow-listen :8090 --yow-tls-listen :8443 --health-listen 127.0.0.1:8083
 </code></pre>
 <ul>
 <li><strong>Settings.</strong> Whether YOW is on, the YOW host and the YOW certificate are Admin
-settings. The gateway pulls them from the api process when it starts and every 30
-seconds, and applies them without a restart (a new certificate is used by the next
-handshake). Until the first pull it answers 503; with YOW off it answers 404 to
-everything. A setting that does not parse (a broken certificate) is ignored and the
-one in force stays.</li>
+settings. The Sleep mat site has its own switch and host name
+(<code>wsm02_enabled</code>, <code>wsm02_host</code>) on the same poll. The gateway pulls them from
+the api process when it starts and every 30 seconds, and applies them without
+a restart (a new certificate is used by the next handshake). Until the first
+pull it answers 503; with YOW off it answers 404 to everything. A setting that
+does not parse (a broken certificate) is ignored and the one in force stays.</li>
 <li><strong>What it serves.</strong> Only <code>POST</code> to <code>/once</code>, <code>/session</code>, <code>/measure</code>,
 <code>/v2/{screen,summary,weather,event,measure,feature}</code> and <code>/cgi-bin/{once,session,measure}</code>.
 Everything else gets a plain-text 404 (<code>Not Found</code>); a <code>Host</code> that is not the YOW
 host (when one is set) gets 403 (<code>Unrecognized Host header</code>); a body over 128 KiB
-gets 413 (<code>Request too large</code>). HTTP is never redirected to HTTPS.</li>
+gets 413 (<code>Request too large</code>). HTTP is never redirected to HTTPS. On a <code>Host</code>
+that matches the Sleep mat host name, the gateway serves the mat site instead:
+<code>POST</code> to <code>/once</code>, <code>/session</code>, <code>/maint</code>, <code>/v2/{measure,activity,event,association,device}</code>
+only, with JSON for every refusal, a 128 KiB body cap (512 KiB on <code>/maint</code>) and
+its own rate limit. The mat site is selected by Host before the scale host rule,
+so its host never falls through to the scales. See
+<a href="/docs/admin/wsm02-sleep-mats">Withings Sleep mats</a>.</li>
 <li><strong>Protocol.</strong> HTTP/1.1 only (no HTTP/2, no HTTP/3, no <code>Server</code> header). The HTTPS
 listener speaks TLS 1.2 only, with ECDHE-ECDSA and AES-GCM or ChaCha20-Poly1305,
 curve P-256 only, no session tickets, no renegotiation and the ALPN <code>http/1.1</code>
@@ -458,8 +468,11 @@ tools write them (<code>Date</code>, <code>Content-Type</code>, <code>Content-Le
 connections in all and 8 per address (an IPv6 address counts by its /64; a trusted
 proxy, which carries every scale, is not held to the 8), and 30
 requests a second per address (a burst of 60; the rest get 429). The trusted proxy
-and PROXY protocol settings of the Admin page apply to the gateway too.</li>
-<li><strong>Not covered.</strong> Real scales were not tested against this gateway.</li>
+and PROXY protocol settings of the Admin page apply to the gateway too. The Sleep
+mat site shares the connection budget and has its own rate of 10 requests a
+second per address (burst 30).</li>
+<li><strong>Not covered.</strong> Real scales and real Sleep mats were not tested against this
+gateway.</li>
 </ul>
 <h3 id="the-yow-gateways-network">The YOW gateway's network</h3>
 <p>The gateway answers scales and calls the api process, nothing else.

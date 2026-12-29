@@ -40,9 +40,9 @@ import (
 //     a stolen leaf cannot be renewed and the whole set can be replaced by running init again; the
 //     processes read changed files within 30 seconds.
 //
-// The web and YOW certificates, which that kept CA issues, are in between: they stay until their
-// names or the CA change or half of their validity is over (issuePublic). The host directory gets a
-// copy of the two, for a reverse proxy that ends TLS itself (proxyDir).
+// The web, YOW and WSM02 certificates, which that kept CA issues, are in between: they stay until
+// their names or the CA change or half of their validity is over (issuePublic). The host directory
+// gets a copy of the three, for a reverse proxy that ends TLS itself (proxyDir).
 //
 // The host directory also gets a certificate for each device that could verify this server, with the
 // CA such a device would trust (secrets_init_devices.go). Nothing uses them yet.
@@ -81,6 +81,8 @@ const (
 	fileWebTLSKey     = "web_tls_key"
 	fileYowTLSCert    = "yow_tls_cert"
 	fileYowTLSKey     = "yow_tls_key"
+	fileWsm02TLSCert  = "wsm02_tls_cert"
+	fileWsm02TLSKey   = "wsm02_tls_key"
 )
 
 // The copies for a reverse proxy, in the host directory: one folder per certificate, because a proxy
@@ -91,6 +93,7 @@ const (
 	dirProxy      = "proxy"
 	dirProxyWeb   = "web"
 	dirProxyYow   = "yow"
+	dirProxyWsm02 = "wsm02"
 	fileProxyCert = "fullchain.pem"
 	fileProxyKey  = "privkey.pem"
 )
@@ -113,6 +116,7 @@ type initOptions struct {
 	dbHost, valkeyHost           string
 	apiNames, bodyNames          []string
 	webNames, yowNames           []string // what the certificates for browsers and for scales are for
+	wsm02Names                   []string // what the certificate for the Withings Sleep mat is for
 	validity                     time.Duration
 	uid, gid                     int // owner of the files in the process directories; -1 leaves them
 	log                          io.Writer
@@ -310,7 +314,7 @@ func (o initOptions) makeAll() error {
 	}
 	dirs := append([]string{o.hostDir, o.apiDir, o.webDir, o.bodyDir, o.yowDir, o.dbDir, o.dbsetupDir, o.valkeyDir, o.legacyWorkerDir}, o.workerDirList()...)
 	if o.apiDir != "" { // without it no certificates are issued
-		dirs = append(dirs, filepath.Join(o.hostDir, dirProxy), o.proxyDir(dirProxyWeb), o.proxyDir(dirProxyYow))
+		dirs = append(dirs, filepath.Join(o.hostDir, dirProxy), o.proxyDir(dirProxyWeb), o.proxyDir(dirProxyYow), o.proxyDir(dirProxyWsm02))
 		dirs = append(dirs, o.deviceDirs()...)
 	}
 	for _, d := range dirs {
@@ -592,6 +596,7 @@ func (o initOptions) issuePublic(ca *mtls.CA, caPEM string) error {
 	}{
 		{"--web-name", "DexaFix web", fileWebTLSCert, fileWebTLSKey, dirProxyWeb, o.webNames},
 		{"--yow-name", "DexaFix YOW", fileYowTLSCert, fileYowTLSKey, dirProxyYow, o.yowNames},
+		{"--wsm02-name", "DexaFix WSM02", fileWsm02TLSCert, fileWsm02TLSKey, dirProxyWsm02, o.wsm02Names},
 	} {
 		names, err := mtls.ServerNames(c.names)
 		if err != nil {
@@ -653,10 +658,10 @@ mutual TLS certificates.
                  the database: without an encryption key the encrypted values cannot be read again.
                  The files are created only when missing. Also ca_cert and ca_key, this deployment's own
                  CA, valid for 100 years: trust ca_cert on your devices once. ca_key stays in this
-                 directory; keep it private and in the backup. With --api-dir, also proxy/web and
-                 proxy/yow: copies of the two certificates below with their keys (fullchain.pem and
-                 privkey.pem), for a reverse proxy that ends TLS itself. Mount the folder, not the
-                 files, and reload the proxy after init has run. With --api-dir also, for each device
+                 directory; keep it private and in the backup. With --api-dir, also proxy/web,
+                 proxy/yow and proxy/wsm02: copies of the three certificates below with their keys
+                 (fullchain.pem and privkey.pem), for a reverse proxy that ends TLS itself. Mount the
+                 folder, not the files, and reload the proxy after init has run. With --api-dir also, for each device
                  that could verify this server, devices/<model> (ca.pem, ca.der, ca.pub.pem,
                  fullchain.pem, privkey.pem) and device_ca_keys: the small CAs of the models that cannot
                  use ca_cert. BACK THESE UP too. Nothing uses them yet
@@ -664,9 +669,10 @@ mutual TLS certificates.
                  service_secret, worker_secret, body_secret, body_token_key (kept once), its
                  certificates (mtls_*, and body_mtls_* for the link to the body service), and
                  valkey_url (made from valkey_password in --host-dir, for the optional Valkey server).
-                 Also ca_cert and the certificates that CA issues: web_tls_* for browsers (--web-name)
-                 and yow_tls_* for scales (--yow-name). They are issued again when a name or the CA
-                 changed, or half of their validity is over
+                 Also ca_cert and the certificates that CA issues: web_tls_* for browsers (--web-name),
+                 yow_tls_* for scales (--yow-name) and wsm02_tls_* for the Withings Sleep mat
+                 (--wsm02-name). They are issued again when a name or the CA changed, or half of their
+                 validity is over
   --web-dir      service_secret and the web process's client certificate
   --worker-dir   PROVIDER=DIR, once for each provider (withings=..., strengthlevel=..., oidc=..., mail=...): worker_secret
                  (that provider's own; the api directory holds worker_secret_<provider> for each) and
@@ -736,6 +742,7 @@ dexafix secrets init --host-dir ./secrets/host --api-dir ./secrets/api --web-dir
 		o.bodyNames, _ = f.GetStringSlice("body-name")
 		o.webNames, _ = f.GetStringSlice("web-name")
 		o.yowNames, _ = f.GetStringSlice("yow-name")
+		o.wsm02Names, _ = f.GetStringSlice("wsm02-name")
 		days, _ := f.GetInt("mtls-days")
 		if days < 1 {
 			return errors.New("--mtls-days must be at least 1")
@@ -766,7 +773,8 @@ func init() {
 	f.StringSlice("body-name", []string{"body"}, "host name the api process reaches the body service by (repeatable)")
 	f.StringSlice("web-name", nil, "host name or IP address browsers open the pages by, for the web certificate (repeatable; localhost is always in it)")
 	f.StringSlice("yow-name", nil, "host name or IP address scales and bridges reach the YOW gateway by, for its certificate (repeatable; localhost is always in it)")
-	f.Int("mtls-days", 397, "days the mutual TLS, web and YOW certificates are valid")
+	f.StringSlice("wsm02-name", nil, "host name or IP address the Withings Sleep mat reaches its reverse proxy by, for its certificate (repeatable; localhost is always in it)")
+	f.Int("mtls-days", 397, "days the mutual TLS, web, YOW and WSM02 certificates are valid")
 	f.String("chown", "", "give the directories and files to uid:gid, such as 568:568. As root init does it; as that user it has nothing to change; as anybody else it stops and tells you to run it as root once")
 	secretsCmd.AddCommand(secretsInitCmd)
 }

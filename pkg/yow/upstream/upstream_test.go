@@ -326,12 +326,12 @@ func TestRepoRootFindsGoMod(t *testing.T) {
 	}
 }
 
-// The binaries hold translated YOW code, so its notice ships with the image and the release archives,
-// those of the bridge program included.
+// The binaries hold translated YOW code and OpenThings' recipes, so their notices ship with the
+// image and the release archives, those of the bridge program included.
 func TestTheNoticeShipsWithTheBinary(t *testing.T) {
 	root := repoRoot(t)
 	for file, want := range map[string]string{
-		"THIRD_PARTY_NOTICES": License(),
+		"THIRD_PARTY_NOTICES": License() + "\n" + OpenThingsLicense(),
 		"Dockerfile.ci":       "\nCOPY THIRD_PARTY_NOTICES /THIRD_PARTY_NOTICES\n",
 		".dockerignore":       "\n!THIRD_PARTY_NOTICES\n",
 		".goreleaser.yaml":    "\n      - THIRD_PARTY_NOTICES\n",
@@ -342,8 +342,47 @@ func TestTheNoticeShipsWithTheBinary(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		if file == "THIRD_PARTY_NOTICES" {
+			for _, notice := range []string{License(), OpenThingsLicense()} {
+				if !strings.Contains(string(b), notice) {
+					t.Errorf("%s does not carry the notice", file)
+				}
+			}
+			continue
+		}
 		if !strings.Contains(string(b), want) {
 			t.Errorf("%s does not carry the notice", file)
+		}
+	}
+}
+
+// OpenThings is not YOW: its recipes live in their own folder with their own licence and source
+// note, and the YOW lists do not name them.
+func TestTheOpenThingsNoticeAndSourceNote(t *testing.T) {
+	if !strings.HasPrefix(OpenThingsLicense(), "MIT License") || !strings.Contains(OpenThingsLicense(), "OpenThings Contributors") {
+		t.Fatalf("licence: %.60q", OpenThingsLicense())
+	}
+	onDisk, err := os.ReadFile("openthings/LICENSE")
+	if err != nil || onDisk == nil || string(onDisk) != OpenThingsLicense() {
+		t.Fatalf("embedded licence differs from the file: %v", err)
+	}
+	note, err := os.ReadFile("openthings/SOURCE.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{OpenThingsRepository, OpenThingsCommit,
+		"custom_components/openthings/firmware_recipes/wsm02_yow_105.recipe.json",
+		"custom_components/openthings/firmware_recipes/wsm02_yow_129.recipe.json"} {
+		if !strings.Contains(string(note), want) {
+			t.Errorf("SOURCE.md does not name %q", want)
+		}
+	}
+	if !strings.HasPrefix(OpenThingsRepository, "https://github.com/") || len(OpenThingsCommit) != 40 {
+		t.Errorf("repository %q commit %q", OpenThingsRepository, OpenThingsCommit)
+	}
+	for _, f := range Files {
+		if strings.Contains(f, "openthings") {
+			t.Errorf("the YOW file list names OpenThings' %s", f)
 		}
 	}
 }

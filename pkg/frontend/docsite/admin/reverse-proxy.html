@@ -93,6 +93,89 @@ Nginx Proxy Manager and TCP passthrough. If the gateway uses a certificate of
 Nginx Proxy Manager can do that
 <a href="/docs/admin/yow-scales#yow-proxy-npm-passthrough">next to its other sites</a>. A proxy that ends
 HTTPS can <a href="#proxy-certificates">mount that certificate</a> instead.</p>
+<p>Withings Sleep mats (WSM02) are served by the same gateway on a host name of
+their own; see <a href="/docs/admin/wsm02-sleep-mats">Withings Sleep mats</a> and
+<a href="#wsm02-proxy">their proxy entry</a>.</p>
+<h2 id="wsm02-proxy">Withings Sleep mats (WSM02)</h2>
+<p>Withings Sleep mats (WSM02) are served by the same YOW gateway as scales, on a
+host name of their own. The server side, firmware and settings are in
+<a href="/docs/admin/wsm02-sleep-mats">Withings Sleep mats</a>. Mat support is still being built
+and has not been tested on a real mat.</p>
+<p>The mat is a TLS 1.3 client. OpenThings reports that it uses X25519 and
+<code>TLS_CHACHA20_POLY1305_SHA256</code>, but DexaFix has not checked this on a real mat.
+The gateway's own <code>--yow-tls-listen</code> is the scale profile (TLS 1.2, ECDSA
+P-256); there is no WSM02 TLS profile for it yet. Terminate TLS 1.3 at the proxy
+and forward plain HTTP/1.1 to <code>--yow-listen</code> (port 8090 in Compose), keeping the
+<code>Host</code> header. Use the WSM02 certificate from
+<a href="#proxy-certificates">the proxy store</a>, which <code>DEXAFIX_WSM02_TLS_NAMES</code> and
+<code>init</code> make.</p>
+<p>The proxy must:</p>
+<ul>
+<li>offer TLS 1.3 (prefer X25519 and ChaCha20-Poly1305 where it can be set);</li>
+<li>speak HTTP/1.1 and keep the connection alive: the mat sends <code>/session</code> on the
+connection of <code>/once</code>;</li>
+<li>leave the reply's <code>Content-Length</code> and <code>Connection: keep-alive</code> intact: the
+mat's parser refuses a length with <code>Connection: close</code>;</li>
+<li>accept chunked request bodies of at least 512 KiB (the CSV upload);</li>
+<li>forward the mat's <code>Host</code> header unchanged and set <code>X-Forwarded-For</code> and
+<code>X-Forwarded-Proto https</code> (or use the PROXY protocol), with the proxy's
+address or range in <strong>Trusted proxies</strong>;</li>
+<li>not redirect HTTP to HTTPS on this host, not ask for a sign-in and not answer
+with HTML error pages: the mat expects JSON.</li>
+</ul>
+<p>The recipes below were not run against a real mat either.</p>
+<h3 id="wsm02-proxy-nginx">nginx</h3>
+<pre><code class="language-nginx">server {
+    listen 443 ssl;
+    server_name wsm02.example.com;
+
+    ssl_certificate     /dexafix-certs/wsm02/fullchain.pem;
+    ssl_certificate_key /dexafix-certs/wsm02/privkey.pem;
+    ssl_protocols       TLSv1.3;
+    # With OpenSSL 1.1.1 or newer; remove if this nginx does not know it.
+    ssl_conf_command    Ciphersuites TLS_CHACHA20_POLY1305_SHA256;
+    ssl_ecdh_curve      X25519;
+
+    client_max_body_size 1m;
+
+    location / {
+        proxy_pass http://yow:8090;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header Connection &quot;&quot;;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+}
+</code></pre>
+<p>Leave <code>proxy_buffering</code> at its default, on, so the reply keeps its
+<code>Content-Length</code>; nginx accepts the mat's chunked request body and passes it on.</p>
+<h3 id="wsm02-proxy-caddy">Caddy</h3>
+<pre><code class="language-text">{
+    auto_https disable_redirects
+}
+
+wsm02.example.com {
+    tls /dexafix-certs/wsm02/fullchain.pem /dexafix-certs/wsm02/privkey.pem {
+        protocols tls1.3
+    }
+    reverse_proxy yow:8090
+}
+</code></pre>
+<p>Caddy forwards the <code>Host</code>, accepts HTTP/1.1 with keep-alive and chunked request
+bodies by default, and keeps the upstream <code>Content-Length</code>. For Traefik, give
+the mat's Host a <code>websecure</code> router with TLS options whose <code>minVersion</code> and
+<code>maxVersion</code> are <code>VersionTLS13</code>, no redirect middleware, and a service at
+<code>http://yow:8090</code>.</p>
+<h3 id="wsm02-proxy-udp">Live stream and UDP</h3>
+<p>The live stream uses UDP, which an HTTP reverse proxy does not carry. Start the
+gateway with <code>--yow-live-listen :8446</code> (<code>DEXAFIX_YOW_LIVE_LISTEN</code>) and publish
+UDP port 8446 directly to the gateway host (<code>8446:8446/udp</code>), or forward it at
+the firewall. The mat is told an IPv4 address and port (<code>wsm02_live_target</code>, no
+host name; port 8446 if omitted), so do not point it at the proxy's name for
+that traffic. The Compose file does not enable the UDP listener or publish the
+port yet, and there is no live view page in DexaFix yet. See
+<a href="/docs/admin/wsm02-sleep-mats#wsm02-live">Withings Sleep mats</a>.</p>
 <h2 id="proxy-protocol">PROXY protocol</h2>
 <p>The PROXY protocol (HAProxy versions 1 and 2) passes the visitor's address on
 the TCP connection itself, before any HTTP. Use it with a balancer that works at
@@ -169,10 +252,10 @@ HTTP to HTTPS yet.</p>
 for them, such as <code>https://dexa.example.com:8443</code>, and not the plain HTTP one.</p>
 <h3 id="default-certificate">The default certificate</h3>
 <p><strong>With the <a href="/docs/admin/split-deployment#the-recommended-deployment-deploy">Compose deployment</a></strong>,
-the <code>init</code> container keeps a CA (certificate authority) of your own and issues two
-certificates from it: one for browsers and one for
-<a href="/docs/admin/yow-scales#yow-certificate">YOW scales</a>. Your devices need to trust that CA
-once. A renewed certificate then needs nothing.</p>
+the <code>init</code> container keeps a CA (certificate authority) of your own and issues three
+certificates from it: one for browsers, one for
+<a href="/docs/admin/yow-scales#yow-certificate">YOW scales</a> and one for the Withings Sleep mat.
+Your devices need to trust that CA once. A renewed certificate then needs nothing.</p>
 <ol>
 <li>
 <p>Name the server in a <code>.env</code> file next to the Compose file: every host name or
@@ -180,7 +263,17 @@ IP address people open it by, separated by commas, without <code>https://</code>
 <code>localhost</code>, <code>127.0.0.1</code> and <code>::1</code> are always included.</p>
 <pre><code class="language-bash">DEXAFIX_TLS_NAMES=dexa.example.com,192.0.2.10
 DEXAFIX_YOW_TLS_NAMES=yow.example.com
+DEXAFIX_WSM02_TLS_NAMES=wsm02.example.com
 </code></pre>
+<p>The Withings Sleep mat needs a host name of its own, such as
+<code>wsm02.example.com</code>, in <code>DEXAFIX_WSM02_TLS_NAMES</code>. Use a DNS name of at most
+48 ASCII characters, different from the scale host. Mat support is still in development.
+Forward requests to the YOW gateway over HTTP, preserving the Host header.
+In <strong>Admin → Integrations → Withings Sleep mats</strong>, enter the same name in
+<strong>WSM02 hostname</strong>, without a scheme, port or path. Select <strong>Accept Sleep mat
+traffic</strong> and save. The gateway picks up changes within 30 seconds. Scale traffic
+can stay off. Turning mat traffic off keeps the name reserved for mats, so
+requests to it get a 404 instead of reaching the scale handlers.</p>
 </li>
 <li>
 <p>Run <code>docker compose up -d</code>. After a change of names <code>init</code> issues the
@@ -218,7 +311,7 @@ certificate. A Compose deployment that used one now serves the certificate from 
 CA: put the names in <code>DEXAFIX_TLS_NAMES</code> and trust the CA. Without <code>init</code>, names
 typed before stay in use until you turn HTTPS off.</p>
 <h3 id="proxy-certificates">The certificates in a reverse proxy</h3>
-<p><code>init</code> puts a copy of both certificates on the host, in <code>./secrets/proxy</code>:</p>
+<p><code>init</code> puts a copy of all three certificates on the host, in <code>./secrets/proxy</code>:</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -236,6 +329,11 @@ typed before stay in use until you turn HTTPS off.</p>
 <tr>
 <td><code>./secrets/proxy/yow</code></td>
 <td>for YOW scales (<code>DEXAFIX_YOW_TLS_NAMES</code>)</td>
+<td><code>fullchain.pem</code>, <code>privkey.pem</code></td>
+</tr>
+<tr>
+<td><code>./secrets/proxy/wsm02</code></td>
+<td>for Withings Sleep mats (<code>DEXAFIX_WSM02_TLS_NAMES</code>)</td>
 <td><code>fullchain.pem</code>, <code>privkey.pem</code></td>
 </tr>
 </tbody>
@@ -280,7 +378,7 @@ Do not mount it below <code>/data</code>: the manager changes the owner of every
 </li>
 <li>
 <p>Add a <strong>Custom Certificate</strong> with the two files of <code>web</code> (read them with <code>sudo</code>).
-Do the same with <code>yow</code> if you need it.</p>
+Do the same with <code>yow</code> and <code>wsm02</code> if you need them.</p>
 </li>
 <li>
 <p>Find the number of each certificate with

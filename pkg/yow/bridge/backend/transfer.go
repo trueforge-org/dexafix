@@ -163,6 +163,13 @@ func (b *Broker) reply(l *line, e bridgeproto.Event) {
 		t.waiting = ""
 		t.replies <- e // room for one, and only one is waited for
 	}
+	if f := l.sleepFlow; f != nil && f.waiting == e.ID {
+		f.waiting = ""
+		select {
+		case f.replies <- e:
+		default:
+		}
+	}
 }
 
 // ask sends a command of the server and returns the result of it.

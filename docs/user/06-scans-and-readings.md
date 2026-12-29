@@ -166,7 +166,31 @@ Page: `/u/{id}/sleep`. Works like the Heart page, with graphs above its lists:
 | Breathing rate in sleep | the average, lowest and highest breathing rate of each night (breaths per minute) |
 
 Both need Withings' `user.activity` permission. While there is nothing to show, the page links to
-[Add data](01-using-the-app.md#add-data). DexaFix does not import sleep stages or duration.
+[Add data](01-using-the-app.md#add-data). DexaFix does not import sleep stages or duration from
+Withings.
+
+When nights arrive from a Withings Sleep mat (WSM02) of your household, the page starts with your
+mats: each mat shows the current bed state (away, in bed awake, falling asleep or asleep, from the
+newest synced minutes or a sleep-state push), and the last completed night with its scores, a
+gap-aware hypnogram and timeline charts. With two mats in a household, a shared-bed card shows
+"Anyone in bed" and "Both in bed" using only the mats mapped to you; a mat you cannot see is not
+assumed occupied or empty. Below that is **Sleep mat nights**: the nights of the last 7, 14 or 30
+days with their duration, stages, the two scores and the source label (`Sleep mat (label)`). Choose **View** for the detail of one night: the stage
+timeline, charts of heart rate, breathing rate, heart rate variability, snoring, AFib probability,
+pressure and the other values the mat sent, the summary of the night, a JSON download of the
+night and the raw values in a collapsible section. The charts leave a gap where minutes are missing or a value is outside the
+usable range, and the raw sentinels are listed as the mat sent them. The scores are DexaFix's own
+simple summaries, not Withings' score. Everything on the page is device data, not a medical
+diagnosis, and sleep data is not used in the DEXA calibration or the Withings model. The detail of a
+night is yours alone; in a household, owners see the mat's device settings, sleeper mappings and
+only the metadata of unassigned nights, and assign them to a member whose sleeper mapping covers
+them.
+
+When **Record snoring clips** is turned on for a Sleep mat (an owner can do it on the household page,
+an administrator on the Sleep devices page), short bedroom audio clips the mat records appear on
+your Sleep page and on a night's detail with a player and a download link. Clips can contain
+speech. They are stored encrypted in the body service, kept for 7 days, and visible only to you. A
+clip outside your sleeper mapping stays unassigned until an owner assigns it with that night.
 
 ### Wellbeing {#general-page}
 

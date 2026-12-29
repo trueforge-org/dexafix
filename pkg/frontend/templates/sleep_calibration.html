@@ -1,0 +1,88 @@
+{{define "content"}}
+{{with .SleepCalibration}}
+<div class="page-head"><h1>Sleep mat calibration</h1></div>
+<p><a href="{{.Back}}">&larr; Sleep</a></p>
+{{if $.Msg}}<p class="notice" role="status">{{$.Msg}}</p>{{end}}
+{{if not .Available}}
+<section class="card"><div class="empty"><p>Calibration is unavailable: this server was started without support for Withings Sleep mats.</p></div></section>
+{{else if not .Enrolled}}
+<section class="card"><div class="empty"><p>Calibration is unavailable: this Sleep mat is not enrolled yet, or it was removed.</p></div></section>
+{{else if not .Enabled}}
+<section class="card"><div class="empty"><p>Calibration is unavailable: Sleep mat traffic is turned off. An administrator can turn it on on the Admin page.</p></div></section>
+{{else if not .Configured}}
+<section class="card"><div class="empty"><p>Calibration is unavailable: the live stream is not configured. An administrator can set the live target on the Admin page.</p></div></section>
+{{else if not .Supported}}
+<section class="card"><div class="empty"><p>Calibration is unavailable: this mat reports firmware build {{.Firmware}}. Calibration needs a patched build 104 or newer.</p></div></section>
+{{else}}
+<p class="help">Calibration learns {{.Label}}'s presence thresholds from its own live stream: an empty-bed phase, then a phase with one person on the mat. The limits are checked and clamped to the firmware's protocol ranges. They are device configuration, not a medical diagnosis or a health measurement. Reload this page to see new frames.</p>
+<section class="card" id="calibration-stored">
+  <div class="card-head"><h2>Stored limits</h2></div>
+  {{if .Stored}}
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Setting</th><th scope="col">Value</th></tr></thead>
+    <tbody>
+      <tr><td>Calibration switch</td><td>{{if .Stored.Enabled}}On{{else}}Off{{end}}</td></tr>
+      <tr><td>Entry limit</td><td class="num">{{.Stored.Entry}} (0.01 mmHg)</td></tr>
+      <tr><td>Presence score limit</td><td class="num">{{.Stored.Score}}</td></tr>
+      <tr><td>Exit ticks</td><td class="num">{{.Stored.ExitTicks}} (1 s each)</td></tr>
+      {{if or .Stored.PartnerRatio .Stored.PartnerWeight}}<tr><td>Partner limits</td><td>ratio {{.Stored.PartnerRatio}} (1/16), weight {{.Stored.PartnerWeight}} (0.25 mmHg)</td></tr>{{else}}<tr><td>Partner limits</td><td>Off (0)</td></tr>{{end}}
+    </tbody>
+  </table></div>
+  {{else}}<p class="help">No calibration limits have been confirmed on this mat yet.</p>{{end}}
+</section>
+<section class="card" id="calibration-session">
+  <div class="card-head"><h2>Calibration session</h2></div>
+  {{with .Session}}
+    {{if eq .State "empty"}}
+      <h3>Step 1 of 2: keep the bed empty</h3>
+      <p>Live frames collected with the bed empty: <strong>{{.EmptyFrames}}</strong> of {{.RequiredFrames}} needed over {{.RequiredSeconds}} seconds. {{if .EmptyReady}}Now lie on the mat (one person), then press the button.{{else}}Waiting for enough frames over enough time.{{end}}</p>
+      <form method="post" action="{{$.SleepCalibration.ActionPath}}" class="stack">
+        <div class="form-actions">
+          <button type="submit" class="secondary start" name="action" value="stop">Stop session</button>
+          <button type="submit" name="action" value="next">I am lying on the mat: measure</button>
+        </div>
+      </form>
+    {{else if eq .State "occupied"}}
+      <h3>Step 2 of 2: one person on the mat</h3>
+      <p>Live frames collected with one person on the mat: <strong>{{.OccupiedFrames}}</strong> of {{.RequiredFrames}} needed over {{.RequiredSeconds}} seconds. {{if .OccupiedReady}}Ready to compute the limits.{{else}}Waiting for enough frames over enough time.{{end}}</p>
+      <form method="post" action="{{$.SleepCalibration.ActionPath}}" class="stack">
+        <div class="form-actions">
+          <button type="submit" class="secondary start" name="action" value="stop">Stop session</button>
+          <button type="submit" name="action" value="apply">Compute and queue limits</button>
+        </div>
+      </form>
+    {{else if eq .State "applying"}}
+      <h3>Waiting for the mat to confirm</h3>
+      <p>The limits are queued. They are sent on the mat's next secure check-in, and this page shows them as stored when the mat echoes them and saves them to flash.</p>
+      {{with .Limits}}<p class="help">Queued: entry {{.Entry}} (0.01 mmHg), presence score {{.Score}}, exit ticks {{.ExitTicks}}, partner limits off.</p>{{end}}
+      <form method="post" action="{{$.SleepCalibration.ActionPath}}" class="stack">
+        <div class="form-actions"><button type="submit" class="secondary">Stop session</button><input type="hidden" name="action" value="stop"></div>
+      </form>
+    {{else if eq .State "applied"}}
+      <h3>Limits confirmed</h3>
+      <p>The mat echoed the limits and saved them to flash.</p>
+      {{with .Limits}}<p class="help">Entry {{.Entry}} (0.01 mmHg), presence score {{.Score}}, exit ticks {{.ExitTicks}}, partner limits off.</p>{{end}}
+    {{else if eq .State "failed"}}
+      <h3>Session failed</h3>
+      <p class="notice error" role="alert">{{.Error}}</p>
+    {{else if eq .State "stopped"}}
+      <h3>Session stopped</h3>
+      <p>The session was stopped. Stored limits were not changed.</p>
+    {{end}}
+  {{else}}
+    <p class="help">No calibration session is running.</p>
+  {{end}}
+  {{if not .Active}}
+  <div class="section">
+    <h3>Start a new session</h3>
+    <p class="help">Step 1 keeps the bed empty; step 2 has one person on the mat. The mat is asked for live data at its next secure check-in, which can take up to 30 minutes, and the stream is then held for up to 10 minutes.</p>
+    <form method="post" action="{{.ActionPath}}" class="stack">
+      <input type="hidden" name="action" value="start">
+      <div class="form-actions"><button type="submit">Start calibration session</button></div>
+    </form>
+  </div>
+  {{end}}
+</section>
+{{end}}
+{{end}}
+{{end}}

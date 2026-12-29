@@ -284,6 +284,7 @@ func TestCopyNamesTheTableThatFailed(t *testing.T) {
 		{"access_tokens", "access_tokens"}, {"app_settings", "app_settings"}, {"auth_providers", "auth_providers"},
 		{"audit_log", "audit_log"}, {"dexa_scans", "dexa_scans"}, {"scale_readings", "scale_readings"}, {"measurements", "measurements"},
 		{"body_user_state", "body_user_state"}, {"body_meta", "body_meta"},
+		{"sleep_hours", "sleep_hours"}, {"sleep_records", "sleep_records"}, {"sleep_clips", "sleep_clips"},
 	}
 	for _, tc := range tables {
 		t.Run("the source cannot read "+tc.table, func(t *testing.T) {
@@ -329,6 +330,7 @@ func TestCopyNamesTheTableThatFailed(t *testing.T) {
 		{"user_totp", "user_totp"}, {"user_recovery_codes", "user_recovery_codes"}, {"access_tokens", "access_tokens"},
 		{"auth_providers", "auth_providers"}, {"audit_log", "audit_log"}, {"dexa_scans", "dexa_scans"},
 		{"scale_readings", "scale_readings"}, {"measurements", "measurements"}, {"body_user_state", "body_user_state"}, {"body_meta", "body_meta"},
+		{"sleep_hours", "sleep_hours"}, {"sleep_records", "sleep_records"}, {"sleep_clips", "sleep_clips"},
 	} {
 		t.Run("the target refuses the rows of "+c.name, func(t *testing.T) {
 			src, _ := newFaultyStore(t, nil)

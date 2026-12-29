@@ -144,12 +144,12 @@ func (e Event) Snapshot() (json.RawMessage, bool) {
 	return out, out != nil
 }
 
-// Operation returns, for the events of firmware.install, the operation every signed-in panel
+// Operation returns, for the events of firmware.install and sleep.install, the operation every signed-in panel
 // follows (also one that did not start it), filtered.
 //
 // yow:mirror server/ts/bridge.ts#message
 func (e Event) Operation() (json.RawMessage, bool) {
-	if e.Name != CmdFirmwareInstall {
+	if e.Name != CmdFirmwareInstall && e.Name != CmdSleepInstall {
 		return nil, false
 	}
 	var raw json.RawMessage

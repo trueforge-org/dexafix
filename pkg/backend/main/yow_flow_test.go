@@ -25,6 +25,7 @@ import (
 	scaleapi "github.com/trueforge-org/dexafix/pkg/withings/api"
 	scalegateway "github.com/trueforge-org/dexafix/pkg/withings/gateway"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
+	matstore "github.com/trueforge-org/dexafix/pkg/withings/wsm02/store"
 )
 
 const (
@@ -51,13 +52,14 @@ type yowRig struct {
 func newYowRig(t *testing.T, model scalesim.Model, opts ...Option) *yowRig {
 	t.Helper()
 	ctx := context.Background()
-	st, err := sqlstore.Open(ctx, sqlstore.DriverSQLite, "file:"+t.Name()+"?mode=memory&cache=shared&_pragma=foreign_keys(1)", yowstore.Options()...)
+	st, err := sqlstore.Open(ctx, sqlstore.DriverSQLite, "file:"+t.Name()+"?mode=memory&cache=shared&_pragma=foreign_keys(1)", append(yowstore.Options(), matstore.Options()...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
 	reg := yowstore.NewSQL(st.DB(), st.Sealer())
-	b, err := NewBackend(st, append([]Option{testBody(st), WithYOW(reg, reg)}, opts...)...)
+	mats := matstore.NewSQL(st.DB(), st.Sealer())
+	b, err := NewBackend(st, append([]Option{testBody(st), WithYOW(reg, reg), WithWSM02(mats, mats)}, opts...)...)
 	if err != nil {
 		t.Fatal(err)
 	}

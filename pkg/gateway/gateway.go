@@ -9,12 +9,19 @@
 //
 // What the gateway keeps, whatever the handler does: HTTP/1.1 only, TLS 1.2 with a small fixed set of
 // suites and P-256 (the firmware's TLS stack is small), no session tickets, a header timeout of 10 s
-// and 60 s for a whole request, a body cap of 128 KiB (413), at most 256 connections and 8 per
-// address (a trusted proxy is not held to the per-address counts: it carries every device), a
+// and 60 s for a whole request, a body cap (128 KiB by default, 413), at most 256 connections and 8
+// per address (a trusted proxy is not held to the per-address counts: it carries every device), a
 // request rate per address (429), the Host check (403) and 404 for what is not a route.
 // A head (request line and headers, with the trailers) is at most 32 KiB and 100 fields (400), and a
 // reply sent without reading the request's body closes the connection.
 // Its settings (the Host, the certificate, the trusted proxies) are swapped at run time with Apply.
+//
+// A gateway can hold several sites: the default site, configured by the Options fields, and
+// additional sites in Options.Sites. Each additional site has its own Host and enabled switch in the
+// run-time Settings, and is selected by the Host header before the default site's Host rule applies.
+// A named site has its own routes, handler, error framing, body cap, request rate and observation
+// hooks. Bodies over MaxBody share a fixed number of slots, so a few large uploads cannot multiply
+// without bound.
 package gateway
 
 import (
@@ -51,19 +58,61 @@ const (
 	budgetSlack    = 32 * 1024 // chunk framing and trailers
 	MaxConnections = 256
 	MaxPerAddress  = 8
+	// MaxLargeBodies is the default number of requests with a body over MaxBody that may be in
+	// flight at once. More of them get 503 until one finishes.
+	MaxLargeBodies = 16
 )
 
 // Settings are what the gateway applies at run time.
 type Settings struct {
-	// Enabled off makes every request a 404.
+	// Enabled off makes every request to the default site a 404.
 	Enabled bool
-	// Host, when set, is the only Host header (a port is ignored) that is answered; others get 403.
+	// Host, when set, is the only Host header (a port is ignored) that the default site answers;
+	// others get 403. Named sites are matched by Host before this rule applies.
 	Host string
 	// Cert is the certificate of the TLS listener. Without one a handshake fails.
 	Cert *tls.Certificate
 	// TrustedProxies and ProxyProtocol are as on the main listeners (package edge).
 	TrustedProxies []netip.Prefix
 	ProxyProtocol  bool
+	// Sites holds the run-time settings of Options.Sites, by the same index: a missing entry is a
+	// named site with no Host (so it is never selected) and off. Named hosts are matched before
+	// Host above; when sites claim the same host (port and case ignored), the default site keeps
+	// the one in Host, and otherwise the first named site in Options.Sites wins.
+	Sites []SiteSettings
+}
+
+// SiteSettings are the run-time settings of one named site: its Host and whether it is enabled.
+type SiteSettings struct {
+	Enabled bool
+	Host    string
+}
+
+// Site configures an additional kind of device served on the same gateway ("a named site"). It is
+// selected by its Host in Settings.Sites and never falls through to the default site.
+type Site struct {
+	// Match says whether a method and path is a route of this site; everything else gets a 404
+	// before its body is read.
+	Match func(method, path string) bool
+	// Handle answers a matched request.
+	Handle func(*Request) Reply
+	// PlainFrame builds the bytes of a reply this site's gateway makes itself (400, 403, 404, 413,
+	// 429, 503). When nil, the default site's PlainFrame is used.
+	PlainFrame func(now time.Time, status int, closeConn bool) []byte
+	// BodyCap returns the largest body in bytes accepted for a request of this site; nil means
+	// MaxBody. It may depend on the method and path.
+	BodyCap func(method, path string) int
+	// Rate and Burst are this site's own request rate per address (30 per second, burst 60 by
+	// default), separate from the default site's and the other sites'.
+	Rate  float64
+	Burst int
+	// SkipRate, when set, exempts the matched requests for which it returns true from the site's
+	// request rate (for example bulk image range downloads).
+	SkipRate func(method, path string) bool
+	// UnmatchedWanted and ObserveUnmatched are this site's unmatched-route observation hooks, as
+	// on Options.
+	UnmatchedWanted  func(*http.Request) bool
+	ObserveUnmatched func(*Request, int)
 }
 
 // Request is an accepted request: the parsed head, the whole body, and who sent it.
@@ -95,6 +144,13 @@ type Options struct {
 	ObserveUnmatched func(*Request, int)
 	// PlainFrame builds the bytes of a reply the gateway answers itself (403, 404, 413, 429, 503, 400).
 	PlainFrame func(now time.Time, status int, closeConn bool) []byte
+	// BodyCap returns the largest body in bytes accepted for a default-site request; nil means
+	// MaxBody. It may depend on the method and path.
+	BodyCap func(method, path string) int
+	// Sites are the additional named sites, selected by Host before the default site's Host rule.
+	// The default site is configured by the fields above and answers every Host no named site
+	// claims; a named site's Host must be in Settings.Sites to be selected.
+	Sites []Site
 
 	// Limits; the zero value of each is the default.
 	HeaderTimeout  time.Duration // 10 s
@@ -104,8 +160,15 @@ type Options struct {
 	Burst          int           // 60
 	MaxConns       int           // MaxConnections
 	MaxPerAddr     int           // MaxPerAddress
+	MaxLargeBodies int           // MaxLargeBodies
 	// ReadyAge is how old the last Apply may be for Ready (2 minutes).
 	ReadyAge time.Duration
+}
+
+// site is a Site with its own limiter.
+type site struct {
+	cfg     Site
+	limiter *edge.Limiter
 }
 
 // Gateway serves requests on the listeners given to Serve.
@@ -114,7 +177,8 @@ type Gateway struct {
 	settings atomic.Pointer[Settings]
 	applied  atomic.Int64 // unix nanoseconds of the last Apply
 	proxy    edge.Proxy
-	limiter  *edge.Limiter
+	sites    []site // the default site first, then Options.Sites
+	large    chan struct{}
 	tlsCfg   *tls.Config
 
 	mu        sync.Mutex
@@ -148,10 +212,31 @@ func New(o Options) *Gateway {
 	if o.MaxPerAddr <= 0 {
 		o.MaxPerAddr = MaxPerAddress
 	}
+	if o.MaxLargeBodies <= 0 {
+		o.MaxLargeBodies = MaxLargeBodies
+	}
 	if o.ReadyAge <= 0 {
 		o.ReadyAge = 2 * time.Minute
 	}
-	g := &Gateway{o: o, limiter: &edge.Limiter{Rate: o.Rate, Burst: o.Burst},
+	sites := make([]site, 0, 1+len(o.Sites))
+	sites = append(sites, site{
+		cfg: Site{Match: o.Match, Handle: o.Handle, PlainFrame: o.PlainFrame, BodyCap: o.BodyCap,
+			UnmatchedWanted: o.UnmatchedWanted, ObserveUnmatched: o.ObserveUnmatched},
+		limiter: &edge.Limiter{Rate: o.Rate, Burst: o.Burst},
+	})
+	for _, s := range o.Sites {
+		if s.Rate <= 0 {
+			s.Rate = 30
+		}
+		if s.Burst <= 0 {
+			s.Burst = 60
+		}
+		if s.PlainFrame == nil {
+			s.PlainFrame = o.PlainFrame
+		}
+		sites = append(sites, site{cfg: s, limiter: &edge.Limiter{Rate: s.Rate, Burst: s.Burst}})
+	}
+	g := &Gateway{o: o, sites: sites, large: make(chan struct{}, o.MaxLargeBodies),
 		perAddr: map[string]int{}, listeners: map[net.Listener]bool{}, conns: map[net.Conn]bool{}}
 	g.tlsCfg = TLSConfig(func() *tls.Certificate {
 		if s := g.settings.Load(); s != nil {
@@ -331,8 +416,15 @@ func (b *budgetConn) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func (g *Gateway) plain(status int, closeConn bool) []byte {
-	return g.o.PlainFrame(time.Now(), status, closeConn)
+func (s *site) plain(status int, closeConn bool) []byte {
+	return s.cfg.PlainFrame(time.Now(), status, closeConn)
+}
+
+func (s *site) bodyCap(method, path string) int {
+	if s.cfg.BodyCap == nil {
+		return MaxBody
+	}
+	return s.cfg.BodyCap(method, path)
 }
 
 func (g *Gateway) serveConn(raw net.Conn, tlsOn bool) {
@@ -371,15 +463,19 @@ func (g *Gateway) serveConn(raw net.Conn, tlsOn bool) {
 		start := time.Now()
 		_ = conn.SetReadDeadline(start.Add(g.o.HeaderTimeout))
 		req, err := http.ReadRequest(br)
-		if err != nil || fields(req.Header) > maxHeaders {
-			_, _ = conn.Write(g.plain(http.StatusBadRequest, true))
+		if err != nil {
+			_, _ = conn.Write(g.sites[0].plain(http.StatusBadRequest, true))
+			return
+		}
+		if fields(req.Header) > maxHeaders {
+			idx := g.selectSite(g.settings.Load(), req.Host)
+			_, _ = conn.Write(g.sites[idx].plain(http.StatusBadRequest, true))
 			return
 		}
 		_ = conn.SetDeadline(start.Add(g.o.RequestTimeout))
 		req.TLS = state
 		head := head{size: maxHeader - bc.left - br.Buffered(), fields: fields(req.Header)}
-		bc.left = MaxBody + 1 + budgetSlack
-		rep := g.answer(req, raw, head)
+		rep := g.answer(req, bc, head)
 		if _, err := conn.Write(rep.Raw); err != nil || rep.Close || req.Close {
 			return
 		}
@@ -407,75 +503,138 @@ func size(h http.Header) (n int) {
 	return n
 }
 
+// selectSite returns the index in g.sites of the site a request's Host belongs to. Named sites are
+// matched by their Host (port and case ignored) before the default site, so a named host never falls
+// through to it. A named site that claims the default site's configured Host is not selected: the
+// default site keeps its Host rule and cannot be hijacked. When two named sites claim the same Host,
+// the first in Options.Sites wins.
+func (g *Gateway) selectSite(s *Settings, host string) int {
+	if s == nil || len(g.sites) == 1 {
+		return 0
+	}
+	key := hostKey(host)
+	if key == "" {
+		return 0
+	}
+	for i := 1; i < len(g.sites) && i-1 < len(s.Sites); i++ {
+		sh := s.Sites[i-1]
+		if sh.Host == "" || (s.Host != "" && sameHost(s.Host, sh.Host)) {
+			continue
+		}
+		if hostKey(sh.Host) == key {
+			return i
+		}
+	}
+	return 0
+}
+
+// enabled says whether the site at idx is switched on in s.
+func siteEnabled(s *Settings, idx int) bool {
+	if idx == 0 {
+		return s.Enabled
+	}
+	return s.Sites[idx-1].Enabled
+}
+
+// reserveLarge takes one of the gateway's shared slots when req may hold a body over MaxBody. It
+// returns nil when no slot was needed, and false when every slot is busy.
+func (g *Gateway) reserveLarge(req *http.Request, cap int) (func(), bool) {
+	if cap <= MaxBody || (req.ContentLength >= 0 && req.ContentLength <= MaxBody) {
+		return nil, true
+	}
+	select {
+	case g.large <- struct{}{}:
+		return func() { <-g.large }, true
+	default:
+		return nil, false
+	}
+}
+
 // answer runs one request through the checks and the handler.
-func (g *Gateway) answer(req *http.Request, raw net.Conn, h head) Reply {
+func (g *Gateway) answer(req *http.Request, bc *budgetConn, h head) Reply {
 	// An early reply leaves a body unread (a length of -1 is a chunked one), which must not be read
 	// as the next request.
 	closeConn := req.Close || req.ContentLength != 0
 	s := g.settings.Load()
-	switch {
-	case s == nil:
-		return Reply{g.plain(http.StatusServiceUnavailable, true), true}
-	case !s.Enabled:
-		return Reply{g.plain(http.StatusNotFound, true), true}
+	if s == nil {
+		return Reply{g.sites[0].plain(http.StatusServiceUnavailable, true), true}
 	}
-	addr, secure, refused := g.check(s, req, raw, closeConn)
-	if refused != nil {
-		return *refused
+	// Who is asking, behind the trusted proxies; the connection's own address is the proxy's.
+	req.RemoteAddr = bc.RemoteAddr().String()
+	var addr string
+	var secure bool
+	g.proxy.Headers(func() (*url.URL, []netip.Prefix) { return nil, s.TrustedProxies }, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		addr, secure, req.Host = edge.ClientIP(r), edge.IsSecure(r), r.Host
+	})).ServeHTTP(nil, req)
+	idx := g.selectSite(s, req.Host)
+	st := &g.sites[idx]
+	if !siteEnabled(s, idx) {
+		return Reply{st.plain(http.StatusNotFound, true), true}
 	}
-	if !g.o.Match(req.Method, req.URL.Path) {
-		return g.unmatched(req, addr, secure, closeConn)
+	if (st.cfg.SkipRate == nil || !st.cfg.SkipRate(req.Method, req.URL.Path)) &&
+		!st.limiter.Allow(edge.IPKey(&http.Request{RemoteAddr: net.JoinHostPort(addr, "0")})) {
+		return Reply{st.plain(http.StatusTooManyRequests, true), true}
+	}
+	if idx == 0 && s.Host != "" && !sameHost(s.Host, req.Host) {
+		return Reply{st.plain(http.StatusForbidden, closeConn), closeConn}
+	}
+	cap := st.bodyCap(req.Method, req.URL.Path)
+	bc.left = cap + 1 + budgetSlack
+	if !st.cfg.Match(req.Method, req.URL.Path) {
+		return g.unmatched(req, st, addr, secure, closeConn, cap)
 	}
 	// A request with both Transfer-Encoding: chunked and Content-Length is read as chunked: net/http
 	// drops the length (RFC 9112 6.3). No proxy follows the gateway, so there is nothing to smuggle.
-	if req.ContentLength > MaxBody {
-		return Reply{g.plain(http.StatusRequestEntityTooLarge, true), true}
+	if req.ContentLength > int64(cap) {
+		return Reply{st.plain(http.StatusRequestEntityTooLarge, true), true}
 	}
-	body, err := io.ReadAll(io.LimitReader(req.Body, MaxBody+1))
+	release, ok := g.reserveLarge(req, cap)
+	if !ok {
+		return Reply{st.plain(http.StatusServiceUnavailable, true), true}
+	}
+	if release != nil {
+		defer release()
+	}
+	body, err := io.ReadAll(io.LimitReader(req.Body, int64(cap)+1))
 	switch {
 	case err != nil:
-		return Reply{g.plain(http.StatusBadRequest, true), true}
+		return Reply{st.plain(http.StatusBadRequest, true), true}
 	case h.fields+fields(req.Trailer) > maxHeaders, h.size+size(req.Trailer) > maxHeader:
-		return Reply{g.plain(http.StatusBadRequest, true), true}
-	case len(body) > MaxBody:
-		return Reply{g.plain(http.StatusRequestEntityTooLarge, true), true}
+		return Reply{st.plain(http.StatusBadRequest, true), true}
+	case len(body) > cap:
+		return Reply{st.plain(http.StatusRequestEntityTooLarge, true), true}
 	}
 	id := newID()
 	req.Header.Set(HeaderRequestID, id)
-	rep := g.o.Handle(&Request{Request: req, Body: body, ClientAddr: addr, Secure: secure, ID: id})
+	rep := st.cfg.Handle(&Request{Request: req, Body: body, ClientAddr: addr, Secure: secure, ID: id})
 	log.Debug().Str("id", id).Str("path", req.URL.Path).Str("client", addr).Bool("secure", secure).Msg("gateway request")
 	return rep
 }
 
-// check settles who is asking and applies the rate, the Host and the route check.
-func (g *Gateway) check(s *Settings, req *http.Request, raw net.Conn, closeConn bool) (addr string, secure bool, refused *Reply) {
-	// Who is asking, behind the trusted proxies; the connection's own address is the proxy's.
-	req.RemoteAddr = raw.RemoteAddr().String()
-	g.proxy.Headers(func() (*url.URL, []netip.Prefix) { return nil, s.TrustedProxies }, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		addr, secure, req.Host = edge.ClientIP(r), edge.IsSecure(r), r.Host
-	})).ServeHTTP(nil, req)
-	if !g.limiter.Allow(edge.IPKey(&http.Request{RemoteAddr: net.JoinHostPort(addr, "0")})) {
-		return "", false, &Reply{g.plain(http.StatusTooManyRequests, true), true}
-	}
-	if s.Host != "" && !sameHost(s.Host, req.Host) {
-		return "", false, &Reply{g.plain(http.StatusForbidden, closeConn), closeConn}
-	}
-	return addr, secure, nil
-}
-
 // unmatched answers a request no route matched. Observation is best effort: it gets a copy of the
 // request when the body could be read within the limit, and the 404 and close decision never change.
-func (g *Gateway) unmatched(req *http.Request, addr string, secure, closeConn bool) Reply {
-	rep := Reply{g.plain(http.StatusNotFound, closeConn), closeConn}
-	if g.o.ObserveUnmatched == nil || g.o.UnmatchedWanted == nil || !g.o.UnmatchedWanted(req) {
+func (g *Gateway) unmatched(req *http.Request, st *site, addr string, secure, closeConn bool, cap int) Reply {
+	rep := Reply{st.plain(http.StatusNotFound, closeConn), closeConn}
+	if st.cfg.ObserveUnmatched == nil || st.cfg.UnmatchedWanted == nil || !st.cfg.UnmatchedWanted(req) {
 		return rep
 	}
-	body, err := io.ReadAll(io.LimitReader(req.Body, MaxBody+1))
-	if err != nil || len(body) > MaxBody {
+	release, ok := g.reserveLarge(req, cap)
+	if !ok {
 		return rep
 	}
-	g.o.ObserveUnmatched(&Request{Request: req, Body: body, ClientAddr: addr, Secure: secure}, http.StatusNotFound)
+	if release != nil {
+		defer release()
+	}
+	body, err := io.ReadAll(io.LimitReader(req.Body, int64(cap)+1))
+	if err != nil || len(body) > cap {
+		return rep
+	}
+	st.cfg.ObserveUnmatched(&Request{Request: req, Body: body, ClientAddr: addr, Secure: secure}, http.StatusNotFound)
 	return rep
+}
+
+func hostKey(h string) string {
+	return strings.ToLower(stripPort(h))
 }
 
 // sameHost compares a Host header with the configured host, ignoring a port and the case.

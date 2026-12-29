@@ -30,6 +30,7 @@ For the person who installs, configures and runs DexaFix.
 10. [The encryption key](admin/10-encryption-key.md): where the key comes from, backups and rotation.
 11. [Limitations and security](admin/11-limitations-and-security.md): read before you expose the app.
 12. [Scales that run YOW firmware](admin/12-yow-scales.md): the scale listeners, the certificate, setting up and enrolling scales, households, bridges and the firmware store.
+13. [Withings Sleep mats (WSM02)](admin/13-wsm02-sleep-mats.md): the host name and certificate, the TLS 1.3 proxy entry, the UDP live port, limits, encryption and privacy, and what is still being built (not tested on a real mat).
 
 ## Developing DexaFix (`developer/`)
 
@@ -71,6 +72,10 @@ For people who change the code or write scripts against the API.
 34. [iPhone app plan](developer/34-ios-app-plan.md): a native app in `ios/` with Apple Health sync, the user's data and Bluetooth scale setup, how it signs in and which public API routes it needs (being built).
 35. [Plan: Bluetooth diagnostics for scales](developer/35-scale-bluetooth-diagnostics-plan.md): a standalone Go CLI for read-only scale diagnostics and public certificate export where supported.
 36. [Capturing a WBS13 firmware URL](developer/36-capturing-wbs13-firmware-url.md): what the stock updater does with the offered URL, when rerouting the download host reveals it, and why HTTPS and self-signed certificates change the answer.
+37. [Plan: Withings Sleep mats (WSM02)](developer/37-wsm02-sleep-plan.md): taking the nights of a Sleep mat straight from the mat: patched firmware, set-up with our bridge, the server's protocol and storage, the pages, and the progress of each step (being built).
+38. [WSM02 extras: live stream and command channel](developer/38-wsm02-extras-protocol.md): the wire contract of what a patched Sleep mat adds to its sync, from OpenThings and not verified on hardware by us (reference; the live frame decoder, header builders and HTTP firmware update delivery are written).
+39. [WSM02 sleep analysis](developer/39-wsm02-sleep-analysis.md): how the minutes of a Sleep mat become nights, naps, two scores and a bed state, and which of the assumptions behind it are not verified on a mat (written, not used yet).
+40. [Withings Sleep mats (WSM02): what is left after PR #124 merges](developer/40-wsm02-post-merge-guide.md): the phases still open (dashboard, live stream, clips, calibration, firmware updates), the full test commands including split mode, coverage, Postgres/Valkey, Compose and `tools/yowcheck`, and a manual hardware/acceptance plan for a retail WSM02 6201/BL6 mat (nothing tried on hardware).
 
 ## Withings protocol research (`research/`)
 

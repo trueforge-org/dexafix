@@ -19,6 +19,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/store/sqlstore"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
+	matstore "github.com/trueforge-org/dexafix/pkg/withings/wsm02/store"
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
 )
 
@@ -188,7 +189,7 @@ var admin = Actor{UserID: 7, IP: "203.0.113.1"}
 func newRig(t *testing.T, tm Timings) *rig {
 	t.Helper()
 	ctx := context.Background()
-	st, err := sqlstore.Open(ctx, sqlstore.DriverSQLite, "file:"+strings.ReplaceAll(t.Name(), "/", "_")+strconv.Itoa(int(databases.Add(1)))+"?mode=memory&cache=shared", yowstore.Options()...)
+	st, err := sqlstore.Open(ctx, sqlstore.DriverSQLite, "file:"+strings.ReplaceAll(t.Name(), "/", "_")+strconv.Itoa(int(databases.Add(1)))+"?mode=memory&cache=shared", append(yowstore.Options(), matstore.Options()...)...)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,6 +2,8 @@ package frontend
 
 import (
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
@@ -16,6 +18,28 @@ func (s *Frontend) adminSettingRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/smtp", s.admin(s.adminSaveSMTP))
 	mux.HandleFunc("POST /admin/smtp/test", s.admin(s.adminTestSMTP))
 	mux.HandleFunc("POST /admin/yow", s.admin(s.adminSaveYOW))
+	mux.HandleFunc("POST /admin/wsm02", s.admin(s.adminSaveWSM02))
+}
+
+func (s *Frontend) adminSaveWSM02(w http.ResponseWriter, r *http.Request, _ models.User) {
+	enabled := r.PostFormValue("wsm02_enabled") != ""
+	host := r.PostFormValue("wsm02_host")
+	liveTarget := r.PostFormValue("wsm02_live_target")
+	offer := r.PostFormValue("wsm02_offer_updates") != ""
+	origin := r.PostFormValue("wsm02_public_origin")
+	var versions []apiclient.WSM02UpdateVersion
+	for key := range r.PostForm {
+		if rest, ok := strings.CutPrefix(key, "wsm02_update_"); ok {
+			if n, err := strconv.Atoi(rest); err == nil {
+				versions = append(versions, apiclient.WSM02UpdateVersion{Version: n, Enabled: true})
+			}
+		}
+	}
+	res, err := s.api.AdminSaveWSM02(r.Context(), apiclient.WSM02Settings{
+		Enabled: enabled, Host: host, LiveTarget: liveTarget,
+		OfferUpdates: offer, PublicOrigin: origin, Versions: versions,
+	})
+	s.adminDone(w, r, adminIntegrationsPath, res, err)
 }
 
 func (s *Frontend) adminSaveYOW(w http.ResponseWriter, r *http.Request, _ models.User) {

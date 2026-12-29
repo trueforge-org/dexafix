@@ -184,10 +184,15 @@ func (s *BodyStore) BodyVersion(ctx context.Context, userID int64) (int64, error
 	return row.DataVersion, err
 }
 
-// DeleteUserBodyData removes the user's scans, readings and counter.
+// DeleteUserBodyData removes the user's scans, readings and counter. Sleep data with user_id 0 is
+// nobody's yet (an unassigned night of a mat), so deleting user 0 leaves it alone.
 func (s *BodyStore) DeleteUserBodyData(ctx context.Context, userID int64) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		for _, m := range []any{(*dexaRow)(nil), (*scaleRow)(nil), (*measurementRow)(nil), (*deviceRow)(nil), (*seriesRow)(nil), (*bodyStateRow)(nil)} {
+		tables := []any{(*dexaRow)(nil), (*scaleRow)(nil), (*measurementRow)(nil), (*deviceRow)(nil), (*seriesRow)(nil), (*bodyStateRow)(nil)}
+		if userID > 0 {
+			tables = append(tables, (*sleepHourRow)(nil), (*sleepRecordRow)(nil), (*sleepClipRow)(nil))
+		}
+		for _, m := range tables {
 			if _, err := tx.NewDelete().Model(m).Where("user_id = ?", userID).Exec(ctx); err != nil {
 				return err
 			}
@@ -196,11 +201,15 @@ func (s *BodyStore) DeleteUserBodyData(ctx context.Context, userID int64) error 
 	})
 }
 
-// BodyUserIDs lists the users that have a scan, a reading or a counter.
+// BodyUserIDs lists the users that have a scan, a reading, sleep data or a counter. Sleep rows with
+// user_id 0 belong to nobody yet and are not a user.
 func (s *BodyStore) BodyUserIDs(ctx context.Context) ([]int64, error) {
 	var ids []int64
 	err := s.db.NewRaw(`SELECT user_id FROM dexa_scans UNION SELECT user_id FROM scale_readings
-		UNION SELECT user_id FROM measurements UNION SELECT user_id FROM devices UNION SELECT user_id FROM series UNION SELECT user_id FROM body_user_state ORDER BY user_id`).Scan(ctx, &ids)
+		UNION SELECT user_id FROM measurements UNION SELECT user_id FROM devices UNION SELECT user_id FROM series
+		UNION SELECT user_id FROM sleep_hours WHERE user_id > 0 UNION SELECT user_id FROM sleep_records WHERE user_id > 0
+		UNION SELECT user_id FROM sleep_clips WHERE user_id > 0
+		UNION SELECT user_id FROM body_user_state ORDER BY user_id`).Scan(ctx, &ids)
 	return ids, err
 }
 

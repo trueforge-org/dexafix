@@ -24,8 +24,10 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/bridgeapi"
 	bridgeagent "github.com/trueforge-org/dexafix/pkg/yow/bridge/agent"
 	bridgeclient "github.com/trueforge-org/dexafix/pkg/yow/bridge/client"
+	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
 	"github.com/trueforge-org/dexafix/pkg/yow/bridge/scale"
 	"github.com/trueforge-org/dexafix/pkg/yow/bridge/scale/tcpscale"
+	"github.com/trueforge-org/dexafix/pkg/yow/bridge/sleep"
 	"github.com/trueforge-org/dexafix/pkg/yow/patch"
 	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/wppsim"
 )
@@ -300,6 +302,14 @@ func TestTheLogIsBoundedAndClean(t *testing.T) {
 	}
 }
 
+func TestEverySleepCommandHasAName(t *testing.T) {
+	for _, name := range bridgeproto.SleepCommands() {
+		if _, ok := operations[name]; !ok && name != bridgeproto.CmdSleepScanStop {
+			t.Errorf("%s has no name", name)
+		}
+	}
+}
+
 func TestWhatTheScaleAndTheOperationAreCalled(t *testing.T) {
 	two := []scale.Candidate{{}, {}}
 	for want, s := range map[string]bridgeagent.Snapshot{
@@ -308,6 +318,7 @@ func TestWhatTheScaleAndTheOperationAreCalled(t *testing.T) {
 		"No scale connected (2 found)":                                     {Candidates: two},
 		"Scale connected, not identified yet":                              {State: "connected"},
 		"Connected: Body+ (WBS05), firmware 1234, secret 0123456789abcdef": {State: "connected", Device: &scale.Identity{Name: "Body+", Model: "WBS05", FirmwareVersion: 1234, Secret: "0123456789abcdef"}},
+		"Connected: Sleep mat (WSM02), firmware 129":                       {State: "connected", Mat: &sleep.Identity{FirmwareVersion: 129}},
 	} {
 		if got := scaleText(s); got != want {
 			t.Errorf("got %q, want %q", got, want)

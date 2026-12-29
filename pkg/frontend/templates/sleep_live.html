@@ -1,0 +1,28 @@
+{{define "content"}}
+<div class="page-head"><h1>Sleep mat live view <small>experimental</small></h1></div>
+<p><a href="/u/{{.User.ID}}/sleep">&larr; Sleep</a></p>
+{{with .SleepLive}}
+{{if not .Available}}
+<section class="card"><div class="empty"><p>This server was started without support for Withings Sleep mats.</p></div></section>
+{{else if not .Enabled}}
+<section class="card"><div class="empty"><p>Sleep mat traffic is turned off. An administrator can turn it on on the Admin page.</p></div></section>
+{{else if not .Configured}}
+<section class="card"><div class="empty"><p>The live stream is not configured. An administrator can set the live target on the Admin page.</p></div></section>
+{{else if not .Mats}}
+<section class="card"><div class="empty"><p>No Sleep mat is mapped to you. A household owner can map the mat to you.</p></div></section>
+{{else}}
+<p class="help">Live heart rate and breathing from your Sleep mat, as the frames arrive over the mat's live stream. This is experimental device data, not a medical diagnosis. Nothing here is stored; the view closes when you leave the page. The mat sends frames after its next secure check-in, for at most 15 minutes at a time.</p>
+<section class="card" id="sleep-live" data-socket="{{.SocketPath}}">
+  <div class="card-head"><h2>Live</h2><span class="status" id="sleep-live-state">Connecting</span></div>
+  <div class="tiles" aria-live="polite">
+    <div class="tile"><div class="tile-label">Sleeper state</div><div class="tile-value" id="sleep-live-presence">–</div></div>
+    <div class="tile"><div class="tile-label">Heart rate (hr2, as sent)</div><div class="tile-value" id="sleep-live-hr">–</div></div>
+    <div class="tile"><div class="tile-label">Breathing signal (dp_norm, as sent)</div><div class="tile-value" id="sleep-live-breathing">–</div></div>
+  </div>
+  <p class="help" id="sleep-live-status" role="status">Connecting to the live view…</p>
+  <p class="help">Mat: <span id="sleep-live-label">–</span> · Last frame: <span id="sleep-live-at">–</span></p>
+</section>
+<script src="{{asset "sleep-live.js"}}" defer></script>
+{{end}}
+{{end}}
+{{end}}

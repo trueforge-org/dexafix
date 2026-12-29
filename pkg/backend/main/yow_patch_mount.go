@@ -388,6 +388,9 @@ func (s *Backend) patchAllImages(w http.ResponseWriter, r *http.Request, u model
 			continue
 		}
 		anyStock = true
+		if _, sleep := sleepPin(e.Model); sleep && !e.Default { // a mat's other builds are made on request
+			continue
+		}
 		if !stored[e.SHA256] {
 			jobs = append(jobs, patchJob{Mode: bridgeapi.PatchBuild, Model: e.Model, Recipe: jobRef(e), By: u.ID})
 		}
@@ -436,12 +439,12 @@ func (s *Backend) yowFirmwareVerify(w http.ResponseWriter, r *http.Request, u mo
 		internalError(w, yowNotFound(yowstore.ErrNotFound))
 		return
 	}
-	p, ok := yowprofile.Lookup(all[i].Model)
-	if !ok || len(yowRecipes().List(all[i].Model)) == 0 {
+	recipes := yowRecipes().List(all[i].Model)
+	if len(recipes) == 0 {
 		internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, "There is no check for this model.")
 		return
 	}
-	queued, created, err := s.queuePatch(r, patchJob{Mode: bridgeapi.PatchInspect, Model: p.Name, SHA256: all[i].SHA256, By: u.ID}, auditYowFirmwareVerify, firmwareAsked)
+	queued, created, err := s.queuePatch(r, patchJob{Mode: bridgeapi.PatchInspect, Model: recipes[0].Model, SHA256: all[i].SHA256, By: u.ID}, auditYowFirmwareVerify, firmwareAsked)
 	if err != nil {
 		patchQueueFailed(w, err)
 		return
@@ -497,6 +500,8 @@ func allRecipes(set recipe.Set, stored map[string]bool) []apiclient.YOWFirmwareR
 		}
 		label := e.Model
 		if p, ok := yowprofile.Lookup(e.Model); ok {
+			label = p.Label
+		} else if p, ok := yowprofile.SleepLookup(e.Model); ok {
 			label = p.Label
 		}
 		out = append(out, apiclient.YOWFirmwareRecipe{Model: e.Model, ModelLabel: label, Reference: e.Ref, Label: e.Label,

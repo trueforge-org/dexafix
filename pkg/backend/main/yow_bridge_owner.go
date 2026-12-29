@@ -176,6 +176,28 @@ func yowOwnerRefusal(c bridgeproto.Command, origin string) string {
 	return ""
 }
 
+// A Sleep mat always belongs to an owned household, even for an administrator.
+func (s *Backend) yowSleepOwner(ctx context.Context, userID, householdID int64) bool {
+	if householdID <= 0 || !s.cfg().yow.enabled || s.yowSleepHost(ctx) == "" {
+		return false
+	}
+	m, err := s.activeMembership(ctx, householdID, userID)
+	return err == nil && m.Owner
+}
+
+// Read the destination again at dispatch, never falling back to the scale origin.
+func (s *Backend) yowSleepHost(ctx context.Context) string {
+	enabled, err := s.settingValue(ctx, "wsm02_enabled")
+	if err != nil || enabled != valueEnabled {
+		return ""
+	}
+	host, err := s.settingValue(ctx, "wsm02_host")
+	if err != nil {
+		return ""
+	}
+	return host
+}
+
 func (s *Backend) yowOwnerCommand(w http.ResponseWriter, r *http.Request, u models.User, household int64) {
 	if s.yowOff(w) {
 		return
@@ -344,6 +366,8 @@ func (s *Backend) yowTellOfCommand(r *http.Request, u models.User, household int
 	what := map[string]string{
 		bridgeproto.CmdFirmwareInstall: "to install firmware on",
 		bridgeproto.CmdSetServer:       "to change the server of",
+		bridgeproto.CmdSleepInstall:    "to install firmware on",
+		bridgeproto.CmdSleepSetServer:  "to change the server of",
 	}[c.Name]
 	if what == "" {
 		return
@@ -357,8 +381,12 @@ func (s *Backend) yowTellOfCommand(r *http.Request, u models.User, household int
 	if err == nil && !first {
 		return
 	}
+	device := "a scale"
+	if bridgeproto.IsSleepCommand(c.Name) {
+		device = "a Sleep mat"
+	}
 	s.yowTellCoOwners(ctx, household, u.ID, auditYowCommand, func(who, household string) string {
-		return who + " asked their setup bridge " + what + " a scale of " + household + "."
+		return who + " asked their setup bridge " + what + " " + device + " of " + household + "."
 	})
 }
 

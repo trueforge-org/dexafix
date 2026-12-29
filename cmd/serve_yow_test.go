@@ -66,6 +66,27 @@ func TestServeYowNeedsAListenerABackendAndASecret(t *testing.T) {
 	}
 }
 
+func TestServeYowLiveListenerFlagIsValidatedAndAloneServes(t *testing.T) {
+	flags := serveYowCmd.Flags()
+	for _, name := range []string{"yow-listen", "yow-tls-listen", "yow-live-listen", "pprof", "health-listen", "backend-url", "yow-secret-file"} {
+		f := flags.Lookup(name)
+		old := f.Value.String()
+		t.Cleanup(func() { _ = flags.Set(name, old) })
+	}
+	for name, value := range map[string]string{"pprof": "false", "yow-listen": "", "yow-tls-listen": "", "yow-live-listen": "", "health-listen": "", "backend-url": "", "yow-secret-file": ""} {
+		_ = flags.Set(name, value)
+	}
+	p := writeSecretFile(t, strings.Repeat("y", 40)+"\n")
+	err := runServe(t, "yow", "--yow-live-listen", ":0")
+	if err == nil || !strings.Contains(err.Error(), "--backend-url") {
+		t.Errorf("the live listener alone is not a listener: %v", err)
+	}
+	err = runServe(t, "yow", "--yow-live-listen", "not an address", "--backend-url", "http://api:8081", "--yow-secret-file", p)
+	if err == nil {
+		t.Error("a live UDP address that does not parse")
+	}
+}
+
 func TestServeYowServesAndReportsReadyOnceItHasItsSettings(t *testing.T) {
 	logs := captureLog(t)
 	secret := strings.Repeat("y", 40)
@@ -73,7 +94,7 @@ func TestServeYowServesAndReportsReadyOnceItHasItsSettings(t *testing.T) {
 	t.Setenv("DEXAFIX_DSN_FILE", "/nowhere")
 	health, listen := freeAddr(t), freeAddr(t)
 	args := []string{"serve", "yow", "--backend-url", api.URL, "--yow-secret-file", writeSecretFile(t, secret+"\n"),
-		"--yow-listen", listen, "--health-listen", health}
+		"--yow-listen", listen, "--yow-live-listen", "127.0.0.1:0", "--health-listen", health}
 	stop, done := serveInBackground(t, "http://"+health+"/readyz", args...)
 	resp, err := http.Post("http://"+listen+"/once", "application/x-www-form-urlencoded", strings.NewReader("action=get"))
 	if err != nil {
@@ -130,7 +151,7 @@ func TestServeYowOverMutualTLSFilesIsBuiltLikeTheWebClient(t *testing.T) {
 
 func TestServeCombinedRunsTheYowGatewayInProcess(t *testing.T) {
 	addr, yow := freeAddr(t), freeAddr(t)
-	args := append([]string{"serve", "--listen", addr, "--yow-listen", yow}, sqliteArgs(t)...)
+	args := append([]string{"serve", "--listen", addr, "--yow-listen", yow, "--yow-live-listen", "127.0.0.1:0"}, sqliteArgs(t)...)
 	stop, done := serveInBackground(t, "http://"+addr+"/healthz", args...)
 	var status int
 	for i := 0; i < 200 && status == 0; i++ {

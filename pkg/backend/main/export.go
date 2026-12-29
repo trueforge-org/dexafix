@@ -106,6 +106,8 @@ type dataExport struct {
 	ScaleReadings []models.ScaleReading `json:"scale_readings"`
 	Measurements  []models.Measurement  `json:"measurements"`
 	Devices       []models.Device       `json:"devices"`
+	SleepMinutes  []models.SleepMinute  `json:"sleep_minutes"`
+	SleepRecords  []models.SleepRecord  `json:"sleep_records"`
 	// HouseholdMemberships are the user's places in households, which share devices, and DeviceMoves
 	// the readings that were moved between users, where this user lost one, got one or did the move.
 	HouseholdMemberships []models.HouseholdMember `json:"household_memberships"`
@@ -183,6 +185,7 @@ func (s *Backend) buildDataExport(ctx context.Context, u models.User) (dataExpor
 	}
 	e.DexaScans, e.ScaleReadings = orEmpty(body.DexaScans), orEmpty(body.ScaleReadings)
 	e.Measurements, e.Devices = orEmpty(body.Measurements), orEmpty(body.Devices)
+	e.SleepMinutes, e.SleepRecords = orEmpty(body.SleepMinutes), orEmpty(body.SleepRecords)
 	if e.HouseholdMemberships, err = s.store.ListUserHouseholdMemberships(ctx, u.ID); err != nil {
 		return e, err
 	}

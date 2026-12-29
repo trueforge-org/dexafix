@@ -79,6 +79,7 @@ func TestRecordsAreRefused(t *testing.T) {
 		{"not json", []byte("{"), "not valid JSON"},
 		{"no name", enc(t, without(sampleRecord(ble, 103), "name")), "Unsupported"},
 		{"unknown model", enc(t, with(sampleRecord(ble, 103), "model", "WBS99")), "Unsupported"},
+		{"sleep mat is not a scale", enc(t, with(sampleRecord(ble, 103), "model", "WSM02")), "Unsupported"},
 		{"wrong format", enc(t, with(sampleRecord(ble, 103), "format", "YOW-Classic-device-v1")), "Unsupported"},
 		{"wrong name", enc(t, with(sampleRecord(ble, 103), "name", "Body")), "Unsupported"},
 		{"bad mac", enc(t, with(sampleRecord(ble, 103), "mac", "xyz")), "Invalid MAC"},

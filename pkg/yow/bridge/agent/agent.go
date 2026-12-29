@@ -3,8 +3,9 @@
 // operation at a time, with its events, on top of pkg/yow/bridge/scale. It opens no socket; a client
 // gives it commands with Accept and takes its events with Next.
 //
-// It differs from YOW in one thing on purpose: it never builds firmware. The server does, and sends
-// the image with artifact.begin, artifact.chunk and artifact.finish.
+// It differs from YOW on purpose: it never builds firmware (the server does, and sends the image
+// with artifact.begin, artifact.chunk and artifact.finish), and it also sets up a Withings Sleep mat
+// with commands of its own (sleep.go), on top of pkg/yow/bridge/sleep.
 package bridgeagent
 
 import (
@@ -19,6 +20,7 @@ import (
 
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
 	"github.com/trueforge-org/dexafix/pkg/yow/bridge/scale"
+	"github.com/trueforge-org/dexafix/pkg/yow/bridge/sleep"
 	"github.com/trueforge-org/dexafix/pkg/yow/patch"
 )
 
@@ -48,6 +50,7 @@ type Config struct {
 	OS           string   // the os of the snapshot; "": this system, named as Python does
 	Backends     []string // nil: what YOW names for this system
 	ScaleTimings *scale.Timings
+	MatTimings   *sleep.Timings
 
 	Logf     func(format string, args ...any) // nil: silent; never given a secret
 	OnChange func()                           // called after events were added; may be nil
@@ -96,6 +99,9 @@ type Snapshot struct {
 	Candidates           []scale.Candidate `json:"candidates"`
 	ActiveOperation      *Operation        `json:"activeOperation"`
 	Artifacts            []Artifact        `json:"artifacts"`
+	// Sleep says that the bridge has the sleep commands; Mat is the probed Sleep mat.
+	Sleep bridgeproto.SleepCapability `json:"sleep"`
+	Mat   *sleep.Identity             `json:"mat"`
 }
 
 type task struct {
@@ -122,7 +128,9 @@ type Agent struct {
 	ready    chan struct{}
 
 	backend    scale.Backend
-	session    *scale.Session
+	session    *scale.Session // of a scale; nil with a mat
+	mat        *mat           // nil with a scale
+	sleepScan  bool           // the candidates are those of a sleep scan
 	deviceID   *string
 	generation int64
 	connected  bool
@@ -306,12 +314,18 @@ func (a *Agent) snapshot() Snapshot {
 		HelperVersion: a.cfg.Version, OS: a.cfg.OS, Models: scale.Models(), Backends: a.cfg.Backends,
 		DeviceID: a.deviceID, ConnectionGeneration: a.generation, State: "disconnected",
 		Candidates: append([]scale.Candidate{}, a.candidates...), ActiveOperation: a.active, Artifacts: []Artifact{},
+		Sleep: bridgeproto.SleepCapability{Version: bridgeproto.SleepVersion},
 	}
 	if a.connected {
 		s.State = "connected"
 		if a.session != nil {
 			if id, err := a.session.Identity(); err == nil {
 				s.Device = &id
+			}
+		}
+		if a.mat != nil {
+			if id, err := a.mat.Identity(); err == nil {
+				s.Mat = &id
 			}
 		}
 	}
@@ -327,7 +341,18 @@ func (a *Agent) emitSnapshot() {
 
 // flashing reports a firmware transfer whose START may have been sent. a.mu is held.
 func (a *Agent) flashing() bool {
-	return a.task != nil && a.active.Name == bridgeproto.CmdFirmwareInstall && a.session != nil && a.session.OTAStarted()
+	return a.task != nil && a.otaStarted(a.active.Name)
+}
+
+// otaStarted reports an install command whose START may have been sent. a.mu is held.
+func (a *Agent) otaStarted(name string) bool {
+	switch name {
+	case bridgeproto.CmdFirmwareInstall:
+		return a.session != nil && a.session.OTAStarted()
+	case bridgeproto.CmdSleepInstall:
+		return a.mat != nil && a.mat.OTAStarted()
+	}
+	return false
 }
 
 // Flashing reports a firmware transfer that must not be interrupted: the program may not stop.
@@ -362,9 +387,17 @@ func (a *Agent) Close() {
 		<-t.done
 	}
 	a.mu.Lock()
-	session := a.session
+	session, m := a.session, a.mat
 	a.mu.Unlock()
+	closeOld(session, m)
+}
+
+// closeOld closes the link of a session, whichever there is.
+func closeOld(session *scale.Session, m *mat) {
 	if session != nil {
 		_ = session.Close()
+	}
+	if m != nil {
+		_ = m.Close()
 	}
 }

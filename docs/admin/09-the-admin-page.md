@@ -12,10 +12,11 @@ A list beside every Admin page leads to the others. On a phone the list is above
 | Users | `/admin/users` | [Users](#admin-users), their permissions and reset links |
 | Sign-in | `/admin/sign-in` | [New accounts](#admin-signup), [two-step](#admin-two-step), [password sign-in](#admin-password-login) and [providers](#providers) |
 | Server | `/admin/server` | [Network and retention](#admin-network), [e-mail](#admin-email) and [HTTPS](#admin-tls) |
-| Integrations | `/admin/integrations` | [Withings application](#withings-app) and [YOW settings](#admin-yow) |
+| Integrations | `/admin/integrations` | [Withings application](#withings-app), [Withings Sleep mats settings](13-wsm02-sleep-mats.md#wsm02-hostname), [Sleep mat update settings](#admin-wsm02-updates) and [YOW settings](#admin-yow) |
 | Site | `/admin/site` | [Analytics and ads](#admin-analytics) |
 | Workers | `/admin/workers` | [Workers](#admin-workers) |
 | Scales | `/admin/scales` | [Scales that run YOW firmware](12-yow-scales.md), with **Households**, **Firmware**, **Setup wizard**, **Scale observations** and **Scale unsupported calls** below it |
+| Sleep devices | `/admin/sleep` | [Withings Sleep mats](#admin-sleep): label, time zone, sync, firmware, transport/secure, last check-in, update availability, sleep settings, diagnostics, sleeper mappings and unassigned nights |
 | Withings model | `/admin/withings-model` | [The Withings model](#withings-model-page) |
 | Audit log | `/admin/audit` | [Audit log](#audit-log) |
 | Status | `/admin/status` | The state of every part, with the workers |
@@ -260,6 +261,48 @@ Always on; there is no setting for it. The Kalman smoother that estimates the fa
 What to expect, from the [backtest](../developer/08-calibration-ideas.md#calibration-idea-forbes): the estimates change only while the weight changes steadily over weeks (a cut or a bulk), and there they were closer to the truth in simulated histories, by 0.1 to 0.2 points of body fat % on the days after the second scan, with honest uncertainty bands more often. With a steady weight nothing changes. It was not better in every simulated case (a typical cut with a scale whose error follows the lean mass was 0.05 points worse), and on the one real export it was a tie. It needs scans on both sides of a change of weight to learn the strength; without them the estimates lean on the starting 0.5. The strength found for a person is `smoother.forbes_strength` in [the JSON API](../developer/02-json-api.md#api-estimates-smoother).
 
 **Both together.** The two work on different things: the time-of-day correction changes the readings before the smoother, and Forbes' rule changes how the smoother predicts between days. In the backtest the gains mostly added up, and on the one real export both together were better than the plain smoother in all four error measures (a shift of the estimates equal to the sum of the two). Two things to know. When a person's water wanders a lot, the strength found for Forbes' rule falls and its gain shrinks. And in simulations where the hydration follows the lean mass closely, the time-of-day correction alone made the estimates a little worse while the lean mass rose and fell; with Forbes' rule on, most of that went away. Details and numbers: [the covariates and the Forbes prior together](../developer/11-kalman-smoother.md#kalman-additions-together).
+
+## Sleep devices {#admin-sleep}
+
+Administrators manage Withings Sleep mats (WSM02) on **Sleep devices** (`/admin/sleep`); the host
+name and traffic switch are on **Integrations**, described in [Withings Sleep mats](13-wsm02-sleep-mats.md).
+Each mat shows its label, household, firmware and bootloader, setup state, whether the last login was over
+TLS, the last check-in, update availability and its last upload. You can
+change its label, time zone and whether it may sync, edit the sleep settings
+sent in its next session reply (microphone, presence, apnea eligibility,
+high-frequency sync and locale), and remove it; uploaded nights stay with their
+owners. A diagnostics summary shows the same versions and connection facts
+without secrets. The setup wizard link is how Wi-Fi changes and Bluetooth
+re-flashing are reached; dedicated Sleep mat actions are still pending. No
+secret is shown.
+
+Under **Sleeper mapping**, a sleeper number of the mat is mapped to an active member of its
+household (an account or a guest/child profile) over a time range. That mapping is the sleep-specific
+consent for that sleeper and range: only an active member can be mapped, changing it closes the
+current mapping at the chosen time and starts the next sleeper number, and an older mapping is never
+rewritten. **Unassigned nights** are shown as metadata only (when and how many minutes, no health
+values). Assigning one needs the target to be an active member whose sleeper mapping covers that
+night; it never crosses another member's mapping. Deleting removes the unassigned minutes and their
+records. An administrator manages the devices and the metadata, not another account's night detail:
+the detail of a night is visible only to the member it belongs to. The night analysis and its
+assumptions are described in [WSM02 sleep analysis](../developer/39-wsm02-sleep-analysis.md).
+
+## Sleep mat update settings {#admin-wsm02-updates}
+
+The **Withings Sleep mats** card on the Integrations page holds the host name and traffic toggle,
+the public origin for download links, and the firmware update choices. **Offer firmware updates
+over Wi-Fi** is off by default. When it is on, each checked pinned patched build in the list is
+offered to a mat that runs an older build and whose bed is empty; the server lists the pinned
+target and fallback builds and refuses any other version. The mat installs an offered update
+automatically on its next empty-bed check-in, with no prompt on the device, so leave a build off
+until you want it installed. Only a build whose verified pinned image is stored can be offered;
+the server never stages a build that is not pinned and verified for the Sleep mat. Each offer is
+kept for two hours and offered at most three times, is retried after a partial transfer or bootloader
+rollback, and is cleared once the mat reports the new build. The public origin is the URL prefix
+of `syp.blc` (for example `https://wsm02.example.com`, no path, same host name as the WSM02 host);
+empty uses `https://` followed by the host name. There is no background install job: updates are
+decided only when the mat checks in. See
+[firmware update over Wi-Fi](../developer/38-wsm02-extras-protocol.md#wsm02-extras-ota).
 
 ## YOW scales {#admin-yow}
 

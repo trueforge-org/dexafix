@@ -127,6 +127,9 @@ func firmwarePinned(sha string) (yowprofile.Firmware, yowprofile.Image, string, 
 		}
 	}
 	if e, ok := yowRecipes().ByOutput(sha); ok {
+		if _, sleep := sleepPin(e.Model); sleep { // a sleep mat's images are not the scale path's pins
+			return yowprofile.Firmware{}, yowprofile.Image{}, "", false
+		}
 		return yowprofile.Firmware{Model: e.Model},
 			yowprofile.Image{Version: int(e.Version), Size: e.Size, SHA256: e.SHA256}, yowstore.FirmwarePatched, true
 	}
@@ -316,8 +319,8 @@ func checkFirmwareResult(p firmwareJob, got bridgeapi.FirmwareResult) (yowstore.
 	f := yowstore.Firmware{SHA256: sha, Model: p.Model, Kind: yowstore.FirmwareStock, SourceURL: source.String(), Data: got.Image}
 	switch p.Mode {
 	case bridgeapi.FirmwarePinned:
-		pin, ok := firmwarePin(p.Model)
-		if !ok || sha != pin.Stock.SHA256 || len(got.Image) != pin.Stock.Size {
+		_, stock, ok := stockOf(p.Model)
+		if !ok || sha != stock.SHA256 || len(got.Image) != stock.Size {
 			return none, errBadResult
 		}
 		f.Origin = yowstore.OriginRecipe
@@ -337,8 +340,8 @@ func checkFirmwareResult(p firmwareJob, got bridgeapi.FirmwareResult) (yowstore.
 	default:
 		return none, errBadResult
 	}
-	if pin, image, kind, ok := firmwarePinned(sha); ok { // whatever the way, a known image
-		f.Model, f.Version, f.Kind, f.Verified = pin.Model, image.Version, kind, yowstore.VerifiedPinned
+	if model, image, kind, ok := storedPin(sha); ok { // whatever the way, a known image
+		f.Model, f.Version, f.Kind, f.Verified = model, image.Version, kind, yowstore.VerifiedPinned
 	}
 	return f, nil
 }
@@ -373,6 +376,9 @@ func stockJob(e recipe.Entry) firmwareJob {
 func (y yowFirmware) Want(ctx context.Context, a bridgebackend.Actor, model, ref string) (bridgebackend.FirmwarePlan, error) {
 	s := y.s
 	var none bridgebackend.FirmwarePlan
+	if _, sleep := sleepPin(model); sleep { // the mat has its own set-up and is never a scale's image
+		return none, bridgebackend.ErrNoFirmware
+	}
 	e, err := yowRecipes().Get(model, ref)
 	if err != nil {
 		return none, bridgebackend.ErrNoFirmware
@@ -544,6 +550,9 @@ func (s *Backend) yowFirmwareList(w http.ResponseWriter, r *http.Request, _ mode
 		x := apiclient.YOWFirmwareImage{SHA256: f.SHA256, Model: f.Model, Version: f.Version, Kind: f.Kind, Origin: f.Origin,
 			Verified: f.Verified, Size: f.Size, SourceURL: f.SourceURL, StoredAt: f.StoredAt.Unix(), StoredBy: f.StoredBy}
 		x.Checkable, x.Check = len(set.List(f.Model)) > 0, checks[f.SHA256]
+		if _, ok := sleepPin(f.Model); ok {
+			x.Patcher = sleepPatcher
+		}
 		if u, ok := names[f.StoredBy]; ok {
 			x.User = userDisplayName(u)
 		}
@@ -563,6 +572,7 @@ func (s *Backend) yowFirmwareList(w http.ResponseWriter, r *http.Request, _ mode
 			RequiresClientCert: p.RequiresClientCert, ClientCertSet: certSet})
 	}
 	out.Recipes = allRecipes(set, stored)
+	out.Sleep = sleepModels(set, stored)
 	for _, k := range yowFirmwareCatalogue() {
 		out.Known = append(out.Known, apiclient.YOWFirmwareKnown{Device: k.Device, Label: k.Label, Version: k.Version,
 			Verified: k.SHA256 != "", Stored: knownStored(k, all)})
@@ -717,11 +727,11 @@ func (s *Backend) firmwareRequest(ctx context.Context, in apiclient.YOWFirmwareF
 		}
 		job.Model, job.Version = k.Device, k.Version
 	case bridgeapi.FirmwarePinned:
-		pin, ok := firmwarePin(name)
+		model, _, ok := stockOf(name)
 		if !ok {
 			return job, "Choose a model with a recipe.", nil
 		}
-		job.Model = pin.Model
+		job.Model = model
 	case bridgeapi.FirmwareURL:
 		if !firmwareModelNameRE.MatchString(name) {
 			return job, "Give the model a name of at most 24 letters, digits, spaces, '+', '_' and '-'.", nil

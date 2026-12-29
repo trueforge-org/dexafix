@@ -149,8 +149,15 @@ func (s *Frontend) householdPage(w http.ResponseWriter, r *http.Request, u model
 				Weight: weighInWeight(x.WeightKg, u), Fat: optionalNumber(x.FatRatioPct), Why: whyUnassigned(x.Reason)})
 		}
 	}
+	var sleep *sleepDevicesView
+	if h.Owner {
+		if sleep, err = s.householdSleepFor(r, u, hid); err != nil {
+			s.fail(w, err)
+			return
+		}
+	}
 	s.render(w, "household.html", http.StatusOK, pageData{
-		Title: u.DisplayName() + " · " + h.Name, Tab: "households", User: &u, Msg: flashParam(r), Timezone: u.Location().String(), Household: v,
+		Title: u.DisplayName() + " · " + h.Name, Tab: "households", User: &u, Msg: flashParam(r), Timezone: u.Location().String(), Household: v, HouseholdSleep: sleep,
 	})
 }
 

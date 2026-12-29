@@ -387,7 +387,7 @@ func copyDomains(ctx context.Context, src bun.IDB, dst *Store, tx bun.Tx) (int, 
 				if len(rows) == 0 {
 					break
 				}
-				if err := insertMaps(ctx, tx, t.Name, rows); err != nil {
+				if err := insertMaps(ctx, tx, t.Name, rows, dst.driver == DriverPostgres); err != nil {
 					return 0, fmt.Errorf("%s: %w", t.Name, err)
 				}
 				total += len(rows)
@@ -409,12 +409,22 @@ func copyDomains(ctx context.Context, src bun.IDB, dst *Store, tx bun.Tx) (int, 
 
 // insertMaps inserts rows that all have the same columns, in statements small enough for the
 // parameter limit of the drivers.
-func insertMaps(ctx context.Context, tx bun.Tx, table string, rows []map[string]any) error {
+func insertMaps(ctx context.Context, tx bun.Tx, table string, rows []map[string]any, postgres bool) error {
 	cols := make([]string, 0, len(rows[0]))
 	for c := range rows[0] {
 		cols = append(cols, c)
 	}
 	sort.Strings(cols)
+	boolCols := map[string]bool{}
+	if postgres {
+		var names []string
+		if err := tx.NewRaw("SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = ? AND data_type = ?", table, "boolean").Scan(ctx, &names); err != nil {
+			return err
+		}
+		for _, n := range names {
+			boolCols[n] = true
+		}
+	}
 	idents := make([]string, len(cols))
 	for i, c := range cols {
 		idents[i] = c
@@ -428,7 +438,18 @@ func insertMaps(ctx context.Context, tx bun.Tx, table string, rows []map[string]
 		for i, r := range chunk {
 			marks[i] = one
 			for _, c := range cols {
-				args = append(args, r[c])
+				v := r[c]
+				if boolCols[c] {
+					switch n := v.(type) {
+					case int64:
+						v = n != 0
+					case int:
+						v = n != 0
+					case []byte:
+						v = string(n) == "1" || strings.EqualFold(string(n), "true")
+					}
+				}
+				args = append(args, v)
 			}
 		}
 		q := "INSERT INTO " + table + " (" + strings.Join(idents, ", ") + ") VALUES " + strings.Join(marks, ", ")

@@ -872,7 +872,7 @@ func TestTheOwnersRoutesAnswerCleanlyWhenTheStoreFails(t *testing.T) {
 	home := r.household("Home", ann)
 	f := &adminFaults{calls: map[string]int{}, from: map[string]int{}}
 	faulty := ownerFaults{bridgeFaults{r.reg, r.st, f}}
-	b, err := NewBackend(faulty, testBody(r.st), WithYOW(faulty, r.reg))
+	b, err := NewBackend(faulty, testBody(r.st), WithYOW(faulty, r.reg), WithWSM02(r.mats, r.mats))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1140,7 +1140,7 @@ func TestTellingTheOwnersSurvivesAFailingStore(t *testing.T) {
 	home := r.household("Home", ann)
 	f := &adminFaults{calls: map[string]int{}, from: map[string]int{}}
 	faulty := ownerFaults{bridgeFaults{r.reg, r.st, f}}
-	b, err := NewBackend(faulty, testBody(r.st), WithYOW(faulty, r.reg))
+	b, err := NewBackend(faulty, testBody(r.st), WithYOW(faulty, r.reg), WithWSM02(r.mats, r.mats))
 	if err != nil {
 		t.Fatal(err)
 	}

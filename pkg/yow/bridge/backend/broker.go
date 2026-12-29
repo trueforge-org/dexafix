@@ -120,6 +120,17 @@ var writeTimeout = 10 * time.Second
 type Config struct {
 	Store Store
 	Relay Relay
+	// SleepOwner checks active household ownership. SleepHost returns the configured
+	// HTTPS hostname, or empty when disabled. Missing callbacks deny access.
+	SleepOwner func(ctx context.Context, userID, householdID int64) bool
+	SleepHost  func(ctx context.Context) string
+	// SleepEnrol adds the Sleep mat of a validated sleep.enroll reply as a pending device.
+	// SleepAccount returns its sealed account credentials for the server-only sleep.set_account.
+	// SleepComplete verifies both secrets are sealed before the set-up may complete. A missing
+	// callback refuses the sleep enrolment flow.
+	SleepEnrol    func(ctx context.Context, actor Actor, e SleepEnrolment) error
+	SleepAccount  func(ctx context.Context, actor Actor, mac string) (SleepAccount, error)
+	SleepComplete func(ctx context.Context, actor Actor, mac string) error
 	// Enrol adds the scale of a device.enroll reply.
 	Enrol func(ctx context.Context, actor Actor, e Enrolment) error
 	// Audit records a command; detail holds no secret.
@@ -148,6 +159,7 @@ var (
 	ErrRate         = errors.New("Too many commands; slow down")
 	ErrTooMany      = errors.New("Too many open bridge panels")
 	ErrSlowBridge   = errors.New("The bridge is not keeping up; try again")
+	ErrSleepBusy    = errors.New("The Sleep mat is being added; wait until it is done")
 	errNotAllowed   = errors.New("the user may no longer add scales")
 )
 
@@ -196,18 +208,22 @@ type line struct {
 	id string // the helper id
 	holder
 
-	helper   *helperConn
-	run      string // the bridge process that connected last
-	snapshot json.RawMessage
-	pending  map[string]pending
-	enrols   map[string]enrolWanted // by operation id
-	remote   time.Time              // until when another instance has panels
-	cursor   int64                  // the last relay message for panels that was read
-	origin   string                 // the instance that last wrote for panels
-	synced   time.Time
-	active   time.Time // the last message, for the pace of the poll
-	polled   time.Time
-	transfer *transfer // the firmware image that moves to the bridge
+	helper      *helperConn
+	run         string // the bridge process that connected last
+	snapshot    json.RawMessage
+	pending     map[string]pending
+	enrols      map[string]enrolWanted // by operation id
+	sleeps      map[string]sleepWanted // by operation id
+	sleepFlow   *sleepFlow             // the server's set_account sequence for a sleep.enroll reply
+	sleepMAC    string                 // the enrolled mat on this connection, for sleep.complete
+	sleepProbed string                 // the MAC of the last probed mat on this connection
+	remote      time.Time              // until when another instance has panels
+	cursor      int64                  // the last relay message for panels that was read
+	origin      string                 // the instance that last wrote for panels
+	synced      time.Time
+	active      time.Time // the last message, for the pace of the poll
+	polled      time.Time
+	transfer    *transfer // the firmware image that moves to the bridge
 }
 
 // New returns a broker; Close ends it.
@@ -227,7 +243,7 @@ func noBridge(h holder) string {
 }
 
 func newLine(id string, h holder) *line {
-	return &line{id: id, holder: h, pending: map[string]pending{}, enrols: map[string]enrolWanted{}}
+	return &line{id: id, holder: h, pending: map[string]pending{}, enrols: map[string]enrolWanted{}, sleeps: map[string]sleepWanted{}}
 }
 
 // lineOf is the line of the holder: the one with the bridge's socket if there is one. The caller
@@ -353,7 +369,7 @@ func (b *Broker) Command(ctx context.Context, actor Actor, c bridgeproto.Command
 		return ErrRate
 	}
 	h := b.localHelper(actor.holder())
-	var helperID string // of a bridge on another instance
+	var helperID, run string // of a bridge on another instance
 	if h == nil {
 		st, err := b.Status(ctx, actor.UserID, actor.Household)
 		if err != nil {
@@ -363,6 +379,12 @@ func (b *Broker) Command(ctx context.Context, actor Actor, c bridgeproto.Command
 			return ErrDisconnected
 		}
 		helperID = st.HelperID
+		if bridgeproto.IsSleepCommand(c.Name) {
+			run, err = b.sleepRun(ctx, actor, c, helperID)
+			if err != nil {
+				return err
+			}
+		}
 	}
 	// The record of the command comes before it is sent: nothing is done unrecorded.
 	if detail, ok := auditDetail(c); ok {
@@ -372,7 +394,7 @@ func (b *Broker) Command(ctx context.Context, actor Actor, c bridgeproto.Command
 	if h != nil {
 		return b.dispatch(h, actor, c)
 	}
-	id, err := b.publishID(ctx, helperID, dirDown, relayRecord{Type: relayCommand, Actor: actor, Message: c.Encode()})
+	id, err := b.publishID(ctx, helperID, dirDown, relayRecord{Type: relayCommand, Helper: run, Actor: actor, Message: c.Encode()})
 	if err == nil {
 		b.expireRelayed(id)
 	}
@@ -382,6 +404,9 @@ func (b *Broker) Command(ctx context.Context, actor Actor, c bridgeproto.Command
 // auditDetail describes a command without its secrets. The transfer of bytes is not recorded one
 // chunk at a time: the begin and the finish of it are.
 func auditDetail(c bridgeproto.Command) (string, bool) {
+	if bridgeproto.IsSleepCommand(c.Name) {
+		return "name=" + c.Name, true
+	}
 	if c.Name == bridgeproto.CmdArtifactChunk || c.Name == bridgeproto.CmdArtifactRead {
 		return "", false
 	}
@@ -407,9 +432,46 @@ func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) err
 	if strings.HasPrefix(c.ID, serverPrefix) || strings.HasPrefix(c.OperationID, serverPrefix) {
 		return ErrReused // those are the server's own
 	}
+	sleep := bridgeproto.IsSleepCommand(c.Name)
+	if sleep && (h.line.id != h.id || h.line.helper != h) {
+		return ErrDisconnected
+	}
+	if sleep && c.Name == bridgeproto.CmdSleepComplete && b.cfg.SleepComplete != nil {
+		mac := b.sleepMACFor(h)
+		if mac == "" {
+			return ErrSleepDenied
+		}
+		if err := b.cfg.SleepComplete(b.ctx, actor, mac); err != nil {
+			return err
+		}
+	}
+	if sleep {
+		run, err := b.sleepRun(b.ctx, actor, c, h.id)
+		if err != nil {
+			return err
+		}
+		if run != h.run {
+			return ErrDisconnected
+		}
+	}
 	now := time.Now()
 	want := pending{fingerprint: c.Fingerprint(), replyTo: c.ReplyTo, name: c.Name, target: p.OperationID, operation: c.OperationID, at: now}
 	b.mu.Lock()
+	if l.sleepFlow != nil && c.Name != bridgeproto.CmdDescribe {
+		b.mu.Unlock()
+		return ErrSleepBusy
+	}
+	if sleep && (l.helper != h || !sleepLink(l.snapshot, c)) {
+		b.mu.Unlock()
+		return ErrDisconnected
+	}
+	if strings.HasPrefix(c.Name, "artifact.") && matArtifact(l.snapshot) {
+		b.mu.Unlock()
+		return ErrSleepDenied
+	}
+	if sleep && (c.Name == bridgeproto.CmdSleepConnect || c.Name == bridgeproto.CmdSleepDisconnect || c.Name == bridgeproto.CmdSleepProbe) {
+		l.sleepMAC, l.sleepProbed = "", ""
+	}
 	l.expire(now, b.t.Pending)
 	done, stopped, err := b.admit(h, c, want)
 	// The bridge makes no image, so its firmware.generate never goes to it (a closed broker's sockets
@@ -439,6 +501,22 @@ func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) err
 			clear(l.enrols) // replies that never came
 		}
 		l.enrols[c.OperationID] = enrolWanted{actor: actor, label: p.Label, timeZone: p.TimeZone, at: now}
+	}
+	if c.Name == bridgeproto.CmdSleepEnroll {
+		if len(l.sleeps) >= bridgeproto.MaxPendingCommands {
+			clear(l.sleeps)
+		}
+		var dev *string
+		if c.DeviceID != nil {
+			s := *c.DeviceID
+			dev = &s
+		}
+		var gen *int64
+		if c.ConnectionGeneration != nil {
+			n := *c.ConnectionGeneration
+			gen = &n
+		}
+		l.sleeps[c.OperationID] = sleepWanted{actor: actor, label: p.Label, timeZone: p.TimeZone, deviceID: dev, generation: gen, at: now}
 	}
 	b.mu.Unlock()
 	return nil
@@ -477,6 +555,11 @@ func (l *line) expire(now time.Time, after time.Duration) {
 			delete(l.enrols, id)
 		}
 	}
+	for id, w := range l.sleeps {
+		if now.Sub(w.at) > after {
+			delete(l.sleeps, id)
+		}
+	}
 }
 
 // handle takes one message of the bridge. It reports whether the bridge is still to be listened to.
@@ -513,7 +596,11 @@ func (b *Broker) handle(h *helperConn, raw []byte) bool {
 	}
 	if snap, ok := e.Snapshot(); ok {
 		b.mu.Lock()
-		l.snapshot = withoutServerOperation(snap)
+		if l.helper != h {
+			b.mu.Unlock()
+			return false
+		}
+		l.snapshot = withoutServerOperation(safeSleepFields(snap))
 		moving := l.transfer != nil && !l.transfer.preparing // its many snapshots would drown a slow panel: one follows
 		b.mu.Unlock()
 		if !moving {
@@ -523,10 +610,39 @@ func (b *Broker) handle(h *helperConn, raw []byte) bool {
 	if e.Kind == bridgeproto.KindHello || e.Kind == bridgeproto.KindSnapshot {
 		return true
 	}
+	b.mu.Lock()
+	p, found := l.pending[e.ID]
+	b.mu.Unlock()
+	if bridgeproto.IsSleepCommand(e.Name) || bridgeproto.IsSleepCommand(p.name) {
+		if !found || p.conn != h || p.operation != e.OperationID || p.name != e.Name {
+			return true
+		}
+	}
 	if op, ok := e.Operation(); ok {
-		b.operation(l, op)
+		b.operation(l, safeSleepFields(op))
 	}
 	out, _ := e.Browser() // every other kind is relayed
+	if bridgeproto.IsSleepCommand(e.Name) && len(out.Error) != 0 {
+		out.Error = sleepFailure
+	}
+	out.Progress = safeSleepFields(out.Progress)
+	if e.Name == bridgeproto.CmdDescribe || e.Name == bridgeproto.CmdOperationGet {
+		out.Result = safeSleepFields(out.Result)
+	}
+	if e.Kind == bridgeproto.KindResult && e.Name == bridgeproto.CmdSleepProbe {
+		var id struct {
+			MAC string `json:"mac"`
+		}
+		if json.Unmarshal(e.RawResult(), &id) == nil {
+			if mac := sleepMAC(id.MAC); mac != "" {
+				b.mu.Lock()
+				if l.helper == h {
+					l.sleepProbed = mac
+				}
+				b.mu.Unlock()
+			}
+		}
+	}
 	if e.Kind == bridgeproto.KindResult && e.Name == bridgeproto.CmdDescribe {
 		out.Result = withoutServerOperation(out.Result)
 	}
@@ -545,14 +661,25 @@ func (b *Broker) handle(h *helperConn, raw []byte) bool {
 		want.at = time.Now()
 		l.enrols[operation] = want
 	}
+	sleepWant, sleepEnrol := l.sleeps[operation]
+	if sleepEnrol {
+		sleepWant.at = time.Now()
+		l.sleeps[operation] = sleepWant
+	}
 	b.mu.Unlock()
 	to := e.ReplyTo
 	if known {
 		to = route.replyTo
 	}
+	send := true
 	if e.Final() {
 		if enrol {
 			out = b.enrol(l, e, operation, want, out)
+		}
+		if sleepEnrol {
+			b.mu.Lock()
+			delete(l.sleeps, operation)
+			b.mu.Unlock()
 		}
 		b.mu.Lock()
 		var observed Observation
@@ -572,8 +699,19 @@ func (b *Broker) handle(h *helperConn, raw []byte) bool {
 		if record {
 			b.cfg.Observe(b.ctx, l.user, observed)
 		}
+		if sleepEnrol && e.Kind == bridgeproto.KindResult {
+			if got, ok, err := e.SleepEnrolment(time.Now()); !ok {
+				// not a sleep.enroll reply
+			} else if err != nil {
+				out = sleepEnrolFailure(out, "The bridge sent an unsupported Sleep mat record.", false)
+			} else if err := b.startSleepEnrol(h, l, sleepWant, got, out, to); err != nil {
+				out = sleepEnrolFailure(out, "The Sleep mat could not be added.", true)
+			} else {
+				send = false
+			}
+		}
 	}
-	if to != "" {
+	if send && to != "" {
 		b.send(l, to, marshal(out))
 	}
 	return true
@@ -727,8 +865,14 @@ func (b *Broker) revoked(helperID string) (l *line) {
 	if l = b.lines[helperID]; l != nil && l.helper != nil {
 		l.helper.close(bridgeproto.CloseRevoked, "Pairing revoked")
 		l.helper, l.snapshot = nil, nil
+		l.sleepMAC, l.sleepProbed = "", ""
 		clear(l.pending)
 		clear(l.enrols)
+		clear(l.sleeps)
+		if f := l.sleepFlow; f != nil {
+			l.sleepFlow = nil
+			f.cancel()
+		}
 	}
 	b.mu.Unlock()
 	if l != nil {

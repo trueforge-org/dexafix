@@ -2,6 +2,7 @@ package bridgesim
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"regexp"
@@ -91,6 +92,13 @@ type operation struct {
 	finished     chan struct{}
 }
 
+// knows reports whether the bridge has a command: the sleep commands only with a mat.
+func (b *Bridge) knows(name string) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return contains(Commands, name) || b.dev.mat != nil && contains(SleepCommands, name)
+}
+
 // accept handles one command as Application.accept of application.py does.
 func (s *Socket) accept(c command) {
 	b := s.b
@@ -125,7 +133,7 @@ func (s *Socket) accept(c command) {
 	case c.Protocol != "yow.bridge" || c.Version != 1 || c.Kind != "command":
 		b.reject(c, "Unsupported bridge protocol")
 		return
-	case !contains(Commands, c.Name) || c.Parameters == nil:
+	case !b.knows(c.Name) || c.Parameters == nil:
 		b.reject(c, "Unknown command or invalid parameters")
 		return
 	case !idRE.MatchString(c.ID) || !idRE.MatchString(c.OperationID):
@@ -133,12 +141,13 @@ func (s *Socket) accept(c command) {
 		return
 	}
 	b.log("command %s", c.Name)
-	fingerprint, _ := json.Marshal(c)
+	encoded, _ := json.Marshal(c)
+	fingerprint := sha256.Sum256(encoded)
 	b.mu.Lock()
 	prior, seen := b.dev.history[c.ID]
 	b.mu.Unlock()
 	if seen {
-		if prior.fingerprint != string(fingerprint) {
+		if prior.fingerprint != string(fingerprint[:]) {
 			b.reject(c, "Command ID was reused with different parameters")
 			return
 		}
@@ -146,7 +155,7 @@ func (s *Socket) accept(c command) {
 		return
 	}
 	switch c.Name {
-	case "bridge.describe", "operation.get", "operation.cancel", "device.scan.stop":
+	case "bridge.describe", "operation.get", "operation.cancel", "device.scan.stop", "sleep.scan.stop":
 		b.mu.Lock()
 		result, err := b.dev.instant(c)
 		b.mu.Unlock()
@@ -159,8 +168,8 @@ func (s *Socket) accept(c command) {
 	}
 	b.mu.Lock()
 	running := b.dev.running
-	scanning := running != nil && running.c.Name == "device.scan.start"
-	connect := c.Name == "device.connect" && scanning && c.DeviceID != nil && b.dev.candidate(*c.DeviceID) != nil
+	scans := map[string]string{"device.connect": "device.scan.start", "sleep.connect": "sleep.scan.start"}
+	connect := running != nil && running.c.Name == scans[c.Name] && c.DeviceID != nil && b.dev.candidate(*c.DeviceID) != nil
 	b.mu.Unlock()
 	if connect {
 		// Discovery owns the radio: stop it and wait before connecting.
@@ -173,7 +182,7 @@ func (s *Socket) accept(c command) {
 		b.reject(c, "DEVICE_BUSY: another operation is in progress")
 		return
 	}
-	if err := b.dev.fresh(c); err != nil {
+	if err := b.dev.freshFor(c); err != nil {
 		b.mu.Unlock()
 		b.reject(c, err.Error())
 		return
@@ -184,14 +193,14 @@ func (s *Socket) accept(c command) {
 	b.dev.running = op
 	b.dev.active = map[string]any{"operationId": c.OperationID, "name": c.Name, "state": "running", "stage": "accepted"}
 	accepted := event("accepted", c, "progress", b.dev.active)
-	b.dev.history[c.ID] = outcome{string(fingerprint), accepted}
+	b.dev.history[c.ID] = outcome{string(fingerprint[:]), accepted}
 	b.mu.Unlock()
 	b.emit(cloneEvent(accepted))
 	if release == nil {
-		b.run(ctx, op, nil, string(fingerprint))
+		b.run(ctx, op, nil, string(fingerprint[:]))
 		return
 	}
-	go b.run(ctx, op, release, string(fingerprint))
+	go b.run(ctx, op, release, string(fingerprint[:]))
 }
 
 // run executes an operation and reports how it ended.
@@ -212,7 +221,7 @@ func (b *Bridge) run(ctx context.Context, op *operation, release <-chan struct{}
 		last = event("error", c, "error", failure(err.Error()))
 	default:
 		b.dev.active["state"] = "complete"
-		if c.Name == "device.enroll" || c.Name == "device.reveal_secret" || c.Name == "artifact.read" {
+		if c.Name == "device.enroll" || c.Name == "sleep.enroll" || c.Name == "device.reveal_secret" || c.Name == "artifact.read" {
 			b.dev.active["result"] = map[string]any{"available": true}
 		} else {
 			b.dev.active["result"] = result
@@ -261,9 +270,13 @@ func hold(ctx context.Context, release <-chan struct{}, stop <-chan struct{}) er
 func (b *Bridge) execute(ctx context.Context, op *operation, release <-chan struct{}) (any, error) {
 	c := op.c
 	switch c.Name {
-	case "device.scan.start":
+	case "device.scan.start", "sleep.scan.start":
 		b.mu.Lock()
-		found, err := b.dev.scan(c.Parameters)
+		scan := b.dev.scan
+		if c.Name == "sleep.scan.start" {
+			scan = b.dev.matScan
+		}
+		found, err := scan(c.Parameters)
 		b.mu.Unlock()
 		if err != nil {
 			return nil, err

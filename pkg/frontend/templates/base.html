@@ -190,3 +190,131 @@
 </table></div>
 {{else}}<div class="empty"><p>Nothing submitted yet.</p></div>{{end}}
 {{end}}
+
+{{define "sleepclips"}}
+<section class="card" id="snoring-clips">
+  <div class="card-head"><h2>Snoring clips</h2></div>
+  <p class="help">Short bedroom audio clips your Sleep mat recorded when it detected snoring. They can contain speech. They are stored encrypted in the body service, kept for 7 days, and visible only to you.</p>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Recorded</th><th scope="col">Length</th><th scope="col">Audio</th><th scope="col"></th></tr></thead>
+    <tbody>{{range .}}<tr>
+      <td>{{.When}}{{if .Aborted}} <small>(cut short)</small>{{end}}</td>
+      <td class="num">{{.Duration}}</td>
+      <td><audio controls preload="none" src="{{.URL}}"></audio></td>
+      <td><a href="{{.DownloadURL}}" download>Download <small>{{.Size}}</small></a></td>
+    </tr>{{end}}</tbody>
+  </table></div>
+</section>
+{{end}}
+
+{{define "sleepdevices"}}
+{{range .Devices}}{{$dev := .}}{{$base := $.Base}}
+<section class="card" id="sleep-{{.DeviceID}}">
+  <h2>{{.Label}} <small>{{.MAC}}</small></h2>
+  <p class="help">Setup: {{.State}} · Firmware: {{.Firmware}} · Transport/secure: {{.Connection}} · Last check-in: {{.LastSeen}} · Last upload: {{.LastUpload}}{{if .Household}} · Household: {{.Household}}{{end}}</p>
+  <details><summary>Diagnostics (no secrets)</summary><p class="help">Version and connection fields above are from the last authenticated check-in. No device secret, account key or Wi-Fi password is shown.</p></details>
+  <p><a href="{{$base}}/{{.DeviceID}}/calibration">Calibrate presence thresholds</a></p>
+  <div class="section">
+    <h3>Setup actions</h3>
+    <p><a href="{{.SetupURL}}">Open setup wizard for Sleep mat</a></p>
+    <p class="help">To change Wi-Fi, open the wizard and use the BLE Wi-Fi setup again. To re-flash, use the BLE install while the bed is empty. These actions reuse the existing setup wizard; dedicated Sleep mat actions are still pending. Factory reset: hold the pinhole about 5 seconds until the LED blinks, then run the setup wizard.</p>
+  </div>
+  <div class="section">
+    <h3>Name and sync</h3>
+    <form method="post" action="{{$base}}/{{.DeviceID}}" class="stack">
+      <div class="form-row">
+        <label>Label <input type="text" name="label" value="{{.Label}}" maxlength="64" required></label>
+        <label>Time zone <input type="text" name="time_zone" value="{{.TimeZone}}" maxlength="64" list="timezones" placeholder="Europe/Amsterdam"></label>
+        <label class="check"><input type="checkbox" name="enabled" value="1"{{if .Enabled}} checked{{end}}> The Sleep mat may sync</label>
+        <label class="check"><input type="checkbox" name="snoring_clips" value="1"{{if .SnoringClips}} checked{{end}}> Record snoring clips <small>(bedroom audio, can contain speech; tell everyone who sleeps here)</small></label>
+      </div>
+      <div class="form-actions"><button type="submit">Save</button></div>
+    </form>
+  </div>
+  {{with .Maintenance}}
+  <div class="section">
+    <h3>Remote Wi-Fi and Bluetooth</h3>
+    {{if $dev.WifiStatus}}<p class="help" role="status">Wi-Fi: {{$dev.WifiStatus}}</p>{{end}}
+    {{if $dev.BluetoothStatus}}<p class="help" role="status">Bluetooth: {{$dev.BluetoothStatus}}</p>{{end}}
+    {{if .CanWifi}}
+    <form method="post" action="{{$base}}/{{$dev.DeviceID}}/maintenance" class="stack">
+      <div class="form-row">
+        <label>New Wi-Fi network <input type="text" name="ssid" maxlength="32" required></label>
+        <label>Wi-Fi password <input type="password" name="password" autocomplete="new-password" maxlength="64"></label>
+      </div>
+      <p class="help">Use a network that can reach this server. Leave the password empty only for an open network. Keep the bed empty until the mat reports the result.</p>
+      <div class="form-actions"><button type="submit" name="action" value="wifi">Change Wi-Fi</button></div>
+    </form>
+    {{end}}
+    {{if or .CanRekey .CanCommand}}
+    <form method="post" action="{{$base}}/{{$dev.DeviceID}}/maintenance" class="stack">
+      <p class="help">If the mat rejects its Bluetooth login key, queue a rotation. Commands wait for a secure check-in.</p>
+      <div class="form-actions">
+        {{if .CanCommand}}<button type="submit" name="action" value="reboot">Reboot</button><button type="submit" name="action" value="ble">Open Bluetooth window</button>{{end}}
+        {{if .CanRekey}}<button type="submit" name="action" value="rekey">Rotate Bluetooth key</button>{{end}}
+      </div>
+    </form>
+    {{end}}
+  </div>
+  {{end}}
+  <div class="section">
+    <h3>Sleeper mapping</h3>
+    <p class="help">A sleeper mapping is consent for that sleeper number and time range. Only an active member of the mat's household can be mapped. Changing it closes the current mapping at the chosen time and starts a new sleeper number; an older mapping is never rewritten.</p>
+    {{if .Sleepers}}<div class="scroll"><table>
+      <thead><tr><th scope="col">Sleeper</th><th scope="col">Person</th><th scope="col">From</th><th scope="col">Until</th></tr></thead>
+      <tbody>{{range .Sleepers}}<tr><td>{{.WireID}}</td><td>{{.Name}}{{if .Profile}} <small>profile</small>{{end}}</td><td>{{.From}}</td><td>{{.Until}}{{if .Open}} <small>current</small>{{end}}</td></tr>{{end}}</tbody>
+    </table></div>{{else}}<p class="help">No sleeper is mapped yet.</p>{{end}}
+    {{if .Members}}
+    <form method="post" action="{{$base}}/{{.DeviceID}}/sleeper" class="stack">
+      <div class="form-row">
+        <label>Sleeper <select name="member" required><option value="0">No sleeper</option>{{range .Members}}<option value="{{.UserID}}">{{.Name}}{{if .Profile}} (profile){{end}}{{if .Owner}} (owner){{end}}</option>{{end}}</select></label>
+        <label>Start <small>(optional, for a past night)</small> <input type="datetime-local" name="from"></label>
+      </div>
+      <p class="help">Leave the start empty to start now. A past start is refused before the current mapping began.</p>
+      <div class="form-actions"><button type="submit">Save sleeper</button></div>
+    </form>
+    {{else}}<p class="help">Put the mat in a household with active members before mapping a sleeper.</p>{{end}}
+  </div>
+  {{if .HasUnassigned}}
+  <div class="section">
+    <h3>Unassigned nights</h3>
+    <p class="help">Only when and how many minutes, no health values. Assign a night to a member whose sleeper mapping covers it; it never crosses another member's mapping.</p>
+    <div class="scroll"><table>
+      <thead><tr><th scope="col">From</th><th scope="col">To</th><th scope="col">Minutes</th><th scope="col">Assign to</th></tr></thead>
+      <tbody>{{range .Unassigned}}<tr>
+        <td>{{.From}}</td><td>{{.To}}</td><td class="num">{{.Minutes}}</td>
+        <td>
+          {{if $dev.Members}}<form method="post" action="{{$base}}/{{$dev.DeviceID}}/unassigned/claim" class="form-actions">
+            <input type="hidden" name="from" value="{{.FromParam}}"><input type="hidden" name="to" value="{{.ToParam}}">
+            <select name="member" required aria-label="Member for the unassigned nights of {{.From}}"><option value="">Choose a member</option>{{range $dev.Members}}<option value="{{.UserID}}">{{.Name}}</option>{{end}}</select>
+            <button type="submit">Assign</button>
+          </form>
+          <form method="post" action="{{$base}}/{{$dev.DeviceID}}/unassigned/delete" data-confirm="Delete the unassigned nights of {{.From}}? This cannot be undone.">
+            <input type="hidden" name="from" value="{{.FromParam}}"><input type="hidden" name="to" value="{{.ToParam}}">
+            <button class="link" type="submit">Delete</button>
+          </form>{{else}}<small>No active member to assign to.</small>{{end}}
+        </td>
+      </tr>{{end}}</tbody>
+    </table></div>
+  </div>
+  {{end}}
+  <div class="section">
+    <h3>Sleep settings</h3>
+    <p class="help">Sent with the next session reply. Device default leaves a switch unchanged.</p>
+    <form method="post" action="{{$base}}/{{.DeviceID}}/settings" class="stack">
+      <div class="form-row"><label>Locale <input type="text" name="lg" value="{{.Ind.Locale}}" placeholder="en_US" maxlength="5"></label>
+      {{range .Ind.Switches}}<label>{{.Label}} <select name="{{.Key}}"><option value="">Device default</option><option value="on"{{if eq .Selected "on"}} selected{{end}}>On</option><option value="off"{{if eq .Selected "off"}} selected{{end}}>Off</option></select></label>{{end}}</div>
+      <div class="form-actions"><button type="submit">Save sleep settings</button></div>
+    </form>
+  </div>
+  <details>
+    <summary>Diagnostics and removal</summary>
+    <p class="help">The session reply carries the saved microphone, presence, apnea, high-frequency sync and locale settings. No raw blob, secret or key is shown.</p>
+    <form method="post" action="{{$base}}/{{.DeviceID}}/delete" class="stack" data-confirm="Remove {{.Label}}? This cannot be undone.">
+      <p class="help">The mat stops syncing and its sleeper mappings go. Uploaded nights stay with their owners; unassigned nights are purged by maintenance.</p>
+      <div class="form-actions"><button class="danger" type="submit">Remove {{.Label}}</button></div>
+    </form>
+  </details>
+</section>
+{{end}}
+{{end}}

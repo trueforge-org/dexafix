@@ -512,3 +512,25 @@ func TestAKnownImageIsCheckedAgainstWhatTheLeaseSays(t *testing.T) {
 	_, err = run(t, w, p)
 	wantError(t, err, "not an address", true)
 }
+
+func TestThePinnedStockImageOfTheSleepMatIsFetched(t *testing.T) {
+	image := []byte("sleep mat stock image")
+	sleepPinFor = func(name string) (yowprofile.SleepFirmware, bool) {
+		f, ok := yowprofile.SleepFirmwareFor(name)
+		f.Stock.Size, f.Stock.SHA256 = len(image), sum256(image)
+		return f, ok
+	}
+	t.Cleanup(func() { sleepPinFor = yowprofile.SleepFirmwareFor })
+	f := &fake{https: bytesOf(image)}
+	res, err := run(t, f.worker(t), bridgeapi.FirmwarePayload{Mode: "pinned", Model: "WSM02"})
+	if err != nil || !res.Offered || res.Model != "WSM02" || res.Version != 6201 || res.Verified != bridgeapi.VerifiedPinned ||
+		string(res.Image) != string(image) || res.SourceURL != "https://cdnfw.withings.net/wsm02/wsm02_6201_ecJHuz.bin" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	if got := f.log(); len(got) != 1 || got[0] != "https /wsm02/wsm02_6201_ecJHuz.bin" {
+		t.Errorf("calls %v", got)
+	}
+	f.https = bytesOf([]byte("another"))
+	_, err = run(t, f.worker(t), bridgeapi.FirmwarePayload{Mode: "pinned", Model: "WSM02"})
+	wantError(t, err, "not the pinned one", true)
+}

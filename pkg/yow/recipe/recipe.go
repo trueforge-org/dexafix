@@ -111,11 +111,35 @@ const BaseStock = "stock"
 var (
 	shaRE = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	idRE  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
-	yowRE = regexp.MustCompile(`^yow[0-9]+$`) // YOW's ids, which none of ours may take
+	relRE = regexp.MustCompile(`^(yow|ot)[0-9]+$`) // YOW's and OpenThings' ids, which none of ours may take
 )
 
 // ownID tells whether one of our recipes may have this id.
-func ownID(id string) bool { return idRE.MatchString(id) && id != BaseStock && !yowRE.MatchString(id) }
+func ownID(id string) bool { return idRE.MatchString(id) && id != BaseStock && !relRE.MatchString(id) }
+
+// model is a scale or a sleep mat: our name, and the name its recipes and their folder use.
+type model struct{ name, key string }
+
+// modelOf finds a scale, by our name or YOW's key, or a sleep mat.
+func modelOf(name string) (model, bool) {
+	if p, ok := yowprofile.Lookup(name); ok {
+		return model{p.Name, p.YOWKey}, true
+	}
+	p, ok := yowprofile.SleepLookup(name)
+	return model{p.Name, p.Name}, ok
+}
+
+// allModels are the scales and then the sleep mats, in the order of their profiles.
+func allModels() []model {
+	var out []model
+	for _, p := range yowprofile.Profiles() {
+		out = append(out, model{p.Name, p.YOWKey})
+	}
+	for _, p := range yowprofile.SleepProfiles() {
+		out = append(out, model{p.Name, p.Name})
+	}
+	return out
+}
 
 // decode reads exactly one JSON value into v and refuses unknown fields.
 func decode(data []byte, v any) error {
@@ -130,7 +154,8 @@ func decode(data []byte, v any) error {
 	return nil
 }
 
-// Parse reads a complete recipe, one of YOW's or one of ours. Unknown fields are refused, so that a
+// Parse reads a complete recipe: one of YOW's, one of OpenThings' for a sleep mat (the same format)
+// or one of ours. Unknown fields are refused, so that a
 // new field of YOW's is noticed. The offsets are checked against the image when the recipe is applied.
 func Parse(data []byte) (Recipe, error) {
 	// The three fields that are ours alone, to tell whether a file has them at all.
@@ -151,6 +176,9 @@ func Parse(data []byte) (Recipe, error) {
 		}
 		version := strconv.FormatUint(uint64(r.Version), 10)
 		r.ID, r.Label = "yow"+version, "YOW release "+version
+		if _, ok := yowprofile.SleepLookup(r.Model); ok {
+			r.ID, r.Label = "ot"+version, "OpenThings build "+version
+		}
 	case FormatImage:
 		if err := decode(data, &r); err != nil {
 			return Recipe{}, err
@@ -161,9 +189,9 @@ func Parse(data []byte) (Recipe, error) {
 	default:
 		return Recipe{}, errors.New("Invalid recipe: unknown format")
 	}
-	p, ok := yowprofile.Lookup(r.Model)
+	m, ok := modelOf(r.Model)
 	switch {
-	case !ok || p.YOWKey != r.Model:
+	case !ok || m.key != r.Model:
 		return Recipe{}, errors.New("Invalid recipe: unknown model")
 	case r.Version == 0 || r.SourceSize <= 0 || r.OutputSize <= 0 || r.MaxSize <= 0 || r.ExpansionAt < 4:
 		return Recipe{}, errors.New("Invalid recipe: version, sizes or expansion missing")
@@ -171,6 +199,11 @@ func Parse(data []byte) (Recipe, error) {
 		return Recipe{}, errors.New("Invalid recipe: image hash missing")
 	case len(r.Resources) == 0 || len(r.Writes) == 0:
 		return Recipe{}, errors.New("Invalid recipe: resources or writes missing")
+	}
+	if p, ok := yowprofile.SleepLookup(r.Model); ok && (r.Bootloader != uint32(p.Bootloader) || r.StackPointer != p.StackPointer ||
+		r.FlashLimit != p.FlashLimit || r.MaxSize != p.MaxSize || r.ExpansionSize != p.ExpansionSize ||
+		r.HostLimit != p.HostnameLimit || len(r.Resources) != len(p.Resources)) {
+		return Recipe{}, errors.New("Invalid recipe: the limits are not those of the sleep mat")
 	}
 	return r, nil
 }
