@@ -127,8 +127,9 @@ func (p *bridgePerson) call(n bridgeNode, method, path, body string) (int, map[s
 func (p *bridgePerson) pair(n bridgeNode, b *bridgesim.Bridge, householdID int64) {
 	t := p.r.t
 	t.Helper()
+	setBaseURL(t, n.b, n.public.URL) // a reload of the settings forgets it
 	inv := p.ownInvitation(n, householdID)
-	if inv.Server == "" || inv.Type != sharedbridge.InvitationType {
+	if inv.Server != n.public.URL || inv.Type != sharedbridge.InvitationType {
 		t.Fatal(inv)
 	}
 	raw, _ := json.Marshal(inv)
@@ -837,7 +838,7 @@ func TestTheOwnersRoutesAnswerCleanlyWhenTheStoreFails(t *testing.T) {
 		{ann, "BridgeOfUser", 1, "POST", "/bridge/commands" + of(home.ID),
 			strings.Replace(probe, `{}`, `{},"replyTo":"u`+strconv.FormatInt(ann.u.ID, 10)+`-h`+strconv.FormatInt(home.ID, 10)+`-x"`, 1)},
 		{ann, "GetHouseholdMember", 1, "POST", "/bridge/commands" + of(home.ID), probe},
-		{root, "GetIdentity", 1, "POST", "/bridge/commands" + of(home.ID), enroll},
+		{root, "GetTOTP", 1, "POST", "/bridge/commands" + of(home.ID), enroll},
 		{ann, "BridgeOfUser", 1, "POST", "/bridge/revoke" + of(home.ID), ""},
 		{ann, "ListBridges", 1, "GET", "/bridge/status" + of(home.ID), ""},
 		{ann, "GetHousehold", 1, "GET", "/bridge/status" + of(home.ID), ""},
@@ -924,11 +925,11 @@ func (o ownerFaults) ListUsers(ctx context.Context) ([]models.User, error) {
 	return o.Store.ListUsers(ctx)
 }
 
-func (o ownerFaults) GetIdentity(ctx context.Context, provider, subject string) (models.Identity, error) {
-	if err := o.f.hit("GetIdentity"); err != nil {
-		return models.Identity{}, err
+func (o ownerFaults) GetTOTP(ctx context.Context, id int64) (models.TOTP, error) {
+	if err := o.f.hit("GetTOTP"); err != nil {
+		return models.TOTP{}, err
 	}
-	return o.Store.GetIdentity(ctx, provider, subject)
+	return o.Store.GetTOTP(ctx, id)
 }
 
 func (o ownerFaults) ListBridges(ctx context.Context) ([]yowstore.Bridge, error) {
