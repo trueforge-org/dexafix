@@ -26,6 +26,7 @@ func (s *Backend) internalSleepRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+h+"/{device}/sleeper", s.internalUser(s.internalHouseholdSleepSleeper))
 	mux.HandleFunc("POST "+h+"/{device}/unassigned/claim", s.internalUser(s.internalHouseholdSleepClaim))
 	mux.HandleFunc("POST "+h+"/{device}/unassigned/delete", s.internalUser(s.internalHouseholdSleepDeleteUnassigned))
+	s.internalSleepCalibrationRoutes(mux)
 
 	a := apiclient.Prefix + "/admin/sleep"
 	mux.HandleFunc("GET "+a, s.internalAdmin(s.internalAdminSleep))

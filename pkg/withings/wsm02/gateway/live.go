@@ -28,6 +28,9 @@ import (
 // while the binding lasts.
 const DefaultLiveTTL = 30 * time.Second
 
+// MaxLiveHold is the longest binding a reply can ask for with LiveSeconds.
+const MaxLiveHold = 10 * time.Minute
+
 const (
 	defaultLiveQueue   = 256
 	defaultLiveWorkers = 1
@@ -277,7 +280,9 @@ func (l *Live) arm(id string, key matlive.Key, until time.Time) {
 }
 
 // observe arms the live stream from a TLS reply that carries the key, target and live command (or
-// is a new session reply carrying the key and target). Plain HTTP replies and refusals arm nothing.
+// is a new session reply carrying the key and target), and applies the calibration control packets
+// the api attached to the same authenticated reply. Plain HTTP replies and refusals arm nothing and
+// send no control packet.
 func (l *Live) observe(r *gateway.Request, p *matproto.Request, resp matapi.Response) {
 	if !r.Secure || resp.Status != http.StatusOK || !matReplyOK(resp.Body) {
 		return
@@ -293,32 +298,55 @@ func (l *Live) observe(r *gateway.Request, p *matproto.Request, resp matapi.Resp
 			cmd = h.Value
 		}
 	}
-	if keyText == "" || target == "" {
-		return
-	}
-	if p.Kind != matproto.KindSessionNew && !strings.EqualFold(cmd, string(matlive.CommandLive)) {
-		return
-	}
-	key, ok := parseLiveKey(keyText)
-	if !ok {
-		return
-	}
-	if _, _, err := matlive.ParseLiveTarget(target); err != nil {
-		return
-	}
 	id := ""
 	if p.Login != nil {
 		id = p.Login.MAC
 	}
-	if id == "" {
-		l.mu.Lock()
-		id = l.byKey[key.Hex()]
-		l.mu.Unlock()
+	if keyText != "" && target != "" &&
+		(p.Kind == matproto.KindSessionNew || strings.EqualFold(cmd, string(matlive.CommandLive))) {
+		if key, ok := parseLiveKey(keyText); ok {
+			if _, _, err := matlive.ParseLiveTarget(target); err == nil {
+				if id == "" {
+					l.mu.Lock()
+					id = l.byKey[key.Hex()]
+					l.mu.Unlock()
+				}
+				if id != "" {
+					hold := min(time.Duration(resp.LiveSeconds)*time.Second, MaxLiveHold)
+					l.arm(id, key, l.now().Add(max(l.o.TTL, hold)))
+				}
+			}
+		}
 	}
-	if id == "" {
-		return
+	l.applyControls(resp.Controls, id)
+}
+
+// applyControls hands bounded calibration control packets from an authenticated TLS reply to the
+// live hub. The reply is already checked to be a successful TLS answer; the hub only sends once
+// the mat is armed and its UDP address is known.
+func (l *Live) applyControls(controls []matapi.Control, fallback string) {
+	if len(controls) > 4 {
+		controls = controls[:4]
 	}
-	l.arm(id, key, l.now().Add(l.o.TTL))
+	for _, ctrl := range controls {
+		if ctrl.Op != matapi.ControlOpSetCalibration {
+			continue
+		}
+		id := fallback
+		if ctrl.Mat != "" {
+			if mac, ok := matproto.NormalizeMAC(ctrl.Mat); ok {
+				id = mac
+			}
+		}
+		if id == "" {
+			continue
+		}
+		l.hub.SetCalibration(id, matlive.Control{
+			Op: matlive.OpSetCalibration, DPEnterMin: ctrl.Entry, PForestEnter: ctrl.Score,
+			ExitTicks: ctrl.ExitTicks, CalEnabled: ctrl.Enabled,
+			PartnerRatio: ctrl.PartnerRatio, PartnerWeight: ctrl.PartnerWeight,
+		})
+	}
 }
 
 func parseLiveKey(s string) (matlive.Key, bool) {

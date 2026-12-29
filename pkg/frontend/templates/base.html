@@ -196,6 +196,7 @@
 <section class="card" id="sleep-{{.DeviceID}}">
   <h2>{{.Label}} <small>{{.MAC}}</small></h2>
   <p class="help">State: {{.State}} · Firmware: {{.Firmware}} · Connection: {{if .LastSecure}}TLS{{else}}plain HTTP{{end}} · Last seen: {{.LastSeen}} · Last upload: {{.LastUpload}}{{if .Household}} · Household: {{.Household}}{{end}}</p>
+  <p><a href="{{$base}}/{{.DeviceID}}/calibration">Calibrate presence thresholds</a></p>
   <div class="section">
     <h3>Name and sync</h3>
     <form method="post" action="{{$base}}/{{.DeviceID}}" class="stack">

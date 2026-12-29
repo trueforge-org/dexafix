@@ -40,6 +40,9 @@ type Service struct {
 	// LiveTarget returns the IPv4:port the mat must send its live UDP stream to; "" turns the
 	// live command and its key off. It is sent only on TLS replies.
 	LiveTarget func(context.Context) string
+	// Calibration returns what a running calibration of the mat adds to an authenticated TLS reply:
+	// the control packets for the gateway and how long to hold the live stream. nil adds nothing.
+	Calibration func(context.Context, int64, int) ([]matapi.Control, int)
 	// extras holds the firmware-extras repository and clip body hook, when configured.
 	extras *extrasIntegration
 	// UpdateOffer returns the firmware update offer for a successful login of a mat reporting
@@ -52,6 +55,14 @@ type Service struct {
 
 	bedMu sync.Mutex
 	beds  map[int64]bedObservation
+}
+
+// withControls adds a running calibration to a successful TLS reply.
+func (s *Service) withControls(ctx context.Context, mat matstore.Device, tls bool, resp matapi.Response) matapi.Response {
+	if tls && resp.Status == 200 && s.Calibration != nil {
+		resp.Controls, resp.LiveSeconds = s.Calibration(ctx, mat.DeviceID, mat.Firmware)
+	}
+	return resp
 }
 
 func ok(body []byte) matapi.Response { return matapi.Response{Status: 200, Body: body} }
@@ -131,9 +142,9 @@ func (s *Service) Handle(ctx context.Context, r matapi.Request) matapi.Response 
 	}
 	switch r.Kind {
 	case p.KindAssociation:
-		return ok(p.AssociationReply())
+		return s.withControls(ctx, mat, r.TLS, ok(p.AssociationReply()))
 	case p.KindDevice:
-		return ok(p.DeviceReply())
+		return s.withControls(ctx, mat, r.TLS, ok(p.DeviceReply()))
 	case p.KindEvent:
 		event, err := p.ParseEvent(r.Proto(), now)
 		if err != nil || !event.Trusted {
@@ -147,7 +158,7 @@ func (s *Service) Handle(ctx context.Context, r matapi.Request) matapi.Response 
 		}
 		resp := ok(p.OKReply())
 		resp.Headers = s.extrasHeaders(ctx, mat, r.TLS)
-		return resp
+		return s.withControls(ctx, mat, r.TLS, resp)
 	case p.KindOther:
 		if r.Source == 1 && (r.Type == 1 || r.Type == 4) {
 			return refused(400)
@@ -157,11 +168,12 @@ func (s *Service) Handle(ctx context.Context, r matapi.Request) matapi.Response 
 		}
 		resp := ok(p.OKReply())
 		resp.Headers = s.extrasHeaders(ctx, mat, r.TLS)
-		return resp // non-sleep telemetry or an extras upload
+		return s.withControls(ctx, mat, r.TLS, resp) // non-sleep telemetry or an extras upload
 	}
 	resp := s.upload(ctx, mat.DeviceID, r, now)
 	if resp.Status == 200 {
 		resp.Headers = append(resp.Headers, s.extrasHeaders(ctx, mat, r.TLS)...)
+		resp = s.withControls(ctx, mat, r.TLS, resp)
 	}
 	return resp
 }
@@ -273,5 +285,5 @@ func (s *Service) login(ctx context.Context, r matapi.Request, addr string, now 
 	}
 	resp := ok(body)
 	resp.Headers = s.liveHeaders(ctx, mat, r.TLS)
-	return resp
+	return s.withControls(ctx, mat, r.TLS, resp)
 }

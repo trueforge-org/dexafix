@@ -38,18 +38,19 @@ const (
 
 // Audit actions of the Sleep mats.
 const (
-	auditSleepDevice  = "sleep.device"
-	auditSleepDeleted = "sleep.device_deleted"
-	auditSleepSleeper = "sleep.sleeper"
-	auditSleepAssign  = "sleep.assign"
-	auditSleepReject  = "sleep.reject"
+	auditSleepDevice      = "sleep.device"
+	auditSleepDeleted     = "sleep.device_deleted"
+	auditSleepSleeper     = "sleep.sleeper"
+	auditSleepAssign      = "sleep.assign"
+	auditSleepReject      = "sleep.reject"
+	auditSleepCalibration = "sleep.calibration"
 )
 
 func init() {
 	for k, v := range map[string]string{
 		auditSleepDevice: "Sleep mat changed", auditSleepDeleted: "Sleep mat removed",
 		auditSleepSleeper: "Sleep mat sleeper mapping changed", auditSleepAssign: "Unassigned Sleep mat nights assigned",
-		auditSleepReject: "Unassigned Sleep mat nights deleted",
+		auditSleepReject: "Unassigned Sleep mat nights deleted", auditSleepCalibration: "Sleep mat calibration changed",
 	} {
 		auditLabels[k] = v
 	}
@@ -687,6 +688,7 @@ func (s *Backend) sleepSaveDevice(ctx context.Context, d models.SharedDevice, in
 
 // removeSleepMat removes a mat and its device. The nights already uploaded stay with their owners.
 func (s *Backend) removeSleepMat(ctx context.Context, d models.SharedDevice) error {
+	s.dropSleepCalibration(d.ID)
 	if s.yow != nil && s.yow.mats != nil {
 		s.clearWSM02Update(d.ID)
 		if err := s.yow.mats.DeleteDeviceSessions(ctx, d.ID); err != nil && !errors.Is(err, matstore.ErrNotFound) {

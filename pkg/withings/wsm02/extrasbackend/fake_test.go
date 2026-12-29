@@ -41,19 +41,22 @@ type fakeRepo struct {
 	sleep          map[int64]SleepState
 	wifi           map[int64]WifiState
 	key            map[int64]KeyState
+	calibration    map[int64]Calibration
 	commands       map[int64]map[matlive.Command]QueuedCommand
 	errs           map[string]error
 	transitions    []SleepTransition
 	sleepSaves     int
 	wifiSaves      int
 	keySaves       int
+	calibrationSet int
 	commandDeletes int
 }
 
 func newFakeRepo() *fakeRepo {
 	return &fakeRepo{
 		sleep: map[int64]SleepState{}, wifi: map[int64]WifiState{}, key: map[int64]KeyState{},
-		commands: map[int64]map[matlive.Command]QueuedCommand{}, errs: map[string]error{},
+		calibration: map[int64]Calibration{},
+		commands:    map[int64]map[matlive.Command]QueuedCommand{}, errs: map[string]error{},
 	}
 }
 
@@ -181,6 +184,23 @@ func (f *fakeRepo) SaveKeyState(_ context.Context, deviceID int64, st KeyState) 
 
 func (f *fakeRepo) storedWifi(deviceID int64) WifiState { return cloneWifi(f.wifi[deviceID]) }
 func (f *fakeRepo) storedKey(deviceID int64) KeyState   { return cloneKey(f.key[deviceID]) }
+
+func (f *fakeRepo) Calibration(_ context.Context, deviceID int64) (Calibration, bool, error) {
+	if err := f.failOp("calibration"); err != nil {
+		return Calibration{}, false, err
+	}
+	c, ok := f.calibration[deviceID]
+	return c, ok, nil
+}
+
+func (f *fakeRepo) SetCalibration(_ context.Context, deviceID int64, c Calibration) error {
+	if err := f.failOp("setCalibration"); err != nil {
+		return err
+	}
+	f.calibration[deviceID] = c
+	f.calibrationSet++
+	return nil
+}
 
 func serviceAt(repo *fakeRepo, now time.Time) *Service {
 	return New(Options{Repo: repo, Now: func() time.Time { return now }})

@@ -272,6 +272,68 @@ An entry limit above 800 only serves the partner rule. An older build reads it a
 
 Pairing two mats on one bed (dual-mat fusion) is work of the server. It adds nothing to the wire.
 
+### DexaFix calibration workflow {#wsm02-extras-calibration-workflow}
+
+A household owner of the mat or an administrator guides a session from the mat's
+calibration page (`GET /u/{id}/households/{hid}/sleep/{device}/calibration` or
+`GET /admin/sleep/{id}/calibration`; the same paths take `POST` with an
+`action`). The backend authorises the household on every call, and a mat outside
+the owner's household answers 404. Other household members and strangers are
+refused. The page shows device thresholds and progress only, and says it is
+device configuration, not a medical diagnosis.
+
+The workflow is:
+
+1. **Start** checks the mat is enrolled, active and enabled, its firmware is
+   build 104 or newer, Sleep mat traffic is on and `wsm02_live_target` is set.
+   It refuses while another session of the same mat is active, queues
+   `X-Yow-Cmd: live` in the extras command table (`wsm02_commands`) and starts
+   with the empty-bed phase.
+2. The queued `live` command goes out on the mat's next authenticated TLS
+   reply with the live key and target. That reply also asks the gateway to hold
+   the live binding for up to 600 seconds (clamped to 10 minutes), so there is
+   time to get onto the mat between the phases. A session is still bounded by
+   the mat's 15-minute stream limit and the mat's own check-in timing.
+3. Accepted live frames are collected in two guided phases: **empty bed**, then
+   **one person on the mat**. Each phase needs **50 frames spanning at least
+   10 seconds**; a phase that has that many ignores further frames, so getting
+   into bed after the empty phase cannot change it. The first step's button only
+   advances when the empty phase is ready; there is no automatic step on bed
+   presence.
+4. **Compute and queue limits** runs the minimal analysis model below, validates
+   and clamps the limits with the `Calibration.Clamp` helpers, queues another
+   `live` command and attaches control operation 4 (`OpSetCalibration`) to the
+   mat's next authenticated TLS reply. The gateway sends it as a
+   SipHash-authenticated UDP control packet when it knows the mat's live address,
+   and repeats it with every `START` until a live frame echoes the clamped
+   limits with calibration on and flag bit 4 clear, the mat is armed again or
+   the arming ends.
+5. Limits are stored in `wsm02_calibration` only after that echo
+   (`Calibration.Echoed`). Stored limits are not changed by a stop, a failed
+   separation or a timeout. Stop is available in every active phase; applying
+   may already have written the mat, which the page says.
+
+The analysis model is deliberately small and **not verified on hardware**:
+
+- The entry limit is the midpoint between the largest empty-bed `weight_delta`
+  (negative values treated as 0) and the smallest occupied-bed `weight_delta`,
+  in 0.01 mmHg. The presence-score limit is the midpoint between the largest
+  empty-bed `p_forest` and the smallest occupied-bed `p_forest`. Scores must be
+  0 to 1024; weight deltas must be -100000 to 100000 and timestamps must not go
+  backwards; other frames are ignored.
+- After clamping to the protocol's ranges for the build, each limit must still
+  be strictly between the two observed ranges. If the ranges overlap, or the
+  lowest protocol limit falls inside one, the session fails with a message and
+  no limits are written.
+- Exit ticks is fixed at **15** (8 to 30 allowed): two static phases do not
+  observe how long it takes someone to leave. Partner ratio and partner weight
+  stay **0 (off)** in this two-phase model; the partner rule still needs a
+  hardware calibration of its own. Fields above 800 are not generated.
+- A session lives in one api process's memory (like the live frame sink): a
+  restart drops it without touching stored limits, and multiple api processes
+  do not share it. Collecting times out after 40 minutes without progress;
+  applying times out after 90 minutes. Removing the mat drops its session.
+
 ## Firmware update over Wi-Fi {#wsm02-extras-ota}
 
 Sources: `hub.py` (`stage_wifi_ota`, `_handle_session`, `_handle_firmware_download`), the `constants.py` of the builds (patches at `0x3218C` and `0x1A976`), `tests/test_wifi_ota.py`, `tests/test_firmware_staging.py`, `docs/ONBOARDING.md`. Build 103 or newer.

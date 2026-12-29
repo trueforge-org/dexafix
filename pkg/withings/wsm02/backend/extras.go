@@ -56,6 +56,32 @@ func (s *Service) PurgeExtras(ctx context.Context, now time.Time, batch int) (in
 	return s.extras.store.PurgeExtras(ctx, now, batch)
 }
 
+// QueueExtrasCommand queues one X-Yow-Cmd in the extras command repository. The calibration
+// workflow uses CommandLive so the mat streams its live data on the next authenticated TLS reply.
+func (s *Service) QueueExtrasCommand(ctx context.Context, deviceID int64, kind matlive.Command) error {
+	if s.extras == nil {
+		return extrasbackend.ErrExtrasMissing
+	}
+	_, err := s.extras.service.QueueCommand(ctx, deviceID, kind)
+	return err
+}
+
+// ExtrasCalibration reads the confirmed calibration limits stored for a mat.
+func (s *Service) ExtrasCalibration(ctx context.Context, deviceID int64) (extrasbackend.Calibration, bool, error) {
+	if s.extras == nil {
+		return extrasbackend.Calibration{}, false, extrasbackend.ErrExtrasMissing
+	}
+	return s.extras.service.Calibration(ctx, deviceID)
+}
+
+// SaveExtrasCalibration clamps the calibration for the build and stores it as the mat's limits.
+func (s *Service) SaveExtrasCalibration(ctx context.Context, deviceID int64, build int, c extrasbackend.Calibration) (extrasbackend.Calibration, error) {
+	if s.extras == nil {
+		return extrasbackend.Calibration{}, extrasbackend.ErrExtrasMissing
+	}
+	return s.extras.service.SaveCalibration(ctx, deviceID, build, c)
+}
+
 // handleExtrasEvent applies a sleep-state push (75/76/77) when the extras are configured. Storage
 // failures are returned so the caller answers 503 and the mat tries again. Unknown event types are
 // ignored by the extras service.

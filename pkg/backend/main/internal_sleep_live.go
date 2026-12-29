@@ -85,8 +85,10 @@ func (s *Backend) SubscribeSleepLive() (<-chan matapi.LiveFrame, func()) {
 // tells a mat where to send its live stream. It runs once when the backend is built.
 func (s *Backend) initSleepLive() {
 	s.sleepLive = newSleepLive()
+	s.sleepCalib = newSleepCalibrationManager()
 	if s.yow != nil && s.yow.mats != nil {
 		s.yow.mats.LiveTarget = s.sleepLiveTarget
+		s.yow.mats.Calibration = s.sleepCalibrationReply
 	}
 }
 
@@ -151,6 +153,7 @@ func (s *Backend) internalSleepLive(w http.ResponseWriter, r *http.Request) {
 	if mat, err := s.yow.mats.DeviceByMAC(ctx, mac); err == nil {
 		s.yow.mats.ObserveBed(mat.DeviceID, !in.Frame.Flags.InBed && !in.Frame.Flags.StockInBed, time.UnixMilli(in.At))
 	}
+	s.recordCalibrationFrame(ctx, in)
 	s.sleepLive.publish(in)
 	internalJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

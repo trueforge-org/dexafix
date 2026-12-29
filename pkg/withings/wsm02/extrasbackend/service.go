@@ -24,6 +24,7 @@ var (
 	ErrPending          = errors.New("extrasbackend: a change of this kind is already pending")
 	ErrBadSleepState    = errors.New("extrasbackend: unknown sleep state")
 	ErrClipStart        = errors.New("extrasbackend: the clip start time is not plausible")
+	ErrExtrasMissing    = errors.New("extrasbackend: no extras repository is configured")
 )
 
 // Options configure a Service. Repo is required for every method but clip validation and
@@ -46,6 +47,7 @@ type Repository interface {
 	CommandRepository
 	WifiRepository
 	KeyRepository
+	CalibrationRepository
 }
 
 // Service applies the extras rules over a Repository and an injected clock. It is stateless and

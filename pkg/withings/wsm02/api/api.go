@@ -145,6 +145,12 @@ type Response struct {
 	Status  int               `json:"status"`
 	Body    []byte            `json:"body"`
 	Headers []matproto.Header `json:"headers,omitempty"`
+	// Controls are authenticated calibration control packets for the gateway to send over UDP to
+	// the mat's live address after it framed this TLS reply. They are not sent to the mat over HTTP.
+	Controls []Control `json:"controls,omitempty"`
+	// LiveSeconds asks the gateway to keep the live stream this reply arms open for longer than its
+	// default, for a guided calibration. The gateway bounds it.
+	LiveSeconds int `json:"live_seconds,omitempty"`
 }
 
 // ErrUnavailable is returned when the api cannot be reached or does not answer with a Response.

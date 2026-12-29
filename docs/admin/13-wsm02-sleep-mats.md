@@ -183,13 +183,23 @@ it alive with control packets while the binding lasts (30 seconds). Frames are
 accepted only when their SipHash tag under the live key matches, with sequence
 and uptime replay checks and bounds on rate and size.
 
-What is not built: there is no browser **Live** view or page, no calibration or
-dual-mat view, and no long-term storage (the api publishes accepted frames to a
-bounded in-memory sink with 16 subscribers and drops when a consumer falls
-behind). The UDP frames themselves are not encrypted, only authenticated with
-the SipHash tag; anyone who can capture the UDP path can read the telemetry.
-OpenThings reports that a mat in bed drops Wi-Fi after a sync unless a stream
-runs, so a control packet may not reach it; that is not verified here.
+What is not built: no dual-mat fusion or shared-bed view, and no long-term
+storage (the api publishes accepted frames to a bounded in-memory sink with 16
+subscribers and drops when a consumer falls behind). The UDP frames themselves
+are not encrypted, only authenticated with the SipHash tag; anyone who can
+capture the UDP path can read the telemetry. OpenThings reports that a mat in
+bed drops Wi-Fi after a sync unless a stream runs, so a control packet may not
+reach it; that is not verified here.
+
+A household owner of a Sleep mat or an administrator has a **Calibration**
+page (`/u/{id}/households/{hid}/sleep/{device}/calibration` or
+`/admin/sleep/{id}/calibration`) that guides an empty-bed phase and a one-person
+phase over the live stream, computes bounded presence thresholds and queues them
+for the mat. The page is unavailable when Sleep mat support, traffic, the live
+target, enrolment or firmware build 104 or newer is missing. The analysis is a
+simple documented model (fixed exit ticks of 15, partner limits off) and is
+**not verified on a real mat**; see
+[the calibration workflow](../developer/38-wsm02-extras-protocol.md#wsm02-extras-calibration-workflow).
 
 ## Limits, encryption and privacy {#wsm02-limits}
 

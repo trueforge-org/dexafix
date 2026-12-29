@@ -95,13 +95,14 @@ type Backend struct {
 	yowSecrets    [][32]byte     // accepted by the gateway's door, see internal_yow.go
 	yowBudget     *edge.Limiter  // load budget of the gateway's door; nil in the combined process
 	publicOnce    sync.Once
-	publicLimiter *edge.Limiter // see publicGate
-	yow           *yowFeature   // the YOW scale protocol, see yow_mount.go; nil without WithYOW
-	sleepLive     *sleepLive    // the accepted live frames of the Sleep mats, see internal_sleep_live.go
-	devices       deviceHooks   // the feature that runs the shared devices
-	leasePolls    chan struct{} // worker requests waiting for a job
-	completing    sync.Map      // job ids whose result is being applied right now
-	lastSweep     atomic.Int64  // when this process last ended expired leases (UnixNano)
+	publicLimiter *edge.Limiter            // see publicGate
+	yow           *yowFeature              // the YOW scale protocol, see yow_mount.go; nil without WithYOW
+	sleepLive     *sleepLive               // the accepted live frames of the Sleep mats, see internal_sleep_live.go
+	sleepCalib    *sleepCalibrationManager // guided calibration sessions, see sleep_calibration.go
+	devices       deviceHooks              // the feature that runs the shared devices
+	leasePolls    chan struct{}            // worker requests waiting for a job
+	completing    sync.Map                 // job ids whose result is being applied right now
+	lastSweep     atomic.Int64             // when this process last ended expired leases (UnixNano)
 
 	auditNoise *auditNoise
 	proxy      edge.Proxy

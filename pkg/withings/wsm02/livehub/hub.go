@@ -76,10 +76,11 @@ type mat struct {
 	key     matlive.Key
 	until   time.Time
 	tracker matlive.ReplayTracker
-	from    netip.AddrPort // of the last accepted frame; invalid before the first
-	sent    time.Time      // of the last START
-	seq     uint32         // of the last control packet
-	restart bool           // the next START restarts the mat's 15 minutes
+	from    netip.AddrPort   // of the last accepted frame; invalid before the first
+	sent    time.Time        // of the last START
+	seq     uint32           // of the last control packet
+	restart bool             // the next START restarts the mat's 15 minutes
+	cal     *matlive.Control // calibration to repeat until the mat echoes it
 }
 
 func (m *mat) armed(now time.Time) bool { return now.Before(m.until) }
@@ -151,6 +152,7 @@ func (h *Hub) Arm(id string, key matlive.Key, until time.Time) error {
 	}
 	m.until = until
 	m.restart = true
+	m.cal = nil // the reply that arms restates what it wants written
 	var out []packet
 	if m.from.IsValid() {
 		out = append(out, h.control(m, matlive.OpStart, now))
@@ -170,6 +172,7 @@ func (h *Hub) Disarm(id string) {
 			out = append(out, h.control(m, matlive.OpStop, now))
 		}
 		m.until = time.Time{}
+		m.cal = nil
 	}
 	h.mu.Unlock()
 	h.send(out)
@@ -215,9 +218,12 @@ func (h *Hub) Datagram(from netip.AddrPort, data []byte) {
 		m.from = from
 	}
 	h.byFrom[from] = m
+	if c := m.cal; c != nil && echoes(frame, *c) {
+		m.cal = nil
+	}
 	var out []packet
 	if h.due(m, now) {
-		out = append(out, h.control(m, matlive.OpStart, now))
+		out = h.refresh(m, now)
 	}
 	h.mu.Unlock()
 	h.send(out)
@@ -234,7 +240,7 @@ func (h *Hub) Tick() {
 	var out []packet
 	for _, m := range h.mats {
 		if m.armed(now) && m.from.IsValid() && h.due(m, now) {
-			out = append(out, h.control(m, matlive.OpStart, now))
+			out = append(out, h.refresh(m, now)...)
 		}
 	}
 	h.mu.Unlock()
@@ -267,15 +273,69 @@ func (h *Hub) due(m *mat, now time.Time) bool {
 
 // control builds the next control packet for a mat whose address is known. Callers hold the lock.
 func (h *Hub) control(m *mat, op matlive.Op, now time.Time) packet {
-	m.seq = matlive.NextControlSeq(m.seq, now)
-	c := matlive.Control{Op: op, FPS: h.o.FPS, Lifetime: h.o.Lifetime, Seq: m.seq}
+	c := matlive.Control{Op: op, FPS: h.o.FPS, Lifetime: h.o.Lifetime}
 	if op == matlive.OpStart {
 		c.Restart, m.restart = m.restart, false
 		m.sent = now
 	}
+	return h.controlWith(m, c, now)
+}
+
+// controlWith numbers and signs one control packet for a mat whose address is known. The caller
+// holds the lock.
+func (h *Hub) controlWith(m *mat, c matlive.Control, now time.Time) packet {
+	m.seq = matlive.NextControlSeq(m.seq, now)
+	c.Seq = m.seq
+	if c.FPS == 0 {
+		c.FPS = h.o.FPS
+	}
+	if c.Lifetime == 0 {
+		c.Lifetime = h.o.Lifetime
+	}
 	// The values are in range by construction (New), so this cannot fail.
 	data, _ := matlive.EncodeControl(c, m.key)
 	return packet{to: netip.AddrPortFrom(m.from.Addr(), h.o.MatPort), data: data}
+}
+
+// refresh is the START that keeps the stream going and, while one is waiting, the calibration
+// packet. Callers hold the lock.
+func (h *Hub) refresh(m *mat, now time.Time) []packet {
+	out := []packet{h.control(m, matlive.OpStart, now)}
+	if m.cal != nil {
+		out = append(out, h.controlWith(m, *m.cal, now))
+	}
+	return out
+}
+
+func echoes(f matlive.Frame, c matlive.Control) bool {
+	return f.DPEnterMin == c.DPEnterMin && f.PForestEnter == c.PForestEnter && f.ExitEmptyTicks == c.ExitTicks &&
+		f.PartnerRatio == c.PartnerRatio && f.PartnerWeight == c.PartnerWeight &&
+		f.Flags.CalEnabled == c.CalEnabled && !f.Flags.NVDirty
+}
+
+// SetCalibration has an armed mat written these calibration limits. The packet goes out at once
+// when the mat's address is known, and again with every START until a frame echoes the limits as
+// saved, the mat is armed again or the arming ends. It returns false for an unknown or unarmed mat
+// and for a control that is not OpSetCalibration.
+func (h *Hub) SetCalibration(id string, c matlive.Control) bool {
+	if c.Op != matlive.OpSetCalibration {
+		return false
+	}
+	now := h.o.Now()
+	h.mu.Lock()
+	m := h.mats[id]
+	if m == nil || !m.armed(now) {
+		h.mu.Unlock()
+		return false
+	}
+	m.cal = &c
+	var out []packet
+	if m.from.IsValid() {
+		out = append(out, h.controlWith(m, c, now))
+	}
+	h.mu.Unlock()
+	h.send(out)
+	return true
 }
 
 func (h *Hub) send(out []packet) {

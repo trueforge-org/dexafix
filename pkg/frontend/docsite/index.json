@@ -4397,6 +4397,11 @@
               "level": 2
             },
             {
+              "id": "wsm02-extras-calibration-workflow",
+              "title": "DexaFix calibration workflow",
+              "level": 3
+            },
+            {
               "id": "wsm02-extras-ota",
               "title": "Firmware update over Wi-Fi",
               "level": 2
@@ -15621,6 +15626,7 @@
     "wsm02-analysis-scores": "developer/wsm02-sleep-analysis",
     "wsm02-extras-builds": "developer/wsm02-extras-protocol",
     "wsm02-extras-calibration": "developer/wsm02-extras-protocol",
+    "wsm02-extras-calibration-workflow": "developer/wsm02-extras-protocol",
     "wsm02-extras-clips": "developer/wsm02-extras-protocol",
     "wsm02-extras-headers": "developer/wsm02-extras-protocol",
     "wsm02-extras-live": "developer/wsm02-extras-protocol",

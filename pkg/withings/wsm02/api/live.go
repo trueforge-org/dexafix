@@ -30,6 +30,24 @@ type LiveFrame struct {
 	At       int64         `json:"at,omitempty"`
 }
 
+// ControlOpSetCalibration is the UDP control packet operation that writes calibration limits
+// (docs/developer/38-wsm02-extras-protocol.md, "Control packet").
+const ControlOpSetCalibration uint8 = 4
+
+// Control is one calibration control packet the gateway sends over UDP after a TLS check-in reply.
+// The fields are the limits as validated by the api; the gateway encodes the packet with the mat's
+// live key and the next control sequence number.
+type Control struct {
+	Mat           string `json:"mat,omitempty"`
+	Op            uint8  `json:"op"`
+	Entry         uint16 `json:"entry,omitempty"`
+	Score         uint16 `json:"score,omitempty"`
+	ExitTicks     uint8  `json:"exit_ticks,omitempty"`
+	Enabled       bool   `json:"enabled,omitempty"`
+	PartnerRatio  uint8  `json:"partner_ratio,omitempty"`
+	PartnerWeight uint8  `json:"partner_weight,omitempty"`
+}
+
 // SendLiveFrame passes one accepted frame to the api, behind the yow secret.
 func (c *Client) SendLiveFrame(ctx context.Context, in LiveFrame) error {
 	body := bytes.NewReader(must.Value(json.Marshal(in))) // a DTO of this package always marshals

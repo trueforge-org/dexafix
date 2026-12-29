@@ -157,6 +157,16 @@ func TestRepositoryRunsCommandsSleepWifiAndKeyThroughSQL(t *testing.T) {
 		kst.Last == nil || kst.Last.Kind != extrasbackend.KeyOutcomeApplied {
 		t.Fatalf("adapter key after report: %+v %v %v", kst, ok, err)
 	}
+	cal := extrasbackend.Calibration{Enabled: true, Limits: matextras.Limits{Entry: 500, Score: 600, ExitTicks: 12}}
+	if _, err := svc.SaveCalibration(ctx, 7, 129, cal); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok, err := NewRepo(y).Calibration(ctx, 7); err != nil || !ok || got != cal {
+		t.Fatalf("adapter calibration: %+v %v %v", got, ok, err)
+	}
+	if _, ok, err := NewRepo(y).Calibration(ctx, 99); err != nil || ok {
+		t.Fatalf("adapter missing calibration: %v %v", ok, err)
+	}
 }
 
 type failingStore struct{ matstore.Extras }
@@ -186,6 +196,12 @@ func (failingStore) KeyState(context.Context, int64) (matstore.KeyState, bool, e
 	return matstore.KeyState{}, false, errTest
 }
 func (failingStore) SaveKeyState(context.Context, int64, matstore.KeyState) error {
+	return errTest
+}
+func (failingStore) Calibration(context.Context, int64) (matstore.Calibration, bool, error) {
+	return matstore.Calibration{}, false, errTest
+}
+func (failingStore) SetCalibration(context.Context, int64, matstore.Calibration) error {
 	return errTest
 }
 
@@ -218,6 +234,12 @@ func TestRepositoryPassesErrorsThrough(t *testing.T) {
 	}
 	if err := repo.SaveKeyState(ctx, 1, extrasbackend.KeyState{}); err != errTest {
 		t.Fatalf("save key: %v", err)
+	}
+	if _, _, err := repo.Calibration(ctx, 1); err != errTest {
+		t.Fatalf("calibration: %v", err)
+	}
+	if err := repo.SetCalibration(ctx, 1, extrasbackend.Calibration{}); err != errTest {
+		t.Fatalf("set calibration: %v", err)
 	}
 }
 

@@ -185,3 +185,23 @@ func cloneStamps(s matextras.Stamps) matextras.Stamps {
 	}
 	return matextras.Stamps{Last: s.Last, Sent: append([]uint32(nil), s.Sent...)}
 }
+
+func calibrationIn(c matstore.Calibration) extrasbackend.Calibration {
+	return extrasbackend.Calibration{Enabled: c.Enabled, Limits: c.Limits}
+}
+
+func calibrationOut(c extrasbackend.Calibration) matstore.Calibration {
+	return matstore.Calibration{Enabled: c.Enabled, Limits: c.Limits}
+}
+
+func (r *Repo) Calibration(ctx context.Context, deviceID int64) (extrasbackend.Calibration, bool, error) {
+	c, ok, err := r.store.Calibration(ctx, deviceID)
+	if err != nil || !ok {
+		return extrasbackend.Calibration{}, ok, err
+	}
+	return calibrationIn(c), true, nil
+}
+
+func (r *Repo) SetCalibration(ctx context.Context, deviceID int64, c extrasbackend.Calibration) error {
+	return r.store.SetCalibration(ctx, deviceID, calibrationOut(c))
+}
