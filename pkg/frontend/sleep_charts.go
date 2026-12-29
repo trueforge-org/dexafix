@@ -103,10 +103,10 @@ func sleepMinuteIssues(m models.SleepMinute) []string {
 		}
 	}
 	if _, ok := sleepHR(m); m.HRTenths != nil && !ok {
-		raw("heart rate", m.HRTenths, ok)
+		raw("Heart rate", m.HRTenths, ok)
 	}
 	if _, ok := sleepRR(m); m.RRTenths != nil && !ok {
-		raw("breathing rate", m.RRTenths, ok)
+		raw("Breathing rate", m.RRTenths, ok)
 	}
 	if _, ok := sleepHRVValue(m.RMSSD, m.HRVQuality); m.RMSSD != nil && !ok {
 		raw("RMSSD", m.RMSSD, ok)

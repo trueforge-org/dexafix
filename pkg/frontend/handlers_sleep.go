@@ -103,18 +103,19 @@ type sleepUnassignedRow struct {
 }
 
 type sleepDeviceRow struct {
-	DeviceID   int64
-	MAC        string
-	Label      string
-	TimeZone   string
-	Household  string
-	State      string
-	Enabled    bool
-	Firmware   string
-	LastSeen   string
-	LastUpload string
-	LastSecure bool
-	Settings   string
+	DeviceID    int64
+	MAC         string
+	Label       string
+	TimeZone    string
+	Household   string
+	HouseholdID int64
+	State       string
+	Enabled     bool
+	Firmware    string
+	LastSeen    string
+	LastUpload  string
+	LastSecure  bool
+	Settings    string
 
 	Members       []apiclient.SleepMember
 	Sleepers      []sleepSleeperRow
@@ -415,7 +416,7 @@ func sleepDevicesViewOf(page apiclient.SleepDevicesPage, base string, admin bool
 	v := &sleepDevicesView{Available: true, Base: base, IsAdmin: admin}
 	for _, d := range page.Devices {
 		row := sleepDeviceRow{
-			DeviceID: d.DeviceID, MAC: d.MAC, Label: d.Label, TimeZone: d.TimeZone, Household: d.Household,
+			DeviceID: d.DeviceID, MAC: d.MAC, Label: d.Label, TimeZone: d.TimeZone, Household: d.Household, HouseholdID: d.HouseholdID,
 			State: d.State, Enabled: d.Enabled, LastSecure: d.LastSecure, Settings: d.Settings, Members: d.Members,
 		}
 		switch d.State {
