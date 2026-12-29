@@ -417,7 +417,7 @@ func TestALookupPresentsTheGivenClientCertificate(t *testing.T) {
 	wantError(t, err, "do not form a valid pair", true)
 
 	// A transport without a TLS configuration of its own gets one.
-	if _, has, err := New(&http.Client{Transport: &http.Transport{}}).clientFor(certPEM, keyPEM); err != nil || !has {
+	if _, has, err := New(&http.Client{Transport: &http.Transport{DialContext: (&net.Dialer{}).DialContext}}).clientFor(certPEM, keyPEM); err != nil || !has {
 		t.Errorf("plain transport: %v %v", has, err)
 	}
 
