@@ -2412,6 +2412,11 @@
               "level": 2
             },
             {
+              "id": "yow-lookup-client-certificate",
+              "title": "Client certificate of a lookup",
+              "level": 3
+            },
+            {
               "id": "yow-patch-internals",
               "title": "Patching and checking",
               "level": 3
@@ -15337,6 +15342,7 @@
     "yow-listeners": "admin/yow-scales",
     "yow-login": "developer/yow-protocol",
     "yow-login-internals": "developer/yow-internals",
+    "yow-lookup-client-certificate": "developer/yow-internals",
     "yow-manage": "admin/yow-scales",
     "yow-mapping": "developer/yow-protocol",
     "yow-models": "admin/yow-scales",

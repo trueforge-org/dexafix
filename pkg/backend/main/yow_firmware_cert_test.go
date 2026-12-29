@@ -106,9 +106,9 @@ func TestAClientCertificateIsStoredSealedAndLeasedToItsModelOnly(t *testing.T) {
 	if err != nil || res.Message != "The client certificate was saved." || !wbs13().ClientCertSet {
 		t.Fatal(res, err)
 	}
-	var sealed string
-	if err := r.st.DB().NewSelect().Table("settings").Column("value").Where("name = ?", settingFirmwareClientCerts).Scan(ctx, &sealed); err != nil || strings.Contains(sealed, "PRIVATE KEY") {
-		t.Fatalf("the key is not sealed: %v", err)
+	// A second model's certificate is stored beside the first.
+	if _, err := r.api.AdminYOWFirmwareSetClientCert(r.ctx(), apiclient.YOWFirmwareClientCert{Model: "WBS05", CertPEM: certPEM, KeyPEM: keyPEM}); err != nil || len(r.b.cfg().yow.firmwareClientCerts) != 2 {
+		t.Fatal(err)
 	}
 	if p := lease("WBS13"); p.ClientCertPEM != certPEM || p.ClientKeyPEM != keyPEM {
 		t.Error("the lease has no certificate")

@@ -129,6 +129,17 @@ A `known` job holds the device and version only. The api fills in the address, s
 
 `firmware.generate` from a panel is handled by the broker (`transfer.go`) and never forwarded: the bridge makes no image. The server waits (at most 5 minutes) for the workers, then sends the stored patched image to the bridge with `artifact.begin`, `chunk` and `finish` and answers the panel itself. The server's own commands have ids that start with `srv-`, which no panel may use. A missing stock image is queued for download, at most once an hour and four times a day per model, and a missing patched image with its stock image present is queued for patching with the same limit.
 
+### Client certificate of a lookup {#yow-lookup-client-certificate}
+
+A model with `yowprofile.Profile.RequiresClientCert` (today the WBS13) is asked for a TLS client certificate by `scalews.withings.net`. The repository ships none.
+
+- An administrator gives a certificate and key per model. `bridgeapi.ValidClientIdentity` refuses a pair that does not match and a certificate authority. They are kept in the setting `yow_firmware_client_certs`, encrypted like every setting when the server has an encryption key.
+- Without one, the api refuses to queue a lookup of such a model.
+- The lease of a `lookup` job carries `client_cert_pem` and `client_key_pem`, as it carries the scale's secret. They are not in the job's stored payload.
+- The worker clones its transport for that job, adds the certificate and keeps no connection open. A TLS certificate alert then means "not accepted"; without a certificate it means "asks for one".
+
+It has been run against test servers only, not against Withings.
+
 ### Patching and checking {#yow-patch-internals}
 
 ```text
