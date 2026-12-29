@@ -223,6 +223,7 @@ func (r *bridgeRig) bridge() (*bridgesim.Bridge, *scalesim.Scale) {
 // names the Base URL, which is n's public API.
 func (r *bridgeRig) pair(n bridgeNode, b *bridgesim.Bridge) {
 	r.t.Helper()
+	setBaseURL(r.t, n.b, n.public.URL) // a reload of the settings forgets it
 	if err := b.Pair(context.Background(), r.inviteAt(n)); err != nil {
 		r.t.Fatal(err)
 	}
@@ -444,6 +445,39 @@ func setUp(p *panel) {
 	must(p.run("device.complete_setup", nil))
 }
 
+// withoutProbeSecret is what a panel got, without the secret of a probed identity: that one is shown
+// on purpose (bridgeproto's allow-list), and nothing else of the set-up is.
+func withoutProbeSecret(t *testing.T, raw string) string {
+	t.Helper()
+	var walk func(any)
+	walk = func(v any) {
+		switch x := v.(type) {
+		case map[string]any:
+			if _, identity := x["secretAvailable"]; identity {
+				delete(x, "secret")
+			}
+			for _, e := range x {
+				walk(e)
+			}
+		case []any:
+			for _, e := range x {
+				walk(e)
+			}
+		}
+	}
+	var out strings.Builder
+	for d := json.NewDecoder(strings.NewReader(raw)); d.More(); {
+		var m any
+		if err := d.Decode(&m); err != nil {
+			t.Fatal(err)
+		}
+		walk(m)
+		b, _ := json.Marshal(m)
+		out.Write(b)
+	}
+	return out.String()
+}
+
 // noSecrets fails when a secret of the setup shows up in what a browser got or in the audit log.
 func noSecrets(t *testing.T, r *bridgeRig, p *panel) {
 	t.Helper()
@@ -452,7 +486,7 @@ func noSecrets(t *testing.T, r *bridgeRig, p *panel) {
 		t.Fatal(err)
 	}
 	audit, _ := json.Marshal(events)
-	for name, text := range map[string]string{"panel": p.all(), "audit": string(audit)} {
+	for name, text := range map[string]string{"panel": withoutProbeSecret(t, p.all()), "audit": string(audit)} {
 		for _, secret := range []string{flowSecret, "wifi-battery-staple", testPassword, "session_secret"} {
 			if strings.Contains(text, secret) {
 				t.Errorf("the %s holds %q", name, secret)
