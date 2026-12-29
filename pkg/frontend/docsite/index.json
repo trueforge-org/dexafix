@@ -4326,6 +4326,47 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "wsm02-sleep-analysis",
+          "title": "WSM02 sleep analysis",
+          "toc": [
+            {
+              "id": "wsm02-analysis-assumptions",
+              "title": "What is assumed",
+              "level": 2
+            },
+            {
+              "id": "nights-and-naps",
+              "title": "Nights and naps",
+              "level": 2
+            },
+            {
+              "id": "per-session",
+              "title": "Per session",
+              "level": 2
+            },
+            {
+              "id": "wsm02-analysis-scores",
+              "title": "The scores",
+              "level": 2
+            },
+            {
+              "id": "sleep-score",
+              "title": "Sleep score",
+              "level": 3
+            },
+            {
+              "id": "recovery-score",
+              "title": "Recovery score",
+              "level": 3
+            },
+            {
+              "id": "bed-state",
+              "title": "Bed state",
+              "level": 2
+            }
+          ]
         }
       ]
     },
@@ -15493,6 +15534,8 @@
     "withings-model-page": "admin/the-admin-page",
     "withings-options": "admin/workers",
     "withings-workers": "admin/the-admin-page",
+    "wsm02-analysis-assumptions": "developer/wsm02-sleep-analysis",
+    "wsm02-analysis-scores": "developer/wsm02-sleep-analysis",
     "wsm02-extras-builds": "developer/wsm02-extras-protocol",
     "wsm02-extras-calibration": "developer/wsm02-extras-protocol",
     "wsm02-extras-clips": "developer/wsm02-extras-protocol",

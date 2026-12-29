@@ -73,6 +73,7 @@ For people who change the code or write scripts against the API.
 36. [Capturing a WBS13 firmware URL](developer/36-capturing-wbs13-firmware-url.md): what the stock updater does with the offered URL, when rerouting the download host reveals it, and why HTTPS and self-signed certificates change the answer.
 37. [Plan: Withings Sleep mats (WSM02)](developer/37-wsm02-sleep-plan.md): taking the nights of a Sleep mat straight from the mat: patched firmware, set-up with our bridge, the server's protocol and storage, the pages, and the progress of each step (being built).
 38. [WSM02 extras: live stream and command channel](developer/38-wsm02-extras-protocol.md): the wire contract of what a patched Sleep mat adds to its sync, from OpenThings and not verified on hardware by us (reference; only the live frame decoder and header builders are written).
+39. [WSM02 sleep analysis](developer/39-wsm02-sleep-analysis.md): how the minutes of a Sleep mat become nights, naps, two scores and a bed state, and which of the assumptions behind it are not verified on a mat (written, not used yet).
 
 ## Withings protocol research (`research/`)
 
