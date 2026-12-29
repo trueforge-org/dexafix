@@ -4240,6 +4240,92 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "wsm02-extras-protocol",
+          "title": "WSM02 extras: live stream and command channel",
+          "toc": [
+            {
+              "id": "wsm02-extras-builds",
+              "title": "Builds at a glance",
+              "level": 2
+            },
+            {
+              "id": "wsm02-extras-headers",
+              "title": "Command headers",
+              "level": 2
+            },
+            {
+              "id": "wsm02-extras-live",
+              "title": "Live stream",
+              "level": 2
+            },
+            {
+              "id": "wsm02-extras-live-key",
+              "title": "The live key",
+              "level": 3
+            },
+            {
+              "id": "wsm02-extras-live-start",
+              "title": "Start, refresh and end",
+              "level": 3
+            },
+            {
+              "id": "wsm02-extras-live-frame",
+              "title": "Telemetry frame",
+              "level": 3
+            },
+            {
+              "id": "wsm02-extras-live-replay",
+              "title": "Replay rules",
+              "level": 3
+            },
+            {
+              "id": "wsm02-extras-live-control",
+              "title": "Control packet",
+              "level": 3
+            },
+            {
+              "id": "wsm02-extras-push",
+              "title": "Sleep-state push",
+              "level": 2
+            },
+            {
+              "id": "wsm02-extras-wake",
+              "title": "Bluetooth wake",
+              "level": 2
+            },
+            {
+              "id": "wsm02-extras-rekey",
+              "title": "Key change",
+              "level": 2
+            },
+            {
+              "id": "wsm02-extras-wifi",
+              "title": "Wi-Fi change",
+              "level": 2
+            },
+            {
+              "id": "wsm02-extras-clips",
+              "title": "Snoring clips",
+              "level": 2
+            },
+            {
+              "id": "wsm02-extras-calibration",
+              "title": "Calibration limits",
+              "level": 2
+            },
+            {
+              "id": "wsm02-extras-ota",
+              "title": "Firmware update over Wi-Fi",
+              "level": 2
+            },
+            {
+              "id": "wsm02-extras-risks",
+              "title": "Risks",
+              "level": 2
+            }
+          ]
         }
       ]
     },
@@ -15407,6 +15493,22 @@
     "withings-model-page": "admin/the-admin-page",
     "withings-options": "admin/workers",
     "withings-workers": "admin/the-admin-page",
+    "wsm02-extras-builds": "developer/wsm02-extras-protocol",
+    "wsm02-extras-calibration": "developer/wsm02-extras-protocol",
+    "wsm02-extras-clips": "developer/wsm02-extras-protocol",
+    "wsm02-extras-headers": "developer/wsm02-extras-protocol",
+    "wsm02-extras-live": "developer/wsm02-extras-protocol",
+    "wsm02-extras-live-control": "developer/wsm02-extras-protocol",
+    "wsm02-extras-live-frame": "developer/wsm02-extras-protocol",
+    "wsm02-extras-live-key": "developer/wsm02-extras-protocol",
+    "wsm02-extras-live-replay": "developer/wsm02-extras-protocol",
+    "wsm02-extras-live-start": "developer/wsm02-extras-protocol",
+    "wsm02-extras-ota": "developer/wsm02-extras-protocol",
+    "wsm02-extras-push": "developer/wsm02-extras-protocol",
+    "wsm02-extras-rekey": "developer/wsm02-extras-protocol",
+    "wsm02-extras-risks": "developer/wsm02-extras-protocol",
+    "wsm02-extras-wake": "developer/wsm02-extras-protocol",
+    "wsm02-extras-wifi": "developer/wsm02-extras-protocol",
     "yow-bind": "admin/yow-scales",
     "yow-bridge-addresses": "admin/yow-scales",
     "yow-bridge-api": "developer/yow-protocol",

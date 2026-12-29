@@ -1,0 +1,610 @@
+<h1 id="wsm02-extras-live-stream-and-command-channel">WSM02 extras: live stream and command channel</h1>
+<p>Status: <strong>reference, not built</strong>.</p>
+<p>This page is the wire contract of the extras that a patched Withings Sleep mat (WSM02) adds to its normal sync. The <a href="/docs/developer/wsm02-sleep-plan">plan</a> says which stage builds which extra. The Go package <code>pkg/withings/wsm02/live</code> (<code>matlive</code>) decodes the live frames and builds the live command headers. Nothing in DexaFix calls it yet. Everything else here is not built.</p>
+<p><strong>Not verified on hardware by us.</strong> Every fact was read from the code and documents of <a href="https://github.com/nphil/openthings">OpenThings</a> (MIT) at commit <code>8ddcf6dd6e77a27c38534e4b2f2e4b231ff84114</code>. Where a line says that something worked on a real mat, that is what OpenThings reports. DexaFix has not set up a mat.</p>
+<p>File names below are in that repository. <code>hub.py</code> and the other <code>.py</code> files are in <code>custom_components/openthings/</code>. <code>v101_features.c</code>, <code>tls_http_read.c</code>, <code>admin_v112.h</code>, <code>clip.c</code> and <code>presence_v111.h</code> are in <code>firmware/wsm02_v107/</code>, which also builds 108 to 129. The stage-105 copies are in <code>firmware/wsm02_v105/</code>.</p>
+<p>A &quot;build&quot; is the firmware version number that the mat reports as <code>currentfw</code>. The stock image is 6201. Patched builds are 100 to 999, so &quot;build 105 or newer&quot; never includes the stock image.</p>
+<h2 id="wsm02-extras-builds">Builds at a glance</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Extra</th>
+<th>Lowest build</th>
+<th>What OpenThings reports from real mats</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>reboot</code> and <code>ble</code> commands</td>
+<td>103</td>
+<td>in daily use</td>
+</tr>
+<tr>
+<td>Live stream</td>
+<td>104</td>
+<td>streamed from two mats, 10 frames a second on 125</td>
+</tr>
+<tr>
+<td>Sleep-state push 76/77</td>
+<td>105</td>
+<td>proven, two reviewed nights</td>
+</tr>
+<tr>
+<td>Push evidence</td>
+<td>106 (more keys in 108 and 109)</td>
+<td>captured</td>
+</tr>
+<tr>
+<td>Snoring clips</td>
+<td>109</td>
+<td>uploads work; 16 second clips (129) on no mat yet</td>
+</tr>
+<tr>
+<td>Bluetooth wake by UDP</td>
+<td>112</td>
+<td>8 seconds, on one mat</td>
+</tr>
+<tr>
+<td>Key change</td>
+<td>114 (112 and 113 do not work)</td>
+<td>worked on one mat with 114</td>
+</tr>
+<tr>
+<td>Wi-Fi change</td>
+<td>115 in code, 119 to use</td>
+<td>worked on 116 and 119; a failed move never seen</td>
+</tr>
+<tr>
+<td>Check-in request (op 7)</td>
+<td>116</td>
+<td>nothing reported</td>
+</tr>
+<tr>
+<td>Calibration limits</td>
+<td>104; partner rule 125</td>
+<td>no calibration has been run</td>
+</tr>
+<tr>
+<td>Firmware update over Wi-Fi</td>
+<td>103</td>
+<td>used many times</td>
+</tr>
+</tbody>
+</table></div>
+<p>Sources: <code>docs/ONBOARDING.md</code>, <code>docs/ROADMAP.md</code>, <code>docs/FIRMWARE_RESEARCH.md</code>.</p>
+<h2 id="wsm02-extras-headers">Command headers</h2>
+<p>Sources: <code>hub.py</code> (<code>_cmd_headers</code>), <code>tls_http_read.c</code>. The builds are in the table.</p>
+<p>The server steers the mat with <code>X-Yow-*</code> response headers. Names and command values ignore case.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Header</th>
+<th>Value</th>
+<th>Build</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>X-Yow-Cmd</code></td>
+<td><code>reboot</code> or <code>ble</code></td>
+<td>103</td>
+</tr>
+<tr>
+<td><code>X-Yow-Cmd</code></td>
+<td><code>live</code></td>
+<td>104</td>
+</tr>
+<tr>
+<td><code>X-Yow-Cmd</code></td>
+<td><code>clips_on</code> or <code>clips_off</code></td>
+<td>109</td>
+</tr>
+<tr>
+<td><code>X-Yow-Live-Key</code></td>
+<td>exactly 32 hex digits, the live key</td>
+<td>104</td>
+</tr>
+<tr>
+<td><code>X-Yow-Live-Target</code></td>
+<td><code>a.b.c.d:port</code>, or <code>a.b.c.d</code> for port 8446</td>
+<td>104</td>
+</tr>
+<tr>
+<td><code>X-Yow-Kl</code></td>
+<td>56 hex digits, a signed Bluetooth key</td>
+<td>112</td>
+</tr>
+<tr>
+<td><code>X-Yow-Wifi</code></td>
+<td>hex, a signed and encrypted network</td>
+<td>115</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>TLS only.</strong> The patched header scanner runs on TLS reads, so the mat ignores these headers on plain HTTP. The OpenThings hub does send <code>reboot</code>, <code>ble</code> and the clip commands on plain HTTP and counts them as delivered. DexaFix must not. <code>matlive.CommandHeaders</code> returns nothing without TLS.</p>
+<p><strong>Which replies.</strong> Only answers to a request with a session that the server issued: <code>/session</code> (<code>new</code> and <code>delete</code>), <code>/v2/event</code>, <code>/maint</code> (form and binary), <code>/v2/activity</code> and <code>/v2/measure</code>. Never <code>/once</code>, <code>/v2/device</code>, <code>/v2/association</code>, <code>/fw/&lt;token&gt;</code> or a refusal of an unknown session.</p>
+<p><strong>Which of them OpenThings sends.</strong> One <code>X-Yow-Cmd</code> per reply. A queued <code>reboot</code>, <code>ble</code> or <code>live</code> goes first, then a clip command. The live key and target go on every <code>/session new</code> reply and with <code>live</code>.</p>
+<p><strong>Before build 119</strong> the mat looks only at the first TLS read of a response. A header block that is cut between two reads loses its later lines. From 119 an unfinished line of at most 255 bytes is carried over.</p>
+<p>The reply itself stays as for any sync: compact JSON, <code>Content-Length</code> and <code>Connection: keep-alive</code>.</p>
+<h2 id="wsm02-extras-live">Live stream</h2>
+<p>Sources: <code>firmware/wsm02_v104/v104_live.h</code> and <code>firmware/wsm02_v107/v104_live.h</code>, <code>v101_features.c</code>, <code>calibration.py</code>, <code>hub.py</code> (the UDP receiver), <code>tests/test_calibration.py</code>. Build 104 or newer.</p>
+<h3 id="wsm02-extras-live-key">The live key</h3>
+<p>The key is 16 bytes: the start of <code>SHA-256(&quot;ot-live:&lt;mac&gt;:&lt;secret&gt;&quot;)</code>. The MAC is lower case with colons. The secret is the device secret of the mat, trimmed.</p>
+<p>The mat does not derive this key. It takes whatever <code>X-Yow-Live-Key</code> carries, so TLS is what protects it. It applies the key at the end of the sync and stores it in flash.</p>
+<h3 id="wsm02-extras-live-start">Start, refresh and end</h3>
+<ol>
+<li>A TLS reply carries the key, the target and <code>X-Yow-Cmd: live</code>.</li>
+<li>When the sync ends, the mat keeps Wi-Fi and sends frames to the target: 5 a second, for 15 seconds.</li>
+<li>The server keeps the stream alive with a UDP <code>START</code> control packet. OpenThings sends one every 4 seconds with a lifetime of 12 seconds.</li>
+<li>The stream ends on <code>STOP</code>, when the lifetime runs out, when Wi-Fi drops, or 15 minutes after it started. A <code>START</code> with flag bit 0 restarts the 15 minutes.</li>
+</ol>
+<p>Without step 3 the stream lasts 15 seconds. <code>matlive</code> does not build control packets yet.</p>
+<p>The mat listens on UDP port 8446 while it has Wi-Fi. It keeps Wi-Fi on an empty bed. With someone in bed it drops Wi-Fi after a sync unless a stream runs, so a control packet may not reach it. OpenThings has an open bug about an empty live view with someone in bed (<code>docs/ROADMAP.md</code>, B26).</p>
+<p>The rate is 1 to 10 frames a second. The target is IPv4 only, with no host name. A UDP port must be reachable from the mat: an HTTP reverse proxy does not pass it.</p>
+<h3 id="wsm02-extras-live-frame">Telemetry frame</h3>
+<p>64 bytes, mat to server, all numbers little-endian. Pressures are in 0.01 mmHg.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Type</th>
+<th>Field</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>4 bytes</td>
+<td><code>OTT1</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td>u8</td>
+<td>version: 1, or 2 from build 125</td>
+</tr>
+<tr>
+<td>5</td>
+<td>u8</td>
+<td>flags</td>
+</tr>
+<tr>
+<td>6</td>
+<td>u8</td>
+<td>calibration revision</td>
+</tr>
+<tr>
+<td>7</td>
+<td>u8</td>
+<td>exit ticks limit</td>
+</tr>
+<tr>
+<td>8</td>
+<td>u32</td>
+<td><code>tx_seq</code>, one higher for each frame, 1 first after boot</td>
+</tr>
+<tr>
+<td>12</td>
+<td>u32</td>
+<td>uptime in milliseconds</td>
+</tr>
+<tr>
+<td>16</td>
+<td>i32</td>
+<td>pressure</td>
+</tr>
+<tr>
+<td>20</td>
+<td>i32</td>
+<td><code>p_dc</code>, pressure without slow drift</td>
+</tr>
+<tr>
+<td>24</td>
+<td>i32</td>
+<td>empty-bed level</td>
+</tr>
+<tr>
+<td>28</td>
+<td>i32</td>
+<td>weight difference; version 2: movement signal</td>
+</tr>
+<tr>
+<td>32</td>
+<td>i32</td>
+<td><code>bcg_amp</code></td>
+</tr>
+<tr>
+<td>36</td>
+<td>i32</td>
+<td><code>hr2</code></td>
+</tr>
+<tr>
+<td>40</td>
+<td>i32</td>
+<td><code>dp_norm</code></td>
+</tr>
+<tr>
+<td>44</td>
+<td>i16</td>
+<td>presence score, 0 to 1024</td>
+</tr>
+<tr>
+<td>46</td>
+<td>u16</td>
+<td>microphone level; version 2: heartbeat peak</td>
+</tr>
+<tr>
+<td>48</td>
+<td>u16</td>
+<td>entry limit</td>
+</tr>
+<tr>
+<td>50</td>
+<td>u16</td>
+<td>presence score limit</td>
+</tr>
+<tr>
+<td>52</td>
+<td>u32</td>
+<td><code>seq</code> of the last accepted control packet, 0 if none</td>
+</tr>
+<tr>
+<td>56</td>
+<td>u64</td>
+<td>tag</td>
+</tr>
+</tbody>
+</table></div>
+<p>Flag bits from 0: in bed, stock in bed, baseline ready, calibration on, settings not yet saved, empty baseline captured, stream active, Bluetooth window queued (build 112).</p>
+<p>In version 2 the field at offset 24 is packed. Bytes 24 and 25 are the empty level. Byte 26 is the partner ratio and byte 27 the partner weight. The weight difference is then <code>p_dc</code> minus the empty level, when that level is above 0.</p>
+<p>The tag is SipHash-2-4 under the live key over bytes 0 to 55. Compare it in constant time. The frame names no mat, so the server tries the keys of its mats, starting with the one last seen at the source address.</p>
+<h3 id="wsm02-extras-live-replay">Replay rules</h3>
+<p>OpenThings keeps the last <code>tx_seq</code> and uptime of each mat:</p>
+<ul>
+<li>Same or lower <code>tx_seq</code> with uptime not lower: a repeat.</li>
+<li>At most 64 frames and 5 seconds behind: a late packet.</li>
+<li>Further behind in both: the mat restarted.</li>
+</ul>
+<p>A frame has no time of day and no boot number. So in that scheme any older captured frame passes as a restart.</p>
+<p><code>matlive.ReplayTracker</code> adds one rule. The uptime may not advance by more than the time that passed since the last accepted frame. After a restart the uptime may not exceed that time. Both get 5 seconds and 1 % of slack. The first frame after the tracker starts still cannot be checked.</p>
+<h3 id="wsm02-extras-live-control">Control packet</h3>
+<p>36 bytes, server to mat.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Type</th>
+<th>Field</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>4 bytes</td>
+<td><code>OTL1</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td>u8</td>
+<td>operation</td>
+</tr>
+<tr>
+<td>5</td>
+<td>u8</td>
+<td>frames a second, 1 to 10</td>
+</tr>
+<tr>
+<td>6</td>
+<td>u8</td>
+<td>lifetime in seconds, 1 to 30</td>
+</tr>
+<tr>
+<td>7</td>
+<td>u8</td>
+<td>flags, bit 0 restarts the 15 minutes</td>
+</tr>
+<tr>
+<td>8</td>
+<td>u32</td>
+<td><code>seq</code></td>
+</tr>
+<tr>
+<td>12</td>
+<td>u16</td>
+<td>entry limit</td>
+</tr>
+<tr>
+<td>14</td>
+<td>u16</td>
+<td>presence score limit</td>
+</tr>
+<tr>
+<td>16</td>
+<td>u8</td>
+<td>exit ticks limit</td>
+</tr>
+<tr>
+<td>17</td>
+<td>u8</td>
+<td>calibration flags, bit 0 on</td>
+</tr>
+<tr>
+<td>18</td>
+<td>u16</td>
+<td>reply port, 0 for the source port</td>
+</tr>
+<tr>
+<td>20</td>
+<td>u8</td>
+<td>partner ratio (build 125)</td>
+</tr>
+<tr>
+<td>21</td>
+<td>u8</td>
+<td>partner weight (build 125)</td>
+</tr>
+<tr>
+<td>22</td>
+<td>6 bytes</td>
+<td>zero</td>
+</tr>
+<tr>
+<td>28</td>
+<td>u64</td>
+<td>SipHash-2-4 tag over bytes 0 to 27, live key</td>
+</tr>
+</tbody>
+</table></div>
+<p>Operations: 1 start, 2 stop, 3 capture empty baseline, 4 set calibration, 5 reset calibration, 6 Bluetooth wake (112), 7 check in (116).</p>
+<p>The mat takes a packet only if <code>seq</code> is not 0 and is newer than the last one since boot. OpenThings starts at <code>(unix time - 1700000000) * 8</code>. The mat answers to the source address of the packet. Each accepted operation gets one frame back, except that nothing is reported for operation 7.</p>
+<h2 id="wsm02-extras-push">Sleep-state push</h2>
+<p>Sources: <code>firmware/wsm02_v105/v101_features.c</code> (<code>yow_sleep_flag_hook</code>), <code>v101_features.c</code> (<code>yow_event_body</code>), <code>hub.py</code> (<code>parse_sleep_push_evidence</code>), <code>docs/FIRMWARE_RESEARCH.md</code> section 7. Build 105 or newer.</p>
+<p>The mat posts <code>/v2/event</code> with <code>action=fire</code>, <code>sessionid</code>, <code>type</code>, <code>epoch</code>, <code>userid</code> and <code>data</code>, then asks for a sync.</p>
+<ul>
+<li>Type <strong>76</strong>: asleep. Type <strong>77</strong>: awake again.</li>
+<li>It is sent when the real-time asleep flag of a minute changes while the mat says in bed. <code>epoch</code> is that minute.</li>
+<li>Leaving the bed sends no 77. The out-of-bed event (type 75) covers it.</li>
+<li>The mat may send 76 right after someone gets in and take it back 1 to 2 minutes later. OpenThings ignores a 76 within 120 seconds of getting in.</li>
+<li>A push can get lost. The minute rows that arrive later are the check.</li>
+</ul>
+<p><code>data</code> carries nothing useful in build 105. From 106 it is JSON:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Meaning</th>
+<th>Build</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>a</code>, <code>w</code></td>
+<td>still-awake and woke-up probability, 0 to 1024</td>
+<td>106</td>
+</tr>
+<tr>
+<td><code>hf</code>, <code>hm</code></td>
+<td>free memory now and lowest</td>
+<td>106</td>
+</tr>
+<tr>
+<td><code>mp</code></td>
+<td>microphone peak</td>
+<td>106</td>
+</tr>
+<tr>
+<td><code>fi</code></td>
+<td>free memory while Wi-Fi is off, 0 not yet measured</td>
+<td>108</td>
+</tr>
+<tr>
+<td><code>mi</code></td>
+<td>lowest of <code>fi</code>, build 108 only</td>
+<td>108</td>
+</tr>
+<tr>
+<td><code>sc</code></td>
+<td>largest memory cost of a sync, 0 not yet measured</td>
+<td>109</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="wsm02-extras-wake">Bluetooth wake</h2>
+<p>Sources: <code>admin_v112.h</code> (<code>yow_v112_wake</code>), <code>v104_live.h</code>, <code>const.py</code>, <code>wifi_change.py</code>, <code>tests/test_rekey.py</code>. Build 112 or newer.</p>
+<p>A set-up mat advertises over Bluetooth only for about 65 seconds after power-on or after <code>X-Yow-Cmd: ble</code>. The command waits for the next check-in, which can take 30 minutes while the sleeper is asleep.</p>
+<p>Control operation 6 starts the window at once. It has no payload. The mat refuses it in bed, or while a reboot or live command waits. The reply frame has flag bit 7 set when the window is queued. OpenThings queues <code>ble</code> as well, in case the packet is lost.</p>
+<p>Operation 7 (build 116) only asks for a sync. It is refused in bed or while a command waits.</p>
+<h2 id="wsm02-extras-rekey">Key change</h2>
+<p>Sources: <code>admin_v112.h</code>, <code>clip.c</code> (the report), <code>rekey.py</code>, <code>calibration.py</code> (<code>rekey_proof</code>, <code>admin_key</code>), <code>tests/test_rekey.py</code>. Use build 114 or newer.</p>
+<p>This changes the key that Bluetooth login uses. Build 112 writes only the discovery key, so login still fails. Build 113 needs exactly one account on the mat. Build 114 writes the account of the current user and creates it if it is missing.</p>
+<p><code>X-Yow-Kl</code> is the hex of <code>ts</code> (u32), the new key (16 bytes) and a tag (u64). The tag is SipHash-2-4 over <code>&quot;RKY1&quot;</code>, <code>ts</code> and the key.</p>
+<p>The signing key depends on the build:</p>
+<ul>
+<li>112 to 114: the live key. It travels over the same check-in, so it proves little more than TLS does.</li>
+<li>115 or newer: the <strong>admin key</strong>, the start of <code>SHA-256(&quot;ot-adm1:&lt;mac&gt;:&lt;secret&gt;&quot;)</code>, 16 bytes. The mat derives it itself.</li>
+</ul>
+<p><code>ts</code> must be within 900 seconds of the mat's clock and newer than the last one taken. Before build 119 the mat forgets that at a restart. The mat stores the key at the end of the sync.</p>
+<p>At a later sync the mat posts a 20-byte report to <code>/maint?action=store&amp;source=1&amp;type=9&amp;format=bin</code>: <code>YRKS</code>, version 1, status, two zero bytes, <code>ts</code>, and a SipHash tag over the first 12 bytes under the same signing key. Status: 1 applied, 2 proof rejected, 3 write failed, 4 clock wrong, 5 bad format, 6 no account, 7 several accounts, 8 read-back differs, 9 no user. The mat tries three times. Keep the old key until a signed status 1 arrives over TLS.</p>
+<h2 id="wsm02-extras-wifi">Wi-Fi change</h2>
+<p>Sources: <code>wifi_remote.py</code>, <code>admin_v112.h</code>, <code>wifi_v119.h</code>, <code>tests/test_wifi_remote.py</code>. Build 115 in code. OpenThings recommends 119; 115 and 116 have faults that 119 fixes.</p>
+<p><code>X-Yow-Wifi</code> is the hex of:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Size</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ts</code></td>
+<td>u32</td>
+</tr>
+<tr>
+<td>version, always 1</td>
+<td>u8</td>
+</tr>
+<tr>
+<td><code>n</code></td>
+<td>u8</td>
+</tr>
+<tr>
+<td>cipher</td>
+<td><code>n</code> bytes</td>
+</tr>
+<tr>
+<td>tag</td>
+<td>u64</td>
+</tr>
+</tbody>
+</table></div>
+<p>All signing uses the admin key.</p>
+<ul>
+<li>Plain text: SSID length, SSID (1 to 32 bytes), password length, password (empty, or 8 to 64 bytes).</li>
+<li>Cipher: plain text XOR a key stream. Block <code>b</code> of 8 bytes is SipHash-2-4 over <code>&quot;YWK1&quot;</code>, <code>ts</code> (u32) and <code>b</code> (u32).</li>
+<li>Tag: SipHash-2-4 over <code>&quot;YWF1&quot;</code>, <code>ts</code>, the version byte, <code>n</code> and the cipher.</li>
+<li>The clock and newness rules are those of the key change.</li>
+</ul>
+<p>The mat acts when the sync is over, and only with the bed empty and no command waiting. From build 116 it otherwise drops the change (status 10). It tests the new network, saves it beside the old one and syncs from there. After three failed syncs it goes back.</p>
+<p>The report is 20 bytes on the same upload route: <code>YWFS</code>, version 1, status, Wi-Fi code, DHCP code, <code>ts</code>, tag over the first 12 bytes. Status: 1 moved, 2 proof rejected, 3 write failed, 4 clock wrong, 5 bad format, 6 join failed, 7 no address, 8 server unreachable, 9 lost, 10 interrupted, 11 radio busy. A check-in alone does not mean the move worked. With no report the result is unknown.</p>
+<p>The password is a secret. Do not log it or write it to a file.</p>
+<h2 id="wsm02-extras-clips">Snoring clips</h2>
+<p>Sources: <code>clip.c</code>, <code>snore_clips.py</code>, <code>hub.py</code>, <code>tests/test_snore_clips.py</code>, <code>docs/FIRMWARE_DEBUG_STREAMS.md</code> section 4. Build 109 or newer.</p>
+<p>This is bedroom audio and can contain speech. It is off until <code>X-Yow-Cmd: clips_on</code>. The mat keeps that setting. The stock microphone mute also stops it.</p>
+<p>The mat posts to <code>/maint?action=store&amp;source=1&amp;type=9&amp;format=bin</code> with <code>Content-Type: application/x-binary</code>. The session id is only in a <code>Session-Id</code> header. The body is sent chunked. The body is one clip:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>Field</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td><code>YSNC</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td>version, 1</td>
+</tr>
+<tr>
+<td>5</td>
+<td>codec, 1: IMA ADPCM, 4 bit, mono</td>
+</tr>
+<tr>
+<td>6</td>
+<td>right shift of the samples</td>
+</tr>
+<tr>
+<td>7</td>
+<td>flags, bit 0 cut short</td>
+</tr>
+<tr>
+<td>8</td>
+<td>u16 sample rate: 4076, or 1019 from build 129</td>
+</tr>
+<tr>
+<td>10</td>
+<td>u16 samples per block, 1200</td>
+</tr>
+<tr>
+<td>12</td>
+<td>u32 start time, Unix seconds</td>
+</tr>
+</tbody>
+</table></div>
+<p>Blocks follow: <code>int16</code> predictor, <code>u8</code> step index, <code>u8</code> zero, then 600 bytes, low nibble first. A clip has 8 to 56 blocks, so at most 33,840 bytes. A block is 604 bytes. The mat sizes a clip to its free memory: about 4 seconds, or 16 seconds from 129.</p>
+<p>The mat makes at most 6 clips a night, at least 10 minutes apart. It records only in bed with Wi-Fi off.</p>
+<p>Answer <code>{&quot;status&quot;:0,&quot;body&quot;:{}}</code> to every upload, also to a clip you drop. Any other answer makes the mat send it once more. The mat reads at most 256 bytes of reply. Check magic, version, codec, rate, block size, step index and size before decoding. OpenThings caps the body at 64 KiB and keeps clips for 7 days.</p>
+<p>Upload type 9 also carries the <code>YRKS</code> and <code>YWFS</code> reports. Tell them apart by the first four bytes.</p>
+<h2 id="wsm02-extras-calibration">Calibration limits</h2>
+<p>Sources: <code>v104_live.h</code>, <code>calib_nv.h</code>, <code>presence_v111.h</code>, <code>calibration.py</code>, <code>calibration_session.py</code>, <code>const.py</code>. The partner rule needs build 125.</p>
+<p>Limits are written with control operation 4. There is no other way. The mat clamps each value. 0 means its own default.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Value</th>
+<th>Range</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>entry limit, 0.01 mmHg</td>
+<td>120 to 800; up to 3000 from 125</td>
+</tr>
+<tr>
+<td>presence score limit</td>
+<td>450 to 800</td>
+</tr>
+<tr>
+<td>exit ticks</td>
+<td>8 to 30, one tick is 1 second</td>
+</tr>
+<tr>
+<td>partner ratio, 1/16</td>
+<td>0 to 255, 0 off (125)</td>
+</tr>
+<tr>
+<td>partner weight, 0.25 mmHg</td>
+<td>0 to 255, 0 off (125)</td>
+</tr>
+</tbody>
+</table></div>
+<p>The mat echoes the limits in its frames and then saves them to flash. Repeat the packet until the echo is right and flag bit 4 is clear. Operation 3 captures the empty-bed baseline and operation 5 resets all.</p>
+<p>An entry limit above 800 only serves the partner rule. An older build reads it as 800. So reset the limits before you install a build below 125.</p>
+<p>Pairing two mats on one bed (dual-mat fusion) is work of the server. It adds nothing to the wire.</p>
+<h2 id="wsm02-extras-ota">Firmware update over Wi-Fi</h2>
+<p>Sources: <code>hub.py</code> (<code>stage_wifi_ota</code>, <code>_handle_session</code>, <code>_handle_firmware_download</code>), the <code>constants.py</code> of the builds (patches at <code>0x3218C</code> and <code>0x1A976</code>), <code>tests/test_wifi_ota.py</code>, <code>tests/test_firmware_staging.py</code>, <code>docs/ONBOARDING.md</code>. Build 103 or newer.</p>
+<p>The <code>syp</code> object of the <code>/session new</code> reply carries two keys beside <code>utc</code>:</p>
+<ul>
+<li><code>blc</code>: the image address, <code>https://host:port/fw/&lt;token&gt;?v=1</code>. The token is 16 hex digits. <code>http</code> is possible.</li>
+<li><code>sha1</code>: the SHA-1 of the image, in hex.</li>
+</ul>
+<p>What OpenThings serves on that route:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Request</th>
+<th>Answer</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>HEAD</code></td>
+<td>200 with <code>Content-Length</code> and <code>Accept-Ranges: bytes</code></td>
+</tr>
+<tr>
+<td><code>GET</code> with <code>Range: bytes=a-b</code> or <code>bytes=a-</code></td>
+<td>206 with <code>Content-Range</code> and <code>Content-Length</code></td>
+</tr>
+<tr>
+<td><code>GET</code> without <code>Range</code></td>
+<td>200 with the whole image</td>
+</tr>
+<tr>
+<td>bad or suffix range</td>
+<td>416 with <code>Content-Range: bytes */size</code></td>
+</tr>
+<tr>
+<td>unknown or expired token</td>
+<td>404</td>
+</tr>
+<tr>
+<td>someone in bed, nothing sent yet</td>
+<td>503 with <code>Retry-After</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>All replies are <code>Connection: keep-alive</code>.</p>
+<p><strong>Not known:</strong> which of these requests the mat really makes, and in what range sizes. OpenThings does not record it. Its tests use made-up ranges. The plan says to capture it from a real mat. It reports that real mats download an image in about 8 to 10 seconds.</p>
+<p>The mat verifies the image and reboots. The bootloader takes an image only if its checksums are right. There is no signature check, so whoever controls the check-in can install firmware. Offer an update only with both sides of the bed empty. OpenThings offers it three times, drops it after 2 hours and answers <code>status 2555</code> once to make the mat open a new session. The next <code>currentfw</code> shows whether it worked.</p>
+<h2 id="wsm02-extras-risks">Risks</h2>
+<ul>
+<li><strong>A failed Wi-Fi change</strong> can strand a mat. A fallback after a failed move has not been seen on a real mat. Recovery is Bluetooth setup after a pinhole reset.</li>
+<li><strong>Key change</strong> writes flash in two steps that are not atomic. It failed on a real mat with 112 and 113.</li>
+<li><strong>Live stream in bed</strong> has an open bug, and needs a UDP path past the reverse proxy.</li>
+<li><strong>Clips</strong> take most of the free memory. The effect on a long run is unproven.</li>
+<li><strong>Calibration</strong> has never been run on a mat.</li>
+<li><strong>Late builds</strong> change presence rules. OpenThings marks most of them as tests, and sets up new mats with 105.</li>
+<li><strong>Firmware updates</strong> have the risk of any flash write, and the download framing is not recorded.</li>
+</ul>

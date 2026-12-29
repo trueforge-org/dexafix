@@ -247,6 +247,8 @@ func TestThePurePackagesStayPure(t *testing.T) {
 		"yow/patch":                 {"yow/profile", "yow/recipe"},
 		"withings/model":            {"yow/profile"},
 		"withings/proto":            {"withings/model", "yow/profile", "yow/upstream"},
+		// The sleep mat's live UDP frames and command headers: standard library only.
+		"withings/wsm02/live": nil,
 	}
 	for rel, may := range allowed {
 		out := list(t, "{{join .Imports \"\\n\"}}", module+"pkg/"+rel)
