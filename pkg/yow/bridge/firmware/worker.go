@@ -106,14 +106,10 @@ func (w *Worker) clientFor(certPEM, keyPEM string) (client *http.Client, hasCert
 	}
 	t := base.Clone()
 	t.DisableKeepAlives = true // a transport per job must not leave connections behind
-	tlsCfg := t.TLSClientConfig
-	if tlsCfg == nil {
-		tlsCfg = &tls.Config{} // #nosec G402 -- the default config, only Certificates is added
-	} else {
-		tlsCfg = tlsCfg.Clone()
+	if t.TLSClientConfig == nil { // Clone has already copied one that is set
+		t.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 	}
-	tlsCfg.Certificates = []tls.Certificate{pair}
-	t.TLSClientConfig = tlsCfg
+	t.TLSClientConfig.Certificates = []tls.Certificate{pair}
 	c := *w.http
 	c.Transport = allowed{t}
 	return &c, true, nil

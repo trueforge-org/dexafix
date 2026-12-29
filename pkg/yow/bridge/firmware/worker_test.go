@@ -416,6 +416,11 @@ func TestALookupPresentsTheGivenClientCertificate(t *testing.T) {
 	_, err = run(t, w, p)
 	wantError(t, err, "do not form a valid pair", true)
 
+	// A transport without a TLS configuration of its own gets one.
+	if _, has, err := New(&http.Client{Transport: &http.Transport{}}).clientFor(certPEM, keyPEM); err != nil || !has {
+		t.Errorf("plain transport: %v %v", has, err)
+	}
+
 	// A transport that is not a real one is used as it is.
 	p.ClientCertPEM = otherPEM
 	f := &fake{once: challenge, session: `{"status":0,"body":{"sessionid":"s1"}}`}
