@@ -25,7 +25,7 @@ func inTree(pkg string) bool {
 
 // isSimulator reports whether a package is one of the simulators.
 func isSimulator(pkg string) bool {
-	return strings.HasPrefix(pkg, module+"pkg/yow/yowtest") || pkg == module+"pkg/withings/scalesim"
+	return strings.HasPrefix(pkg, module+"pkg/yow/yowtest") || pkg == module+"pkg/withings/scalesim" || pkg == module+"pkg/withings/wsm02/sim"
 }
 
 // mountFiles is the allow-list of packages outside the two trees that may import them: the mount files of
@@ -103,7 +103,7 @@ func TestNoProductionCodeImportsTheYOWSimulators(t *testing.T) {
 
 // The simulators stay independent of the code they test (design section 23, rule 1).
 func TestTheScaleSimulatorImportsNoYOWProtocolCode(t *testing.T) {
-	for _, pkg := range []string{"pkg/withings/scalesim", "pkg/yow/yowtest/wppsim", "pkg/yow/yowtest/matwppsim"} {
+	for _, pkg := range []string{"pkg/withings/scalesim", "pkg/yow/yowtest/wppsim", "pkg/yow/yowtest/matwppsim", "pkg/withings/wsm02/sim"} {
 		deps := strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+pkg))
 		if len(deps) < 10 {
 			t.Fatalf("%s: suspiciously few dependencies: %v", pkg, deps)
@@ -249,7 +249,8 @@ func TestThePurePackagesStayPure(t *testing.T) {
 		"withings/model":            {"yow/profile"},
 		"withings/proto":            {"withings/model", "yow/profile", "yow/upstream"},
 		// The sleep mat's live UDP frames and command headers: standard library only.
-		"withings/wsm02/live": nil,
+		"withings/wsm02/live":  nil,
+		"withings/wsm02/proto": {"withings/proto"},
 	}
 	for rel, may := range allowed {
 		out := list(t, "{{join .Imports \"\\n\"}}", module+"pkg/"+rel)
