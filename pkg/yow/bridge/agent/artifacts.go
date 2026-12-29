@@ -119,6 +119,10 @@ func (a *Agent) keep(data []byte, model, filename string) (Artifact, error) {
 		caps, err := a.session.Capabilities()
 		meta.Compatible = err == nil && caps.OTA
 	}
+	if a.connected && a.mat != nil && model == bridgeproto.SleepModel {
+		id, err := a.mat.Identity()
+		meta.Compatible = err == nil && id.Capabilities.OTA
+	}
 	// A few images at most; firmware is never written to disk here.
 	if len(a.artifacts) >= maxArtifacts {
 		a.artifacts = a.artifacts[1:]
@@ -141,9 +145,14 @@ func (a *Agent) begin(c command) (any, error) {
 	if r := []rune(filename); len(r) > 160 {
 		filename = string(r[:160])
 	}
+	return a.startUpload(model, sha, filename, int(size))
+}
+
+// startUpload begins the transfer of an image to the bridge; there is one at a time.
+func (a *Agent) startUpload(model, sha, filename string, size int) (any, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.upload = &upload{id: newID(), model: model, sha: sha, filename: filename, size: int(size)}
+	a.upload = &upload{id: newID(), model: model, sha: sha, filename: filename, size: size}
 	return map[string]any{"transferId": a.upload.id, "nextOffset": 0}, nil
 }
 
@@ -212,6 +221,9 @@ func (a *Agent) useArtifact(ctx context.Context, c command) (any, error) {
 	}
 	image, session, device := a.artifacts[i], a.session, a.deviceID
 	a.mu.Unlock()
+	if image.meta.Model == bridgeproto.SleepModel && c.name != bridgeproto.CmdArtifactRead {
+		return nil, errIsMat
+	}
 	if c.name == bridgeproto.CmdArtifactRead {
 		offset, ok := c.integer("offset", 0)
 		if !ok || offset < 0 || offset > int64(len(image.data)) {
@@ -242,18 +254,28 @@ func (a *Agent) useArtifact(ctx context.Context, c command) (any, error) {
 	if got, _ := text(c.params["confirmation"]); got != confirmation {
 		return nil, fmt.Errorf("Type %s to confirm this firmware image", confirmation)
 	}
-	err = a.journal(map[string]any{"operationId": c.operationID, "state": "prepared", "sha256": inspected.SHA256,
-		"model": image.meta.Model, "deviceId": device, "at": stamp(a.cfg.Now())})
+	release, err := a.prepareTransfer(c, inspected.SHA256, image.meta.Model, device)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	return session.Install(ctx, image.data, func(stage string, done, total int) { a.progress(c, stage, done, total) })
+}
+
+// prepareTransfer journals a transfer that is about to start and keeps the computer awake; release
+// ends that.
+func (a *Agent) prepareTransfer(c command, sha, model string, device *string) (release func(), err error) {
+	err = a.journal(map[string]any{"operationId": c.operationID, "state": "prepared", "sha256": sha,
+		"model": model, "deviceId": device, "at": stamp(a.cfg.Now())})
 	if err != nil {
 		return nil, err
 	}
 	if a.cfg.KeepAwake != nil {
-		release, err := a.cfg.KeepAwake()
-		if err != nil {
-			a.cfg.Logf("Could not keep the computer awake during the update, so keep it awake yourself: %v", err)
-		} else {
-			defer release()
+		release, err = a.cfg.KeepAwake()
+		if err == nil {
+			return release, nil
 		}
+		a.cfg.Logf("Could not keep the computer awake during the update, so keep it awake yourself: %v", err)
 	}
-	return session.Install(ctx, image.data, func(stage string, done, total int) { a.progress(c, stage, done, total) })
+	return func() {}, nil
 }

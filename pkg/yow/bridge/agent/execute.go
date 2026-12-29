@@ -47,7 +47,7 @@ func (a *Agent) immediate(c command) (func(), error) {
 		if a.flashing() {
 			return nil, errCannotCancel
 		}
-		if c.name == bridgeproto.CmdScanStop {
+		if c.name == bridgeproto.CmdScanStop || c.name == bridgeproto.CmdSleepScanStop {
 			if a.stopScan != nil {
 				after = a.stopScan
 			}
@@ -94,9 +94,12 @@ func (a *Agent) scale() *scale.Session {
 //
 // yow:mirror bridge/src/yow_bridge/application.py#Application.execute
 func (a *Agent) execute(ctx context.Context, c command) (any, error) {
+	if bridgeproto.IsSleepCommand(c.name) {
+		return a.executeMat(ctx, c)
+	}
 	switch c.name {
 	case bridgeproto.CmdScanStart:
-		return a.scan(c)
+		return a.scan(c, false)
 	case bridgeproto.CmdConnect:
 		return a.connect(ctx, c)
 	case bridgeproto.CmdDisconnect:
@@ -160,7 +163,7 @@ func (a *Agent) execute(ctx context.Context, c command) (any, error) {
 	}
 }
 
-func (a *Agent) scan(c command) (any, error) {
+func (a *Agent) scan(c command, forMat bool) (any, error) {
 	a.mu.Lock()
 	ctx, stop, connected := a.scanCtx, a.stopScan, a.connected
 	a.mu.Unlock()
@@ -172,8 +175,11 @@ func (a *Agent) scan(c command) (any, error) {
 		return nil, errDuration
 	}
 	model, _ := text(c.params["model"])
+	if forMat {
+		model = bridgeproto.SleepModel
+	}
 	a.mu.Lock()
-	a.candidates = nil
+	a.candidates, a.sleepScan = nil, forMat
 	a.backend = a.cfg.Backend(model)
 	backend := a.backend
 	a.mu.Unlock()
@@ -181,6 +187,13 @@ func (a *Agent) scan(c command) (any, error) {
 	defer cancel()
 	defer stop()
 	err := backend.Scan(timed, func(found scale.Candidate) {
+		if forMat {
+			// A name or a service is only a hint: the probe decides.
+			if !scale.SleepCandidate(found.Name, found.AdvertisedServices) {
+				return
+			}
+			found.ModelCandidate = bridgeproto.SleepModel
+		}
 		defer a.cfg.OnChange()
 		a.mu.Lock()
 		defer a.mu.Unlock()
@@ -228,32 +241,24 @@ func (a *Agent) connect(ctx context.Context, c command) (any, error) {
 		a.mu.Unlock()
 		return nil, errSelectFirst
 	}
-	a.deviceID = &candidate.DeviceID
-	backend, old := a.backend, a.session
-	a.mu.Unlock()
-	if old != nil {
-		_ = old.Close() // a link that was lost
+	if a.sleepScan {
+		a.mu.Unlock()
+		return nil, errSleepScan
 	}
+	a.deviceID = &candidate.DeviceID
+	backend, old, oldMat := a.backend, a.session, a.mat
+	a.mu.Unlock()
+	closeOld(old, oldMat) // a link that was lost
 	// The session is there before the link is: callbacks can arrive while it connects.
 	session, err := scale.New(candidate.ModelCandidate, scale.Options{Timings: a.cfg.ScaleTimings, Now: a.cfg.Now, Logf: a.cfg.Logf})
 	if err != nil {
 		return nil, errModel
 	}
-	closed, once := make(chan struct{}), new(sync.Once)
+	closed := make(chan struct{})
 	a.mu.Lock()
-	a.session, a.closed = session, closed
+	a.session, a.mat, a.closed = session, nil, closed
 	a.mu.Unlock()
-	lost := func() {
-		defer a.cfg.OnChange()
-		a.mu.Lock()
-		if a.session == session {
-			a.connected = false
-			a.emitSnapshot()
-		}
-		a.mu.Unlock()
-		session.Disconnected()
-		once.Do(func() { close(closed) })
-	}
+	lost := a.lost(closed, func() bool { return a.session == session }, session.Disconnected)
 	transport, err := backend.Connect(ctx, candidate.DeviceID, session.Receive, lost)
 	if err != nil {
 		return nil, err
@@ -266,6 +271,23 @@ func (a *Agent) connect(ctx context.Context, c command) (any, error) {
 	return map[string]any{"deviceId": candidate.DeviceID, "connectionGeneration": a.generation, "state": "identification_required"}, nil
 }
 
+// lost is the callback of a link: current says, with a.mu held, whether its session is still the
+// agent's, and gone ends the session.
+func (a *Agent) lost(closed chan struct{}, current func() bool, gone func()) func() {
+	once := new(sync.Once)
+	return func() {
+		defer a.cfg.OnChange()
+		a.mu.Lock()
+		if current() {
+			a.connected = false
+			a.emitSnapshot()
+		}
+		a.mu.Unlock()
+		gone()
+		once.Do(func() { close(closed) })
+	}
+}
+
 func (a *Agent) disconnect() (any, error) {
 	a.mu.Lock()
 	session, closed := a.session, a.closed
@@ -273,16 +295,7 @@ func (a *Agent) disconnect() (any, error) {
 	if err := session.Close(); err != nil {
 		return nil, err
 	}
-	// The snapshot of the lost link comes before the result, as with YOW.
-	select {
-	case <-closed:
-	case <-time.After(a.cfg.CloseWait):
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.connected, a.session = false, nil
-	a.generation++
-	return map[string]string{"state": "disconnected"}, nil
+	return a.disconnected(closed), nil
 }
 
 func (a *Agent) enroll(ctx context.Context, c command) (any, error) {

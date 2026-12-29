@@ -91,6 +91,14 @@ var (
 	// The enrolment record without session_secret and probe_identifier.
 	recordShape = object(scalars("format", "model", "name", "mac", "hardware_version", "bootloader_version", "firmware_version",
 		"rescue_version", "captured_at", "wifi_ssid", "owner_host", "owner_transport"))
+
+	sleepIdentityShape = object(with(scalars("name", "model", "mac", "hardwareVersion", "identifier", "bootloaderVersion",
+		"firmwareVersion", "rescueVersion", "factoryState", "observedAt", "supported", "transport", "secretAvailable"),
+		"capabilities", object(scalars("ota", "serverTarget", "wifi", "accountSecret", "completeSetup", "reboot", "wifiJoinTestsOwner"))))
+
+	// The Sleep mat's record without session_secret.
+	sleepRecordShape = object(scalars("format", "model", "name", "mac", "hardware_version", "bootloader_version",
+		"firmware_version", "rescue_version", "gatt_layout", "captured_at"))
 )
 
 // operationShape is the state of an operation (the "progress" of an event and activeOperation of a
@@ -107,6 +115,7 @@ func snapshotShape(v any) (any, bool) {
 		"helperVersion": scalar, "os": scalar, "simulated": scalar, "models": list(scalar), "backends": list(scalar),
 		"deviceId": scalar, "connectionGeneration": scalar, "state": scalar, "device": identityShape,
 		"candidates": list(candidateShape), "activeOperation": operationShape, "artifacts": list(artifactShape),
+		"sleep": object(scalars("version")), "mat": sleepIdentityShape,
 	})(v)
 }
 
@@ -115,13 +124,13 @@ func resultShape(name string) shape {
 	switch name {
 	case CmdDescribe:
 		return snapshotShape
-	case CmdScanStart:
+	case CmdScanStart, CmdSleepScanStart:
 		return object(map[string]shape{"candidates": list(candidateShape), "stopped": scalar})
-	case CmdScanStop, CmdOperationCancel:
+	case CmdScanStop, CmdSleepScanStop, CmdOperationCancel:
 		return object(scalars("stopped"))
-	case CmdConnect:
+	case CmdConnect, CmdSleepConnect:
 		return object(scalars("deviceId", "connectionGeneration", "state"))
-	case CmdDisconnect:
+	case CmdDisconnect, CmdSleepDisconnect:
 		return object(scalars("state"))
 	case CmdProbe:
 		return identityShape
@@ -143,7 +152,7 @@ func resultShape(name string) shape {
 		return artifactShape
 	case CmdFirmwareInstall:
 		return object(scalars("transferred", "simulated", "runningFirmwareConfirmed", "nextAction"))
-	case CmdArtifactBegin:
+	case CmdArtifactBegin, CmdSleepArtifactBegin:
 		return object(scalars("transferId", "nextOffset"))
 	case CmdArtifactChunk:
 		return object(scalars("nextOffset"))
@@ -151,6 +160,24 @@ func resultShape(name string) shape {
 		return object(scalars("discarded"))
 	case CmdArtifactRead:
 		return object(scalars("dataBase64", "nextOffset", "done"))
+	case CmdSleepProbe:
+		return sleepIdentityShape
+	case CmdSleepInstall:
+		return object(scalars("transferred", "runningFirmwareConfirmed", "deviceDisconnected", "nextAction"))
+	case CmdSleepWifiScan:
+		return object(with(scalars("currentSsid", "observedAt"), "networks",
+			list(object(scalars("ssid", "rssi", "authFlags", "security", "requiresPassword")))))
+	case CmdSleepWifiJoin:
+		return object(scalars("ssid", "saved", "lookupTarget", "wifiCode", "dhcpCode", "dnsCode", "probeCode",
+			"associationCode", "targetIp", "bssid", "trialStamp", "stamp", "observedAt"))
+	case CmdSleepSetServer:
+		return object(scalars("host", "transport", "readbackMatches", "observedAt"))
+	case CmdSleepSetAccount:
+		return object(scalars("accountSecretSet"))
+	case CmdSleepComplete:
+		return object(scalars("acknowledged", "setupComplete", "requestSent", "disconnected"))
+	case CmdSleepEnroll:
+		return object(map[string]shape{"timeZone": scalar, "device": sleepRecordShape})
 	case CmdOperationGet:
 		return nestedEventShape
 	}

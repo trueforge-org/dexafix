@@ -102,11 +102,18 @@ var dexafixParams = map[string]map[string]param{
 	CmdFirmwareGenerate: {"recipe": {kind: "string", pattern: `^[1-9][0-9]*/(?:yow[0-9]+|[a-z0-9][a-z0-9-]{0,63})$`}},
 }
 
-// rulesFor is the parameters of a command: YOW's, with what DexaFix adds.
-func rulesFor(name string) map[string]param {
-	base, extra := commands[name], dexafixParams[name]
+// rulesOf are the parameters of a command: one of YOW's, of the sleep mat's, or one DexaFix adds.
+func rulesOf(name string) (map[string]param, bool) {
+	base, ok := commands[name]
+	if !ok {
+		base, ok = sleepCommands[name]
+	}
+	if !ok {
+		return nil, false
+	}
+	extra := dexafixParams[name]
 	if len(extra) == 0 {
-		return base
+		return base, true
 	}
 	out := make(map[string]param, len(base)+len(extra))
 	for k, v := range base {
@@ -115,7 +122,13 @@ func rulesFor(name string) map[string]param {
 	for k, v := range extra {
 		out[k] = v
 	}
-	return out
+	return out, true
+}
+
+// rulesFor is rulesOf for a command that ValidateParameters already found.
+func rulesFor(name string) map[string]param {
+	rules, _ := rulesOf(name)
+	return rules
 }
 
 // Commands lists the command names, sorted.
@@ -128,8 +141,8 @@ func Commands() []string {
 	return out
 }
 
-// IsCommand reports whether name is a command of the contract.
-func IsCommand(name string) bool { _, ok := commands[name]; return ok }
+// IsCommand reports whether name is a command of the contract or a sleep command.
+func IsCommand(name string) bool { _, ok := rulesOf(name); return ok }
 
 // Private reports whether the reply to the command is for the browser tab that asked only and is
 // never kept: it carries the scale's secret or firmware bytes.
@@ -137,7 +150,7 @@ func IsCommand(name string) bool { _, ok := commands[name]; return ok }
 // yow:mirror server/ts/bridge.ts#privateResults
 func Private(name string) bool {
 	switch name {
-	case CmdRevealSecret, CmdEnroll, CmdArtifactRead, CmdArtifactChunk:
+	case CmdRevealSecret, CmdEnroll, CmdSleepEnroll, CmdArtifactRead, CmdArtifactChunk:
 		return true
 	}
 	return false
@@ -240,7 +253,8 @@ func ParseCommand(raw []byte) (Command, error) {
 }
 
 // ParseBrowserCommand reads what the browser posts: a command without protocol and version (and
-// optionally without kind), which the server adds. ReplyTo is to be set by the broker.
+// optionally without kind), which the server adds. ReplyTo is to be set by the broker. A command
+// that only the server may send (ServerOnly) is refused.
 func ParseBrowserCommand(raw []byte) (Command, error) {
 	m, err := decodeObject(raw)
 	if err != nil {
@@ -257,7 +271,11 @@ func ParseBrowserCommand(raw []byte) (Command, error) {
 			return Command{}, ErrUnknownKind
 		}
 	}
-	return commandFrom(m)
+	c, err := commandFrom(m)
+	if err == nil && ServerOnly(c.Name) {
+		return Command{}, fmt.Errorf("%w: only the server sends %s", ErrInvalid, c.Name)
+	}
+	return c, err
 }
 
 func commandFrom(m map[string]json.RawMessage) (Command, error) {

@@ -13,7 +13,7 @@ import (
 
 // private are the commands whose result is not kept in the state of the operation.
 var private = map[string]bool{
-	bridgeproto.CmdEnroll: true, bridgeproto.CmdRevealSecret: true, bridgeproto.CmdArtifactRead: true,
+	bridgeproto.CmdEnroll: true, bridgeproto.CmdSleepEnroll: true, bridgeproto.CmdRevealSecret: true, bridgeproto.CmdArtifactRead: true,
 }
 
 func raw(v any) json.RawMessage {
@@ -33,7 +33,7 @@ func (a *Agent) run(ctx context.Context, t *task, c command) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	defer close(t.done)
-	started := c.name == bridgeproto.CmdFirmwareInstall && a.session != nil && a.session.OTAStarted()
+	started := a.otaStarted(c.name)
 	done := &Operation{OperationID: c.operationID, Name: c.name}
 	var kind string
 	var members map[string]any
@@ -61,10 +61,14 @@ func (a *Agent) run(ctx context.Context, t *task, c command) {
 		kind, members = bridgeproto.KindError, map[string]any{"error": scale.Cancelled()}
 		done.State = StateCancelled
 	default:
-		detail := scale.Describe(err)
+		describe := scale.Describe
+		if bridgeproto.IsSleepCommand(c.name) {
+			describe = describeMatError
+		}
+		detail := describe(err)
 		if started {
 			// Keep the real cause in the log; the generic message replaces it.
-			a.cfg.Logf("firmware.install failed: %s", detail.Message)
+			a.cfg.Logf("%s failed: %s", c.name, detail.Message)
 			detail = scale.OutcomeUnknown
 		}
 		kind, members = bridgeproto.KindError, map[string]any{"error": detail}
@@ -76,11 +80,11 @@ func (a *Agent) run(ctx context.Context, t *task, c command) {
 	}
 	event := a.emit(kind, c.raw, members)
 	a.active, a.task, a.stopScan = done, nil, nil
-	if c.name == bridgeproto.CmdFirmwareInstall {
+	if c.name == bridgeproto.CmdFirmwareInstall || c.name == bridgeproto.CmdSleepInstall {
 		if err := a.journal(done); err != nil {
 			a.cfg.Logf("Could not write the firmware-operation journal: %v", err)
 		}
-		if started {
+		if started && a.session != nil {
 			a.session.ForgetIdentity()
 		}
 	}
