@@ -19,7 +19,7 @@ medical diagnosis.
 | Storage in the body service, encrypted hour chunks and records | Built; SQLite tested, the PostgreSQL run is still owed |
 | Firmware pins and server-built patched images | Built; the Firmware page has a **Sleep mats** card |
 | Bridge Sleep commands, simulated mat and server enrolment | Built and tested with a simulated mat only; **no browser set-up wizard page for mats yet** |
-| Sleep page nights, night detail, Admin Sleep devices, sleeper mapping, unassigned nights | Built and tested with synthetic nights only |
+| Sleep dashboard, night detail, shared-bed view, Admin Sleep devices, per-mat settings, diagnostics, sleeper mapping, unassigned nights | Built; tested with synthetic nights only, not tried on a real mat |
 | Live UDP listener, decoder, arming and ephemeral forwarding | Server side built; **no live view page and no stored history** |
 | Firmware updates over Wi-Fi (`/fw/<token>`, `syp.blc`, `syp.sha1`) | Built and wired (optional, off by default, selected pinned builds only); **not tried on a real mat** |
 | Snoring clips (opt-in microphone gate, encrypted storage, 7-day retention, owner playback) | Built and tested with simulated uploads only; no real mat capture yet |
@@ -184,7 +184,9 @@ it alive with control packets while the binding lasts (30 seconds). Frames are
 accepted only when their SipHash tag under the live key matches, with sequence
 and uptime replay checks and bounds on rate and size.
 
-What is not built: no dual-mat fusion or shared-bed view, and no long-term
+The Sleep dashboard shows a shared-bed card for a household with two mats. It shows only the viewer's own mats; another mat is not assumed occupied or empty without a mapping and consent, so there is no dual-mat fusion.
+
+What is not built: no long-term
 storage (the api publishes accepted frames to a bounded in-memory sink with 16
 subscribers and drops when a consumer falls behind). The UDP frames themselves
 are not encrypted, only authenticated with the SipHash tag; anyone who can
@@ -274,21 +276,27 @@ Bluetooth OTA remains available through the bridge setup flow.
 The following OpenThings behaviour is pinned in the recipes and has protocol
 code, but is not fully built:
 
-- minute-accurate bed state from sleep-state pushes (`/v2/event` types 76 and
-  77) on the dashboard;
-- the command channel (`X-Yow-Cmd`) beyond the snoring-clip recorder command,
-  UDP Bluetooth wake, key rotation and Wi-Fi change over the encrypted check-in
-  (`X-Yow-Wifi`);
-- calibration and the calibrated partner rule, dual-mat fusion and shared-bed
-  view;
+- sleep-state push (`/v2/event` types 76 and 77) and minute-accurate bed state;
+- the command channel (`X-Yow-Cmd`), UDP Bluetooth wake, key rotation and Wi-Fi change over the encrypted check-in (`X-Yow-Wifi`);
+- snoring clips (upload route, encrypted storage, retention, playback);
+- calibration and the calibrated partner rule, dual-mat fusion and shared-bed view;
 - the remaining OpenThings builds (durable rollback, radio power save, refill,
   stay ending and the rest), with their hardware tests.
 
-Also pending: a browser set-up wizard for Sleep mats; device actions to change
-Wi-Fi or re-flash firmware over Bluetooth; per-mat sleep settings (microphone,
-apnea, high-frequency sync, locale) as an admin form; a diagnostics summary; and
-the full OpenThings-style sleep dashboard. History import from Withings is not
-planned.
+The Sleep page now has a per-mat dashboard (current bed state from the newest
+minutes or a sleep-state push when available, the last completed night with
+scores, a gap-aware hypnogram and timeline charts), a shared-bed card ("Anyone
+in bed"/"Both in bed" from the viewer's own mats only) and a night detail
+download. **Sleep devices** shows transport/secure, last check-in, update
+availability and a no-secrets diagnostics summary, and edits the per-mat sleep
+settings (`ind`: microphone, presence, apnea, high-frequency sync, locale) for
+the next session reply. Owners manage their household's mats with the same
+settings form.
+
+Still pending: a dedicated browser setup flow for Sleep mats and actions to
+change Wi-Fi or re-flash firmware over Bluetooth. The device page links to the
+existing setup wizard and labels those actions as pending. History import from
+Withings is not planned.
 
 ## Troubleshooting {#wsm02-troubleshooting}
 

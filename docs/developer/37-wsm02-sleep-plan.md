@@ -154,6 +154,12 @@ captures say otherwise.
 
 ## 6. Phase 8: full sleep dashboard and device management (OpenThings-style)
 
+**Status:** the dashboard cards (per-mat bed state, last-night summary,
+hypnogram and timeline, shared-bed card from consent-safe own mats), night detail
+download, Sleep devices settings and no-secrets diagnostics are built; dedicated
+BLE change-Wi-Fi and re-flash actions remain linked to the setup wizard and
+labelled pending. Nothing is verified on a real mat.
+
 **When:** after the core. Layout and scores are checked again on a few real nights. It needs no new protocol; it reads what the core stores. It is the phase that turns the functional pages into a proper sleep experience and device management, like OpenThings' sleep card and settings. Phases 9 and 10 then add the live state, the firmware extras and the live stream on top of it.
 
 - **Sleep dashboard** (per mat, or per bed): a last-night hero card in our own style —

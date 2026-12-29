@@ -6,7 +6,28 @@
 <section class="card" id="sleep-nights">
   <div class="card-head"><h2>Sleep mat nights</h2></div>
   <p class="help">Nights from your Sleep mat are stored encrypted in the body service. This is data the mat recorded, not a medical diagnosis. The scores are DexaFix's own simple summaries, not medical measures, and sleep data stays out of the DEXA calibration and the Withings model.</p>
-  {{if .State}}<p class="help">Bed now: <strong>{{.State}}</strong>{{if .StateSince}} since {{.StateSince}}{{end}}.</p>{{end}}
+  {{range .Mats}}{{$mat := .}}
+  <div class="section">
+    <h3>{{.Label}}{{if .Current}} <span class="pill">Current sleeper</span>{{end}}</h3>
+    <p class="help">Bed now: <strong>{{.State}}</strong>{{if .Since}} since {{.Since}}{{end}}. State comes from the latest synced minutes or sleep-state push and can lag behind the bed.</p>
+    {{with .LastNight}}
+    <h4>Last night</h4>
+    <div class="tiles"><div class="tile"><div class="tile-label">Sleep score</div><div class="tile-value">{{.SleepScore.Value}}</div></div>
+      <div class="tile"><div class="tile-label">Recovery</div><div class="tile-value">{{.RecoveryScore.Value}}</div></div>
+      <div class="tile"><div class="tile-label">Asleep</div><div class="tile-value">{{.Asleep}}</div></div></div>
+    <p class="help">{{.When}} to {{.Until}}. Gaps are not counted as awake. <a href="{{$mat.NightURL}}">Full night detail</a></p>
+    {{if .Hypnogram}}{{template "linechart" .Hypnogram}}{{end}}
+    {{range .Charts}}{{if .Chart}}<div class="metric-chart"><h3>{{.Title}}</h3>{{template "linechart" .Chart}}{{if .Warning}}<p class="chart-warning" role="note">{{.Warning}}</p>{{end}}</div>{{end}}{{end}}
+    {{else}}<p class="help">No completed recorded night is available.</p>{{end}}
+  </div>
+  {{end}}
+  {{range .Beds}}
+  <div class="section">
+    <h3>Shared bed</h3><p class="help">Two mats in this household. Values use only your own mats; a mat you cannot see is not assumed occupied or empty.</p>
+    <div class="tiles"><div class="tile"><div class="tile-label">Anyone in bed</div><div class="tile-value">{{.Anyone}}</div></div><div class="tile"><div class="tile-label">Both in bed</div><div class="tile-value">{{.Both}}</div></div></div>
+    <ul>{{range .Mats}}<li>{{.Label}}: {{if .Current}}{{.State}}{{else}}not shared with you{{end}}</li>{{end}}</ul>
+  </div>
+  {{end}}
   {{if .Nights}}
   <div class="pills" role="group" aria-label="Days of nights shown">{{range .RangeLinks}}<a href="{{.Href}}"{{if .Active}} class="active" aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>
   <div class="scroll"><table>
@@ -14,7 +35,7 @@
     <tbody>{{range .Nights}}<tr>
       <td>{{.When}}</td><td>{{.KindLabel}}</td><td class="num">{{.Asleep}}</td><td class="num">{{.InBed}}</td><td class="num">{{.Awake}}</td>
       <td>{{.Stages}}</td><td class="num">{{.SleepScore}}</td><td class="num">{{.RecoveryScore}}</td><td><small>{{.Source}}</small></td>
-      <td><a href="/u/{{$.User.ID}}/sleep/night/{{.At}}">View</a></td>
+      <td><a href="{{.URL}}">View</a></td>
     </tr>{{end}}</tbody>
   </table></div>
   {{else}}<div class="empty"><p>No Sleep mat nights in the last {{.Days}} days.</p></div>{{end}}

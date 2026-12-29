@@ -193,72 +193,6 @@ func sleepSleeperOverlaps(row matstore.Sleeper, from, to time.Time) bool {
 	return row.ValidFrom.Before(to) && (row.ValidUntil.IsZero() || row.ValidUntil.After(from))
 }
 
-type sleepSource struct {
-	label string
-	rows  []matstore.Sleeper
-}
-
-// sleepSourcesForUser finds the mats whose sleeper mappings name the user, for the source label.
-func (s *Backend) sleepSourcesForUser(ctx context.Context, userID int64) ([]sleepSource, error) {
-	if s.yow == nil || s.yow.mats == nil {
-		return nil, nil
-	}
-	mats, err := s.yow.mats.ListDevices(ctx)
-	if err != nil {
-		return nil, s.yowSleepErr(err)
-	}
-	devices, err := s.store.ListSharedDevices(ctx)
-	if err != nil {
-		return nil, err
-	}
-	labels := map[int64]string{}
-	for _, d := range devices {
-		labels[d.ID] = d.Label
-	}
-	var out []sleepSource
-	for _, m := range mats {
-		rows, err := s.yow.mats.Sleepers(ctx, m.DeviceID)
-		if err != nil {
-			if errors.Is(err, matstore.ErrNotFound) {
-				continue
-			}
-			return nil, s.yowSleepErr(err)
-		}
-		var mine []matstore.Sleeper
-		for _, row := range rows {
-			if row.UserID == userID {
-				mine = append(mine, row)
-			}
-		}
-		if len(mine) > 0 {
-			out = append(out, sleepSource{label: labels[m.DeviceID], rows: mine})
-		}
-	}
-	return out, nil
-}
-
-// sleepSourceLabel names where a night came from: Sleep mat (label) when one mat's sleeper mapping
-// covers it, and Sleep mat when that is not known.
-func sleepSourceLabel(sources []sleepSource, start, end time.Time) string {
-	label := ""
-	for _, src := range sources {
-		for _, row := range src.rows {
-			if !sleepSleeperCovers(row, start, end) {
-				continue
-			}
-			if label != "" && label != src.label {
-				return "Sleep mat"
-			}
-			label = src.label
-			break
-		}
-	}
-	if label == "" {
-		return "Sleep mat"
-	}
-	return "Sleep mat (" + label + ")"
-}
-
 // sleepOverview builds a person's Sleep page for the last days days (1 to 30).
 func (s *Backend) sleepOverview(ctx context.Context, u models.User, days int) (apiclient.SleepOverview, error) {
 	if days < sleepMinDays || days > sleepMaxDays {
@@ -274,31 +208,11 @@ func (s *Backend) sleepOverview(ctx context.Context, u models.User, days int) (a
 	if err != nil {
 		return apiclient.SleepOverview{}, err
 	}
-	sources, err := s.sleepSourcesForUser(ctx, u.ID)
-	if err != nil {
-		return apiclient.SleepOverview{}, err
-	}
-	out := apiclient.SleepOverview{Days: days, Nights: []apiclient.SleepNightSummary{}}
-	sessions := sleepnight.Sessions(toSleepnightMinutes(minutes))
-	for i := len(sessions) - 1; i >= 0; i-- {
-		sess := sessions[i]
-		if sess.Kind == sleepnight.KindRest {
-			continue
-		}
-		out.Nights = append(out.Nights, sleepNightSummary(sess, sleepSourceLabel(sources, sess.Start, sess.End)))
-	}
-	if st := sleepnight.CurrentState(toSleepnightMinutes(minutes), now); st.State != sleepnight.StateUnknown {
-		out.State = string(st.State)
-		if !st.Since.IsZero() {
-			t := st.Since
-			out.StateSince = &t
-		}
-	}
-	return out, nil
+	return s.sleepDashboard(ctx, u, days, minutes, now)
 }
 
 // sleepNight builds the detail of the person's night that begins at the Unix second at.
-func (s *Backend) sleepNight(ctx context.Context, u models.User, at int64) (apiclient.SleepNightDetail, error) {
+func (s *Backend) sleepNight(ctx context.Context, u models.User, at int64, ref string) (apiclient.SleepNightDetail, error) {
 	now := time.Now().UTC()
 	if at <= 0 {
 		return apiclient.SleepNightDetail{}, sleepInvalid{"The night time is not valid."}
@@ -312,41 +226,22 @@ func (s *Backend) sleepNight(ctx context.Context, u models.User, at int64) (apic
 	if err != nil {
 		return apiclient.SleepNightDetail{}, err
 	}
-	sessions := sleepnight.Sessions(toSleepnightMinutes(minutes))
-	idx := slices.IndexFunc(sessions, func(sess sleepnight.Session) bool { return sess.Start.Unix() == at })
-	if idx < 0 {
+	chosen, ok := pickSleepNight(minutes, at, ref)
+	if !ok {
 		return apiclient.SleepNightDetail{}, store.ErrNotFound
 	}
-	sess := sessions[idx]
+	sess := chosen.session
 	sources, err := s.sleepSourcesForUser(ctx, u.ID)
 	if err != nil {
 		return apiclient.SleepNightDetail{}, err
 	}
-	out := apiclient.SleepNightDetail{
-		SleepNightSummary: sleepNightSummary(sess, sleepSourceLabel(sources, sess.Start, sess.End)),
-		Interruptions:     sess.Interruptions, AwakeAfterOnsetMinutes: sleepMinutes(sess.AwakeAfterOnset),
-	}
-	if sess.TimeToSleep != nil {
-		m := sleepMinutes(*sess.TimeToSleep)
-		out.TimeToSleepMinutes = &m
-	}
-	if sess.TimeToWakeUp != nil {
-		m := sleepMinutes(*sess.TimeToWakeUp)
-		out.TimeToWakeUpMinutes = &m
-	}
-	for _, m := range minutes {
-		t := time.Unix(m.At, 0).UTC()
-		if t.Before(sess.Start) || !t.Before(sess.End) {
-			continue
-		}
-		out.Minutes = append(out.Minutes, m)
-	}
+	out := sleepDetail(chosen, sources[chosen.ref], true)
 	recs, err := s.body.SleepRecords(ctx, u, sess.Start.Add(-2*time.Hour), sess.End.Add(2*time.Hour))
 	if err != nil {
 		return apiclient.SleepNightDetail{}, err
 	}
 	for _, r := range recs {
-		if !r.Start.Before(sess.End) || !r.End.After(sess.Start) {
+		if r.DeviceRef != chosen.ref || !r.Start.Before(sess.End) || !r.End.After(sess.Start) {
 			continue
 		}
 		out.Records = append(out.Records, apiclient.SleepRecord{
@@ -475,6 +370,17 @@ func (s *Backend) sleepDevicesPage(ctx context.Context, householdID int64, from,
 		byID[m.DeviceID] = m
 	}
 	var devices []models.SharedDevice
+	cfg, err := s.wsm02Config(ctx)
+	if err != nil {
+		return out, err
+	}
+	var offered int
+	if cfg.Enabled && cfg.OfferUpdates {
+		for _, b := range wsm02SelectedBuilds(cfg) {
+			offered = b.Version
+			break
+		}
+	}
 	if householdID == 0 {
 		devices, err = s.store.ListSharedDevices(ctx)
 	} else {
@@ -515,6 +421,10 @@ func (s *Backend) sleepDevicesPage(ctx context.Context, householdID int64, from,
 		v, err := s.sleepDeviceView(ctx, d, m, name, names, from, to)
 		if err != nil {
 			return out, err
+		}
+		v.Ind = sleepIndSettings(m.Settings)
+		if offered != 0 && !noUpdate(m.Firmware, offered) {
+			v.UpdateAvailable = offered
 		}
 		out.Devices = append(out.Devices, v)
 	}

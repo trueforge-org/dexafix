@@ -46,10 +46,11 @@ type SleepAFib struct {
 
 // SleepNightSummary is one session of a mat: a night, a nap or a rest. Durations are in minutes.
 type SleepNightSummary struct {
-	Start  time.Time `json:"start"`
-	End    time.Time `json:"end"`
-	Kind   string    `json:"kind"`   // night, nap or rest
-	Source string    `json:"source"` // the label shown to the person, for example Sleep mat (Bed)
+	Start     time.Time `json:"start"`
+	End       time.Time `json:"end"`
+	DeviceRef string    `json:"device_ref,omitempty"`
+	Kind      string    `json:"kind"`   // night, nap or rest
+	Source    string    `json:"source"` // the label shown to the person, for example Sleep mat (Bed)
 
 	InBedMinutes    int `json:"in_bed_minutes"`
 	AsleepMinutes   int `json:"asleep_minutes"`
@@ -103,6 +104,25 @@ type SleepOverview struct {
 	Nights     []SleepNightSummary `json:"nights"`
 	State      string              `json:"state,omitempty"`
 	StateSince *time.Time          `json:"state_since,omitempty"`
+	Mats       []SleepMatSummary   `json:"mats,omitempty"`
+	Beds       []SleepBedSummary   `json:"beds,omitempty"`
+}
+
+// SleepMatSummary describes the signed-in person's own mat and most recent recorded night.
+type SleepMatSummary struct {
+	DeviceRef string            `json:"device_ref"`
+	Label     string            `json:"label"`
+	Current   bool              `json:"current"`
+	State     string            `json:"state,omitempty"`
+	Since     *time.Time        `json:"since,omitempty"`
+	LastNight *SleepNightDetail `json:"last_night,omitempty"`
+}
+
+// SleepBedSummary carries only the occupancy results available to this viewer.
+type SleepBedSummary struct {
+	Mats   []SleepMatSummary `json:"mats"`
+	Anyone *bool             `json:"anyone,omitempty"`
+	Both   *bool             `json:"both,omitempty"`
 }
 
 // SleepSleeper maps a mat's wire sleeper id to a person over a half-open time range.
@@ -146,7 +166,9 @@ type SleepDevice struct {
 	LastUpload *time.Time `json:"last_upload,omitempty"`
 	Settings   string     `json:"settings,omitempty"`
 	// SnoringClips says that snoring clips are opted in for the mat.
-	SnoringClips bool `json:"snoring_clips,omitempty"`
+	SnoringClips    bool             `json:"snoring_clips,omitempty"`
+	UpdateAvailable int              `json:"update_available,omitempty"`
+	Ind             SleepIndSettings `json:"ind"`
 
 	HouseholdID int64  `json:"household_id,omitempty"`
 	Household   string `json:"household,omitempty"`
@@ -161,6 +183,16 @@ type SleepDevicesPage struct {
 	Devices []SleepDevice `json:"devices"`
 	From    time.Time     `json:"from"`
 	To      time.Time     `json:"to"`
+}
+
+// SleepIndSettings are the editable, non-secret settings sent in the mat's next session reply.
+// A nil switch leaves the device default unchanged.
+type SleepIndSettings struct {
+	Locale       string `json:"lg,omitempty"`
+	MuteMic      *bool  `json:"mm,omitempty"`
+	Presence     *bool  `json:"ps,omitempty"`
+	Apnea        *bool  `json:"apnea,omitempty"`
+	HighFreqSync *bool  `json:"highfreqsync,omitempty"`
 }
 
 // SleepDeviceForm changes the label, the time zone, whether the mat may log in and whether it may
@@ -215,9 +247,13 @@ func (c *Client) SleepOverview(ctx context.Context, userID int64, days int) (Sle
 }
 
 // SleepNight is the detail of the person's night that begins at the Unix second at.
-func (c *Client) SleepNight(ctx context.Context, userID, at int64) (SleepNightDetail, error) {
+func (c *Client) SleepNight(ctx context.Context, userID, at int64, deviceRef ...string) (SleepNightDetail, error) {
 	var out SleepNightDetail
-	err := c.Get(ctx, sleepUserPath(userID, "/nights/"+strconv.FormatInt(at, 10)), &out)
+	path := sleepUserPath(userID, "/nights/"+strconv.FormatInt(at, 10))
+	if len(deviceRef) != 0 && deviceRef[0] != "" {
+		path += "?" + (url.Values{"mat": {deviceRef[0]}}).Encode()
+	}
+	err := c.Get(ctx, path, &out)
 	return out, err
 }
 
@@ -256,6 +292,13 @@ func sleepRangeQuery(from, to time.Time) string {
 func (c *Client) HouseholdSleep(ctx context.Context, userID, householdID int64, from, to time.Time) (SleepDevicesPage, error) {
 	var out SleepDevicesPage
 	err := c.Get(ctx, sleepHouseholdPath(userID, householdID, sleepRangeQuery(from, to)), &out)
+	return out, err
+}
+
+// HouseholdSleepSettings saves the non-secret sleep settings of a mat in the owner's household.
+func (c *Client) HouseholdSleepSettings(ctx context.Context, userID, householdID, deviceID int64, f SleepIndSettings) (DeviceResult, error) {
+	var out DeviceResult
+	err := c.Post(ctx, sleepDevicePath(sleepHouseholdPath(userID, householdID, ""), deviceID, "/settings"), f, &out)
 	return out, err
 }
 
@@ -333,5 +376,12 @@ func (c *Client) AdminSleepClaim(ctx context.Context, id int64, f SleepUnassigne
 func (c *Client) AdminSleepDeleteUnassigned(ctx context.Context, id int64, f SleepUnassignedForm) (AdminResult, error) {
 	var out AdminResult
 	err := c.Post(ctx, sleepAdminPath(id, "/unassigned/delete"), f, &out)
+	return out, err
+}
+
+// AdminSleepSettings saves only the mat settings, independently of its name and sync switch.
+func (c *Client) AdminSleepSettings(ctx context.Context, id int64, f SleepIndSettings) (AdminResult, error) {
+	var out AdminResult
+	err := c.Post(ctx, sleepAdminPath(id, "/settings"), f, &out)
 	return out, err
 }

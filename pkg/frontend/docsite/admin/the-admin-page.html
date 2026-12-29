@@ -54,7 +54,7 @@
 <tr>
 <td>Sleep devices</td>
 <td><code>/admin/sleep</code></td>
-<td><a href="#admin-sleep">Withings Sleep mats</a>: label, time zone, sync, firmware, sleeper mappings and unassigned nights</td>
+<td><a href="#admin-sleep">Withings Sleep mats</a>: label, time zone, sync, firmware, transport/secure, last check-in, update availability, sleep settings, diagnostics, sleeper mappings and unassigned nights</td>
 </tr>
 <tr>
 <td>Withings model</td>
@@ -251,8 +251,14 @@ administrator resumes them.</p>
 <p>Administrators manage Withings Sleep mats (WSM02) on <strong>Sleep devices</strong> (<code>/admin/sleep</code>); the host
 name and traffic switch are on <strong>Integrations</strong>, described in <a href="/docs/admin/wsm02-sleep-mats">Withings Sleep mats</a>.
 Each mat shows its label, household, firmware and bootloader, setup state, whether the last login was over
-TLS, the last time it was seen and its last upload. You can change its label, time zone and whether
-it may sync, and remove it; uploaded nights stay with their owners. No secret is shown.</p>
+TLS, the last check-in, update availability and its last upload. You can
+change its label, time zone and whether it may sync, edit the sleep settings
+sent in its next session reply (microphone, presence, apnea eligibility,
+high-frequency sync and locale), and remove it; uploaded nights stay with their
+owners. A diagnostics summary shows the same versions and connection facts
+without secrets. The setup wizard link is how Wi-Fi changes and Bluetooth
+re-flashing are reached; dedicated Sleep mat actions are still pending. No
+secret is shown.</p>
 <p>Under <strong>Sleeper mapping</strong>, a sleeper number of the mat is mapped to an active member of its
 household (an account or a guest/child profile) over a time range. That mapping is the sleep-specific
 consent for that sleeper and range: only an active member can be mapped, changing it closes the

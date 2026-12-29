@@ -1,6 +1,6 @@
 # WSM02 sleep analysis
 
-Status: **written and tested on synthetic nights only. The Sleep pages call it for a person's own nights and night detail; no mat was used to check it.**
+Status: **written and tested on synthetic nights only. The Sleep dashboard, night detail and current bed state call it for a person's own nights; no mat was used to check it.**
 
 The Go package `pkg/sleepnight` turns the minutes of a Withings Sleep mat (WSM02) into nights and naps, two scores and the current bed state. It is pure (standard library only, no clock, no storage) and has its own input type, `Minute`. It is part of the [WSM02 plan](37-wsm02-sleep-plan.md). Nothing it returns is a diagnosis, and sleep data stays out of the DEXA calibration and the Withings model.
 
@@ -76,4 +76,4 @@ Without `variability` and `heart_settling` there is no Recovery score.
 | `asleep` | ends at least 5 minutes in a row with a sleep stage |
 | `unknown` | does not exist, or is older than 45 minutes (20 for an empty mat) |
 
-Because minutes arrive late, the state lags behind the bed. The sleep-state events that newer patched firmware sends are not used.
+Because minutes arrive late, the state lags behind the bed. When the sleep-state push is available (OpenThings' `/v2/event` types 75, 76 and 77) and is newer than the minutes, the dashboard uses that stored state instead; the same age limits apply.

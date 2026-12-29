@@ -154,7 +154,7 @@
   <div class="card-head"><h2>Sleep mats</h2></div>
   {{if .Error}}<p class="notice error" role="alert">{{.Error}}</p>{{end}}
   {{if .Devices}}
-  <p class="help">Times are in {{$.Timezone}}. Sleep data is sensitive health data: night detail belongs to the member; an owner sees only the metadata of unassigned nights and the sleeper mappings.</p>
+  <p class="help">Times are in {{$.Timezone}}. Sleep data is sensitive health data: night detail belongs to the member. An owner manages the devices, sleeper mappings and unassigned-night metadata; another member's health values and presence are hidden.</p>
   <form method="get" action="{{$base}}" class="stack">
     <div class="form-row">
       <label>Unassigned nights from <input type="date" name="sleep_from" value="{{.SleepFrom}}"></label>

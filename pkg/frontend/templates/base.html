@@ -211,8 +211,14 @@
 {{range .Devices}}{{$dev := .}}{{$base := $.Base}}
 <section class="card" id="sleep-{{.DeviceID}}">
   <h2>{{.Label}} <small>{{.MAC}}</small></h2>
-  <p class="help">State: {{.State}} · Firmware: {{.Firmware}} · Connection: {{if .LastSecure}}TLS{{else}}plain HTTP{{end}} · Last seen: {{.LastSeen}} · Last upload: {{.LastUpload}}{{if .Household}} · Household: {{.Household}}{{end}}</p>
+  <p class="help">Setup: {{.State}} · Firmware: {{.Firmware}} · Transport/secure: {{.Connection}} · Last check-in: {{.LastSeen}} · Last upload: {{.LastUpload}}{{if .Household}} · Household: {{.Household}}{{end}}</p>
+  <details><summary>Diagnostics (no secrets)</summary><p class="help">Version and connection fields above are from the last authenticated check-in. No device secret, account key or Wi-Fi password is shown.</p></details>
   <p><a href="{{$base}}/{{.DeviceID}}/calibration">Calibrate presence thresholds</a></p>
+  <div class="section">
+    <h3>Setup actions</h3>
+    <p><a href="{{.SetupURL}}">Open setup wizard for Sleep mat</a></p>
+    <p class="help">To change Wi-Fi, open the wizard and use the BLE Wi-Fi setup again. To re-flash, use the BLE install while the bed is empty. These actions reuse the existing setup wizard; dedicated Sleep mat actions are still pending. Factory reset: hold the pinhole about 5 seconds until the LED blinks, then run the setup wizard.</p>
+  </div>
   <div class="section">
     <h3>Name and sync</h3>
     <form method="post" action="{{$base}}/{{.DeviceID}}" class="stack">
@@ -266,9 +272,18 @@
     </table></div>
   </div>
   {{end}}
+  <div class="section">
+    <h3>Sleep settings</h3>
+    <p class="help">Sent with the next session reply. Device default leaves a switch unchanged.</p>
+    <form method="post" action="{{$base}}/{{.DeviceID}}/settings" class="stack">
+      <div class="form-row"><label>Locale <input type="text" name="lg" value="{{.Ind.Locale}}" placeholder="en_US" maxlength="5"></label>
+      {{range .Ind.Switches}}<label>{{.Label}} <select name="{{.Key}}"><option value="">Device default</option><option value="on"{{if eq .Selected "on"}} selected{{end}}>On</option><option value="off"{{if eq .Selected "off"}} selected{{end}}>Off</option></select></label>{{end}}</div>
+      <div class="form-actions"><button type="submit">Save sleep settings</button></div>
+    </form>
+  </div>
   <details>
     <summary>Diagnostics and removal</summary>
-    <p class="help">Settings sent to the mat: <code>{{if .Settings}}{{.Settings}}{{else}}none{{end}}</code></p>
+    <p class="help">The session reply carries the saved microphone, presence, apnea, high-frequency sync and locale settings. No raw blob, secret or key is shown.</p>
     <form method="post" action="{{$base}}/{{.DeviceID}}/delete" class="stack" data-confirm="Remove {{.Label}}? This cannot be undone.">
       <p class="help">The mat stops syncing and its sleeper mappings go. Uploaded nights stay with their owners; unassigned nights are purged by maintenance.</p>
       <div class="form-actions"><button class="danger" type="submit">Remove {{.Label}}</button></div>

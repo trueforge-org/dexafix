@@ -183,6 +183,7 @@ func (s *BodyStore) PutSleep(ctx context.Context, deviceRef string, userID int64
 	byHour := map[int64]map[int64]models.SleepMinute{}
 	for i := range minutes {
 		m := minutes[i]
+		m.DeviceRef = ""
 		if m.At == 0 {
 			return result, fmt.Errorf("%w: a sleep minute needs a time", store.ErrInvalid)
 		}
@@ -467,6 +468,7 @@ func (s *BodyStore) ListSleepMinutes(ctx context.Context, userID int64, from, to
 			if !to.IsZero() && !t.Before(to) {
 				continue
 			}
+			m.DeviceRef = rows[i].DeviceRef
 			out = append(out, m)
 		}
 	}
@@ -493,6 +495,7 @@ func (s *BodyStore) ListSleepRecords(ctx context.Context, userID int64, from, to
 		if err != nil {
 			return nil, err
 		}
+		rec.DeviceRef = rows[i].DeviceRef
 		out = append(out, rec)
 	}
 	return out, nil

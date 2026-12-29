@@ -16,7 +16,7 @@ A list beside every Admin page leads to the others. On a phone the list is above
 | Site | `/admin/site` | [Analytics and ads](#admin-analytics) |
 | Workers | `/admin/workers` | [Workers](#admin-workers) |
 | Scales | `/admin/scales` | [Scales that run YOW firmware](12-yow-scales.md), with **Households**, **Firmware**, **Setup wizard**, **Scale observations** and **Scale unsupported calls** below it |
-| Sleep devices | `/admin/sleep` | [Withings Sleep mats](#admin-sleep): label, time zone, sync, firmware, sleeper mappings and unassigned nights |
+| Sleep devices | `/admin/sleep` | [Withings Sleep mats](#admin-sleep): label, time zone, sync, firmware, transport/secure, last check-in, update availability, sleep settings, diagnostics, sleeper mappings and unassigned nights |
 | Withings model | `/admin/withings-model` | [The Withings model](#withings-model-page) |
 | Audit log | `/admin/audit` | [Audit log](#audit-log) |
 | Status | `/admin/status` | The state of every part, with the workers |
@@ -267,8 +267,14 @@ What to expect, from the [backtest](../developer/08-calibration-ideas.md#calibra
 Administrators manage Withings Sleep mats (WSM02) on **Sleep devices** (`/admin/sleep`); the host
 name and traffic switch are on **Integrations**, described in [Withings Sleep mats](13-wsm02-sleep-mats.md).
 Each mat shows its label, household, firmware and bootloader, setup state, whether the last login was over
-TLS, the last time it was seen and its last upload. You can change its label, time zone and whether
-it may sync, and remove it; uploaded nights stay with their owners. No secret is shown.
+TLS, the last check-in, update availability and its last upload. You can
+change its label, time zone and whether it may sync, edit the sleep settings
+sent in its next session reply (microphone, presence, apnea eligibility,
+high-frequency sync and locale), and remove it; uploaded nights stay with their
+owners. A diagnostics summary shows the same versions and connection facts
+without secrets. The setup wizard link is how Wi-Fi changes and Bluetooth
+re-flashing are reached; dedicated Sleep mat actions are still pending. No
+secret is shown.
 
 Under **Sleeper mapping**, a sleeper number of the mat is mapped to an active member of its
 household (an account or a guest/child profile) over a time range. That mapping is the sleep-specific

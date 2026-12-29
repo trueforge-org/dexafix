@@ -37,8 +37,8 @@ medical diagnosis.</p>
 <td>Built and tested with a simulated mat only; <strong>no browser set-up wizard page for mats yet</strong></td>
 </tr>
 <tr>
-<td>Sleep page nights, night detail, Admin Sleep devices, sleeper mapping, unassigned nights</td>
-<td>Built and tested with synthetic nights only</td>
+<td>Sleep dashboard, night detail, shared-bed view, Admin Sleep devices, per-mat settings, diagnostics, sleeper mapping, unassigned nights</td>
+<td>Built; tested with synthetic nights only, not tried on a real mat</td>
 </tr>
 <tr>
 <td>Live UDP listener, decoder, arming and ephemeral forwarding</td>
@@ -244,7 +244,8 @@ internal door. The mat sends 64-byte frames about 5 times a second; without UDP
 it alive with control packets while the binding lasts (30 seconds). Frames are
 accepted only when their SipHash tag under the live key matches, with sequence
 and uptime replay checks and bounds on rate and size.</p>
-<p>What is not built: no dual-mat fusion or shared-bed view, and no long-term
+<p>The Sleep dashboard shows a shared-bed card for a household with two mats. It shows only the viewer's own mats; another mat is not assumed occupied or empty without a mapping and consent, so there is no dual-mat fusion.</p>
+<p>What is not built: no long-term
 storage (the api publishes accepted frames to a bounded in-memory sink with 16
 subscribers and drops when a consumer falls behind). The UDP frames themselves
 are not encrypted, only authenticated with the SipHash tag; anyone who can
@@ -328,21 +329,26 @@ Bluetooth OTA remains available through the bridge setup flow.</p>
 <p>The following OpenThings behaviour is pinned in the recipes and has protocol
 code, but is not fully built:</p>
 <ul>
-<li>minute-accurate bed state from sleep-state pushes (<code>/v2/event</code> types 76 and
-77) on the dashboard;</li>
-<li>the command channel (<code>X-Yow-Cmd</code>) beyond the snoring-clip recorder command,
-UDP Bluetooth wake, key rotation and Wi-Fi change over the encrypted check-in
-(<code>X-Yow-Wifi</code>);</li>
-<li>calibration and the calibrated partner rule, dual-mat fusion and shared-bed
-view;</li>
+<li>sleep-state push (<code>/v2/event</code> types 76 and 77) and minute-accurate bed state;</li>
+<li>the command channel (<code>X-Yow-Cmd</code>), UDP Bluetooth wake, key rotation and Wi-Fi change over the encrypted check-in (<code>X-Yow-Wifi</code>);</li>
+<li>snoring clips (upload route, encrypted storage, retention, playback);</li>
+<li>calibration and the calibrated partner rule, dual-mat fusion and shared-bed view;</li>
 <li>the remaining OpenThings builds (durable rollback, radio power save, refill,
 stay ending and the rest), with their hardware tests.</li>
 </ul>
-<p>Also pending: a browser set-up wizard for Sleep mats; device actions to change
-Wi-Fi or re-flash firmware over Bluetooth; per-mat sleep settings (microphone,
-apnea, high-frequency sync, locale) as an admin form; a diagnostics summary; and
-the full OpenThings-style sleep dashboard. History import from Withings is not
-planned.</p>
+<p>The Sleep page now has a per-mat dashboard (current bed state from the newest
+minutes or a sleep-state push when available, the last completed night with
+scores, a gap-aware hypnogram and timeline charts), a shared-bed card (&quot;Anyone
+in bed&quot;/&quot;Both in bed&quot; from the viewer's own mats only) and a night detail
+download. <strong>Sleep devices</strong> shows transport/secure, last check-in, update
+availability and a no-secrets diagnostics summary, and edits the per-mat sleep
+settings (<code>ind</code>: microphone, presence, apnea, high-frequency sync, locale) for
+the next session reply. Owners manage their household's mats with the same
+settings form.</p>
+<p>Still pending: a dedicated browser setup flow for Sleep mats and actions to
+change Wi-Fi or re-flash firmware over Bluetooth. The device page links to the
+existing setup wizard and labels those actions as pending. History import from
+Withings is not planned.</p>
 <h2 id="wsm02-troubleshooting">Troubleshooting</h2>
 <p>None of this has been tried on a real mat; check these first:</p>
 <div class="scroll"><table>

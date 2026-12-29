@@ -11,12 +11,12 @@
 <section class="card flush" id="sleep-mats">
   <div class="card-head"><h2>Enrolled Sleep mats</h2></div>
   {{if .Devices}}<div class="scroll" tabindex="0" role="region" aria-label="Sleep mats"><table>
-    <thead><tr><th scope="col">Label</th><th scope="col">Household</th><th scope="col">Firmware</th><th scope="col">State</th><th scope="col">Connection</th><th scope="col">Last seen</th><th scope="col">Last upload</th><th scope="col">Sync</th></tr></thead>
+    <thead><tr><th scope="col">Label</th><th scope="col">Household</th><th scope="col">Firmware</th><th scope="col">State</th><th scope="col">Transport / secure</th><th scope="col">Last check-in</th><th scope="col">Last upload</th><th scope="col">Sync</th></tr></thead>
     <tbody>{{range .Devices}}<tr>
       <td><a href="#sleep-{{.DeviceID}}">{{.Label}}</a></td>
       <td>{{if .HouseholdID}}<a href="/admin/households#household-{{.HouseholdID}}">{{.Household}}</a>{{else}}<span class="badge">None</span>{{end}}</td>
       <td>{{.Firmware}}</td><td>{{.State}}</td>
-      <td>{{if .LastSecure}}TLS{{else}}plain HTTP{{end}}</td>
+      <td>{{.Connection}}</td>
       <td>{{.LastSeen}}</td><td>{{.LastUpload}}</td>
       <td>{{if .Enabled}}On{{else}}Off{{end}}</td>
     </tr>{{end}}</tbody>

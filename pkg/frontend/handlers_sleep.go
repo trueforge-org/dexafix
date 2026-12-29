@@ -34,6 +34,8 @@ type sleepOverviewView struct {
 	State      string
 	StateSince string
 	RangeLinks []chartOption
+	Mats       []sleepMatCard
+	Beds       []sleepBedCard
 }
 
 type sleepClipRow struct {
@@ -47,6 +49,7 @@ type sleepClipRow struct {
 }
 
 type sleepNightRow struct {
+	URL           string
 	At            int64
 	When          string
 	KindLabel     string
@@ -74,6 +77,7 @@ type sleepRecordRow struct{ Kind, Range, Raw string }
 type sleepIssueRow struct{ When, Issues string }
 
 type sleepNightView struct {
+	Download  string
 	At        int64
 	When      string
 	Until     string
@@ -134,6 +138,10 @@ type sleepDeviceRow struct {
 	Settings    string
 	// SnoringClips says that snoring clips are opted in.
 	SnoringClips bool
+	Connection   string
+	SetupURL     string
+	Updates      string
+	Ind          sleepIndView
 
 	Members       []apiclient.SleepMember
 	Sleepers      []sleepSleeperRow
@@ -291,6 +299,7 @@ func (s *Frontend) sleepOverviewFor(r *http.Request, u models.User) (*sleepOverv
 		return nil, err
 	}
 	v := &sleepOverviewView{Days: ov.Days, State: sleepStateText(ov.State)}
+	v.Mats, v.Beds = buildSleepDashboard(ov, u)
 	if ov.StateSince != nil {
 		v.StateSince = whenIn(*ov.StateSince, u)
 	}
@@ -302,7 +311,7 @@ func (s *Frontend) sleepOverviewFor(r *http.Request, u models.User) (*sleepOverv
 	v.Clips = sleepClipRows(clips, u)
 	for _, n := range ov.Nights {
 		row := sleepNightRow{
-			At: n.Start.Unix(), When: whenIn(n.Start, u), KindLabel: sleepKindText(n.Kind),
+			URL: sleepNightURL(u.ID, n.Start.Unix(), n.DeviceRef), At: n.Start.Unix(), When: whenIn(n.Start, u), KindLabel: sleepKindText(n.Kind),
 			Asleep: sleepDurationText(n.AsleepMinutes), InBed: sleepDurationText(n.InBedMinutes), Awake: sleepDurationText(n.AwakeMinutes),
 			Stages:     fmt.Sprintf("Light %s · Deep %s · REM %s", sleepDurationText(n.LightMinutes), sleepDurationText(n.DeepMinutes), sleepDurationText(n.REMMinutes)),
 			SleepScore: sleepScoreText(n.SleepScore), RecoveryScore: sleepScoreText(n.RecoveryScore), Source: n.Source,
@@ -324,9 +333,13 @@ func (s *Frontend) sleepNightPage(w http.ResponseWriter, r *http.Request, u mode
 		http.Error(w, "The night time is not valid.", http.StatusBadRequest)
 		return
 	}
-	d, err := s.api.SleepNight(r.Context(), u.ID, at)
+	d, err := s.api.SleepNight(r.Context(), u.ID, at, r.URL.Query().Get("mat"))
 	if err != nil {
 		s.fail(w, err)
+		return
+	}
+	if r.URL.Query().Get("download") == "1" {
+		downloadSleepNight(w, d)
 		return
 	}
 	clips, err := s.api.SleepClips(r.Context(), u.ID, d.Start, d.End)
@@ -336,6 +349,7 @@ func (s *Frontend) sleepNightPage(w http.ResponseWriter, r *http.Request, u mode
 	}
 	v := buildSleepNightView(d, u)
 	v.Clips = sleepClipRows(clips, u)
+	v.Download = sleepNightDownloadURL(u.ID, d.Start.Unix(), d.DeviceRef)
 	s.render(w, "sleep_night.html", http.StatusOK, pageData{
 		Title: u.DisplayName() + " · sleep night", Tab: "sleep", User: &u, Timezone: u.Location().String(), SleepNight: v,
 	})
@@ -525,13 +539,17 @@ func sleepDevicesViewOf(page apiclient.SleepDevicesPage, base string, admin bool
 	for _, d := range page.Devices {
 		row := sleepDeviceRow{
 			DeviceID: d.DeviceID, MAC: d.MAC, Label: d.Label, TimeZone: d.TimeZone, Household: d.Household, HouseholdID: d.HouseholdID,
-			State: d.State, Enabled: d.Enabled, LastSecure: d.LastSecure, Settings: d.Settings, SnoringClips: d.SnoringClips, Members: d.Members,
+			State: d.State, Enabled: d.Enabled, LastSecure: d.LastSecure, Settings: d.Settings, SnoringClips: d.SnoringClips,
+			Connection: "Not checked in", Members: d.Members, Ind: buildSleepIndView(d.Ind),
 		}
 		switch d.State {
 		case "pending":
 			row.State = "Pending setup"
 		case "active":
 			row.State = "Active"
+		}
+		if d.UpdateAvailable != 0 {
+			row.State += " · Update available: build " + strconv.Itoa(d.UpdateAvailable)
 		}
 		if d.Firmware == 0 && d.Bootloader == 0 {
 			row.Firmware = "unknown"
@@ -540,6 +558,10 @@ func sleepDevicesViewOf(page apiclient.SleepDevicesPage, base string, admin bool
 		}
 		if d.LastSeen != nil {
 			row.LastSeen = whenIn(*d.LastSeen, u)
+			row.Connection = "Plain HTTP (not secure)"
+			if d.LastSecure {
+				row.Connection = "HTTPS (TLS)"
+			}
 		} else {
 			row.LastSeen = "never"
 		}
@@ -566,6 +588,14 @@ func sleepDevicesViewOf(page apiclient.SleepDevicesPage, base string, admin bool
 				From: whenIn(n.From, u), To: whenIn(n.To, u), Minutes: n.Minutes,
 				FromParam: n.From.UTC().Format(time.RFC3339Nano), ToParam: n.To.UTC().Format(time.RFC3339Nano),
 			})
+		}
+		if admin {
+			row.SetupURL = "/admin/scales/setup"
+			if d.HouseholdID > 0 {
+				row.SetupURL += "?household=" + strconv.FormatInt(d.HouseholdID, 10)
+			}
+		} else {
+			row.SetupURL = householdPath(u.ID, d.HouseholdID) + "/setup"
 		}
 		row.HasUnassigned = len(row.Unassigned) > 0
 		v.Devices = append(v.Devices, row)
@@ -625,6 +655,7 @@ func (s *Frontend) sleepRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /u/{id}/sleep/clips/{item}", s.user(s.sleepClipAudio))
 
 	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}", s.user(s.householdAction(s.householdSleepSave)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/settings", s.user(s.householdAction(s.householdSleepSettings)))
 	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/delete", s.user(s.householdAction(s.householdSleepDelete)))
 	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/sleeper", s.user(s.householdAction(s.householdSleepSleeper)))
 	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/unassigned/claim", s.user(s.householdAction(s.householdSleepClaim)))
@@ -632,6 +663,7 @@ func (s *Frontend) sleepRoutes(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /admin/sleep", s.admin(s.adminSleepPage))
 	mux.HandleFunc("POST /admin/sleep/{id}", s.admin(s.adminSleepSave))
+	mux.HandleFunc("POST /admin/sleep/{id}/settings", s.admin(s.adminSleepSettings))
 	mux.HandleFunc("POST /admin/sleep/{id}/delete", s.admin(s.adminSleepDelete))
 	mux.HandleFunc("POST /admin/sleep/{id}/sleeper", s.admin(s.adminSleepSleeper))
 	mux.HandleFunc("POST /admin/sleep/{id}/unassigned/claim", s.admin(s.adminSleepClaim))
@@ -682,6 +714,16 @@ func (s *Frontend) householdSleepSave(w http.ResponseWriter, r *http.Request, u 
 			Label: r.PostFormValue("label"), TimeZone: r.PostFormValue("time_zone"), Enabled: r.PostFormValue("enabled") == "1",
 			SnoringClips: r.PostFormValue("snoring_clips") == "1",
 		})
+	})
+}
+
+func (s *Frontend) householdSleepSettings(w http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
+	in, msg := parseSleepIndForm(r)
+	if msg != "" {
+		return apiclient.DeviceResult{Message: msg}, true, nil
+	}
+	return scaleChange(w, r, func(device int64) (apiclient.DeviceResult, error) {
+		return s.api.HouseholdSleepSettings(r.Context(), u.ID, hid, device, in)
 	})
 }
 

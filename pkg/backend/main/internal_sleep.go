@@ -25,6 +25,7 @@ func (s *Backend) internalSleepRoutes(mux *http.ServeMux) {
 	h := apiclient.Prefix + "/users/{id}/households/{hid}/sleep"
 	mux.HandleFunc("GET "+h, s.internalUser(s.internalHouseholdSleep))
 	mux.HandleFunc("POST "+h+"/{device}", s.internalUser(s.internalHouseholdSleepSave))
+	mux.HandleFunc("POST "+h+"/{device}/settings", s.internalUser(s.internalHouseholdSleepSettings))
 	mux.HandleFunc("DELETE "+h+"/{device}", s.internalUser(s.internalHouseholdSleepDelete))
 	mux.HandleFunc("POST "+h+"/{device}/sleeper", s.internalUser(s.internalHouseholdSleepSleeper))
 	mux.HandleFunc("POST "+h+"/{device}/unassigned/claim", s.internalUser(s.internalHouseholdSleepClaim))
@@ -34,6 +35,7 @@ func (s *Backend) internalSleepRoutes(mux *http.ServeMux) {
 	a := apiclient.Prefix + "/admin/sleep"
 	mux.HandleFunc("GET "+a, s.internalAdmin(s.internalAdminSleep))
 	mux.HandleFunc("POST "+a+"/{id}", s.internalAdmin(s.internalAdminSleepSave))
+	mux.HandleFunc("POST "+a+"/{id}/settings", s.internalAdmin(s.internalAdminSleepSettings))
 	mux.HandleFunc("DELETE "+a+"/{id}", s.internalAdmin(s.internalAdminSleepDelete))
 	mux.HandleFunc("POST "+a+"/{id}/sleeper", s.internalAdmin(s.internalAdminSleepSleeper))
 	mux.HandleFunc("POST "+a+"/{id}/unassigned/claim", s.internalAdmin(s.internalAdminSleepClaim))
@@ -65,7 +67,7 @@ func (s *Backend) internalSleepNight(w http.ResponseWriter, r *http.Request, u m
 		internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, "The night time is not valid.")
 		return
 	}
-	d, err := s.sleepNight(r.Context(), u, at)
+	d, err := s.sleepNight(r.Context(), u, at, r.URL.Query().Get("mat"))
 	if err != nil {
 		internalError(w, err)
 		return
@@ -204,6 +206,28 @@ func (s *Backend) internalHouseholdSleepSave(w http.ResponseWriter, r *http.Requ
 		s.audit(r, 0, auditSleepDevice, sleepDeviceDetail(d.ID)+" enabled="+strconv.FormatBool(in.Enabled))
 		deviceDone(w, msg)
 	}
+}
+
+func (s *Backend) internalHouseholdSleepSettings(w http.ResponseWriter, r *http.Request, u models.User) {
+	d, ok := s.ownedSleepDevice(w, r, u)
+	if !ok {
+		return
+	}
+	var in apiclient.SleepIndSettings
+	if !internalDecode(w, r, &in) {
+		return
+	}
+	msg, err := s.sleepSaveSettings(r.Context(), d, in)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	if msg != "" {
+		deviceRefused(w, msg)
+		return
+	}
+	s.audit(r, 0, auditSleepDevice, sleepDeviceDetail(d.ID)+" settings changed")
+	deviceDone(w, "The Sleep mat settings were saved for its next check-in.")
 }
 
 func (s *Backend) internalHouseholdSleepDelete(w http.ResponseWriter, r *http.Request, u models.User) {

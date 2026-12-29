@@ -69,8 +69,10 @@ func ValidSleepRecordKind(kind string) bool {
 // optional values are pointers so that a value that was not sent differs from zero; they are kept
 // as sent, negative sentinels included, and never interpreted as a diagnosis.
 type SleepMinute struct {
-	At     int64 `json:"at"`
-	Detail bool  `json:"detail,omitempty"`
+	// DeviceRef is set from the stored source on reads, never from an upload.
+	DeviceRef string `json:"device_ref,omitempty"`
+	At        int64  `json:"at"`
+	Detail    bool   `json:"detail,omitempty"`
 
 	Stage         *int `json:"st,omitempty"`
 	StageBefore   *int `json:"sb,omitempty"`
@@ -94,6 +96,7 @@ type SleepMinute struct {
 // SleepRecord is a summary or activity of a night, as the mat sent it. Kind and ExternalID identify
 // it within a device; Raw is the source's JSON document, at most MaxSleepRecordRaw bytes.
 type SleepRecord struct {
+	DeviceRef  string          `json:"device_ref,omitempty"`
 	Kind       string          `json:"kind"`
 	ExternalID string          `json:"external_id"`
 	Start      time.Time       `json:"start"`
