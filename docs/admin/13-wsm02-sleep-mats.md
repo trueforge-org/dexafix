@@ -1,0 +1,273 @@
+# Withings Sleep mats (WSM02) {#wsm02-sleep-mats}
+
+DexaFix takes sleep nights from a Withings Sleep Analyzer mat (model WSM02) that
+runs patched firmware, as it takes weigh-ins from scales that run YOW firmware.
+The mat sends its nights over HTTPS to a host name of your own.
+
+**Still being built, and not tested on a real mat.** No mat has been set up or
+has synced with DexaFix. The protocol follows the 6201 image research and
+[OpenThings](https://github.com/nphil/openthings) (MIT), and is tested with a
+simulated mat. Parts marked pending below do not exist yet. Nothing here is a
+medical diagnosis.
+
+## Current state {#wsm02-status}
+
+| Part | State |
+| --- | --- |
+| Gateway and HTTP protocol ([`/once`, `/session`, `/maint`, `/v2/*`](#wsm02-flow)) | Built and tested with a simulated mat only |
+| Login, sessions, failed-login limits, Host check and request limits | Built; SQLite tested, the PostgreSQL run is still owed |
+| Storage in the body service, encrypted hour chunks and records | Built; SQLite tested, the PostgreSQL run is still owed |
+| Firmware pins and server-built patched images | Built; the Firmware page has a **Sleep mats** card |
+| Bridge Sleep commands, simulated mat and server enrolment | Built and tested with a simulated mat only; **no browser set-up wizard page for mats yet** |
+| Sleep page nights, night detail, Admin Sleep devices, sleeper mapping, unassigned nights | Built and tested with synthetic nights only |
+| Live UDP listener, decoder, arming and ephemeral forwarding | Server side built; **no live view page and no stored history** |
+| Firmware updates over Wi-Fi (`/fw/<token>`, `syp.blc`, `syp.sha1`) | OTA package written, **not wired into the gateway or session replies** |
+| OpenThings' behavioural extras (sleep-state push, commands, snoring clips, calibration, ...) | Wire code and recipes pinned; server behaviour is not built or used |
+
+The server side is served by `dexafix serve yow` (or by `dexafix serve`) as a
+named site on the same gateway as YOW scales, behind the existing `yow_secret`
+and mutual TLS role `yow`. It adds no process, container, secret or network. A
+deployment with YOW tables registers the Sleep mat tables and the internal door
+`/internal/v1/yow/wsm02/*`.
+
+Docker-based checks are still owed: the store and body tests on PostgreSQL, a
+Compose start, the proxy recipe and `tools/yowcheck`.
+
+## Supported mats and firmware {#wsm02-firmware}
+
+| Item | Value |
+| --- | --- |
+| Model | Sleep Analyzer (WSM02), model id 63, bootloader 6 |
+| Stock image | 6201, 914,360 bytes, pinned size and SHA-256 |
+| Patched builds | OpenThings' recipes (MIT), pinned; build 129 is the target (923,576 bytes), build 105 is the fallback for set-up |
+| Firmware page | **Admin → Firmware → Sleep mats** shows the stock image and the two OpenThings builds and builds a missing one with the `yow-patch` worker; the stock image is listed under **Known firmware** and stored images can be downloaded or checked under **Images** |
+
+The server builds the target build by itself once the stock image is stored, and
+another pinned build only when you ask. The stock and patched pins live in the
+server, not in the bridge.
+
+OpenThings decided build **129** as the target on 2026-12-28. OpenThings reports
+that 128 has run on a real mat, and 129 on none yet. From build 116 the
+Bluetooth Wi-Fi join changed and is unproven on a factory-reset mat; the build
+105 fallback is kept for set-up. Treat both as untested by DexaFix.
+
+Only a **factory-reset or new** mat can be set up. A mat still linked to a
+Withings account answers the identity request with a `0x0128` challenge; DexaFix
+does not support those mats yet (OpenThings can set one up with the user's
+32-character `kl_secret` pasted in, which is not planned here). The stock
+firmware redirect (Route A) and a WPPS/TLS Bluetooth transport are not planned
+either.
+
+## Protocol flow {#wsm02-flow}
+
+The flow below was reverse engineered from the 6201 image analysis and
+OpenThings. No hardware capture from a mat has been made by DexaFix yet.
+
+1. **Reset.** Hold the pinhole about 5 seconds until the LED blinks. The mat then
+   advertises in factory mode and returns its identity on `0x0101`.
+2. **Bluetooth set-up (bridge).** Scan, connect and probe the Sleep candidate:
+   WSM02, model 63, firmware 6201, bootloader 6. First install the patched image
+   over Bluetooth OTA (`0x0401` start, chunks and `0x0402` acks, `0x0403` done).
+   Then write the owner target (`0x0170`) with `wsm02_host` and `https`, join
+   Wi-Fi, install a server-generated account secret (`0x0134`), complete set-up
+   (`0x0113`) and reboot (`0x0151`). The bridge commands exist and are tested
+   with a simulated mat; there is no browser wizard page for mats yet.
+3. **Wi-Fi join checks the server.** From build 116 the mat saves the network
+   only after it reached `/once` on the server it was given. The reverse proxy,
+   its certificate and the gateway must work before a mat is set up.
+4. **HTTP from the mat.** POST only. The routes are `/once` (`get`, `probe`),
+   `/session` (`new`, `delete`), `/maint` (`action=store&source=1&type=1`
+   summary JSON and `type=4` 19-column CSV), `/v2/measure` (`storewamhf`, model
+   63), `/v2/activity` (`store`, `update`), `/v2/event` (`fire`),
+   `/v2/association` and `/v2/device`. A binary `/maint` upload (type 9 and
+   similar) is acknowledged and dropped.
+5. **Login and replies.** The login hash is the SHA-256 hex digest of
+   `<mac>:<secret>:<once>`, as on the scales; MD5 is not accepted. Replies are
+   compact JSON with HTTP 200 even for a refusal: `{"status":0,...}`, or
+   `{"status":2555}` to make the mat log in again. Every reply has an explicit
+   `Content-Length` and `Connection: keep-alive`; unknown paths get a JSON status,
+   never HTML.
+6. **One person at a time per mat.** Each new person given the mat gets a new
+   wire id that is never reused. An upload that arrives late still belongs to the
+   person who slept there then. Sleeper ids are mapped to active members of the
+   mat's household (accounts or guest/child profiles) over time ranges (see
+   [The Admin page](09-the-admin-page.md#admin-sleep)).
+7. **Uploads.** Minute rows arrive every few minutes. The CSV every few hours
+   replaces those live minutes and carries fields the live rows lack
+   (`still_awake`, `afib_proba`, `mcu_temp`, `mic_rms`, `hrrr_gain`). Summaries
+   and activity are kept as records. Stage 15 means nobody on the mat; negative
+   sentinels are kept as sent and shown as missing.
+
+The server enrols a mat from the bridge's `DEXAFIX-WSM02-device-v1` record,
+seals both secrets (the factory login secret and the account secret) in the main
+store, and keeps the mat **pending** until its first verified login. A mat of
+the same household set up again rotates its secrets; a MAC bound to another
+household is refused without touching its secret. A removed mat's nights stay
+with their owners.
+
+## Hostname and Admin settings {#wsm02-hostname}
+
+The mat gets a DNS name of its own, such as `wsm02.example.com`, at most 48
+ASCII characters, without a scheme, port or path. It must be a DNS name (not an
+IP address), and it must differ from the YOW scales' host name and public
+origin. The mat's owner target has the same 48-byte limit.
+
+With the [Compose deployment](06-split-deployment.md#the-recommended-deployment-deploy),
+put the name in the `.env` file next to the Compose file:
+
+```bash
+DEXAFIX_WSM02_TLS_NAMES=wsm02.example.com
+```
+
+`init` then issues a certificate for that name from this deployment's CA to
+`./secrets/proxy/wsm02/fullchain.pem` and `privkey.pem`, next to the `web` and
+`yow` copies. It renews it like the others; run `docker compose up -d` and
+reload the proxy. See [The certificates in a reverse proxy](05-reverse-proxy.md#proxy-certificates).
+Whether the patched mat accepts this CA-issued leaf has not been checked on a
+real mat; OpenThings reports a self-signed P-256 certificate.
+
+On the Admin page, **Integrations → Withings Sleep mats**:
+
+| Setting | Default | Meaning |
+| --- | --- | --- |
+| **Accept Sleep mat traffic** (`wsm02_enabled`) | off | Accept mat requests. While off, requests on the mat's Host get a 404 JSON answer; they do not fall through to the scale handlers. Scale traffic can stay off. |
+| **WSM02 hostname** (`wsm02_host`) | empty | The only `Host` the mat site answers (port and case ignored). Stored in lower case. It is the value the set-up writes into the mat's owner target. |
+| `wsm02_live_target` | empty | IPv4 address, with an optional port (default 8446), the mat is told to send live UDP frames to. It has no Admin field yet; empty turns the live stream off. |
+
+The gateway pulls its settings from the api every 30 seconds, so a change takes
+effect within that time. Saving the scale settings refuses a scale host or
+public origin that clashes with the mat's host name. A request on the mat's
+Host is not served by the scale site, and a mat host set while traffic is off
+stays reserved for mats.
+
+Set **Trusted proxies** under **Network and retention** to the proxy's address or
+range, so mat logins are counted against the mat's address and the gateway does
+not hold the proxy to the per-address connection limit. List only ranges that
+nothing but your proxies can send from.
+
+## Reverse proxy and TLS {#wsm02-reverse-proxy}
+
+The mat is a TLS 1.3 client. OpenThings reports that it uses X25519 and
+`TLS_CHACHA20_POLY1305_SHA256`, but this has not been checked on a real mat by
+DexaFix. The gateway's own `--yow-tls-listen` is the scale profile (TLS 1.2,
+ECDSA P-256); there is no WSM02 certificate or TLS profile for it yet. Terminate
+TLS 1.3 at a reverse proxy and forward plain HTTP/1.1 to `--yow-listen` (port
+8090 in Compose), preserving the `Host` header. The recipes and what the proxy
+must keep (keep-alive, `Content-Length`, chunked CSV upload, no redirects) are
+in [Withings Sleep mats](05-reverse-proxy.md#wsm02-proxy) on the reverse proxy
+page.
+
+## Live UDP stream {#wsm02-live}
+
+The live stream is optional and separate from the nightly sync. Start the
+gateway with `--yow-live-listen :8446` (`DEXAFIX_YOW_LIVE_LISTEN`) to bind the
+UDP listener. The shipped Compose `yow` service does not set this variable and
+does not publish a UDP port; add it in a `docker-compose.override.yaml` if you
+need it.
+
+**UDP does not pass an HTTP reverse proxy.** The mat must reach the gateway host
+directly on UDP: publish `8446:8446/udp` or forward it at the firewall. The mat
+is told an IPv4 address and port (never a host name): set `wsm02_live_target` to
+that address (for example `192.0.2.10:8446`); there is no Admin page field for
+it yet. An empty or invalid value keeps the live stream off.
+
+When a TLS `/session new` reply carries the live key, target and `X-Yow-Cmd:
+live`, or a later TLS reply carries the live command, the gateway remembers an
+ephemeral key for that mat and forwards authenticated frames to the api over the
+internal door. The mat sends 64-byte frames about 5 times a second; without UDP
+`START` control packets the stream ends after 15 seconds, so the gateway keeps
+it alive with control packets while the binding lasts (30 seconds). Frames are
+accepted only when their SipHash tag under the live key matches, with sequence
+and uptime replay checks and bounds on rate and size.
+
+What is not built: there is no browser **Live** view or page, no calibration or
+dual-mat view, and no long-term storage (the api publishes accepted frames to a
+bounded in-memory sink with 16 subscribers and drops when a consumer falls
+behind). The UDP frames themselves are not encrypted, only authenticated with
+the SipHash tag; anyone who can capture the UDP path can read the telemetry.
+OpenThings reports that a mat in bed drops Wi-Fi after a sync unless a stream
+runs, so a control packet may not reach it; that is not verified here.
+
+## Limits, encryption and privacy {#wsm02-limits}
+
+Request limits, in the gateway and the backend:
+
+- Bodies are at most 128 KiB, except `/maint` at 512 KiB; one upload carries at
+  most 10,000 minutes and 200 records, and a record's raw JSON at most 64 KiB.
+- The mat site allows 10 requests a second per address (burst 30), separate from
+  the scale site. It shares the gateway's 256 connections, 8 per address (a
+  trusted proxy is not held to that), 10 seconds for the head, 60 seconds for a
+  whole request and 32 KiB of headers.
+- Login codes live 120 seconds; one address holds at most 32, and the pool holds
+  1024. A mat holds at most 8 sessions; a session lasts one hour and is bound to
+  the address that asked for it. Failed logins use the same counters and limits
+  as scales (10 failures per mat and address, 100 per mat, 30 per address).
+- A user's Sleep page covers 1 to 30 days. A listing, claim or delete covers at
+  most 31 days.
+
+Encryption and privacy:
+
+- The factory login secret and the account secret are stored sealed with the
+  server key in the main store. The body service stores the minutes (in sealed
+  hour chunks) and the summary and activity records sealed with the body key;
+  `db rekey` and `db copy` cover them, and a user's export includes their sleep
+  minutes and records.
+- Sleep data is sensitive health data. A night's detail is visible only to the
+  person it belongs to. A household owner sees only the metadata of unassigned
+  nights (when and how many minutes, no health values) and the sleeper mappings;
+  an administrator manages devices, sleeper mappings and assignment metadata,
+  not another account's night detail.
+- A sleeper mapping is the sleep-specific consent for that sleeper number and
+  time range. Only an active member of the mat's household can be mapped;
+  changing it closes the current mapping and starts the next sleeper number, and
+  an older mapping is never rewritten.
+- Unassigned nights are deleted after **Keep unassigned weigh-ins for (days)** on
+  the Admin page (30 by default; `0` keeps them). Removing a mat keeps uploaded
+  nights with their owners.
+
+**No medical diagnosis.** Everything on the Sleep pages is data the device
+recorded. The sleep and recovery scores are DexaFix's own simple formulas from 0
+to 100, not Withings' score and not tuned or validated on real nights. The stage
+codes, ranges and timing assumptions are not verified on a mat (see
+[WSM02 sleep analysis](../developer/39-wsm02-sleep-analysis.md)). Sleep data
+stays out of the DEXA calibration and the Withings model.
+
+## Firmware updates and pending extras {#wsm02-pending}
+
+**Firmware updates over Wi-Fi are not active yet.** The OTA package that offers
+a pinned patched build in `/session new` (`syp.blc` and `syp.sha1`), serves
+`/fw/<token>` with HEAD, GET and byte ranges, and detects rollback is written
+but not wired into the gateway or session replies. Until it is, updates go over
+Bluetooth OTA only (the bridge command exists; there is no browser action yet).
+
+The following OpenThings behaviour is pinned in the recipes and has protocol
+code, but no server behaviour or page is built for it:
+
+- sleep-state push (`/v2/event` types 76 and 77) and minute-accurate bed state;
+- the command channel (`X-Yow-Cmd`), UDP Bluetooth wake, key rotation and
+  Wi-Fi change over the encrypted check-in (`X-Yow-Wifi`);
+- snoring clips (upload route, encrypted storage, retention, playback);
+- calibration and the calibrated partner rule, dual-mat fusion and shared-bed
+  view;
+- the remaining OpenThings builds (durable rollback, radio power save, refill,
+  stay ending and the rest), with their hardware tests.
+
+Also pending: a browser set-up wizard for Sleep mats; device actions to change
+Wi-Fi or re-flash firmware over Bluetooth; per-mat sleep settings (microphone,
+apnea, high-frequency sync, locale) as an admin form; a diagnostics summary; and
+the full OpenThings-style sleep dashboard. History import from Withings is not
+planned.
+
+## Troubleshooting {#wsm02-troubleshooting}
+
+None of this has been tried on a real mat; check these first:
+
+| Symptom | What to check |
+| --- | --- |
+| Requests on the mat host get a 404 | **Accept Sleep mat traffic** is off, **WSM02 hostname** is empty or differs, or the gateway still has the old settings (it picks up a change within 30 seconds). |
+| The mat cannot join Wi-Fi or reach `/once` | Build 116 and newer check the server during the Wi-Fi join: the proxy, its TLS 1.3 handshake, the certificate and the Host forwarding must all work first. |
+| A TLS handshake from the mat fails | The proxy must offer TLS 1.3; the exact accepted suites have not been checked on a real mat. |
+| A `413` answer | The request body is over the cap (128 KiB, or 512 KiB on `/maint`); raise the proxy's body limit too. |
+| No login from a factory-reset mat | Check that the mat is not still linked to Withings (it would answer `0x0128`), and that the mat has firmware that points at this host name. |
+| No nights on the Sleep page | The mat must log in and upload; a sleeper mapping must cover the night for it to show under a person, otherwise it is an unassigned night on the household or **Sleep devices** page. |
+| No live data | Start the gateway with `--yow-live-listen`, publish UDP 8446 directly, set `wsm02_live_target` to an IPv4 address the mat can reach, and remember that there is no live view page yet. |

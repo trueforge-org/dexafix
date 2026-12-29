@@ -343,7 +343,7 @@ household or a small team:
 | `web` | 256 MB | 1 | 256 | Pages and static files |
 | `worker-withings`, `worker-strengthlevel`, `worker-oidc`, `worker-mail`, `worker-yow-capture`, `worker-yow-firmware`, `worker-yow-patch` | 256 MB | 0.5 | 128 | Waiting for jobs and talking to the provider, the sign-in providers or the mail server; `worker-yow-patch` patches and checks firmware and talks to the api only |
 | `db` | 1 GB | 2 | 512 | PostgreSQL, with up to 20 connections each from `api` and `body` |
-| `yow` (profile `yow`) | 256 MB | 1 | 256 | The YOW gateway: parsing scale requests, no database |
+| `yow` (profile `yow`) | 256 MB | 1 | 256 | The YOW gateway: parsing scale and Sleep mat requests, no database |
 | `valkey` | 512 MB | 1 | 128 | At most 256 MB of data (`--maxmemory`), more while it rewrites its file |
 | `init`, `db-setup` | 128 MB | 0.5 | 64 | They run for a moment and exit |
 
@@ -373,16 +373,19 @@ every `api` and `body` container you run, plus some for yourself.
 
 ## The YOW gateway
 
-`dexafix serve yow` is the process that faces YOW scales. It has no database and no
-key, and it decides nothing: it parses each scale request, keeps it within hard
-limits, passes it to the api process on `/internal/v1/yow` with the yow secret, and
-writes the api's answer back with the exact framing the scales expect. Flags (see
+`dexafix serve yow` is the process that faces YOW scales and Withings Sleep mats
+(WSM02). It has no database and no key, and it decides nothing: it parses each
+scale request, keeps it within hard limits, passes it to the api process on
+`/internal/v1/yow` with the yow secret, and writes the api's answer back with
+the exact framing the scales expect. Flags (see
 [Configuration](02-configuration.md)): `--backend-url`, `--yow-secret-file`, the
 mutual TLS client files `--backend-ca-file`, `--backend-client-cert-file`,
 `--backend-client-key-file` and `--backend-server-name`, `--health-listen`,
-`--yow-listen` (plain HTTP) and `--yow-tls-listen` (HTTPS). The single-process
-`dexafix serve` takes the two listen flags too and runs the gateway inside the
-process.
+`--yow-listen` (plain HTTP), `--yow-tls-listen` (HTTPS) and `--yow-live-listen`
+(UDP for the Sleep mat live stream). The single-process `dexafix serve` takes
+the listen flags too and runs the gateway inside the process. The Compose `yow`
+service sets only the two HTTP listeners; `--yow-live-listen` and a published
+UDP port must be added in an override if you need the live stream.
 
 ```bash
 dexafix serve yow --backend-url https://api:8081 --yow-secret-file /run/secrets/yow_secret \
@@ -391,16 +394,23 @@ dexafix serve yow --backend-url https://api:8081 --yow-secret-file /run/secrets/
 ```
 
 - **Settings.** Whether YOW is on, the YOW host and the YOW certificate are Admin
-  settings. The gateway pulls them from the api process when it starts and every 30
-  seconds, and applies them without a restart (a new certificate is used by the next
-  handshake). Until the first pull it answers 503; with YOW off it answers 404 to
-  everything. A setting that does not parse (a broken certificate) is ignored and the
-  one in force stays.
+  settings. The Sleep mat site has its own switch and host name
+  (`wsm02_enabled`, `wsm02_host`) on the same poll. The gateway pulls them from
+  the api process when it starts and every 30 seconds, and applies them without
+  a restart (a new certificate is used by the next handshake). Until the first
+  pull it answers 503; with YOW off it answers 404 to everything. A setting that
+  does not parse (a broken certificate) is ignored and the one in force stays.
 - **What it serves.** Only `POST` to `/once`, `/session`, `/measure`,
   `/v2/{screen,summary,weather,event,measure,feature}` and `/cgi-bin/{once,session,measure}`.
   Everything else gets a plain-text 404 (`Not Found`); a `Host` that is not the YOW
   host (when one is set) gets 403 (`Unrecognized Host header`); a body over 128 KiB
-  gets 413 (`Request too large`). HTTP is never redirected to HTTPS.
+  gets 413 (`Request too large`). HTTP is never redirected to HTTPS. On a `Host`
+  that matches the Sleep mat host name, the gateway serves the mat site instead:
+  `POST` to `/once`, `/session`, `/maint`, `/v2/{measure,activity,event,association,device}`
+  only, with JSON for every refusal, a 128 KiB body cap (512 KiB on `/maint`) and
+  its own rate limit. The mat site is selected by Host before the scale host rule,
+  so its host never falls through to the scales. See
+  [Withings Sleep mats](13-wsm02-sleep-mats.md).
 - **Protocol.** HTTP/1.1 only (no HTTP/2, no HTTP/3, no `Server` header). The HTTPS
   listener speaks TLS 1.2 only, with ECDHE-ECDSA and AES-GCM or ChaCha20-Poly1305,
   curve P-256 only, no session tickets, no renegotiation and the ALPN `http/1.1`
@@ -412,8 +422,11 @@ dexafix serve yow --backend-url https://api:8081 --yow-secret-file /run/secrets/
   connections in all and 8 per address (an IPv6 address counts by its /64; a trusted
   proxy, which carries every scale, is not held to the 8), and 30
   requests a second per address (a burst of 60; the rest get 429). The trusted proxy
-  and PROXY protocol settings of the Admin page apply to the gateway too.
-- **Not covered.** Real scales were not tested against this gateway.
+  and PROXY protocol settings of the Admin page apply to the gateway too. The Sleep
+  mat site shares the connection budget and has its own rate of 10 requests a
+  second per address (burst 30).
+- **Not covered.** Real scales and real Sleep mats were not tested against this
+  gateway.
 
 ### The YOW gateway's network
 

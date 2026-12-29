@@ -34,7 +34,7 @@
 <tr>
 <td>Integrations</td>
 <td><code>/admin/integrations</code></td>
-<td><a href="#withings-app">Withings application</a> and <a href="#admin-yow">YOW settings</a></td>
+<td><a href="#withings-app">Withings application</a>, <a href="/docs/admin/wsm02-sleep-mats#wsm02-hostname">Withings Sleep mats settings</a> and <a href="#admin-yow">YOW settings</a></td>
 </tr>
 <tr>
 <td>Site</td>
@@ -248,8 +248,9 @@ administrator resumes them.</p>
 <p>What to expect, from the <a href="/docs/developer/calibration-ideas#calibration-idea-forbes">backtest</a>: the estimates change only while the weight changes steadily over weeks (a cut or a bulk), and there they were closer to the truth in simulated histories, by 0.1 to 0.2 points of body fat % on the days after the second scan, with honest uncertainty bands more often. With a steady weight nothing changes. It was not better in every simulated case (a typical cut with a scale whose error follows the lean mass was 0.05 points worse), and on the one real export it was a tie. It needs scans on both sides of a change of weight to learn the strength; without them the estimates lean on the starting 0.5. The strength found for a person is <code>smoother.forbes_strength</code> in <a href="/docs/developer/json-api#api-estimates-smoother">the JSON API</a>.</p>
 <p><strong>Both together.</strong> The two work on different things: the time-of-day correction changes the readings before the smoother, and Forbes' rule changes how the smoother predicts between days. In the backtest the gains mostly added up, and on the one real export both together were better than the plain smoother in all four error measures (a shift of the estimates equal to the sum of the two). Two things to know. When a person's water wanders a lot, the strength found for Forbes' rule falls and its gain shrinks. And in simulations where the hydration follows the lean mass closely, the time-of-day correction alone made the estimates a little worse while the lean mass rose and fell; with Forbes' rule on, most of that went away. Details and numbers: <a href="/docs/developer/kalman-smoother#kalman-additions-together">the covariates and the Forbes prior together</a>.</p>
 <h2 id="admin-sleep">Sleep devices</h2>
-<p>Administrators manage Withings Sleep mats (WSM02) on <strong>Sleep devices</strong> (<code>/admin/sleep</code>). Each mat
-shows its label, household, firmware and bootloader, setup state, whether the last login was over
+<p>Administrators manage Withings Sleep mats (WSM02) on <strong>Sleep devices</strong> (<code>/admin/sleep</code>); the host
+name and traffic switch are on <strong>Integrations</strong>, described in <a href="/docs/admin/wsm02-sleep-mats">Withings Sleep mats</a>.
+Each mat shows its label, household, firmware and bootloader, setup state, whether the last login was over
 TLS, the last time it was seen and its last upload. You can change its label, time zone and whether
 it may sync, and remove it; uploaded nights stay with their owners. No secret is shown.</p>
 <p>Under <strong>Sleeper mapping</strong>, a sleeper number of the mat is mapped to an active member of its

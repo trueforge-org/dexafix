@@ -521,6 +521,26 @@
               "level": 2
             },
             {
+              "id": "wsm02-proxy",
+              "title": "Withings Sleep mats (WSM02)",
+              "level": 2
+            },
+            {
+              "id": "wsm02-proxy-nginx",
+              "title": "nginx",
+              "level": 3
+            },
+            {
+              "id": "wsm02-proxy-caddy",
+              "title": "Caddy",
+              "level": 3
+            },
+            {
+              "id": "wsm02-proxy-udp",
+              "title": "Live stream and UDP",
+              "level": 3
+            },
+            {
               "id": "proxy-protocol",
               "title": "PROXY protocol",
               "level": 2
@@ -1132,6 +1152,57 @@
             },
             {
               "id": "yow-troubleshooting",
+              "title": "Troubleshooting",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "wsm02-sleep-mats",
+          "title": "Withings Sleep mats (WSM02)",
+          "toc": [
+            {
+              "id": "wsm02-status",
+              "title": "Current state",
+              "level": 2
+            },
+            {
+              "id": "wsm02-firmware",
+              "title": "Supported mats and firmware",
+              "level": 2
+            },
+            {
+              "id": "wsm02-flow",
+              "title": "Protocol flow",
+              "level": 2
+            },
+            {
+              "id": "wsm02-hostname",
+              "title": "Hostname and Admin settings",
+              "level": 2
+            },
+            {
+              "id": "wsm02-reverse-proxy",
+              "title": "Reverse proxy and TLS",
+              "level": 2
+            },
+            {
+              "id": "wsm02-live",
+              "title": "Live UDP stream",
+              "level": 2
+            },
+            {
+              "id": "wsm02-limits",
+              "title": "Limits, encryption and privacy",
+              "level": 2
+            },
+            {
+              "id": "wsm02-pending",
+              "title": "Firmware updates and pending extras",
+              "level": 2
+            },
+            {
+              "id": "wsm02-troubleshooting",
               "title": "Troubleshooting",
               "level": 2
             }
@@ -15558,6 +15629,20 @@
     "wsm02-extras-risks": "developer/wsm02-extras-protocol",
     "wsm02-extras-wake": "developer/wsm02-extras-protocol",
     "wsm02-extras-wifi": "developer/wsm02-extras-protocol",
+    "wsm02-firmware": "admin/wsm02-sleep-mats",
+    "wsm02-flow": "admin/wsm02-sleep-mats",
+    "wsm02-hostname": "admin/wsm02-sleep-mats",
+    "wsm02-limits": "admin/wsm02-sleep-mats",
+    "wsm02-live": "admin/wsm02-sleep-mats",
+    "wsm02-pending": "admin/wsm02-sleep-mats",
+    "wsm02-proxy": "admin/reverse-proxy",
+    "wsm02-proxy-caddy": "admin/reverse-proxy",
+    "wsm02-proxy-nginx": "admin/reverse-proxy",
+    "wsm02-proxy-udp": "admin/reverse-proxy",
+    "wsm02-reverse-proxy": "admin/wsm02-sleep-mats",
+    "wsm02-sleep-mats": "admin/wsm02-sleep-mats",
+    "wsm02-status": "admin/wsm02-sleep-mats",
+    "wsm02-troubleshooting": "admin/wsm02-sleep-mats",
     "yow-bind": "admin/yow-scales",
     "yow-bridge-addresses": "admin/yow-scales",
     "yow-bridge-api": "developer/yow-protocol",

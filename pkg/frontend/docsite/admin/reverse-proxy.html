@@ -93,6 +93,89 @@ Nginx Proxy Manager and TCP passthrough. If the gateway uses a certificate of
 Nginx Proxy Manager can do that
 <a href="/docs/admin/yow-scales#yow-proxy-npm-passthrough">next to its other sites</a>. A proxy that ends
 HTTPS can <a href="#proxy-certificates">mount that certificate</a> instead.</p>
+<p>Withings Sleep mats (WSM02) are served by the same gateway on a host name of
+their own; see <a href="/docs/admin/wsm02-sleep-mats">Withings Sleep mats</a> and
+<a href="#wsm02-proxy">their proxy entry</a>.</p>
+<h2 id="wsm02-proxy">Withings Sleep mats (WSM02)</h2>
+<p>Withings Sleep mats (WSM02) are served by the same YOW gateway as scales, on a
+host name of their own. The server side, firmware and settings are in
+<a href="/docs/admin/wsm02-sleep-mats">Withings Sleep mats</a>. Mat support is still being built
+and has not been tested on a real mat.</p>
+<p>The mat is a TLS 1.3 client. OpenThings reports that it uses X25519 and
+<code>TLS_CHACHA20_POLY1305_SHA256</code>, but DexaFix has not checked this on a real mat.
+The gateway's own <code>--yow-tls-listen</code> is the scale profile (TLS 1.2, ECDSA
+P-256); there is no WSM02 TLS profile for it yet. Terminate TLS 1.3 at the proxy
+and forward plain HTTP/1.1 to <code>--yow-listen</code> (port 8090 in Compose), keeping the
+<code>Host</code> header. Use the WSM02 certificate from
+<a href="#proxy-certificates">the proxy store</a>, which <code>DEXAFIX_WSM02_TLS_NAMES</code> and
+<code>init</code> make.</p>
+<p>The proxy must:</p>
+<ul>
+<li>offer TLS 1.3 (prefer X25519 and ChaCha20-Poly1305 where it can be set);</li>
+<li>speak HTTP/1.1 and keep the connection alive: the mat sends <code>/session</code> on the
+connection of <code>/once</code>;</li>
+<li>leave the reply's <code>Content-Length</code> and <code>Connection: keep-alive</code> intact: the
+mat's parser refuses a length with <code>Connection: close</code>;</li>
+<li>accept chunked request bodies of at least 512 KiB (the CSV upload);</li>
+<li>forward the mat's <code>Host</code> header unchanged and set <code>X-Forwarded-For</code> and
+<code>X-Forwarded-Proto https</code> (or use the PROXY protocol), with the proxy's
+address or range in <strong>Trusted proxies</strong>;</li>
+<li>not redirect HTTP to HTTPS on this host, not ask for a sign-in and not answer
+with HTML error pages: the mat expects JSON.</li>
+</ul>
+<p>The recipes below were not run against a real mat either.</p>
+<h3 id="wsm02-proxy-nginx">nginx</h3>
+<pre><code class="language-nginx">server {
+    listen 443 ssl;
+    server_name wsm02.example.com;
+
+    ssl_certificate     /dexafix-certs/wsm02/fullchain.pem;
+    ssl_certificate_key /dexafix-certs/wsm02/privkey.pem;
+    ssl_protocols       TLSv1.3;
+    # With OpenSSL 1.1.1 or newer; remove if this nginx does not know it.
+    ssl_conf_command    Ciphersuites TLS_CHACHA20_POLY1305_SHA256;
+    ssl_ecdh_curve      X25519;
+
+    client_max_body_size 1m;
+
+    location / {
+        proxy_pass http://yow:8090;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header Connection &quot;&quot;;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+}
+</code></pre>
+<p>Leave <code>proxy_buffering</code> at its default, on, so the reply keeps its
+<code>Content-Length</code>; nginx accepts the mat's chunked request body and passes it on.</p>
+<h3 id="wsm02-proxy-caddy">Caddy</h3>
+<pre><code class="language-text">{
+    auto_https disable_redirects
+}
+
+wsm02.example.com {
+    tls /dexafix-certs/wsm02/fullchain.pem /dexafix-certs/wsm02/privkey.pem {
+        protocols tls1.3
+    }
+    reverse_proxy yow:8090
+}
+</code></pre>
+<p>Caddy forwards the <code>Host</code>, accepts HTTP/1.1 with keep-alive and chunked request
+bodies by default, and keeps the upstream <code>Content-Length</code>. For Traefik, give
+the mat's Host a <code>websecure</code> router with TLS options whose <code>minVersion</code> and
+<code>maxVersion</code> are <code>VersionTLS13</code>, no redirect middleware, and a service at
+<code>http://yow:8090</code>.</p>
+<h3 id="wsm02-proxy-udp">Live stream and UDP</h3>
+<p>The live stream uses UDP, which an HTTP reverse proxy does not carry. Start the
+gateway with <code>--yow-live-listen :8446</code> (<code>DEXAFIX_YOW_LIVE_LISTEN</code>) and publish
+UDP port 8446 directly to the gateway host (<code>8446:8446/udp</code>), or forward it at
+the firewall. The mat is told an IPv4 address and port (<code>wsm02_live_target</code>, no
+host name; port 8446 if omitted), so do not point it at the proxy's name for
+that traffic. The Compose file does not enable the UDP listener or publish the
+port yet, and there is no live view page in DexaFix yet. See
+<a href="/docs/admin/wsm02-sleep-mats#wsm02-live">Withings Sleep mats</a>.</p>
 <h2 id="proxy-protocol">PROXY protocol</h2>
 <p>The PROXY protocol (HAProxy versions 1 and 2) passes the visitor's address on
 the TCP connection itself, before any HTTP. Use it with a balancer that works at

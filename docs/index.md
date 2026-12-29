@@ -30,6 +30,7 @@ For the person who installs, configures and runs DexaFix.
 10. [The encryption key](admin/10-encryption-key.md): where the key comes from, backups and rotation.
 11. [Limitations and security](admin/11-limitations-and-security.md): read before you expose the app.
 12. [Scales that run YOW firmware](admin/12-yow-scales.md): the scale listeners, the certificate, setting up and enrolling scales, households, bridges and the firmware store.
+13. [Withings Sleep mats (WSM02)](admin/13-wsm02-sleep-mats.md): the host name and certificate, the TLS 1.3 proxy entry, the UDP live port, limits, encryption and privacy, and what is still being built (not tested on a real mat).
 
 ## Developing DexaFix (`developer/`)
 

@@ -12,7 +12,7 @@ A list beside every Admin page leads to the others. On a phone the list is above
 | Users | `/admin/users` | [Users](#admin-users), their permissions and reset links |
 | Sign-in | `/admin/sign-in` | [New accounts](#admin-signup), [two-step](#admin-two-step), [password sign-in](#admin-password-login) and [providers](#providers) |
 | Server | `/admin/server` | [Network and retention](#admin-network), [e-mail](#admin-email) and [HTTPS](#admin-tls) |
-| Integrations | `/admin/integrations` | [Withings application](#withings-app) and [YOW settings](#admin-yow) |
+| Integrations | `/admin/integrations` | [Withings application](#withings-app), [Withings Sleep mats settings](13-wsm02-sleep-mats.md#wsm02-hostname) and [YOW settings](#admin-yow) |
 | Site | `/admin/site` | [Analytics and ads](#admin-analytics) |
 | Workers | `/admin/workers` | [Workers](#admin-workers) |
 | Scales | `/admin/scales` | [Scales that run YOW firmware](12-yow-scales.md), with **Households**, **Firmware**, **Setup wizard**, **Scale observations** and **Scale unsupported calls** below it |
@@ -264,8 +264,9 @@ What to expect, from the [backtest](../developer/08-calibration-ideas.md#calibra
 
 ## Sleep devices {#admin-sleep}
 
-Administrators manage Withings Sleep mats (WSM02) on **Sleep devices** (`/admin/sleep`). Each mat
-shows its label, household, firmware and bootloader, setup state, whether the last login was over
+Administrators manage Withings Sleep mats (WSM02) on **Sleep devices** (`/admin/sleep`); the host
+name and traffic switch are on **Integrations**, described in [Withings Sleep mats](13-wsm02-sleep-mats.md).
+Each mat shows its label, household, firmware and bootloader, setup state, whether the last login was over
 TLS, the last time it was seen and its last upload. You can change its label, time zone and whether
 it may sync, and remove it; uploaded nights stay with their owners. No secret is shown.
 

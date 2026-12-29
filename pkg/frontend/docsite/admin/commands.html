@@ -26,7 +26,7 @@
 </tr>
 <tr>
 <td><code>serve yow</code></td>
-<td>Run the YOW gateway: it listens for YOW scales (<code>--yow-listen</code>, <code>--yow-tls-listen</code>) and passes their requests to the api process with the yow secret. No database, no keys. See <a href="/docs/admin/split-deployment#the-yow-gateway">Split deployment</a>.</td>
+<td>Run the YOW gateway: it listens for YOW scales (<code>--yow-listen</code>, <code>--yow-tls-listen</code>) and Withings Sleep mats (<code>--yow-listen</code>, with a TLS 1.3 reverse proxy) and passes their requests to the api process with the yow secret; <code>--yow-live-listen</code> is the optional UDP listener for the Sleep mat live stream. No database, no keys. See <a href="/docs/admin/split-deployment#the-yow-gateway">Split deployment</a> and <a href="/docs/admin/wsm02-sleep-mats">Withings Sleep mats</a>.</td>
 </tr>
 <tr>
 <td><code>serve body</code></td>
