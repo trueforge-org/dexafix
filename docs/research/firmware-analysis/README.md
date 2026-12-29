@@ -67,6 +67,18 @@ artifacts are not included. See the [analysis process](../../developer/32-firmwa
 - [Bluetooth debug dump](wbs08/bluetooth-debug-dump.md): observed WBS08
   debug-dump container, decoded records, field layouts and capture procedure.
 
+## Blood pressure monitors (WPM series) — preparation notes
+
+No WPM-series stock firmware sample exists in this repository, and no genuine
+public firmware address is documented for any WPM model. Each page below is
+model-level preparation only, recording what is known and what is still unknown.
+
+- [BPM Core (WPM04)](wpm04/README.md): model-level, not a stock entry. No version or address known.
+- [BPM Connect (WPM05)](wpm05/README.md): model-level, not a stock entry. Version 1501 known (size and SHA-256 published), but the download suffix is withheld — no address can be formed.
+- [BPM Connect Pro (WPM06)](wpm06/README.md): model-level, not a stock entry. No version or address known.
+- [BPM Pro 2 / BPM Vision (WPM07)](wpm07/README.md): model-level, not a stock entry. WPM07 is the regulatory/FCC model code; no version or address known under that naming. The firmware namespace name WPM08 is used for the same hardware family.
+- [BPM Vision (WPM08)](wpm08/README.md): model-level, not a stock entry. WPM08 is the firmware/wire-protocol namespace name for the WPM07 hardware family. Version 221 known (size and SHA-256 published), but the download suffix is withheld — no address can be formed.
+
 ## Extracted certificates
 
 Images where certificate material was located carry a committed
