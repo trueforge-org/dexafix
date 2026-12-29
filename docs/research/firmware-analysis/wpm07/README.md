@@ -26,8 +26,8 @@ occur in different namespaces and should not be silently treated as an error —
 | Cloud import | unconfirmed | [`developer/21-more-withings-devices-plan.md`](../../../developer/21-more-withings-devices-plan.md) |
 | Firmware version | none known under WPM07; see WPM08 for version 221 | — |
 | Public firmware address | None known | [`developer/21-more-withings-devices-plan.md`](../../../developer/21-more-withings-devices-plan.md) |
-| Firmware URL fetch security standard | not documented | — |
-| Bluetooth stack | not documented under WPM07 naming; see WPM08 for the same hardware family | — |
+| Firmware URL fetch security standard | Likely MAC + secret + device-proof challenge — inferred: WPM07 is the regulatory sister device of WPM08 (BPM Vision), which uses challenge-bound Ed25519 device-proof signing over a fresh challenge; no reverse-engineering source confirms this for WPM07 specifically | — |
+| Bluetooth stack | Likely open — inferred: WPM08, the same hardware family under its firmware namespace, uses directly framed WPP messages over BLE with no TLS-over-BLE; no reverse-engineering source confirms this for WPM07 specifically | — |
 
 See the [BPM Vision (WPM08)](wpm08/README.md) page for the firmware version 221 that belongs to this
 same hardware family.
