@@ -44,6 +44,9 @@ import (
 // names or the CA change or half of their validity is over (issuePublic). The host directory gets a
 // copy of the two, for a reverse proxy that ends TLS itself (proxyDir).
 //
+// The host directory also gets a certificate for each device that could verify this server, with the
+// CA such a device would trust (secrets_init_devices.go). Nothing uses them yet.
+//
 // A file is replaced atomically (written beside it, then renamed), so a process never reads half a
 // file.
 
@@ -308,6 +311,7 @@ func (o initOptions) makeAll() error {
 	dirs := append([]string{o.hostDir, o.apiDir, o.webDir, o.bodyDir, o.yowDir, o.dbDir, o.dbsetupDir, o.valkeyDir, o.legacyWorkerDir}, o.workerDirList()...)
 	if o.apiDir != "" { // without it no certificates are issued
 		dirs = append(dirs, filepath.Join(o.hostDir, dirProxy), o.proxyDir(dirProxyWeb), o.proxyDir(dirProxyYow))
+		dirs = append(dirs, o.deviceDirs()...)
 	}
 	for _, d := range dirs {
 		if d == "" {
@@ -385,6 +389,9 @@ func (o initOptions) makeAll() error {
 		return nil
 	}
 	if err := o.issuePublic(ca, caPEM); err != nil {
+		return err
+	}
+	if err := o.issueDevices(ca, caPEM); err != nil {
 		return err
 	}
 
@@ -649,7 +656,10 @@ mutual TLS certificates.
                  directory; keep it private and in the backup. With --api-dir, also proxy/web and
                  proxy/yow: copies of the two certificates below with their keys (fullchain.pem and
                  privkey.pem), for a reverse proxy that ends TLS itself. Mount the folder, not the
-                 files, and reload the proxy after init has run
+                 files, and reload the proxy after init has run. With --api-dir also, for each device
+                 that could verify this server, devices/<model> (ca.pem, ca.der, ca.pub.pem,
+                 fullchain.pem, privkey.pem) and device_ca_keys: the small CAs of the models that cannot
+                 use ca_cert. BACK THESE UP too. Nothing uses them yet
   --api-dir      the secrets of the api process, and the source of truth for the secrets it shares:
                  service_secret, worker_secret, body_secret, body_token_key (kept once), its
                  certificates (mtls_*, and body_mtls_* for the link to the body service), and

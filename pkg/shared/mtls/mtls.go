@@ -182,11 +182,19 @@ func pemCert(der []byte) string {
 
 // issue makes a key and a certificate for it signed by the CA. The templates are built in this
 // file, so none of the steps can fail.
-func issue(tmpl *x509.Certificate, ca *x509.Certificate, caKey *ecdsa.PrivateKey) (certPEM, keyPEM string) {
-	key := must.Value(ecdsa.GenerateKey(elliptic.P256(), rand.Reader))
-	der := must.Value(x509.CreateCertificate(rand.Reader, tmpl, ca, &key.PublicKey, caKey))
-	keyDER := must.Value(x509.MarshalPKCS8PrivateKey(key))
-	return pemCert(der), string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}))
+func issue(tmpl *x509.Certificate, ca *x509.Certificate, caKey crypto.Signer) (certPEM, keyPEM string) {
+	return issueFor(must.Value(ecdsa.GenerateKey(elliptic.P256(), rand.Reader)), tmpl, ca, caKey)
+}
+
+// issueFor is issue with a key that the caller made.
+func issueFor(key crypto.Signer, tmpl *x509.Certificate, ca *x509.Certificate, caKey crypto.Signer) (certPEM, keyPEM string) {
+	der := must.Value(x509.CreateCertificate(rand.Reader, tmpl, ca, key.Public(), caKey))
+	return pemCert(der), pemKey(key)
+}
+
+func pemKey(key crypto.Signer) string {
+	der := must.Value(x509.MarshalPKCS8PrivateKey(key))
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}))
 }
 
 // ---- reading files, and again when they change ----

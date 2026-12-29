@@ -1,6 +1,7 @@
 package mtls
 
 import (
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -30,7 +31,7 @@ const caYears = 100
 // CA issues server certificates.
 type CA struct {
 	cert *x509.Certificate
-	key  *ecdsa.PrivateKey
+	key  crypto.Signer // ECDSA; Ed25519 for a compact CA (device.go)
 }
 
 // NewCA makes a CA and returns its certificate and private key in PEM. It can issue server
@@ -50,8 +51,7 @@ func NewCA() (certPEM, keyPEM string) {
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}
 	der := must.Value(x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key))
-	keyDER := must.Value(x509.MarshalPKCS8PrivateKey(key))
-	return pemCert(der), string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER}))
+	return pemCert(der), pemKey(key)
 }
 
 // ParseCA reads what NewCA made.
@@ -89,6 +89,10 @@ func ServerNames(names []string) ([]string, error) {
 
 // IssueServer makes a key and a server certificate for names, which come from ServerNames.
 func (c *CA) IssueServer(names []string, cn string, validity time.Duration) (certPEM, keyPEM string) {
+	return issue(serverTemplate(names, cn, validity), c.cert, c.key)
+}
+
+func serverTemplate(names []string, cn string, validity time.Duration) *x509.Certificate {
 	now := time.Now().Add(-5 * time.Minute)
 	tmpl := &x509.Certificate{
 		SerialNumber:          serial(),
@@ -99,6 +103,12 @@ func (c *CA) IssueServer(names []string, cn string, validity time.Duration) (cer
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		BasicConstraintsValid: true,
 	}
+	addNames(tmpl, names)
+	return tmpl
+}
+
+// addNames puts names and addresses in a certificate's subject alternative names.
+func addNames(tmpl *x509.Certificate, names []string) {
 	for _, n := range names {
 		if ip := net.ParseIP(n); ip != nil {
 			tmpl.IPAddresses = append(tmpl.IPAddresses, ip)
@@ -106,7 +116,6 @@ func (c *CA) IssueServer(names []string, cn string, validity time.Duration) (cer
 			tmpl.DNSNames = append(tmpl.DNSNames, n)
 		}
 	}
-	return issue(tmpl, c.cert, c.key)
 }
 
 // Current reports whether a certificate and key are still good to serve: they belong together, this
