@@ -70,6 +70,7 @@ func (s *Backend) initYowBridge() {
 	s.yow.bridge = bridgebackend.New(bridgebackend.Config{
 		Store: s.yow.stores, Relay: s.store, Enrol: s.yowBridgeEnrol, Observe: s.yowObserveScale, Timings: yowBridgeTimings,
 		SleepOwner: s.yowSleepOwner, SleepHost: s.yowSleepHost,
+		SleepEnrol: s.yowBridgeSleepEnrol, SleepAccount: s.yowBridgeSleepAccount, SleepComplete: s.yowBridgeSleepComplete,
 		Allowed: s.yowBridgeAllowed, Reserved: s.yowBridgeReserved, Paired: s.yowTellPaired, Firmware: yowFirmware{s},
 		Audit: func(ctx context.Context, a bridgebackend.Actor, detail string) {
 			s.yowActorAudit(ctx, a, auditYowCommand, detail)
@@ -387,11 +388,14 @@ func yowReadCommand(w http.ResponseWriter, r *http.Request, u models.User) (brid
 // of it.
 func (s *Backend) yowSendCommand(w http.ResponseWriter, r *http.Request, u models.User, household int64, cmd bridgeproto.Command) {
 	err := s.yow.bridge.Command(r.Context(), bridgebackend.Actor{UserID: u.ID, Household: household, IP: clientIP(r)}, cmd)
+	var refused bridgebackend.Refusal
 	switch {
 	case errors.Is(err, bridgebackend.ErrSleepDenied):
 		internalFail(w, http.StatusForbidden, apiclient.CodeForbidden, err.Error())
+	case errors.As(err, &refused):
+		internalFail(w, http.StatusConflict, apiclient.CodeExists, string(refused))
 	case errors.Is(err, bridgebackend.ErrDisconnected), errors.Is(err, bridgebackend.ErrNoPanel), errors.Is(err, bridgebackend.ErrReused),
-		errors.Is(err, bridgebackend.ErrTransferring):
+		errors.Is(err, bridgebackend.ErrTransferring), errors.Is(err, bridgebackend.ErrSleepBusy):
 		internalFail(w, http.StatusConflict, apiclient.CodeExists, err.Error())
 	case errors.Is(err, bridgebackend.ErrPendingFull), errors.Is(err, bridgebackend.ErrRate), errors.Is(err, bridgebackend.ErrSlowBridge):
 		internalFail(w, http.StatusTooManyRequests, apiclient.CodeThrottled, err.Error())
@@ -419,8 +423,10 @@ func (s *Backend) socketOrigin(r *http.Request) bool {
 func (s *Backend) yowBridgeState(ctx context.Context, userID, householdID int64) (apiclient.YOWBridgeStatus, error) {
 	st, err := s.yow.bridge.Status(ctx, userID, householdID)
 	y := s.cfg().yow
+	matHost := s.yowSleepHost(ctx)
 	out := apiclient.YOWBridgeStatus{Enabled: y.enabled, Origin: y.origin, Connected: st.Connected, HelperID: st.HelperID, HouseholdID: st.HouseholdID, Run: st.Run,
-		LastPing: unixOrZero(st.LastPing), ExpiresAt: unixOrZero(st.ExpiresAt)}
+		LastPing: unixOrZero(st.LastPing), ExpiresAt: unixOrZero(st.ExpiresAt),
+		WSM02Enabled: matHost != "", WSM02Host: matHost}
 	if err != nil {
 		return out, err
 	}

@@ -22,6 +22,9 @@ type scaleSetupView struct {
 	Host      string // the suggestion for the scale's server
 	Transport string // "http" or "https"
 	TimeZone  string
+	// WSM02 is true when Sleep mats can be set up too; WSM02Host is their owner target host.
+	WSM02     bool
+	WSM02Host string
 
 	// Admin is the wizard of an administrator: it may upload an image, flash an unknown one and
 	// choose the server and the household. An owner's has the household of the page.
@@ -38,6 +41,9 @@ type scaleSetupView struct {
 func scaleSetup(y apiclient.YOWView, zone string) *scaleSetupView {
 	v := &scaleSetupView{Available: y.Available, Enabled: y.Enabled, Origin: y.PublicOrigin, Transport: "https", TimeZone: zone,
 		Admin: true, Back: "/admin/scales", Verify: "/admin/verify"}
+	if y.WSM02.Enabled && y.WSM02.Host != "" {
+		v.WSM02, v.WSM02Host = true, y.WSM02.Host
+	}
 	if o, err := url.Parse(y.PublicOrigin); err == nil && o.Host != "" {
 		v.Host, v.Transport = o.Hostname(), o.Scheme
 		return v

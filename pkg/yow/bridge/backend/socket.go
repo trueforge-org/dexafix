@@ -210,6 +210,12 @@ func (b *Broker) ServeBridge(w http.ResponseWriter, r *http.Request, br bridgere
 		clear(l.enrols)
 		l.run = h.run
 	}
+	clear(l.sleeps)
+	l.sleepMAC, l.sleepProbed = "", ""
+	if f := l.sleepFlow; f != nil {
+		l.sleepFlow = nil
+		f.cancel()
+	}
 	h.line = l
 	l.helper, l.snapshot = h, nil
 	if l.transfer != nil { // to the earlier socket: that ends it, and the new one starts free
@@ -251,6 +257,10 @@ func (b *Broker) detach(h *helperConn) {
 	current := l.helper == h
 	if current {
 		l.helper, l.snapshot = nil, nil
+		if f := l.sleepFlow; f != nil {
+			l.sleepFlow = nil
+			f.cancel()
+		}
 	}
 	b.mu.Unlock()
 	if h.replaced.Load() {

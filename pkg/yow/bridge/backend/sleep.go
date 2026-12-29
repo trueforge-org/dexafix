@@ -23,7 +23,8 @@ func (b *Broker) sleepRun(ctx context.Context, a Actor, c bridgeproto.Command, h
 	_ = json.Unmarshal(c.Parameters, &p)
 	switch c.Name {
 	case bridgeproto.CmdSleepScanStart, bridgeproto.CmdSleepScanStop, bridgeproto.CmdSleepConnect,
-		bridgeproto.CmdSleepDisconnect, bridgeproto.CmdSleepProbe, bridgeproto.CmdSleepWifiScan:
+		bridgeproto.CmdSleepDisconnect, bridgeproto.CmdSleepProbe, bridgeproto.CmdSleepWifiScan,
+		bridgeproto.CmdSleepWifiJoin, bridgeproto.CmdSleepComplete, bridgeproto.CmdSleepEnroll:
 	case bridgeproto.CmdSleepInstall:
 		pin, _ := yowprofile.SleepFirmwareFor(bridgeproto.SleepModel)
 		pinned := false
@@ -39,7 +40,7 @@ func (b *Broker) sleepRun(ctx context.Context, a Actor, c bridgeproto.Command, h
 		if p.Transport != "https" || b.cfg.SleepHost == nil || !strings.EqualFold(p.Host, b.cfg.SleepHost(ctx)) {
 			return "", ErrSleepDenied
 		}
-	default: // No browser uploads, account secrets or enrolment without a persistence path.
+	default: // Account secrets and uploads are sent by the server only.
 		return "", ErrSleepDenied
 	}
 	st, err := b.Status(ctx, a.UserID, a.Household)

@@ -10,7 +10,7 @@
 {{if or (not .Enabled) (not .Origin)}}<p class="notice" role="alert">{{if .Admin}}Turn YOW scales on and set the public origin on the <a href="/admin/integrations#yow-settings">Admin page</a> first: the bridge and the scale connect to it.{{else}}Scales cannot be set up now: YOW scales are off or have no public address. Ask your administrator.{{end}}</p>{{end}}
 {{if and (not .Admin) (eq .Transport "https")}}<p class="notice">The WS-30 (WBS03) and WS-50 (WBS02) speak only plain HTTP, and this server's address is HTTPS. An owner cannot set them up here: ask an administrator.</p>{{end}}
 <noscript><p class="error" role="alert">This page needs JavaScript.</p></noscript>
-<div id="device-setup" class="stack setup" data-enabled="{{.Enabled}}" data-admin="{{.Admin}}" data-household="{{.HouseholdID}}" data-verify="{{.Verify}}">
+<div id="device-setup" class="stack setup" data-enabled="{{.Enabled}}" data-admin="{{.Admin}}" data-household="{{.HouseholdID}}" data-verify="{{.Verify}}" data-wsm02="{{.WSM02}}" data-wsm02-host="{{.WSM02Host}}" data-server-host="{{.Host}}" data-server-transport="{{.Transport}}">
 
 <section class="card" aria-labelledby="h-pair">
   <div class="card-head"><h2 id="h-pair">1. Pair the bridge</h2><span id="bridge-status" class="badge" role="status">Connecting to the server</span></div>
@@ -41,6 +41,7 @@
     <option value="WBS03">WS-30 (Bluetooth Classic)</option>
     <option value="WBS02">WS-50 (Bluetooth Classic)</option>
     <option value="WBS03">Body on firmware 551 (Bluetooth Classic)</option>
+    {{if .WSM02}}<option value="WSM02" id="scan-model-sleep">Sleep mat (WSM02)</option>{{end}}
   </select></label>
   <div class="form-actions">
     <button type="button" id="disconnect" class="secondary start">Disconnect</button>
@@ -112,7 +113,7 @@
   </form>
 </section>
 
-<section class="card" aria-labelledby="h-time">
+<section class="card" aria-labelledby="h-time" id="clock-card">
   <div class="card-head"><h2 id="h-time">7. Clock</h2><span id="done-time" class="badge"></span></div>
   <form id="time-form" method="post" class="stack">
     <label>Time zone <input type="text" id="time-zone" value="{{.TimeZone}}" maxlength="64" placeholder="Europe/Amsterdam" autocomplete="off" spellcheck="false" required></label>

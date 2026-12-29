@@ -113,10 +113,16 @@ func TestSleepAuthorizationAtSubmissionAndDispatch(t *testing.T) {
 	}
 	for _, c := range []struct{ n, p string }{
 		{"sleep.wifi.join", `{"ssid":"a","password":"secret"}`}, {"sleep.complete", `{}`}, {"sleep.enroll", `{"approved":true}`},
+	} {
+		if err := sleepRunCheck(t, r, actor, c.n, c.p); err != nil {
+			t.Fatalf("%s: %v", c.n, err)
+		}
+	}
+	for _, c := range []struct{ n, p string }{
 		{"sleep.artifact.begin", `{"size":200,"sha256":"` + sha + `","filename":"x"}`}, {"sleep.set_account", `{"userId":1,"secret":"0123456789abcdef0123456789abcdef"}`},
 	} {
 		if err := sleepRunCheck(t, r, actor, c.n, c.p); !errors.Is(err, ErrSleepDenied) {
-			t.Fatal(err)
+			t.Fatalf("%s: %v", c.n, err)
 		}
 	}
 	r.line().helper.run = "stale"

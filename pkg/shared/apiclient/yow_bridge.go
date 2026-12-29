@@ -84,6 +84,10 @@ type YOWBridgeStatus struct {
 	// public origin a bridge and a scale connect to.
 	Enabled bool   `json:"enabled"`
 	Origin  string `json:"origin,omitempty"`
+	// WSM02Enabled and WSM02Host are the Sleep mat settings the set-up needs: whether mats are
+	// accepted, and the host name written into their owner target.
+	WSM02Enabled bool   `json:"wsm02Enabled"`
+	WSM02Host    string `json:"wsm02Host,omitempty"`
 	// Paired are all the households the person has a bridge paired for, this one too.
 	Paired []YOWPairedBridge `json:"paired,omitempty"`
 }
