@@ -32,19 +32,21 @@ func (f *faultStack) storeImage(data string) string {
 
 func TestAnAdministratorKeepsTheFirmwareStore(t *testing.T) {
 	fs := newScalesStack(t)
-	// The store is on until it is turned off.
-	contains(t, fs.get("/admin/firmware").body, `value="1" checked`)
+	// There is no switch for the store any more: only how long an image is kept.
+	if body := fs.get("/admin/firmware").body; strings.Contains(body, `name="store"`) || strings.Contains(body, "Turn the store on") {
+		t.Error("the page still offers to turn the store off")
+	}
 	page := fs.followed(fs.post("/admin/firmware/settings", v("days", "90")))
 	contains(t, page.body, "The firmware settings were saved.")
 	page = fs.get("/admin/firmware")
-	contains(t, page.body, "No image is stored", "No job was asked for", "Turn the store on before", "Body Smart (WBS13)", "not possible",
+	contains(t, page.body, "No image is stored", "No job was asked for", "Body Smart (WBS13)", "not possible",
 		"Type in a scale that is not registered")
 	if strings.Contains(page.body, "Ask for this scale") {
 		t.Error("there is no scale to ask for")
 	}
 
-	page = fs.followed(fs.post("/admin/firmware/settings", v("store", "1", "days", "30")))
-	contains(t, page.body, "The firmware settings were saved.", `value="1" checked`, `value="30"`)
+	page = fs.followed(fs.post("/admin/firmware/settings", v("days", "30")))
+	contains(t, page.body, "The firmware settings were saved.", `value="30"`)
 	for _, days := range []string{"", "soon"} {
 		contains(t, fs.followed(fs.post("/admin/firmware/settings", v("days", days))).body, "The number of days is a whole number.")
 	}
@@ -117,13 +119,10 @@ func TestTheFirmwareFormsSendWhatWasTypedAndShowTheJobs(t *testing.T) {
 			t.Errorf("sent %q, want %q", sent, want)
 		}
 	}
-	fs.fail(answering(200, `{"store":true,"days":0,"images":[{"sha256":"ab","model":"X","kind":"patched","origin":"bridge","verified":"pinned","size":2048,"storedAt":1}],
+	fs.fail(answering(200, `{"days":0,"images":[{"sha256":"ab","model":"X","kind":"patched","origin":"bridge","verified":"pinned","size":2048,"storedAt":1}],
 	 "models":[],"jobs":[{"id":"j","mode":"pinned","what":"WBS06","state":"failed","error":"no such host","createdAt":1}]}`), "GET", "/admin/yow/firmware")
 	res := fs.get("/admin/firmware")
-	contains(t, res.body, "no such host", "failed", "2 KiB", "patched")
-	if strings.Contains(res.body, "Turn the store on before") {
-		t.Error("the store is on")
-	}
+	contains(t, res.body, "no such host", "failed", "2 KiB", "patched", "<td>bridge</td>") // an image an older release read from a bridge
 }
 
 func TestTheFirmwareDownloadTakesOnlyAHarmlessFileNameFromTheBackend(t *testing.T) {
@@ -279,7 +278,7 @@ func TestTheFirmwarePageShowsWhatCanBePatchedAndWhatWasChecked(t *testing.T) {
 		image("g", check(`"state":"expired"`)),
 		image("h", ""),
 	}
-	fs.fail(answering(200, `{"store":true,"days":0,"images":[`+strings.Join(images, ",")+`],
+	fs.fail(answering(200, `{"days":0,"images":[`+strings.Join(images, ",")+`],
 	 "models":[{"model":"WBS06","label":"One","stockStored":true,"releaseStatus":"candidate"},{"model":"WBS13","label":"Two","stockStored":true,"patchedStored":true,"releaseStatus":"released"}],
 	 "recipes":[{"id":"r1","label":"Quiet","description":"No beeps","model":"WBS13","base":"yow","stockStored":true},
 	  {"id":"r2","label":"Loud","model":"WBS13","base":"stock","stockStored":true,"stored":true}],

@@ -33,8 +33,10 @@ func TestAnOwnersWizardTakesTheServerFromTheOriginAndOffersNothingTheyMayNotDo(t
 	contains(t, res.body, `data-admin="false"`, `data-household="7"`, `data-enabled="true"`, `data-verify="/u/1/households/7/verify?back=setup"`,
 		`id="server-host" value="yow.example.com" autocomplete="off" spellcheck="false" required readonly`,
 		`<select id="server-transport" disabled>`, `value="https" selected`, "speak only plain HTTP",
-		`href="/u/1/households/7">&larr; Home`, "device-setup.js", "Only an administrator can install it.", "Download the DexaFix bridge", "github.com/trueforge-org/dexafix/releases", "How to install the bridge", "/docs/user/yow-scales#yow-owner-setup")
-	for _, absent := range []string{`id="image"`, `id="upload-form"`, `id="invite-household"`, "Scales page"} {
+		`href="/u/1/households/7">&larr; Home`, "device-setup.js", "Only an administrator can install it.", "Download the DexaFix bridge", "github.com/trueforge-org/dexafix/releases", "How to start and use it", "/docs/user/yow-scales#yow-owner-setup")
+	// There is one bridge program, so no choice of it and its help is always shown.
+	contains(t, res.body, `id="help-dexafix" class="help"`)
+	for _, absent := range []string{`id="image"`, `id="upload-form"`, `id="invite-household"`, "Scales page", `id="bridge-kind"`, `id="help-yow"`} {
 		if strings.Contains(res.body, absent) {
 			t.Errorf("an owner sees %q", absent)
 		}
@@ -116,8 +118,14 @@ func TestTheWizardsCallsReachTheOwnBridge(t *testing.T) {
 	if res.code != http.StatusOK || !strings.Contains(res.body, `"enabled":true`) || !strings.Contains(res.body, `"origin":"http://yow.example.com"`) {
 		t.Fatalf("status: %d %s", res.code, res.body)
 	}
+	// The invitation names the Base URL, which has to be there.
 	res = fs.postJSON("/bridge/invitations", `{"household_id":0}`)
-	if res.code != http.StatusOK || !strings.Contains(res.body, `"token"`) {
+	if res.code != http.StatusBadRequest || !strings.Contains(res.body, "set the public address") {
+		t.Fatalf("invitation without a base URL: %d %s", res.code, res.body)
+	}
+	fs.followed(fs.post("/admin/server", v("base_url", fs.web.URL)))
+	res = fs.postJSON("/bridge/invitations", `{"household_id":0}`)
+	if res.code != http.StatusOK || !strings.Contains(res.body, `"token"`) || !strings.Contains(res.body, `"type":"dexafix"`) || !strings.Contains(res.body, `"server":"`+fs.web.URL+`"`) || strings.Contains(res.body, `"kind"`) {
 		t.Fatalf("invitation: %d %s", res.code, res.body)
 	}
 	res = fs.postJSON("/bridge/commands", `{"id":"a","operationId":"b","name":"device.probe","parameters":{},"replyTo":"u1-x"}`)

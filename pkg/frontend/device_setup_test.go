@@ -45,8 +45,16 @@ func TestTheScaleSetupPageIsFilledFromTheYowSettings(t *testing.T) {
 	if src == nil {
 		t.Fatal("no script")
 	}
-	if js := fs.get(src[1]); js.code != http.StatusOK || strings.Contains(js.body, "innerHTML") || strings.Contains(js.body, "localStorage") {
+	js := fs.get(src[1])
+	if js.code != http.StatusOK || strings.Contains(js.body, "innerHTML") || strings.Contains(js.body, "localStorage") {
 		t.Error("script", js.code)
+	}
+	// The server makes the firmware, and there is one bridge program to choose from.
+	contains(t, js.body, "Preparing the firmware.")
+	for _, gone := range []string{"bridge-kind", "help-yow", "Saving a copy"} {
+		if strings.Contains(js.body, gone) {
+			t.Errorf("the script still has %q", gone)
+		}
 	}
 	if res := fs.get("/admin/scales"); !strings.Contains(res.body, `href="/admin/scales/setup"`) {
 		t.Error("the Scales page does not link to the wizard")
