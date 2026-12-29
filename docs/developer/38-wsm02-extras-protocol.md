@@ -1,8 +1,8 @@
 # WSM02 extras: live stream and command channel
 
-Status: **reference, not built**.
+Status: **reference; only the protocol code is built**.
 
-This page is the wire contract of the extras that a patched Withings Sleep mat (WSM02) adds to its normal sync. The [plan](37-wsm02-sleep-plan.md) says which stage builds which extra. The Go package `pkg/withings/wsm02/live` (`matlive`) decodes the live frames and builds the live command headers. Nothing in DexaFix calls it yet. Everything else here is not built.
+This page is the wire contract of the extras that a patched Withings Sleep mat (WSM02) adds to its normal sync. The [plan](37-wsm02-sleep-plan.md) says which stage builds which extra. The Go package `pkg/withings/wsm02/live` (`matlive`) decodes the live frames and builds the live command headers. The package `pkg/withings/wsm02/extras` (`matextras`) has the rest of the protocol code: the offers and signed reports of the key and Wi-Fi changes, the control packets, the clips, the firmware download and the push evidence. It does no I/O, and nothing in DexaFix calls either package yet. The server side is not built.
 
 **Not verified on hardware by us.** Every fact was read from the code and documents of [OpenThings](https://github.com/nphil/openthings) (MIT) at commit `8ddcf6dd6e77a27c38534e4b2f2e4b231ff84114`. Where a line says that something worked on a real mat, that is what OpenThings reports. DexaFix has not set up a mat.
 
@@ -71,7 +71,7 @@ The mat does not derive this key. It takes whatever `X-Yow-Live-Key` carries, so
 3. The server keeps the stream alive with a UDP `START` control packet. OpenThings sends one every 4 seconds with a lifetime of 12 seconds.
 4. The stream ends on `STOP`, when the lifetime runs out, when Wi-Fi drops, or 15 minutes after it started. A `START` with flag bit 0 restarts the 15 minutes.
 
-Without step 3 the stream lasts 15 seconds. `matlive` does not build control packets yet.
+Without step 3 the stream lasts 15 seconds. `matextras` builds the control packets; `matlive` does not.
 
 The mat listens on UDP port 8446 while it has Wi-Fi. It keeps Wi-Fi on an empty bed. With someone in bed it drops Wi-Fi after a sync unless a stream runs, so a control packet may not reach it. OpenThings has an open bug about an empty live view with someone in bed (`docs/ROADMAP.md`, B26).
 
@@ -196,7 +196,7 @@ The signing key depends on the build:
 
 `ts` must be within 900 seconds of the mat's clock and newer than the last one taken. Before build 119 the mat forgets that at a restart. The mat stores the key at the end of the sync.
 
-At a later sync the mat posts a 20-byte report to `/maint?action=store&source=1&type=9&format=bin`: `YRKS`, version 1, status, two zero bytes, `ts`, and a SipHash tag over the first 12 bytes under the same signing key. Status: 1 applied, 2 proof rejected, 3 write failed, 4 clock wrong, 5 bad format, 6 no account, 7 several accounts, 8 read-back differs, 9 no user. The mat tries three times. Keep the old key until a signed status 1 arrives over TLS.
+At a later sync the mat posts a 20-byte report to `/maint?action=store&source=1&type=9&format=bin`: `YRKS`, version 1, status, two zero bytes, `ts`, and a SipHash tag over the first 12 bytes under the same signing key. Status: 1 applied, 2 proof rejected, 3 write failed, 4 clock wrong, 5 bad format, 6 no account, 7 several accounts, 8 read-back differs, 9 no user. The mat tries three times. Keep the old key until a signed status 1 arrives over TLS, with the `ts` of an offer that was sent. OpenThings also takes a report signed with the admin key from any build, and one signed with the live key only from a build below 115.
 
 ## Wi-Fi change {#wsm02-extras-wifi}
 
@@ -221,7 +221,7 @@ All signing uses the admin key.
 
 The mat acts when the sync is over, and only with the bed empty and no command waiting. From build 116 it otherwise drops the change (status 10). It tests the new network, saves it beside the old one and syncs from there. After three failed syncs it goes back.
 
-The report is 20 bytes on the same upload route: `YWFS`, version 1, status, Wi-Fi code, DHCP code, `ts`, tag over the first 12 bytes. Status: 1 moved, 2 proof rejected, 3 write failed, 4 clock wrong, 5 bad format, 6 join failed, 7 no address, 8 server unreachable, 9 lost, 10 interrupted, 11 radio busy. A check-in alone does not mean the move worked. With no report the result is unknown.
+The report is 20 bytes on the same upload route: `YWFS`, version 1, status, Wi-Fi code, DHCP code, `ts`, tag over the first 12 bytes. Status: 1 moved, 2 proof rejected, 3 write failed, 4 clock wrong, 5 bad format, 6 join failed, 7 no address, 8 server unreachable, 9 lost, 10 interrupted, 11 radio busy. A check-in alone does not mean the move worked. With no report the result is unknown. A report counts only over TLS and with the `ts` of an offer that was sent.
 
 The password is a secret. Do not log it or write it to a file.
 
@@ -248,7 +248,7 @@ Blocks follow: `int16` predictor, `u8` step index, `u8` zero, then 600 bytes, lo
 
 The mat makes at most 6 clips a night, at least 10 minutes apart. It records only in bed with Wi-Fi off.
 
-Answer `{"status":0,"body":{}}` to every upload, also to a clip you drop. Any other answer makes the mat send it once more. The mat reads at most 256 bytes of reply. Check magic, version, codec, rate, block size, step index and size before decoding. OpenThings caps the body at 64 KiB and keeps clips for 7 days.
+Answer `{"status":0,"body":{}}` to every upload, also to a clip you drop. Any other answer makes the mat send it once more. The mat reads at most 256 bytes of reply. Check magic, version, codec, rate, block size, step index and size before decoding. The OpenThings bounds are wider than what the mat sends: shift up to 24, rate 1000 to 16000, an even block size up to 4096 samples, 1 to 64 whole blocks (a partial last block is dropped) and a step index up to 88. OpenThings caps the body at 64 KiB and keeps clips for 7 days.
 
 Upload type 9 also carries the `YRKS` and `YWFS` reports. Tell them apart by the first four bytes.
 
@@ -296,7 +296,7 @@ All replies are `Connection: keep-alive`.
 
 **Not known:** which of these requests the mat really makes, and in what range sizes. OpenThings does not record it. Its tests use made-up ranges. The plan says to capture it from a real mat. It reports that real mats download an image in about 8 to 10 seconds.
 
-The mat verifies the image and reboots. The bootloader takes an image only if its checksums are right. There is no signature check, so whoever controls the check-in can install firmware. Offer an update only with both sides of the bed empty. OpenThings offers it three times, drops it after 2 hours and answers `status 2555` once to make the mat open a new session. The next `currentfw` shows whether it worked.
+The mat verifies the image and reboots. The bootloader takes an image only if its checksums are right. There is no signature check, so whoever controls the check-in can install firmware. Offer an update only with both sides of the bed empty. OpenThings offers it three times, drops it after 2 hours (unless a part was served in the last 10 minutes) and answers `status 2555` once to make the mat open a new session. The next `currentfw` shows whether it worked.
 
 ## Risks {#wsm02-extras-risks}
 

@@ -1,6 +1,6 @@
 <h1 id="wsm02-extras-live-stream-and-command-channel">WSM02 extras: live stream and command channel</h1>
-<p>Status: <strong>reference, not built</strong>.</p>
-<p>This page is the wire contract of the extras that a patched Withings Sleep mat (WSM02) adds to its normal sync. The <a href="/docs/developer/wsm02-sleep-plan">plan</a> says which stage builds which extra. The Go package <code>pkg/withings/wsm02/live</code> (<code>matlive</code>) decodes the live frames and builds the live command headers. Nothing in DexaFix calls it yet. Everything else here is not built.</p>
+<p>Status: <strong>reference; only the protocol code is built</strong>.</p>
+<p>This page is the wire contract of the extras that a patched Withings Sleep mat (WSM02) adds to its normal sync. The <a href="/docs/developer/wsm02-sleep-plan">plan</a> says which stage builds which extra. The Go package <code>pkg/withings/wsm02/live</code> (<code>matlive</code>) decodes the live frames and builds the live command headers. The package <code>pkg/withings/wsm02/extras</code> (<code>matextras</code>) has the rest of the protocol code: the offers and signed reports of the key and Wi-Fi changes, the control packets, the clips, the firmware download and the push evidence. It does no I/O, and nothing in DexaFix calls either package yet. The server side is not built.</p>
 <p><strong>Not verified on hardware by us.</strong> Every fact was read from the code and documents of <a href="https://github.com/nphil/openthings">OpenThings</a> (MIT) at commit <code>8ddcf6dd6e77a27c38534e4b2f2e4b231ff84114</code>. Where a line says that something worked on a real mat, that is what OpenThings reports. DexaFix has not set up a mat.</p>
 <p>File names below are in that repository. <code>hub.py</code> and the other <code>.py</code> files are in <code>custom_components/openthings/</code>. <code>v101_features.c</code>, <code>tls_http_read.c</code>, <code>admin_v112.h</code>, <code>clip.c</code> and <code>presence_v111.h</code> are in <code>firmware/wsm02_v107/</code>, which also builds 108 to 129. The stage-105 copies are in <code>firmware/wsm02_v105/</code>.</p>
 <p>A &quot;build&quot; is the firmware version number that the mat reports as <code>currentfw</code>. The stock image is 6201. Patched builds are 100 to 999, so &quot;build 105 or newer&quot; never includes the stock image.</p>
@@ -138,7 +138,7 @@
 <li>The server keeps the stream alive with a UDP <code>START</code> control packet. OpenThings sends one every 4 seconds with a lifetime of 12 seconds.</li>
 <li>The stream ends on <code>STOP</code>, when the lifetime runs out, when Wi-Fi drops, or 15 minutes after it started. A <code>START</code> with flag bit 0 restarts the 15 minutes.</li>
 </ol>
-<p>Without step 3 the stream lasts 15 seconds. <code>matlive</code> does not build control packets yet.</p>
+<p>Without step 3 the stream lasts 15 seconds. <code>matextras</code> builds the control packets; <code>matlive</code> does not.</p>
 <p>The mat listens on UDP port 8446 while it has Wi-Fi. It keeps Wi-Fi on an empty bed. With someone in bed it drops Wi-Fi after a sync unless a stream runs, so a control packet may not reach it. OpenThings has an open bug about an empty live view with someone in bed (<code>docs/ROADMAP.md</code>, B26).</p>
 <p>The rate is 1 to 10 frames a second. The target is IPv4 only, with no host name. A UDP port must be reachable from the mat: an HTTP reverse proxy does not pass it.</p>
 <h3 id="wsm02-extras-live-frame">Telemetry frame</h3>
@@ -423,7 +423,7 @@
 <li>115 or newer: the <strong>admin key</strong>, the start of <code>SHA-256(&quot;ot-adm1:&lt;mac&gt;:&lt;secret&gt;&quot;)</code>, 16 bytes. The mat derives it itself.</li>
 </ul>
 <p><code>ts</code> must be within 900 seconds of the mat's clock and newer than the last one taken. Before build 119 the mat forgets that at a restart. The mat stores the key at the end of the sync.</p>
-<p>At a later sync the mat posts a 20-byte report to <code>/maint?action=store&amp;source=1&amp;type=9&amp;format=bin</code>: <code>YRKS</code>, version 1, status, two zero bytes, <code>ts</code>, and a SipHash tag over the first 12 bytes under the same signing key. Status: 1 applied, 2 proof rejected, 3 write failed, 4 clock wrong, 5 bad format, 6 no account, 7 several accounts, 8 read-back differs, 9 no user. The mat tries three times. Keep the old key until a signed status 1 arrives over TLS.</p>
+<p>At a later sync the mat posts a 20-byte report to <code>/maint?action=store&amp;source=1&amp;type=9&amp;format=bin</code>: <code>YRKS</code>, version 1, status, two zero bytes, <code>ts</code>, and a SipHash tag over the first 12 bytes under the same signing key. Status: 1 applied, 2 proof rejected, 3 write failed, 4 clock wrong, 5 bad format, 6 no account, 7 several accounts, 8 read-back differs, 9 no user. The mat tries three times. Keep the old key until a signed status 1 arrives over TLS, with the <code>ts</code> of an offer that was sent. OpenThings also takes a report signed with the admin key from any build, and one signed with the live key only from a build below 115.</p>
 <h2 id="wsm02-extras-wifi">Wi-Fi change</h2>
 <p>Sources: <code>wifi_remote.py</code>, <code>admin_v112.h</code>, <code>wifi_v119.h</code>, <code>tests/test_wifi_remote.py</code>. Build 115 in code. OpenThings recommends 119; 115 and 116 have faults that 119 fixes.</p>
 <p><code>X-Yow-Wifi</code> is the hex of:</p>
@@ -465,7 +465,7 @@
 <li>The clock and newness rules are those of the key change.</li>
 </ul>
 <p>The mat acts when the sync is over, and only with the bed empty and no command waiting. From build 116 it otherwise drops the change (status 10). It tests the new network, saves it beside the old one and syncs from there. After three failed syncs it goes back.</p>
-<p>The report is 20 bytes on the same upload route: <code>YWFS</code>, version 1, status, Wi-Fi code, DHCP code, <code>ts</code>, tag over the first 12 bytes. Status: 1 moved, 2 proof rejected, 3 write failed, 4 clock wrong, 5 bad format, 6 join failed, 7 no address, 8 server unreachable, 9 lost, 10 interrupted, 11 radio busy. A check-in alone does not mean the move worked. With no report the result is unknown.</p>
+<p>The report is 20 bytes on the same upload route: <code>YWFS</code>, version 1, status, Wi-Fi code, DHCP code, <code>ts</code>, tag over the first 12 bytes. Status: 1 moved, 2 proof rejected, 3 write failed, 4 clock wrong, 5 bad format, 6 join failed, 7 no address, 8 server unreachable, 9 lost, 10 interrupted, 11 radio busy. A check-in alone does not mean the move worked. With no report the result is unknown. A report counts only over TLS and with the <code>ts</code> of an offer that was sent.</p>
 <p>The password is a secret. Do not log it or write it to a file.</p>
 <h2 id="wsm02-extras-clips">Snoring clips</h2>
 <p>Sources: <code>clip.c</code>, <code>snore_clips.py</code>, <code>hub.py</code>, <code>tests/test_snore_clips.py</code>, <code>docs/FIRMWARE_DEBUG_STREAMS.md</code> section 4. Build 109 or newer.</p>
@@ -515,7 +515,7 @@
 </table></div>
 <p>Blocks follow: <code>int16</code> predictor, <code>u8</code> step index, <code>u8</code> zero, then 600 bytes, low nibble first. A clip has 8 to 56 blocks, so at most 33,840 bytes. A block is 604 bytes. The mat sizes a clip to its free memory: about 4 seconds, or 16 seconds from 129.</p>
 <p>The mat makes at most 6 clips a night, at least 10 minutes apart. It records only in bed with Wi-Fi off.</p>
-<p>Answer <code>{&quot;status&quot;:0,&quot;body&quot;:{}}</code> to every upload, also to a clip you drop. Any other answer makes the mat send it once more. The mat reads at most 256 bytes of reply. Check magic, version, codec, rate, block size, step index and size before decoding. OpenThings caps the body at 64 KiB and keeps clips for 7 days.</p>
+<p>Answer <code>{&quot;status&quot;:0,&quot;body&quot;:{}}</code> to every upload, also to a clip you drop. Any other answer makes the mat send it once more. The mat reads at most 256 bytes of reply. Check magic, version, codec, rate, block size, step index and size before decoding. The OpenThings bounds are wider than what the mat sends: shift up to 24, rate 1000 to 16000, an even block size up to 4096 samples, 1 to 64 whole blocks (a partial last block is dropped) and a step index up to 88. OpenThings caps the body at 64 KiB and keeps clips for 7 days.</p>
 <p>Upload type 9 also carries the <code>YRKS</code> and <code>YWFS</code> reports. Tell them apart by the first four bytes.</p>
 <h2 id="wsm02-extras-calibration">Calibration limits</h2>
 <p>Sources: <code>v104_live.h</code>, <code>calib_nv.h</code>, <code>presence_v111.h</code>, <code>calibration.py</code>, <code>calibration_session.py</code>, <code>const.py</code>. The partner rule needs build 125.</p>
@@ -597,7 +597,7 @@
 </table></div>
 <p>All replies are <code>Connection: keep-alive</code>.</p>
 <p><strong>Not known:</strong> which of these requests the mat really makes, and in what range sizes. OpenThings does not record it. Its tests use made-up ranges. The plan says to capture it from a real mat. It reports that real mats download an image in about 8 to 10 seconds.</p>
-<p>The mat verifies the image and reboots. The bootloader takes an image only if its checksums are right. There is no signature check, so whoever controls the check-in can install firmware. Offer an update only with both sides of the bed empty. OpenThings offers it three times, drops it after 2 hours and answers <code>status 2555</code> once to make the mat open a new session. The next <code>currentfw</code> shows whether it worked.</p>
+<p>The mat verifies the image and reboots. The bootloader takes an image only if its checksums are right. There is no signature check, so whoever controls the check-in can install firmware. Offer an update only with both sides of the bed empty. OpenThings offers it three times, drops it after 2 hours (unless a part was served in the last 10 minutes) and answers <code>status 2555</code> once to make the mat open a new session. The next <code>currentfw</code> shows whether it worked.</p>
 <h2 id="wsm02-extras-risks">Risks</h2>
 <ul>
 <li><strong>A failed Wi-Fi change</strong> can strand a mat. A fallback after a failed move has not been seen on a real mat. Recovery is Bluetooth setup after a pinhole reset.</li>

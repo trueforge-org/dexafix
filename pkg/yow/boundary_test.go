@@ -255,6 +255,8 @@ func TestThePurePackagesStayPure(t *testing.T) {
 		// The armed mats of the live stream: it sends through a function it is given.
 		"withings/wsm02/livehub": {"withings/wsm02/live"},
 		"withings/wsm02/proto":   {"withings/proto"},
+		// The sleep mat's firmware extras: the standard library and the live package only.
+		"withings/wsm02/extras": {"withings/wsm02/live"},
 	}
 	for rel, may := range allowed {
 		out := list(t, "{{join .Imports \"\\n\"}}", module+"pkg/"+rel)
