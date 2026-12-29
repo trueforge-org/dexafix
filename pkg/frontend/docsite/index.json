@@ -15311,6 +15311,7 @@
     "yow-ctp": "developer/yow-protocol",
     "yow-dexafix-door": "developer/yow-protocol",
     "yow-enrol": "admin/yow-scales",
+    "yow-firmware-client-cert": "admin/yow-scales",
     "yow-firmware-fetch": "admin/yow-scales",
     "yow-firmware-go-port": "developer/yow-firmware-patching",
     "yow-firmware-images": "admin/yow-scales",

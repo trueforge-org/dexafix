@@ -160,6 +160,35 @@ func TestOurCAIssuesAnRSACertificate(t *testing.T) {
 	}
 }
 
+func TestAPinnedServerCertificateHasTheLayoutOfTheStockOne(t *testing.T) {
+	certPEM, keyPEM := NewPinnedServer("xmpp.example.com")
+	cert := leafOf(t, certPEM)
+	if pub, ok := cert.PublicKey.(*rsa.PublicKey); !ok || pub.N.BitLen() != 2048 || cert.SignatureAlgorithm != x509.SHA256WithRSA {
+		t.Errorf("key %T, signed with %v", cert.PublicKey, cert.SignatureAlgorithm)
+	}
+	var ids []string
+	for _, e := range cert.Extensions {
+		if e.Critical {
+			t.Errorf("%v is critical", e.Id)
+		}
+		ids = append(ids, e.Id.String())
+	}
+	if !slices.Equal(ids, []string{"2.5.29.14", "2.5.29.35", "2.5.29.19"}) || !cert.IsCA || !slices.Equal(cert.SubjectKeyId, cert.AuthorityKeyId) {
+		t.Errorf("extensions %v, CA %v", ids, cert.IsCA)
+	}
+	if cert.Subject.String() != "CN=xmpp.example.com" || cert.NotAfter.Year()-time.Now().Year() < 99 {
+		t.Errorf("subject %s until %v", cert.Subject, cert.NotAfter)
+	}
+	pool := x509.NewCertPool()
+	pool.AddCert(cert)
+	if _, err := cert.Verify(x509.VerifyOptions{Roots: pool}); err != nil {
+		t.Error(err)
+	}
+	if _, err := tls.X509KeyPair([]byte(certPEM), []byte(keyPEM)); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestPublicKeyPEM(t *testing.T) {
 	cert, _ := NewCompactCA("WBS13")
 	public, der, err := PublicKeyPEM(cert)

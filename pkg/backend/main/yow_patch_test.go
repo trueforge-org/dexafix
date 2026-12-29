@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/frontend"
@@ -50,35 +51,48 @@ func (y faultYow) ListFirmware(ctx context.Context) ([]yowstore.Firmware, error)
 	return y.YOWStore.ListFirmware(ctx)
 }
 
-// patchSet gives the server synthetic images of two models, with an own recipe on each base for the
+// patchSet gives the server synthetic images of two models, with an add-on on each base for the
 // WBS13. It is called before the rig, so that the recipes are restored after the servers stopped.
 func patchSet(t *testing.T) (wbs13, wbs06 imagesim.Image, set recipe.Set) {
 	t.Helper()
 	wbs13, wbs06 = imagesim.New("WBS13"), imagesim.New("WBS06")
-	set = recipe.Set{YOW: []recipe.Recipe{wbs13.Recipe, wbs06.Recipe}}
-	for _, base := range []string{recipe.BaseStock, recipe.BaseYOW} {
-		c, err := patch.Seal(wbs13.Stock, wbs13.Recipe, recipe.Custom{Format: recipe.FormatCustom, ID: "on-" + base, Label: "On " + base,
+	tree := imagesim.Tree(wbs13, wbs06)
+	for id, base := range map[string]string{"on-stock": recipe.BaseStock, "on-yow": wbs13.Recipe.ID} {
+		c, err := patch.Seal(wbs13.Stock, wbs13.Recipe, recipe.Custom{Format: recipe.FormatCustom, ID: id, Label: "On " + base,
 			Model: "WBS13", Base: base, Writes: []recipe.Write{{Offset: 88 + 40, Length: 4, Hex: "deadbeef"}}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		set.Custom = append(set.Custom, c)
+		path, data := wbs13.AddOn(c)
+		tree[path] = &fstest.MapFile{Data: data}
 	}
+	pins := []yowprofile.Firmware{wbs13.Pin(), wbs06.Pin()}
+	set = loadRecipes(t, tree, pins)
 	old := yowRecipes
 	t.Cleanup(func() { yowRecipes = old })
 	yowRecipes = func() recipe.Set { return set }
 	oldPins := yowFirmwarePins
 	t.Cleanup(func() { yowFirmwarePins = oldPins })
-	var pins []yowprofile.Firmware
-	for _, x := range []struct {
-		model string
-		image imagesim.Image
-	}{{"WBS13", wbs13}, {"WBS06", wbs06}} {
-		pins = append(pins, yowprofile.Firmware{Model: x.model, Stock: testImageOf(imagesim.StockVersion, x.image.Stock),
-			Patched: testImageOf(imagesim.ReleaseVersion, x.image.Release)})
-	}
 	yowFirmwarePins = func() []yowprofile.Firmware { return pins }
 	return wbs13, wbs06, set
+}
+
+func loadRecipes(t *testing.T, tree fstest.MapFS, pins []yowprofile.Firmware) recipe.Set {
+	t.Helper()
+	set, err := recipe.Load(tree, pins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return set
+}
+
+func recipeOfTest(t *testing.T, set recipe.Set, model, ref string) recipe.Entry {
+	t.Helper()
+	e, err := set.Get(model, ref)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return e
 }
 
 func putStock(t *testing.T, r *adminRig, model string, data []byte) string {
@@ -187,14 +201,10 @@ func TestStoredFirmwareIsPatchedAndCheckedByTheWorker(t *testing.T) {
 		}
 	}
 	stored := listFirmware(t, r.reg)
-	for _, c := range set.Custom {
-		f := stored[c.OutputSHA256]
-		version := imagesim.ReleaseVersion
-		if c.Base == recipe.BaseStock {
-			version = imagesim.StockVersion
-		}
+	for ref, version := range map[string]int{"1000/on-stock": imagesim.StockVersion, "1000/on-yow": imagesim.ReleaseVersion} {
+		f := stored[recipeOfTest(t, set, "WBS13", ref).SHA256]
 		if f.Origin != yowstore.OriginCustom || f.Verified != yowstore.VerifiedNone || f.Version != version {
-			t.Fatalf("%s: %+v", c.ID, f)
+			t.Fatalf("%s: %+v", ref, f)
 		}
 	}
 	if done, err := r.api.AdminYOWFirmwarePatch(r.ctx(), apiclient.YOWFirmwarePatch{Mode: "all"}); err != nil || done.JobID != "" || done.Message != "Every patched image is stored." {
@@ -228,12 +238,12 @@ func TestStoredFirmwareIsPatchedAndCheckedByTheWorker(t *testing.T) {
 	for _, j := range list.Jobs {
 		modes[j.Mode+" "+j.What] = true
 	}
-	if !found || !modes["inspect "+stock] || !modes["patch WBS13"] || !modes["patch WBS13 on-yow"] || !modes["patch WBS06"] {
+	if !found || !modes["inspect "+stock] || !modes["patch WBS13"] || !modes["patch WBS13 1000/on-yow"] || !modes["patch WBS06"] {
 		t.Fatalf("%v %+v %v", found, list.Images, modes)
 	}
 	log := auditText(t, r.b)
-	for _, want := range []string{auditYowFirmwarePatch + " sha256=" + hashOf(wbs13.Release), "recipe=on-stock",
-		auditYowFirmwarePatchAsk + ` what="WBS13 on-yow"`, auditYowFirmwareVerify + ` what="` + stock} {
+	for _, want := range []string{auditYowFirmwarePatch + " sha256=" + hashOf(wbs13.Release), "recipe=1000/on-stock",
+		auditYowFirmwarePatchAsk + ` what="WBS13 1000/on-yow"`, auditYowFirmwareVerify + ` what="` + stock} {
 		if !strings.Contains(log, want) {
 			t.Fatalf("no %q in %s", want, log)
 		}
@@ -406,7 +416,7 @@ func TestThePatchLeaseReadsTheImageTheJobNames(t *testing.T) {
 		x, _ := out.(bridgeapi.PatchPayload)
 		return x, err
 	}
-	if p, err := lease(patchJob{Mode: "patch", Model: "WBS13", Recipe: "on-yow"}); err != nil || string(p.Stock) != string(wbs13.Stock) || p.Image != nil || p.Recipe != "on-yow" {
+	if p, err := lease(patchJob{Mode: "patch", Model: "WBS13", Recipe: "1000/on-yow"}); err != nil || string(p.Stock) != string(wbs13.Stock) || p.Image != nil || p.Recipe != "1000/on-yow" {
 		t.Fatal(err)
 	}
 	if p, err := lease(patchJob{Mode: "inspect", Model: "WBS13", SHA256: stock}); err != nil || string(p.Image) != string(wbs13.Stock) || p.Stock != nil {
@@ -495,27 +505,25 @@ func TestAPatchResultIsCheckedBeforeItIsStored(t *testing.T) {
 			t.Fatal(class, out, err)
 		}
 	}
+	addOn := recipeOfTest(t, set, "WBS13", "1000/on-yow")
+	out, err := apply(patchPayloadJob(t, patchJob{Mode: "inspect", Model: "WBS13", SHA256: addOn.SHA256}), report(func(x *bridgeapi.PatchReport) {
+		x.SHA256, x.Classification = addOn.SHA256, bridgeapi.PatchKnownRelease
+	}))
+	if err != nil || !strings.Contains(out, `"custom"`) {
+		t.Fatal(out, err)
+	}
+	elsewhere := patchPayloadJob(t, patchJob{Mode: "inspect", Model: "WBS06", SHA256: addOn.SHA256})
+	if _, err := apply(elsewhere, report(func(x *bridgeapi.PatchReport) {
+		x.Model, x.SHA256, x.Classification = "WBS06", addOn.SHA256, bridgeapi.PatchKnownRelease
+	})); !errors.Is(err, errBadResult) {
+		t.Fatal(err)
+	}
 	if _, err := applyYowPatch(ctx, r.b, build, json.RawMessage(`[`)); !errors.Is(err, errBadResult) {
 		t.Fatal(err)
 	}
 	if len(listFirmware(t, r.reg)) != 0 {
 		t.Fatal("stored")
 	}
-	// A recipe of a model the set has no release recipe for gives nothing.
-	broken := set
-	broken.YOW = nil
-	yowRecipes = func() recipe.Set { return broken }
-	own, err := patch.ApplyCustom(wbs13.Stock, wbs13.Recipe, set.Custom[0])
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := apply(patchPayloadJob(t, patchJob{Mode: "patch", Model: "WBS13", Recipe: set.Custom[0].ID}), bridgeapi.PatchResult{Image: own}); !errors.Is(err, errBadResult) {
-		t.Fatal(err)
-	}
-	if got := ownRecipes(broken, nil); len(got) != 0 {
-		t.Fatal(got)
-	}
-	yowRecipes = func() recipe.Set { return set }
 	if stored, err := apply(check, report(nil)); err != nil || !strings.Contains(stored, `"known_stock"`) {
 		t.Fatal(stored, err)
 	}
@@ -531,14 +539,26 @@ func TestAPatchResultIsCheckedBeforeItIsStored(t *testing.T) {
 	if _, err := apply(build, image); !errors.As(err, &refused) || !strings.Contains(err.Error(), "full") {
 		t.Fatal(err)
 	}
-	// A recipe whose output the store cannot take (here: nothing at all) is a bad result.
-	empty := set
-	r13 := wbs13.Recipe
-	r13.OutputSize, r13.OutputSHA256 = 0, hashOf(nil)
-	empty.YOW = []recipe.Recipe{r13}
-	yowRecipes = func() recipe.Set { return empty }
-	if _, err := apply(build, bridgeapi.PatchResult{}); !errors.Is(err, errBadResult) {
+	// A recipe whose output the store cannot take (here: more than an image may be) is a bad result.
+	huge := make([]byte, yowstore.MaxFirmwareBytes+1)
+	x := imagesim.New("WBS13")
+	x.Release = huge
+	x.Recipe.OutputSize, x.Recipe.OutputSHA256 = len(huge), hashOf(huge)
+	big := loadRecipes(t, imagesim.Tree(x), []yowprofile.Firmware{x.Pin()})
+	yowRecipes = func() recipe.Set { return big }
+	if _, err := apply(build, bridgeapi.PatchResult{Image: huge}); !errors.Is(err, errBadResult) {
 		t.Fatal(err)
+	}
+}
+
+// A complete recipe beside the default is listed as written on the stock image.
+func TestTheOtherRecipesOfAModelAreListed(t *testing.T) {
+	def, newer := imagesim.New("WBS13"), imagesim.NewVersions("WBS13", imagesim.StockVersion, 101)
+	set := loadRecipes(t, imagesim.Tree(def, newer), []yowprofile.Firmware{def.Pin()})
+	got := ownRecipes(set, map[string]bool{hashOf(newer.Stock): true})
+	want := apiclient.YOWFirmwareRecipe{ID: "1000/yow101", Label: "YOW release 101", Model: "WBS13", Base: "stock", StockStored: true}
+	if len(got) != 1 || got[0] != want {
+		t.Fatalf("%+v", got)
 	}
 }
 

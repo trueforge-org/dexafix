@@ -4,6 +4,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/rsa"
+	"crypto/sha1" // #nosec G505 -- a key identifier, not a signature
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -131,6 +132,28 @@ func (c *CA) IssueRSAServer(names []string, cn string, validity time.Duration) (
 	tmpl := serverTemplate(names, cn, validity)
 	tmpl.KeyUsage |= x509.KeyUsageKeyEncipherment
 	return issueFor(must.Value(rsa.GenerateKey(rand.Reader, 2048)), tmpl, c.cert, c.key)
+}
+
+// NewPinnedServer makes a self-signed RSA server certificate for cn and returns it and its private key
+// in PEM. It has the layout of the certificate that the camera and the clock pin for their XMPP server:
+// the subject and authority key identifiers and a "CA:TRUE", none of them critical, and no other
+// extension. The device trusts this one certificate, so it is valid as long as a CA.
+func NewPinnedServer(cn string) (certPEM, keyPEM string) {
+	key := must.Value(rsa.GenerateKey(rand.Reader, 2048))
+	id := sha1.Sum(x509.MarshalPKCS1PublicKey(&key.PublicKey)) // RFC 5280, method 1, as the stock one
+	now := time.Now().Add(-5 * time.Minute)
+	tmpl := &x509.Certificate{
+		SerialNumber:   serial(),
+		Subject:        pkix.Name{CommonName: cn},
+		NotBefore:      now,
+		NotAfter:       now.AddDate(caYears, 0, 0),
+		SubjectKeyId:   id[:],
+		AuthorityKeyId: id[:],
+		ExtraExtensions: []pkix.Extension{
+			{Id: oidBasicConstraints, Value: []byte{0x30, 0x03, 0x01, 0x01, 0xff}},
+		},
+	}
+	return issueFor(key, tmpl, tmpl, key)
 }
 
 // PublicKeyPEM returns the public key of a certificate in PEM, and its DER bytes.

@@ -51,14 +51,25 @@
       <td>{{.Label}}</td>
       <td>{{.StockVersion}}: {{if .StockStored}}stored{{else}}not stored{{end}}</td>
       <td>{{.PatchedVersion}}: {{if .PatchedStored}}stored{{else}}not stored{{end}}{{if eq .ReleaseStatus "candidate"}} <span class="badge">YOW: not yet tested on hardware</span>{{end}}</td>
-      <td>{{if .Lookup}}possible{{else}}not possible{{end}}</td>
+      <td>{{if .Lookup}}possible{{if .RequiresClientCert}}<br><small>needs a client certificate {{help "yow-firmware-client-cert"}}{{if .ClientCertSet}}: saved{{end}}</small>{{end}}{{else}}not possible{{end}}</td>
       <td>{{if and .StockStored (not .PatchedStored)}}<details><summary>Patch</summary>
         <form method="post" action="/admin/firmware/patch" class="stack">
           <input type="hidden" name="mode" value="one">
           <input type="hidden" name="model" value="{{.Model}}">
           <div class="form-actions"><button type="submit">Build patched image</button></div>
         </form>
-      </details>{{end}}</td>
+      </details>{{end}}
+      {{if .RequiresClientCert}}<details><summary>{{if .ClientCertSet}}Replace certificate{{else}}Add certificate{{end}}</summary>
+        <form method="post" action="/admin/firmware/client-cert" class="stack">
+          <input type="hidden" name="model" value="{{.Model}}">
+          <label>Certificate (PEM) <textarea name="cert_pem" rows="4" required></textarea></label>
+          <label>Private key (PEM) <textarea name="key_pem" rows="4" required></textarea></label>
+          <div class="form-actions"><button type="submit">Save certificate</button></div>
+        </form>
+      </details>{{if .ClientCertSet}}
+      <form method="post" action="/admin/firmware/client-cert/{{.Model}}/delete" class="stack" data-confirm="Remove the stored client certificate of {{.Label}}?">
+        <div class="form-actions"><button class="link" type="submit">Remove certificate</button></div>
+      </form>{{end}}{{end}}</td>
     </tr>{{end}}</tbody>
   </table></div>
 </section>

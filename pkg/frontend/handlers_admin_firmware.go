@@ -111,6 +111,8 @@ func (s *Frontend) adminFirmwareRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/firmware/{sha256}/verify", s.admin(s.adminFirmwareVerify))
 	mux.HandleFunc("GET /admin/firmware/{sha256}", s.admin(s.adminFirmwareDownload))
 	mux.HandleFunc("POST /admin/firmware/{sha256}/delete", s.admin(s.adminFirmwareDelete))
+	mux.HandleFunc("POST /admin/firmware/client-cert", s.admin(s.adminFirmwareSetClientCert))
+	mux.HandleFunc("POST /admin/firmware/client-cert/{model}/delete", s.admin(s.adminFirmwareClearClientCert))
 }
 
 func (s *Frontend) adminFirmwarePage(w http.ResponseWriter, r *http.Request, u models.User) {
@@ -279,5 +281,21 @@ func (s *Frontend) adminFirmwareVerify(w http.ResponseWriter, r *http.Request, _
 		return
 	}
 	res, err := s.api.AdminYOWFirmwareVerify(r.Context(), sha)
+	s.adminSaid(w, r, adminFirmwarePath, res.Message, err)
+}
+
+// adminFirmwareSetClientCert saves the TLS client certificate and key a lookup needs for a model
+// (apiclient.YOWFirmwareModel.RequiresClientCert). No real scale's client identity ships with
+// DexaFix: an administrator must obtain and paste one themselves.
+func (s *Frontend) adminFirmwareSetClientCert(w http.ResponseWriter, r *http.Request, _ models.User) {
+	res, err := s.api.AdminYOWFirmwareSetClientCert(r.Context(), apiclient.YOWFirmwareClientCert{
+		Model: r.PostFormValue("model"), CertPEM: r.PostFormValue("cert_pem"), KeyPEM: r.PostFormValue("key_pem"),
+	})
+	s.adminSaid(w, r, adminFirmwarePath, res.Message, err)
+}
+
+// adminFirmwareClearClientCert removes a model's stored client certificate.
+func (s *Frontend) adminFirmwareClearClientCert(w http.ResponseWriter, r *http.Request, _ models.User) {
+	res, err := s.api.AdminYOWFirmwareClearClientCert(r.Context(), r.PathValue("model"))
 	s.adminSaid(w, r, adminFirmwarePath, res.Message, err)
 }

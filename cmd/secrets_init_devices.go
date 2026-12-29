@@ -19,8 +19,9 @@ import (
 //	devices/<model>/        ca.pem, ca.der, ca.pub.pem, fullchain.pem, privkey.pem
 //	device_ca_keys/<model>.pem
 //
-// A model with a compact CA of its own keeps that CA as publicCA keeps ours: made once, never
-// replaced. Its key is in a folder apart, so that a model's folder can be mounted somewhere without it.
+// A compact CA, or a pinned server certificate, of a model's own is kept as publicCA keeps ours: made
+// once, never replaced. Its key is in a folder apart, so that a model's folder can be mounted somewhere
+// without it (a pinned certificate is its own server certificate, so its folder holds the key too).
 //
 // This file is a mount file for pkg/withings (the list of devices).
 const (
@@ -62,10 +63,10 @@ func (o initOptions) issueDevices(ours *mtls.CA, oursPEM string) error {
 
 func (o initOptions) issueDevice(d devicemodel.DeviceCertificate, ours *mtls.CA, oursPEM string, names []string) error {
 	dir := o.deviceDir(d)
-	ca, caPEM, madeCA := ours, oursPEM, false
-	if d.Kind == devicemodel.CertCompact {
+	caPEM, anchorKey, madeCA := oursPEM, "", false
+	if d.Anchored() {
 		var err error
-		if ca, caPEM, madeCA, err = o.deviceCA(d); err != nil {
+		if caPEM, anchorKey, madeCA, err = o.deviceAnchor(d); err != nil {
 			return err
 		}
 	}
@@ -83,41 +84,17 @@ func (o initOptions) issueDevice(d devicemodel.DeviceCertificate, ours *mtls.CA,
 		changed = changed || written
 	}
 
-	var fit, left []string
-	algorithm := x509.ECDSA
-	switch d.Kind {
-	case devicemodel.CertCompact:
-		fit, left = ca.FitCompactNames(names, o.validity)
-		algorithm = x509.Ed25519
-	case devicemodel.CertRSA:
-		fit, algorithm = names, x509.RSA
-	default:
-		fit = names
+	var written bool
+	var left []string
+	if d.Kind == devicemodel.CertPinned {
+		written, err = o.sharePair(dir, caPEM, anchorKey)
+	} else {
+		written, left, err = o.issueServer(d, ours, caPEM, anchorKey, names)
 	}
-	cert, err := existing(dir, fileProxyCert)
 	if err != nil {
 		return err
 	}
-	key, err := existing(dir, fileProxyKey)
-	if err != nil {
-		return err
-	}
-	if !isFor(cert, key, algorithm) || !ca.Current(cert, key, fit, o.validity/2) {
-		switch d.Kind {
-		case devicemodel.CertCompact:
-			cert, key = ca.IssueCompactServer(fit, o.validity)
-		case devicemodel.CertRSA:
-			cert, key = ca.IssueRSAServer(fit, "DexaFix "+d.Device, o.validity)
-		default:
-			cert, key = ca.IssueServer(fit, "DexaFix "+d.Device, o.validity)
-		}
-		for _, f := range [][2]string{{fileProxyKey, key}, {fileProxyCert, cert}} {
-			if err := o.writeAtomic(dir, f[0], f[1], 0o400, true); err != nil {
-				return err
-			}
-		}
-		changed = true
-	}
+	changed = changed || written
 
 	state := "kept      "
 	if changed {
@@ -129,6 +106,56 @@ func (o initOptions) issueDevice(d devicemodel.DeviceCertificate, ours *mtls.CA,
 	}
 	o.say("%s%s%s", state, dir, note)
 	return nil
+}
+
+// sharePair puts a pinned certificate and its key where the other devices have their server
+// certificate.
+func (o initOptions) sharePair(dir, cert, key string) (changed bool, err error) {
+	for _, f := range [][2]string{{fileProxyKey, strings.TrimSpace(key) + "\n"}, {fileProxyCert, cert}} {
+		written, err := o.shareExact(dir, f[0], f[1])
+		if err != nil {
+			return false, err
+		}
+		changed = changed || written
+	}
+	return changed, nil
+}
+
+// issueServer issues the server certificate of a device that trusts a CA, the model's own or ours,
+// unless the one there is still good. It returns the names that had no room in it.
+func (o initOptions) issueServer(d devicemodel.DeviceCertificate, ours *mtls.CA, caPEM, caKey string, names []string) (changed bool, left []string, err error) {
+	dir := o.deviceDir(d)
+	ca, fit, algorithm := ours, names, x509.RSA
+	switch d.Kind {
+	case devicemodel.CertCompact:
+		if ca, err = mtls.ParseCompactCA(caPEM, caKey); err != nil {
+			return false, nil, fmt.Errorf("%s: %w; put it and its key back from your backup, or delete both to get a new CA for this device", filepath.Join(dir, fileDeviceCA), err)
+		}
+		fit, left = ca.FitCompactNames(names, o.validity)
+		algorithm = x509.Ed25519
+	}
+	cert, err := existing(dir, fileProxyCert)
+	if err != nil {
+		return false, nil, err
+	}
+	key, err := existing(dir, fileProxyKey)
+	if err != nil {
+		return false, nil, err
+	}
+	if isFor(cert, key, algorithm) && ca.Current(cert, key, fit, o.validity/2) {
+		return false, left, nil
+	}
+	if d.Kind == devicemodel.CertCompact {
+		cert, key = ca.IssueCompactServer(fit, o.validity)
+	} else {
+		cert, key = ca.IssueRSAServer(fit, "DexaFix "+d.Device, o.validity)
+	}
+	for _, f := range [][2]string{{fileProxyKey, key}, {fileProxyCert, cert}} {
+		if err := o.writeAtomic(dir, f[0], f[1], 0o400, true); err != nil {
+			return false, nil, err
+		}
+	}
+	return true, left, nil
 }
 
 // isFor reports whether cert and key are a pair with a key of the algorithm.
@@ -150,30 +177,34 @@ func (o initOptions) shareExact(dir, name, content string) (bool, error) {
 	return true, o.writeAtomic(dir, name, content, 0o400, true)
 }
 
-// deviceCA returns the compact CA of a model, making it when there is none. One that exists is never
-// replaced: it may be in a device's firmware.
-func (o initOptions) deviceCA(d devicemodel.DeviceCertificate) (ca *mtls.CA, certPEM string, made bool, err error) {
+// deviceAnchor returns the certificate a device would trust in place of the one in its firmware, and
+// its key: the model's compact CA, or the pinned server certificate. It makes them when there are
+// none. What exists is never replaced: it may be in a device's firmware.
+func (o initOptions) deviceAnchor(d devicemodel.DeviceCertificate) (cert, key string, made bool, err error) {
 	dir, keyDir, keyName := o.deviceDir(d), filepath.Join(o.hostDir, dirDeviceCAKeys), d.Folder()+".pem"
 	certPath, keyPath := filepath.Join(dir, fileDeviceCA), filepath.Join(keyDir, keyName)
-	cert, err := existing(dir, fileDeviceCA)
-	if err != nil {
-		return nil, "", false, err
+	if cert, err = existing(dir, fileDeviceCA); err != nil {
+		return "", "", false, err
 	}
-	key, err := existing(keyDir, keyName)
-	if err != nil {
-		return nil, "", false, err
+	if key, err = existing(keyDir, keyName); err != nil {
+		return "", "", false, err
 	}
-	made = cert == "" && key == ""
-	if made {
-		cert, key = mtls.NewCompactCA(d.CommonName)
-		if err := o.writeAtomic(keyDir, keyName, key, 0o400, true); err != nil {
-			return nil, "", false, err
+	if cert == "" && key == "" {
+		if d.Kind == devicemodel.CertPinned {
+			cert, key = mtls.NewPinnedServer(d.CommonName)
+		} else {
+			cert, key = mtls.NewCompactCA(d.CommonName)
 		}
-	} else if cert == "" || key == "" {
-		return nil, "", false, fmt.Errorf("only one of %s and %s is there: put the other back from your backup, or delete both to get a new CA for this device", certPath, keyPath)
+		if err := o.writeAtomic(keyDir, keyName, key, 0o400, true); err != nil {
+			return "", "", false, err
+		}
+		return cert, key, true, nil
 	}
-	if ca, err = mtls.ParseCompactCA(cert, key); err != nil {
-		return nil, "", false, fmt.Errorf("%s and %s: %w; put them back from your backup, or delete both to get a new CA for this device", certPath, keyPath, err)
+	if cert == "" || key == "" {
+		return "", "", false, fmt.Errorf("only one of %s and %s is there: put the other back from your backup, or delete both to get a new one for this device", certPath, keyPath)
 	}
-	return ca, cert, made, nil
+	if _, err := tls.X509KeyPair([]byte(cert), []byte(key)); err != nil {
+		return "", "", false, fmt.Errorf("%s and %s: %w; put them back from your backup, or delete both to get a new one for this device", certPath, keyPath, err)
+	}
+	return cert, key, false, nil
 }

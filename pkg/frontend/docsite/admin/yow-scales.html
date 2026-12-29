@@ -729,11 +729,21 @@ the scale.</p>
 <p>The second way logs in at Withings as a real scale, so it needs the MAC address and secret of a scale of that type. There is no list of models or versions.</p>
 <ul>
 <li>Withings may offer nothing, for example when the reported version is current. Whether a lower reported version always gives an offer is not known.</li>
-<li>A WBS13 needs a client certificate from inside the scale, according to YOW's notes, and newer models may too. Use the address way then.</li>
+<li>A WBS13 needs a client certificate from inside the scale, and newer models may too. <strong>Models with a recipe</strong> marks a model that needs one; add it there, or use the address way instead.</li>
 <li>A WBS05S cannot be looked up: Withings' form takes model codes of 2 to 4 letters and 2 digits.</li>
 <li>An image of a model without a recipe can be stored and downloaded, not flashed.</li>
 </ul>
 <p>A secret that you type is kept sealed with the queued download, cleared when the download ends, and not shown again. <strong>Jobs</strong> lists the latest downloads, patches and checks with their state and the reason of a failure; reload the page to see a new state.</p>
+<h4 id="yow-firmware-client-cert">Client certificate for a lookup</h4>
+<p>Some models (the WBS13 for certain, possibly others) ask for a TLS client certificate during the handshake, the way a server asks a browser for one. DexaFix does not have this for any scale: the certificate and private key belong to one physical device and are kept in its own secure storage, never in a firmware image. <strong>DexaFix ships none, for any model.</strong></p>
+<p>A lookup of such a model fails with a message naming the certificate until you add one:</p>
+<ul>
+<li><strong>Models with a recipe</strong> marks a model as needing a client certificate, and shows whether one is stored (never the key itself).</li>
+<li>Open the model's row and paste the certificate and private key, both as PEM (<code>-----BEGIN CERTIFICATE-----</code> ... and <code>-----BEGIN PRIVATE KEY-----</code> ...). DexaFix refuses a certificate that has no matching key, and a certificate authority (such as the trust anchors a scale uses to verify Withings' server), because neither can stand in for the scale's own client identity.</li>
+<li><strong>Remove</strong> clears the stored pair; <strong>Replace</strong> overwrites it. Saving or clearing is written to the audit log, never the key.</li>
+<li>Without a certificate, use the address way (<a href="#yow-firmware-known">Known firmware</a>) or ask the scale's manufacturer-side records for the image instead.</li>
+</ul>
+<p>Obtaining a real scale's client certificate and key is outside DexaFix: it is a question for whoever services that hardware, not something this server can derive.</p>
 <p><code>dexafix serve</code> starts the worker. A split deployment runs <code>serve worker --providers yow-firmware</code> (in the Compose file the <code>worker-yow-firmware</code> service, started by the <code>yow</code> profile). Storing, sending, fetching, downloading and deleting an image are written to the audit log, and so are patching and checking.</p>
 <h3 id="yow-firmware-patch">Patching and checking</h3>
 <p>The server can build the patched image of a model from its stored stock image, with the same recipes YOW's bridge uses. It is kept only when its size and SHA-256 hash are the reviewed ones. So a set-up gets the patched image from this server without a bridge that reaches Withings.</p>

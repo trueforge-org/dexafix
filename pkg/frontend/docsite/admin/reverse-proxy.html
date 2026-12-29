@@ -328,13 +328,19 @@ certificate. No device has been tried with them.</p>
 <td>A guess: no firmware was analysed</td>
 </tr>
 <tr>
-<td>WSD01, WBP01, WBP02</td>
-<td><code>ca_cert</code></td>
-<td>ECDSA P-256</td>
-<td>A guess</td>
+<td>WBP02, and <code>wsd01-xmpp</code> for WSD01 (XMPP, up to firmware 905)</td>
+<td>The server certificate itself: it is self-signed, as the one the firmware pins</td>
+<td>RSA 2048, for <code>xmpp.withings.net</code>, the same key type, signature and extensions as the stock one</td>
+<td>The certificate in the firmware</td>
 </tr>
 <tr>
-<td>SCT01</td>
+<td>WBP01</td>
+<td>The same kind</td>
+<td>The same</td>
+<td>A guess from the camera</td>
+</tr>
+<tr>
+<td>WSD01 (HTTPS), SCT01</td>
 <td><code>ca_cert</code></td>
 <td>RSA 2048</td>
 <td>A guess</td>
@@ -365,14 +371,16 @@ A WBS04 on firmware 1751 uses RSA and is not covered.</p>
 </tr>
 <tr>
 <td><code>device_ca_keys/&lt;model&gt;.pem</code></td>
-<td>The private keys of the small CAs</td>
+<td>The private keys of the small CAs and the pinned certificates</td>
 </tr>
 </tbody>
 </table></div>
-<p>The server certificates carry the names in <code>DEXAFIX_YOW_TLS_NAMES</code> and are renewed like
+<p>The pinned certificates are made once, like the CAs, and name only
+<code>xmpp.withings.net</code>. The other server certificates carry the names in <code>DEXAFIX_YOW_TLS_NAMES</code> and are renewed like
 the others. A small certificate has room for only a few names: <code>init</code> says which ones it
 left out.</p>
-<p>A model's CA is made once and never replaced, because a device's firmware may hold it.
+<p>A model's CA or pinned certificate is made once and never replaced, because a device's
+firmware may hold it.
 <strong>Back up <code>./secrets/devices</code> and <code>./secrets/device_ca_keys</code></strong>, and keep the latter
 private.</p>
 <h2 id="behind-a-cdn-or-caching-proxy">Behind a CDN or caching proxy</h2>

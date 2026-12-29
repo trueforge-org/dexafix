@@ -47,7 +47,8 @@ func TestSecretsInitMakesACertificateForEveryDevice(t *testing.T) {
 		t.Fatal(err)
 	}
 	algorithms := map[devicemodel.CertificateKind]x509.PublicKeyAlgorithm{
-		devicemodel.CertCompact: x509.Ed25519, devicemodel.CertECDSA: x509.ECDSA, devicemodel.CertRSA: x509.RSA,
+		devicemodel.CertCompact: x509.Ed25519, devicemodel.CertRSA: x509.RSA,
+		devicemodel.CertPinned: x509.RSA,
 	}
 	files := deviceFiles(t, d["host"])
 	ours := readFile(t, d["host"], fileCACert)
@@ -56,13 +57,20 @@ func TestSecretsInitMakesACertificateForEveryDevice(t *testing.T) {
 		leaf := initLeaf(t, dir, fileProxyCert, fileProxyKey)
 		pool := x509.NewCertPool()
 		pool.AppendCertsFromPEM([]byte(readFile(t, dir, fileDeviceCA)))
-		if _, err := leaf.Verify(x509.VerifyOptions{Roots: pool, DNSName: "yow.example.com"}); err != nil {
+		name := "yow.example.com"
+		if dev.Kind == devicemodel.CertPinned {
+			name = "" // as the stock one, it names its host in the subject only
+			if leaf.Subject.CommonName != dev.CommonName || string(leaf.Raw) != files[filepath.Join(dirDevices, dev.Folder(), fileDeviceCADER)] {
+				t.Errorf("%s: %s is not the certificate that is pinned", dev.Device, leaf.Subject)
+			}
+		}
+		if _, err := leaf.Verify(x509.VerifyOptions{Roots: pool, DNSName: name}); err != nil {
 			t.Errorf("%s: %v", dev.Device, err)
 		}
 		if leaf.PublicKeyAlgorithm != algorithms[dev.Kind] {
 			t.Errorf("%s has a %v key", dev.Device, leaf.PublicKeyAlgorithm)
 		}
-		if isOurs := readFile(t, dir, fileDeviceCA) == ours; isOurs == (dev.Kind == devicemodel.CertCompact) {
+		if isOurs := readFile(t, dir, fileDeviceCA) == ours; isOurs == dev.Anchored() {
 			t.Errorf("%s (%s): the CA is ours: %v", dev.Device, dev.Kind, isOurs)
 		}
 		for _, n := range []string{fileDeviceCA, fileDeviceCADER, fileDeviceCAPub, fileProxyCert, fileProxyKey} {
@@ -75,7 +83,7 @@ func TestSecretsInitMakesACertificateForEveryDevice(t *testing.T) {
 			t.Errorf("%s: ca.der: %v", dev.Device, err)
 		}
 		_, err := os.Stat(filepath.Join(d["host"], dirDeviceCAKeys, dev.Folder()+".pem"))
-		if (err == nil) != (dev.Kind == devicemodel.CertCompact) {
+		if (err == nil) != dev.Anchored() {
 			t.Errorf("%s (%s): its CA key: %v", dev.Device, dev.Kind, err)
 		}
 	}
@@ -118,7 +126,13 @@ func TestSecretsInitMakesACertificateForEveryDevice(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := changedFiles(files, deviceFiles(t, d["host"]))
-	if len(got) != 2*len(devicemodel.DeviceCertificates()) {
+	issued := 0
+	for _, dev := range devicemodel.DeviceCertificates() {
+		if dev.Kind != devicemodel.CertPinned { // a pinned one is in firmware: names do not renew it
+			issued++
+		}
+	}
+	if len(got) != 2*issued {
 		t.Errorf("another name changed %d files", len(got))
 	}
 	for _, name := range got {
@@ -186,6 +200,19 @@ func TestSecretsInitStopsAtADamagedDeviceCA(t *testing.T) {
 	}
 	replaceFile(t, filepath.Join(d["host"], dirDevices, "wbs13", fileDeviceCA), "damaged\n", 0o400)
 	if err := o.run(); err == nil || !strings.Contains(err.Error(), "from your backup") {
+		t.Fatalf("%v", err)
+	}
+}
+
+// A CA that cannot sign compact certificates, put where a model's own belongs.
+func TestSecretsInitStopsAtADeviceCAOfTheWrongKind(t *testing.T) {
+	o, d := testInit(t)
+	if err := o.run(); err != nil {
+		t.Fatal(err)
+	}
+	replaceFile(t, filepath.Join(d["host"], dirDevices, "wbs13", fileDeviceCA), readFile(t, d["host"], fileCACert)+"\n", 0o400)
+	replaceFile(t, filepath.Join(d["host"], dirDeviceCAKeys, "wbs13.pem"), readFile(t, d["host"], fileCAKey)+"\n", 0o400)
+	if err := o.run(); err == nil || !strings.Contains(err.Error(), "Ed25519") {
 		t.Fatalf("%v", err)
 	}
 }

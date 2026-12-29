@@ -9,25 +9,43 @@ const (
 	// CertCompact: a small Ed25519 certificate from a self-signed Ed25519 CA of the model's own, which
 	// takes the place of the CA built into the stock firmware.
 	CertCompact CertificateKind = "ed25519"
-	// CertECDSA: a P-256 certificate from the deployment's own CA.
-	CertECDSA CertificateKind = "ecdsa"
 	// CertRSA: an RSA certificate from the deployment's own CA.
 	CertRSA CertificateKind = "rsa"
+	// CertPinned: a self-signed RSA certificate that takes the place of the one server certificate the
+	// stock firmware pins.
+	CertPinned CertificateKind = "rsa-pinned"
 )
 
 // DeviceCertificate is what one device needs so that it could verify this server. Nothing uses the
 // certificates yet: no firmware carries these CAs.
 type DeviceCertificate struct {
-	// Device is the model; CommonName is the name of a compact CA, which is the name in the stock CA.
-	Device, CommonName string
-	Kind               CertificateKind
+	// Device is the model. CommonName is the name in the stock certificate that ours takes the place of
+	// (compact and pinned). Use tells apart the certificates of a device that needs more than one.
+	Device, CommonName, Use string
+	Kind                    CertificateKind
 	// Analysed: the requirements were read from the device's firmware (never tried on a device). False
 	// means a best guess.
 	Analysed bool
 }
 
-// Folder is the name of the model's folder.
-func (d DeviceCertificate) Folder() string { return strings.ToLower(d.Device) }
+// Folder is the name of the certificate's folder.
+func (d DeviceCertificate) Folder() string {
+	if d.Use != "" {
+		return strings.ToLower(d.Device) + "-" + d.Use
+	}
+	return strings.ToLower(d.Device)
+}
+
+// Anchored reports whether the certificate has an anchor of its own, made once, rather than being
+// issued by the deployment's CA.
+func (d DeviceCertificate) Anchored() bool { return d.Kind == CertCompact || d.Kind == CertPinned }
+
+// xmppHost is the name in the certificate that the camera and the clock pin.
+const xmppHost = "xmpp.withings.net"
+
+func pinned(device, use string, analysed bool) DeviceCertificate {
+	return DeviceCertificate{Device: device, CommonName: xmppHost, Use: use, Kind: CertPinned, Analysed: analysed}
+}
 
 func compact(device, cn string, analysed bool) DeviceCertificate {
 	return DeviceCertificate{Device: device, CommonName: cn, Kind: CertCompact, Analysed: analysed}
@@ -61,10 +79,13 @@ var deviceCertificates = []DeviceCertificate{
 	compact("WPM06", "WPM06", false),
 	compact("WPM07", "WPM07", false),
 	compact("WPM08", "WPM08", false),
-	// Linux devices with OpenSSL or LibreSSL (WBP01: a guess from WBP02).
-	{Device: "WSD01", Kind: CertECDSA},
-	{Device: "WBP01", Kind: CertECDSA},
-	{Device: "WBP02", Kind: CertECDSA},
+	// The clock and the camera pin one self-signed certificate for XMPP (the clock up to firmware 905),
+	// the same in both images. WBP01: a guess from the camera.
+	pinned("WBP02", "", true),
+	pinned("WBP01", "", false),
+	pinned("WSD01", "xmpp", true),
+	// The clock also checks servers against its bundle of public CAs, where ours would be added.
+	{Device: "WSD01", Kind: CertRSA},
 	// Its firmware parses RSA and ECDSA certificates; what it accepts was not traced.
 	{Device: "SCT01", Kind: CertRSA},
 }

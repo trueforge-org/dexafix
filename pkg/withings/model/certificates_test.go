@@ -15,7 +15,7 @@ func TestEveryModelThatCanUseTLSHasACertificate(t *testing.T) {
 			t.Errorf("%s is listed twice", d.Device)
 		}
 		devices[d.Folder()] = d
-		if (d.Kind == CertCompact) != (d.CommonName != "") {
+		if d.Anchored() != (d.CommonName != "") {
 			t.Errorf("%s: kind %s with name %q", d.Device, d.Kind, d.CommonName)
 		}
 	}
@@ -29,6 +29,14 @@ func TestEveryModelThatCanUseTLSHasACertificate(t *testing.T) {
 		if d := devices[name]; !d.Analysed || d.Kind != CertCompact {
 			t.Errorf("%s: %+v", name, d)
 		}
+	}
+	for _, name := range []string{"wbp02", "wsd01-xmpp"} {
+		if d := devices[name]; !d.Analysed || d.Kind != CertPinned || d.CommonName != "xmpp.withings.net" {
+			t.Errorf("%s: %+v", name, d)
+		}
+	}
+	if d := devices["wsd01"]; d.Kind != CertRSA {
+		t.Errorf("wsd01: %+v", d)
 	}
 	if devices["wbs05s"].CommonName != "WBS05s" {
 		t.Errorf("WBS05S: %q", devices["wbs05s"].CommonName)
