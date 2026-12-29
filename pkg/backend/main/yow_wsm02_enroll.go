@@ -242,9 +242,13 @@ func (s *Backend) yowSleepAccountFor(ctx context.Context, mat matstore.Device) (
 	if mat.Secret == "" {
 		return yowSleepAccount{}, yowSleepIncompleteMsg
 	}
-	if mat.AccountSecret == "" {
-		mat.AccountSecret = randomHex(16)
-		if err := s.yow.mats.SetAccountSecret(ctx, mat.DeviceID, mat.AccountSecret, time.Now()); err != nil {
+	secret, err := s.yow.mats.BluetoothAccountKey(ctx, mat)
+	if err != nil {
+		return yowSleepAccount{}, err
+	}
+	if secret == "" {
+		secret = randomHex(16)
+		if err := s.yow.mats.SetAccountSecret(ctx, mat.DeviceID, secret, time.Now()); err != nil {
 			return yowSleepAccount{}, err
 		}
 	}
@@ -252,7 +256,7 @@ func (s *Backend) yowSleepAccountFor(ctx context.Context, mat matstore.Device) (
 	if err != nil {
 		return yowSleepAccount{}, err
 	}
-	return yowSleepAccount{UserID: yowSleepAccountUser(sleepers), Secret: mat.AccountSecret}, nil
+	return yowSleepAccount{UserID: yowSleepAccountUser(sleepers), Secret: secret}, nil
 }
 
 func (s *Backend) yowSleepBinding(ctx context.Context, a bridgebackend.Actor, mac string) (matstore.Device, models.SharedDevice, models.User, error) {

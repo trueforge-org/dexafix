@@ -40,9 +40,10 @@ type KeyOutcome struct {
 // KeyState is the Bluetooth key the mat uses (Current; zero when not known), a pending rotation
 // and the last outcome. Current and NewKey are redacted by fmt and must be sealed in storage.
 type KeyState struct {
-	Current matextras.BluetoothKey
-	Pending *KeyPending
-	Last    *KeyOutcome
+	LastStamp uint32
+	Current   matextras.BluetoothKey
+	Pending   *KeyPending
+	Last      *KeyOutcome
 }
 
 // KeyDecision is what a signed key report or an expiry decided.
@@ -111,7 +112,7 @@ func (s *Service) StartKeyRotation(ctx context.Context, deviceID int64, build in
 	if !found {
 		st = KeyState{}
 	}
-	st.Pending = &KeyPending{NewKey: newKey, StartedAt: now, ExpiresAt: now.Add(s.o.OfferTTL)}
+	st.Pending = &KeyPending{NewKey: newKey, Stamps: matextras.Stamps{Last: st.LastStamp}, StartedAt: now, ExpiresAt: now.Add(s.o.OfferTTL)}
 	if err := s.o.Repo.SaveKeyState(ctx, deviceID, st); err != nil {
 		return KeyState{}, err
 	}
@@ -151,6 +152,7 @@ func (s *Service) KeyHeader(ctx context.Context, deviceID int64, proofKey matliv
 		return "", false, err
 	}
 	st.Pending.Stamps = stamps
+	st.LastStamp = ts
 	if err := s.o.Repo.SaveKeyState(ctx, deviceID, st); err != nil {
 		return "", false, err
 	}

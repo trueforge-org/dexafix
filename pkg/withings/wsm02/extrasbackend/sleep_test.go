@@ -18,7 +18,7 @@ func TestSleepPushEventsResolveToTransitions(t *testing.T) {
 		return matproto.Event{Type: typ, Time: at.Unix()}
 	}
 
-	if u, err := s.HandleSleepEvent(t.Context(), 1, ev(74, t0)); err != nil || u.Ignored != IgnoreUnknownEvent || len(repo.transitions) != 0 {
+	if u, err := s.HandleSleepEvent(t.Context(), 1, ev(99, t0)); err != nil || u.Ignored != IgnoreUnknownEvent || len(repo.transitions) != 0 {
 		t.Fatalf("unknown event: %+v, %v", u, err)
 	}
 	if u, err := s.HandleSleepEvent(t.Context(), 1, matproto.Event{Type: 76, Time: 0}); err != nil || u.Ignored != IgnoreUntrustedTime {
@@ -205,5 +205,22 @@ func TestSleepMinutesErrorBranches(t *testing.T) {
 	repo.fail("saveSleep", errBoom)
 	if _, err := s.SyncSleepMinutes(t.Context(), 1, sleepnight.BedState{State: sleepnight.StateAway}, now); !errors.Is(err, errBoom) {
 		t.Fatalf("save: %v", err)
+	}
+}
+
+func TestSleepPushInBedRecordsWireSleeperAndTransition(t *testing.T) {
+	repo := newFakeRepo()
+	now := time.Unix(1_800_000_000, 0).UTC()
+	s := serviceAt(repo, now)
+	at := now.Add(-2 * time.Minute)
+	wire := int64(7)
+	u, err := s.HandleSleepEvent(t.Context(), 4, matproto.Event{Type: matproto.EventInBed, Time: at.Unix(), UserID: &wire})
+	if err != nil || u.Ignored != IgnoreNone || u.State.State != sleepnight.StateAwake ||
+		!u.State.InBedSince.Equal(at) || !u.State.Since.Equal(at) || u.State.LastEventWire != wire ||
+		u.Transition == nil || u.Transition.Cause != CausePushInBed {
+		t.Fatalf("in bed: %+v %v", u, err)
+	}
+	if len(repo.transitions) != 1 {
+		t.Fatalf("transitions: %d", len(repo.transitions))
 	}
 }

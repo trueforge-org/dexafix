@@ -2,7 +2,7 @@
 
 Status: **reference; the protocol code and HTTP firmware update delivery are built**.
 
-This page is the wire contract of the extras that a patched Withings Sleep mat (WSM02) adds to its normal sync. The [plan](37-wsm02-sleep-plan.md) says which stage builds which extra. The Go package `pkg/withings/wsm02/live` (`matlive`) decodes the live frames and builds the live command headers. The package `pkg/withings/wsm02/extras` (`matextras`) has the rest of the protocol code: the offers and signed reports of the key and Wi-Fi changes, the control packets, the clips, the firmware download and the push evidence. It does no I/O. The server stages and serves firmware updates over HTTP (`pkg/withings/wsm02/ota`, wired in the main backend and gateway), and uses the packages for its queued commands, signed reports, sleep-state pushes, calibration and snoring clips.
+This page is the wire contract of the extras that a patched Withings Sleep mat (WSM02) adds to its normal sync. The [plan](37-wsm02-sleep-plan.md) says which stage builds which extra. The Go package `pkg/withings/wsm02/live` (`matlive`) decodes the live frames and builds the live command headers. The package `pkg/withings/wsm02/extras` (`matextras`) has the rest of the protocol code: the offers and signed reports of the key and Wi-Fi changes, the control packets, the clips, the firmware download and the push evidence. It does no I/O. The server stages and serves firmware updates over HTTP (`pkg/withings/wsm02/ota`, wired in the main backend and gateway). The main backend and gateway also wire the command headers, sleep-state push, Wi-Fi offers/reports and Bluetooth key rotation through `extrasbackend`/`extrasstore` (see the admin Sleep mat page); none of this has been tried on a real mat.
 
 **Not verified on hardware by us.** Every fact was read from the code and documents of [OpenThings](https://github.com/nphil/openthings) (MIT) at commit `8ddcf6dd6e77a27c38534e4b2f2e4b231ff84114`. Where a line says that something worked on a real mat, that is what OpenThings reports. DexaFix has not set up a mat.
 
@@ -198,6 +198,14 @@ The signing key depends on the build:
 
 At a later sync the mat posts a 20-byte report to `/maint?action=store&source=1&type=9&format=bin`: `YRKS`, version 1, status, two zero bytes, `ts`, and a SipHash tag over the first 12 bytes under the same signing key. Status: 1 applied, 2 proof rejected, 3 write failed, 4 clock wrong, 5 bad format, 6 no account, 7 several accounts, 8 read-back differs, 9 no user. The mat tries three times. Keep the old key until a signed status 1 arrives over TLS, with the `ts` of an offer that was sent. OpenThings also takes a report signed with the admin key from any build, and one signed with the live key only from a build below 115.
 
+**DexaFix.** `StartKeyRotation` generates the 16-byte key on the server, queues it
+for the next TLS reply (`X-Yow-Kl`) and uses the confirmed key for the bridge's
+`sleep.set_account` command through `BluetoothAccountKey`; until a signed status
+1 arrives the setup account secret stays in use. Statuses 2 to 5 stay pending for
+a retry with a new proof time, terminal statuses clear the offer and the last
+status code is shown in the Sleep devices card. A mat set up again over
+Bluetooth clears pending changes and uses its newly installed account secret.
+
 ## Wi-Fi change {#wsm02-extras-wifi}
 
 Sources: `wifi_remote.py`, `admin_v112.h`, `wifi_v119.h`, `tests/test_wifi_remote.py`. Build 115 in code. OpenThings recommends 119; 115 and 116 have faults that 119 fixes.
@@ -222,6 +230,18 @@ All signing uses the admin key.
 The mat acts when the sync is over, and only with the bed empty and no command waiting. From build 116 it otherwise drops the change (status 10). It tests the new network, saves it beside the old one and syncs from there. After three failed syncs it goes back.
 
 The report is 20 bytes on the same upload route: `YWFS`, version 1, status, Wi-Fi code, DHCP code, `ts`, tag over the first 12 bytes. Status: 1 moved, 2 proof rejected, 3 write failed, 4 clock wrong, 5 bad format, 6 join failed, 7 no address, 8 server unreachable, 9 lost, 10 interrupted, 11 radio busy. A check-in alone does not mean the move worked. With no report the result is unknown. A report counts only over TLS and with the `ts` of an offer that was sent.
+
+**DexaFix.** An owner or administrator queues an offer from the Sleep devices card
+(`POST /internal/v1/users/{id}/households/{hid}/sleep/{device}/maintenance` or
+`POST /internal/v1/admin/sleep/{id}/maintenance`, actions `wifi`, `rekey`,
+`ble`, `reboot`). Wi-Fi needs build 119, an active mat that checked in over TLS
+and a recent empty-bed observation; the owner route needs a recent
+second-factor code when the account has one. Offers are only sent on TLS replies
+to a proven session, throttled to one proof time per five minutes, and held
+while another change or command is pending. The password is sealed in
+`wsm02_wifi_state`; pending changes expire after two hours and are settled as
+unknown when the page is opened or the mat checks in. Responses and audit show
+status codes only, never the SSID or password.
 
 The password is a secret. Do not log it or write it to a file.
 

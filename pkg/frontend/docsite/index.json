@@ -1197,6 +1197,11 @@
               "level": 2
             },
             {
+              "id": "wsm02-remote",
+              "title": "Remote Wi-Fi, Bluetooth key and commands",
+              "level": 2
+            },
+            {
               "id": "wsm02-limits",
               "title": "Limits, encryption and privacy",
               "level": 2
@@ -15772,6 +15777,7 @@
     "wsm02-proxy-caddy": "admin/reverse-proxy",
     "wsm02-proxy-nginx": "admin/reverse-proxy",
     "wsm02-proxy-udp": "admin/reverse-proxy",
+    "wsm02-remote": "admin/wsm02-sleep-mats",
     "wsm02-reverse-proxy": "admin/wsm02-sleep-mats",
     "wsm02-sleep-mats": "admin/wsm02-sleep-mats",
     "wsm02-status": "admin/wsm02-sleep-mats",

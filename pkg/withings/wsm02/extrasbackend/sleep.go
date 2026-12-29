@@ -28,6 +28,7 @@ type TransitionCause string
 
 // The causes of a sleep-state transition.
 const (
+	CausePushInBed    TransitionCause = "push_74"
 	CausePushOutOfBed TransitionCause = "push_75"
 	CausePushAsleep   TransitionCause = "push_76"
 	CausePushAwake    TransitionCause = "push_77"
@@ -45,6 +46,7 @@ type SleepState struct {
 	// LastEventAt and LastEventType are the last applied push event.
 	LastEventAt   time.Time
 	LastEventType int64
+	LastEventWire int64
 }
 
 // SleepTransition is one change of the bed state, to be stored as a transition row.
@@ -86,14 +88,14 @@ func validState(st sleepnight.State) bool {
 	return false
 }
 
-// HandleSleepEvent resolves a /v2/event push (76 asleep, 77 awake again, 75 out of bed) against
+// HandleSleepEvent resolves a /v2/event push (74 in bed, 75 out of bed, 76 asleep, 77 awake) against
 // the stored state. An asleep push within SettleAfterGettingIn of getting in is ignored, a stale
 // or duplicate event changes nothing, and a transition that changes the state is saved with the
 // state. The event's epoch is the minute it describes.
 func (s *Service) HandleSleepEvent(ctx context.Context, deviceID int64, ev matproto.Event) (SleepUpdate, error) {
 	update := SleepUpdate{DeviceID: deviceID}
 	switch ev.Type {
-	case matproto.EventOutOfBed, matproto.EventAsleep, matproto.EventAwake:
+	case matproto.EventInBed, matproto.EventOutOfBed, matproto.EventAsleep, matproto.EventAwake:
 	default:
 		update.Ignored = IgnoreUnknownEvent
 		return update, nil
@@ -129,6 +131,15 @@ func (s *Service) HandleSleepEvent(ctx context.Context, deviceID int64, ev matpr
 	next := st
 	cause := TransitionCause("")
 	switch ev.Type {
+	case matproto.EventInBed:
+		cause = CausePushInBed
+		if next.InBedSince.IsZero() {
+			next.InBedSince = at
+		}
+		if next.State != sleepnight.StateAwake {
+			next.Since = at
+		}
+		next.State = sleepnight.StateAwake
 	case matproto.EventOutOfBed:
 		cause = CausePushOutOfBed
 		if next.State != sleepnight.StateAway {
@@ -158,6 +169,10 @@ func (s *Service) HandleSleepEvent(ctx context.Context, deviceID int64, ev matpr
 	next.ObservedAt = at
 	next.LastEventAt = at
 	next.LastEventType = ev.Type
+	next.LastEventWire = 0
+	if ev.UserID != nil {
+		next.LastEventWire = *ev.UserID
+	}
 	if st.State != next.State {
 		update.Transition = &SleepTransition{
 			DeviceID: deviceID, At: at, From: st.State, To: next.State, Since: next.Since, Cause: cause,

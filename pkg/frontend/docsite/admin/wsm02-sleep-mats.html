@@ -49,12 +49,8 @@ medical diagnosis.</p>
 <td>Built and wired (optional, off by default, selected pinned builds only); <strong>not tried on a real mat</strong></td>
 </tr>
 <tr>
-<td>Snoring clips (opt-in microphone gate, encrypted storage, 7-day retention, owner playback)</td>
-<td>Built and tested with simulated uploads only; no real mat capture yet</td>
-</tr>
-<tr>
-<td>OpenThings' behavioural extras (sleep-state push, signed reports, queued commands, calibration)</td>
-<td>Storage and handling built; dual-mat fusion and some device actions are pending</td>
+<td>OpenThings' behavioural extras (sleep-state push, commands, Wi-Fi change, key rotation, clips, calibration, ...)</td>
+<td>Push state, commands, Wi-Fi offers and key rotation are stored and wired; clips and calibration are stored; <strong>none verified on a real mat</strong></td>
 </tr>
 </tbody>
 </table></div>
@@ -261,6 +257,31 @@ target, enrolment or firmware build 104 or newer is missing. The analysis is a
 simple documented model (fixed exit ticks of 15, partner limits off) and is
 <strong>not verified on a real mat</strong>; see
 <a href="/docs/developer/wsm02-extras-protocol#wsm02-extras-calibration-workflow">the calibration workflow</a>.</p>
+<h2 id="wsm02-remote">Remote Wi-Fi, Bluetooth key and commands</h2>
+<p>A household owner of a mat or an administrator sees a <strong>Remote Wi-Fi and
+Bluetooth</strong> section on the mat's card in <strong>Sleep devices</strong> (the owner's
+household page and Admin → Sleep devices). It can:</p>
+<ul>
+<li>queue a new Wi-Fi network for a mat on build 119 or newer (SSID 1 to 32 bytes,
+password empty or 8 to 64 bytes), when the mat is active, enabled, has
+checked in over TLS and the bed was recently observed empty;</li>
+<li>queue a Bluetooth key rotation (build 114 or newer), which generates the key
+on the server and keeps the old key until the mat confirms it with a signed
+report;</li>
+<li>queue a <code>reboot</code> or <code>ble</code> check-in command (build 103 or newer) with the same
+empty-bed requirement.</li>
+</ul>
+<p>The offer travels only on a TLS reply to a proven session, at most once every
+five minutes per change, and is suppressed while another change or command is
+waiting. The mat's signed report is accepted only over TLS and only for a proof
+time that was sent; a moved Wi-Fi report makes the new network current, while
+any other signed status rolls the pending change back to the old network. A
+pending change that expires after two hours is recorded as unknown, keeping the
+previous network or key. The status shown on the card is updated when the page
+is opened or the mat next checks in. Owner changes need a recent second-factor
+code when the account has one; the backend checks ownership and TLS state
+again. The Wi-Fi password is sealed in the extras state and never shown in the
+page, response or audit.</p>
 <h2 id="wsm02-limits">Limits, encryption and privacy</h2>
 <p>Request limits, in the gateway and the backend:</p>
 <ul>
@@ -326,29 +347,28 @@ background job installs anything. See
 <a href="/docs/admin/the-admin-page#admin-wsm02-updates">Sleep mat update settings</a> and the
 <a href="/docs/developer/wsm02-extras-protocol#wsm02-extras-ota">wire contract</a>.
 Bluetooth OTA remains available through the bridge setup flow.</p>
-<p>The following OpenThings behaviour is pinned in the recipes and has protocol
-code, but is not fully built:</p>
+<p>OpenThings behaviour that is pinned in the recipes and now wired on the
+server, but <strong>not verified on a real mat</strong>:</p>
 <ul>
-<li>sleep-state push (<code>/v2/event</code> types 76 and 77) and minute-accurate bed state;</li>
-<li>the command channel (<code>X-Yow-Cmd</code>), UDP Bluetooth wake, key rotation and Wi-Fi change over the encrypted check-in (<code>X-Yow-Wifi</code>);</li>
-<li>snoring clips (upload route, encrypted storage, retention, playback);</li>
-<li>calibration and the calibrated partner rule, dual-mat fusion and shared-bed view;</li>
+<li>sleep-state push (<code>/v2/event</code> types 74 to 77) stored as transitions and shown
+on the person's Sleep page to the current mapped sleeper;</li>
+<li>the command channel (<code>X-Yow-Cmd</code> for <code>reboot</code>, <code>ble</code> and <code>live</code>), Bluetooth
+key rotation (<code>X-Yow-Kl</code>, confirmed before use by the bridge account), and
+Wi-Fi change over the encrypted check-in (<code>X-Yow-Wifi</code>, trial, signed report
+and rollback);</li>
+<li>snoring clips (upload route, encrypted storage and retention; sound playback
+in the page is still being built);</li>
+<li>calibration and the calibrated partner rule (calibration page documented
+below; dual-mat fusion and shared-bed view are still pending);</li>
 <li>the remaining OpenThings builds (durable rollback, radio power save, refill,
 stay ending and the rest), with their hardware tests.</li>
 </ul>
-<p>The Sleep page now has a per-mat dashboard (current bed state from the newest
-minutes or a sleep-state push when available, the last completed night with
-scores, a gap-aware hypnogram and timeline charts), a shared-bed card (&quot;Anyone
-in bed&quot;/&quot;Both in bed&quot; from the viewer's own mats only) and a night detail
-download. <strong>Sleep devices</strong> shows transport/secure, last check-in, update
-availability and a no-secrets diagnostics summary, and edits the per-mat sleep
-settings (<code>ind</code>: microphone, presence, apnea, high-frequency sync, locale) for
-the next session reply. Owners manage their household's mats with the same
-settings form.</p>
-<p>Still pending: a dedicated browser setup flow for Sleep mats and actions to
-change Wi-Fi or re-flash firmware over Bluetooth. The device page links to the
-existing setup wizard and labels those actions as pending. History import from
-Withings is not planned.</p>
+<p>UDP Bluetooth wake (control operation 6 on the already known address) is still
+pending; <code>ble</code> is queued on the next TLS check-in. Also pending: a browser set-up wizard for Sleep mats; device actions to change
+Wi-Fi or re-flash firmware over Bluetooth; per-mat sleep settings (microphone,
+apnea, high-frequency sync, locale) as an admin form; a diagnostics summary; and
+the full OpenThings-style sleep dashboard. History import from Withings is not
+planned.</p>
 <h2 id="wsm02-troubleshooting">Troubleshooting</h2>
 <p>None of this has been tried on a real mat; check these first:</p>
 <div class="scroll"><table>

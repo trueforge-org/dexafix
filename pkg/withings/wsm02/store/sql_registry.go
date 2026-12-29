@@ -14,7 +14,7 @@ import (
 
 // SQL implements Store with bun on the database of the main store.
 type SQL struct {
-	db     *bun.DB
+	db     bun.IDB
 	sealer sqlstore.Sealer
 }
 

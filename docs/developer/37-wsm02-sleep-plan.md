@@ -22,7 +22,7 @@ Checked against `main` at `be034f6` and, as text only, against
 | 7 | pages and wizard | open |
 | W0 | captures and acceptance on a real mat | open, needs a mat |
 | 8 | dashboard and device management | open |
-| 9a to 9f | firmware extras | open |
+| 9a to 9f | firmware extras | 9a–9c server wiring built; 9d/9e in progress/partly built; 9f open |
 | 10a to 10e | live stream | decoder done; listener, arming, UI open |
 | 11 | firmware updates over HTTP | built: admin opt-in per pinned build, staging, offers and `/fw/<token>`; hardware capture owed |
 

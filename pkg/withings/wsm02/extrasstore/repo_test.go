@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -23,7 +24,7 @@ const (
 	testSecret = "0123456789abcdef"
 )
 
-func testStore(t *testing.T) (*matstore.SQL, *extrasbackend.Service, time.Time) {
+func testStore(t *testing.T) (*matstore.SQL, *sqlstore.Store, *extrasbackend.Service, time.Time) {
 	t.Helper()
 	key := bytes.Repeat([]byte{1}, sqlstore.KeySize)
 	c, err := sqlstore.NewCipher(key)
@@ -49,7 +50,7 @@ func testStore(t *testing.T) (*matstore.SQL, *extrasbackend.Service, time.Time) 
 		t.Fatal(err)
 	}
 	svc := extrasbackend.New(extrasbackend.Options{Repo: NewRepo(y), Now: func() time.Time { return at }})
-	return y, svc, at
+	return y, st, svc, at
 }
 
 func signedReport(key matlive.Key, magic string, status, d0, d1 byte, ts uint32) []byte {
@@ -59,7 +60,7 @@ func signedReport(key matlive.Key, magic string, status, d0, d1 byte, ts uint32)
 }
 
 func TestRepositoryRunsCommandsSleepWifiAndKeyThroughSQL(t *testing.T) {
-	y, svc, now := testStore(t)
+	y, st, svc, now := testStore(t)
 	ctx := context.Background()
 	if _, err := svc.QueueCommand(ctx, 7, matlive.CommandReboot); err != nil {
 		t.Fatal(err)
@@ -115,6 +116,16 @@ func TestRepositoryRunsCommandsSleepWifiAndKeyThroughSQL(t *testing.T) {
 	body := signedReport(admin, "YWFS", byte(matextras.WifiMoved), 1, 2, ts)
 	if d, err := svc.HandleWifiReport(ctx, 7, admin, body, true); err != nil || d.Verdict != extrasbackend.ChangeConfirmed {
 		t.Fatalf("wifi report: %+v %v", d, err)
+	}
+	if wst.LastStamp == 0 {
+		t.Fatalf("wifi last stamp not kept: %+v", wst)
+	}
+	var rawWifi string
+	if err := st.DB().NewSelect().TableExpr("wsm02_wifi_state").Column("data").Where("device_id = ?", 7).Scan(ctx, &rawWifi); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(rawWifi, "newpassword1") || strings.Contains(rawWifi, "NewNet") {
+		t.Fatalf("wifi state stored in the clear: %q", rawWifi)
 	}
 	if wst, ok, err := y.WifiState(ctx, 7); err != nil || !ok || wst.Pending != nil ||
 		wst.Current.SSID != "NewNet" || wst.Current.Password != "newpassword1" ||

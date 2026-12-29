@@ -1,6 +1,7 @@
 package matstore
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -586,5 +587,67 @@ func TestExtrasEncodingFallbacksAndTamperedCiphertext(t *testing.T) {
 	}
 	if _, _, err := y2.KeyState(ctx, 7); err == nil {
 		t.Fatal("corrupt pending key accepted")
+	}
+}
+
+func TestWithDeviceExtrasRollsBackAndRotateSecretsClearsExtras(t *testing.T) {
+	s, y := open(t)
+	newMat(t, s, y, 7)
+	boom := errors.New("rollback")
+	if err := y.WithDeviceExtras(ctx, 7, func(ctx context.Context, tx Extras) error {
+		if err := tx.SaveWifiState(ctx, 7, WifiState{Current: Network{SSID: "Net", Password: "password"}}); err != nil {
+			return err
+		}
+		return boom
+	}); !errors.Is(err, boom) {
+		t.Fatalf("rollback error: %v", err)
+	}
+	if _, ok, err := y.WifiState(ctx, 7); err != nil || ok {
+		t.Fatalf("rolled back wifi: %v %v", ok, err)
+	}
+	if err := y.PutCommand(ctx, 7, QueuedCommand{Kind: matlive.CommandReboot, QueuedAt: t0, ExpiresAt: t0.Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.SaveWifiState(ctx, 7, WifiState{Current: Network{SSID: "Net", Password: "password"}, LastStamp: 55}); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.SaveKeyState(ctx, 7, KeyState{Current: matextras.BluetoothKey{1}, LastStamp: 66}); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.SaveSleepState(ctx, 7, SleepState{State: sleepnight.StateAsleep, ObservedAt: t0}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.RotateSecrets(ctx, 7, "new-secret", "new-account", 130, 6, "shared", t0); err != nil {
+		t.Fatal(err)
+	}
+	d, err := y.DeviceByID(ctx, 7)
+	if err != nil || d.Secret != "new-secret" || d.AccountSecret != "new-account" || d.Firmware != 130 {
+		t.Fatalf("rotated device: %+v %v", d, err)
+	}
+	if cmds, err := y.Commands(ctx, 7); err != nil || len(cmds) != 0 {
+		t.Fatalf("commands after reset: %+v %v", cmds, err)
+	}
+	if _, ok, err := y.WifiState(ctx, 7); err != nil || ok {
+		t.Fatalf("wifi after reset: %v %v", ok, err)
+	}
+	if _, ok, err := y.KeyState(ctx, 7); err != nil || ok {
+		t.Fatalf("key after reset: %v %v", ok, err)
+	}
+	if _, ok, err := y.SleepState(ctx, 7); err != nil || ok {
+		t.Fatalf("sleep state after reset: %v %v", ok, err)
+	}
+	if err := y.WithDeviceExtras(ctx, 7, func(ctx context.Context, tx Extras) error {
+		return tx.SaveKeyState(ctx, 7, KeyState{LastStamp: 77})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.RotateSecrets(ctx, 99, "s", "a", 130, 6, "shared", t0); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing device rotation: %v", err)
+	}
+	if err := y.WithDeviceExtras(ctx, 99, func(context.Context, Extras) error { return nil }); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("missing device transaction: %v", err)
+	}
+	if ks, ok, err := y.KeyState(ctx, 7); err != nil || !ok || ks.LastStamp != 77 {
+		t.Fatalf("committed key state: %+v %v %v", ks, ok, err)
 	}
 }

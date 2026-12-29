@@ -121,7 +121,17 @@ func (s *Service) Handle(ctx context.Context, r matapi.Request) matapi.Response 
 		if s.DeleteSession(ctx, hash) != nil {
 			return refused(503)
 		}
-		return ok(p.OKReply())
+		mat, err := s.DeviceByID(ctx, sess.DeviceID)
+		if err != nil || mat.State != matstore.StateActive || r.MAC != "" && r.MAC != mat.MAC {
+			return ok(p.OKReply())
+		}
+		dev, err := s.Device(ctx, mat.DeviceID)
+		if err != nil || !enabled(dev) {
+			return ok(p.OKReply())
+		}
+		resp := ok(p.OKReply())
+		resp.Headers = s.extrasHeaders(ctx, mat, r.TLS)
+		return s.withControls(ctx, mat, r.TLS, resp)
 	}
 	mat, err := s.DeviceByID(ctx, sess.DeviceID)
 	if err != nil || mat.State != matstore.StateActive || r.MAC != "" && r.MAC != mat.MAC {
@@ -154,7 +164,7 @@ func (s *Service) Handle(ctx context.Context, r matapi.Request) matapi.Response 
 			return refused(503)
 		}
 		if empty, ok := eventBedState(int(event.Type)); ok {
-			s.ObserveBed(mat.DeviceID, empty, now)
+			s.ObserveBed(mat.DeviceID, empty, time.Unix(event.Time, 0).UTC())
 		}
 		resp := ok(p.OKReply())
 		resp.Headers = s.extrasHeaders(ctx, mat, r.TLS)
@@ -274,7 +284,10 @@ func (s *Service) login(ctx context.Context, r matapi.Request, addr string, now 
 	if s.Touch(ctx, dev.ID, battery, now) != nil || s.UpdateAfterLogin(ctx, dev.ID, fw, r.TLS, now) != nil || s.CreateSession(ctx, session, now) != nil {
 		return refused(503)
 	}
-	if s.UpdateOffer != nil {
+	mat.Firmware = fw
+	headers := s.extrasHeaders(ctx, mat, r.TLS)
+	pending := s.extrasChangePending(ctx, mat.DeviceID, now)
+	if len(headers) == 0 && !pending && s.UpdateOffer != nil {
 		if offer := s.UpdateOffer(ctx, dev.ID, fw); offer != nil {
 			in.Offer = offer
 		}
@@ -285,6 +298,9 @@ func (s *Service) login(ctx context.Context, r matapi.Request, addr string, now 
 	}
 	s.queueClipCommand(ctx, mat, fw, sleepers, now)
 	resp := ok(body)
-	resp.Headers = s.liveHeaders(ctx, mat, r.TLS)
+	resp.Headers = headers
+	if len(headers) == 0 && !pending && in.Offer == nil {
+		resp.Headers = s.liveHeaders(ctx, mat, r.TLS)
+	}
 	return s.withControls(ctx, mat, r.TLS, resp)
 }

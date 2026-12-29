@@ -26,14 +26,14 @@ func NewRepo(store matstore.Extras) *Repo { return &Repo{store: store} }
 func sleepStateIn(s matstore.SleepState) extrasbackend.SleepState {
 	return extrasbackend.SleepState{
 		State: s.State, Since: s.Since, InBedSince: s.InBedSince,
-		ObservedAt: s.ObservedAt, LastEventAt: s.LastEventAt, LastEventType: s.LastEventType,
+		ObservedAt: s.ObservedAt, LastEventAt: s.LastEventAt, LastEventType: s.LastEventType, LastEventWire: s.LastEventWire,
 	}
 }
 
 func sleepStateOut(s extrasbackend.SleepState) matstore.SleepState {
 	return matstore.SleepState{
 		State: s.State, Since: s.Since, InBedSince: s.InBedSince,
-		ObservedAt: s.ObservedAt, LastEventAt: s.LastEventAt, LastEventType: s.LastEventType,
+		ObservedAt: s.ObservedAt, LastEventAt: s.LastEventAt, LastEventType: s.LastEventType, LastEventWire: s.LastEventWire,
 	}
 }
 
@@ -88,7 +88,7 @@ func networkOut(n extrasbackend.Network) matstore.Network {
 }
 
 func wifiIn(st matstore.WifiState) extrasbackend.WifiState {
-	out := extrasbackend.WifiState{Current: networkIn(st.Current)}
+	out := extrasbackend.WifiState{LastStamp: st.LastStamp, Current: networkIn(st.Current)}
 	if st.Pending != nil {
 		out.Pending = &extrasbackend.WifiPending{
 			Offer: networkIn(st.Pending.Offer), Stamps: cloneStamps(st.Pending.Stamps),
@@ -105,7 +105,7 @@ func wifiIn(st matstore.WifiState) extrasbackend.WifiState {
 }
 
 func wifiOut(st extrasbackend.WifiState) matstore.WifiState {
-	out := matstore.WifiState{Current: networkOut(st.Current)}
+	out := matstore.WifiState{LastStamp: st.LastStamp, Current: networkOut(st.Current)}
 	if st.Pending != nil {
 		out.Pending = &matstore.WifiPending{
 			Offer: networkOut(st.Pending.Offer), Stamps: cloneStamps(st.Pending.Stamps),
@@ -134,7 +134,7 @@ func (r *Repo) SaveWifiState(ctx context.Context, deviceID int64, st extrasbacke
 }
 
 func keyIn(st matstore.KeyState) extrasbackend.KeyState {
-	out := extrasbackend.KeyState{Current: st.Current}
+	out := extrasbackend.KeyState{LastStamp: st.LastStamp, Current: st.Current}
 	if st.Pending != nil {
 		out.Pending = &extrasbackend.KeyPending{
 			NewKey: st.Pending.NewKey, Stamps: cloneStamps(st.Pending.Stamps),
@@ -151,7 +151,7 @@ func keyIn(st matstore.KeyState) extrasbackend.KeyState {
 }
 
 func keyOut(st extrasbackend.KeyState) matstore.KeyState {
-	out := matstore.KeyState{Current: st.Current}
+	out := matstore.KeyState{LastStamp: st.LastStamp, Current: st.Current}
 	if st.Pending != nil {
 		out.Pending = &matstore.KeyPending{
 			NewKey: st.Pending.NewKey, Stamps: cloneStamps(st.Pending.Stamps),

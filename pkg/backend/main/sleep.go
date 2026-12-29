@@ -336,6 +336,9 @@ func (s *Backend) sleepDeviceView(ctx context.Context, d models.SharedDevice, ma
 		v.LastUpload = &t
 	}
 	var err error
+	if v.Maintenance, err = s.sleepMaintenanceView(ctx, d, mat); err != nil {
+		return v, err
+	}
 	if v.Members, err = s.sleepMembers(ctx, d.HouseholdID, names); err != nil {
 		return v, err
 	}

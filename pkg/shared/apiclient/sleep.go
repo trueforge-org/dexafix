@@ -173,9 +173,36 @@ type SleepDevice struct {
 	HouseholdID int64  `json:"household_id,omitempty"`
 	Household   string `json:"household,omitempty"`
 
-	Members    []SleepMember          `json:"members"`
-	Sleepers   []SleepSleeper         `json:"sleepers"`
-	Unassigned []SleepUnassignedNight `json:"unassigned,omitempty"`
+	Maintenance *SleepMaintenance      `json:"maintenance,omitempty"`
+	Members     []SleepMember          `json:"members"`
+	Sleepers    []SleepSleeper         `json:"sleepers"`
+	Unassigned  []SleepUnassignedNight `json:"unassigned,omitempty"`
+}
+
+// SleepMaintenance contains only capabilities and status, never network credentials or keys.
+type SleepMaintenance struct {
+	Wifi, Bluetooth               string
+	WifiCode, BluetoothCode       int
+	CanWifi, CanRekey, CanCommand bool
+}
+
+// SleepMaintenanceForm queues a remote change for the next secure check-in.
+type SleepMaintenanceForm struct {
+	Action   string `json:"action"`
+	SSID     string `json:"ssid,omitempty"`
+	Password string `json:"password,omitempty"`
+}
+
+func (c *Client) HouseholdSleepMaintenance(ctx context.Context, userID, hid, id int64, f SleepMaintenanceForm) (DeviceResult, error) {
+	var out DeviceResult
+	err := c.Post(ctx, sleepDevicePath(sleepHouseholdPath(userID, hid, ""), id, "/maintenance"), f, &out)
+	return out, err
+}
+
+func (c *Client) AdminSleepMaintenance(ctx context.Context, id int64, f SleepMaintenanceForm) (DeviceResult, error) {
+	var out DeviceResult
+	err := c.Post(ctx, sleepAdminPath(id, "/maintenance"), f, &out)
+	return out, err
 }
 
 // SleepDevicesPage is the Sleep mats with the range of their unassigned nights.

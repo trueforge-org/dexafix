@@ -137,11 +137,13 @@ type sleepDeviceRow struct {
 	LastSecure  bool
 	Settings    string
 	// SnoringClips says that snoring clips are opted in.
-	SnoringClips bool
-	Connection   string
-	SetupURL     string
-	Updates      string
-	Ind          sleepIndView
+	SnoringClips                bool
+	Connection                  string
+	SetupURL                    string
+	Updates                     string
+	Ind                         sleepIndView
+	Maintenance                 *apiclient.SleepMaintenance
+	WifiStatus, BluetoothStatus string
 
 	Members       []apiclient.SleepMember
 	Sleepers      []sleepSleeperRow
@@ -542,6 +544,11 @@ func sleepDevicesViewOf(page apiclient.SleepDevicesPage, base string, admin bool
 			State: d.State, Enabled: d.Enabled, LastSecure: d.LastSecure, Settings: d.Settings, SnoringClips: d.SnoringClips,
 			Connection: "Not checked in", Members: d.Members, Ind: buildSleepIndView(d.Ind),
 		}
+		row.Maintenance = d.Maintenance
+		if d.Maintenance != nil {
+			row.WifiStatus = sleepMaintenanceStatus(d.Maintenance.Wifi, d.Maintenance.WifiCode, false)
+			row.BluetoothStatus = sleepMaintenanceStatus(d.Maintenance.Bluetooth, d.Maintenance.BluetoothCode, true)
+		}
 		switch d.State {
 		case "pending":
 			row.State = "Pending setup"
@@ -661,6 +668,8 @@ func (s *Frontend) sleepRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/unassigned/claim", s.user(s.householdAction(s.householdSleepClaim)))
 	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/unassigned/delete", s.user(s.householdAction(s.householdSleepDeleteUnassigned)))
 
+	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/maintenance", s.user(s.householdAction(s.householdSleepMaintenance)))
+	mux.HandleFunc("POST /admin/sleep/{id}/maintenance", s.admin(s.adminSleepMaintenance))
 	mux.HandleFunc("GET /admin/sleep", s.admin(s.adminSleepPage))
 	mux.HandleFunc("POST /admin/sleep/{id}", s.admin(s.adminSleepSave))
 	mux.HandleFunc("POST /admin/sleep/{id}/settings", s.admin(s.adminSleepSettings))
@@ -862,5 +871,47 @@ func (s *Frontend) adminSleepDeleteUnassigned(w http.ResponseWriter, r *http.Req
 		return
 	}
 	res, err := s.api.AdminSleepDeleteUnassigned(r.Context(), id, apiclient.SleepUnassignedForm{From: from, To: to})
+	s.adminSaid(w, r, "/admin/sleep", res.Message, err)
+}
+
+func sleepMaintenanceStatus(state string, code int, bluetooth bool) string {
+	switch state {
+	case "queued":
+		return "Queued; waiting for a secure check-in with the bed empty."
+	case "pending":
+		return "Waiting for confirmation from the mat."
+	case "moved":
+		return "The mat confirmed the Wi-Fi change."
+	case "applied":
+		return "The mat confirmed the new Bluetooth key."
+	case "rolled_back":
+		return fmt.Sprintf("The mat reported that the Wi-Fi change failed (code %d). DexaFix kept the previous network settings.", code)
+	case "rejected":
+		return fmt.Sprintf("Bluetooth key rotation failed (code %d). Try again or set up the mat again if Bluetooth still fails.", code)
+	case "unknown":
+		if bluetooth {
+			return "Bluetooth key rotation expired without confirmation. DexaFix kept the previous key."
+		}
+		return "Wi-Fi change expired without confirmation. Check which network the mat is using."
+	}
+	return ""
+}
+
+func sleepMaintenanceForm(r *http.Request) apiclient.SleepMaintenanceForm {
+	return apiclient.SleepMaintenanceForm{Action: r.PostFormValue("action"), SSID: r.PostFormValue("ssid"), Password: r.PostFormValue("password")}
+}
+
+func (s *Frontend) householdSleepMaintenance(w http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
+	return scaleChange(w, r, func(id int64) (apiclient.DeviceResult, error) {
+		return s.api.HouseholdSleepMaintenance(r.Context(), u.ID, hid, id, sleepMaintenanceForm(r))
+	})
+}
+
+func (s *Frontend) adminSleepMaintenance(w http.ResponseWriter, r *http.Request, _ models.User) {
+	id, ok := pathNumber(w, r, "id")
+	if !ok {
+		return
+	}
+	res, err := s.api.AdminSleepMaintenance(r.Context(), id, sleepMaintenanceForm(r))
 	s.adminSaid(w, r, "/admin/sleep", res.Message, err)
 }

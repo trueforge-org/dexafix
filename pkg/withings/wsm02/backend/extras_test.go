@@ -285,6 +285,8 @@ func TestExtrasHeadersComeOnlyFromTLSAndCarryOffersAndCommands(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
+	// Offers require a recent empty bed and build 119 for Wi-Fi.
+	s.ObserveBed(7, true, time.Now().UTC())
 	hs = s.extrasHeaders(ctx, mat, true)
 	names := map[string]string{}
 	for _, h := range hs {
@@ -292,6 +294,23 @@ func TestExtrasHeadersComeOnlyFromTLSAndCarryOffersAndCommands(t *testing.T) {
 	}
 	if names["X-Yow-Wifi"] == "" || names["X-Yow-Kl"] == "" {
 		t.Fatalf("offer headers: %+v", hs)
+	}
+	// A repeated check-in does not spend another stamp within five minutes, and a waiting change
+	// keeps a queued command for a later reply.
+	if again := s.extrasHeaders(ctx, mat, true); len(again) != 0 {
+		t.Fatalf("spent a stamp again: %+v", again)
+	}
+	if err := y.PutCommand(ctx, 7, matstore.QueuedCommand{Kind: matlive.CommandReboot, QueuedAt: now, ExpiresAt: exp}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.extrasHeaders(ctx, mat, true); len(got) != 0 {
+		t.Fatalf("a command was delivered while a change is pending: %+v", got)
+	}
+	if err := y.SaveWifiState(ctx, 7, matstore.WifiState{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := y.SaveKeyState(ctx, 7, matstore.KeyState{}); err != nil {
+		t.Fatal(err)
 	}
 	// A live command carries its key and target.
 	if err := y.PutCommand(ctx, 7, matstore.QueuedCommand{Kind: matlive.CommandLive, QueuedAt: now, ExpiresAt: exp}); err != nil {

@@ -231,6 +231,32 @@
       <div class="form-actions"><button type="submit">Save</button></div>
     </form>
   </div>
+  {{with .Maintenance}}
+  <div class="section">
+    <h3>Remote Wi-Fi and Bluetooth</h3>
+    {{if $dev.WifiStatus}}<p class="help" role="status">Wi-Fi: {{$dev.WifiStatus}}</p>{{end}}
+    {{if $dev.BluetoothStatus}}<p class="help" role="status">Bluetooth: {{$dev.BluetoothStatus}}</p>{{end}}
+    {{if .CanWifi}}
+    <form method="post" action="{{$base}}/{{$dev.DeviceID}}/maintenance" class="stack">
+      <div class="form-row">
+        <label>New Wi-Fi network <input type="text" name="ssid" maxlength="32" required></label>
+        <label>Wi-Fi password <input type="password" name="password" autocomplete="new-password" maxlength="64"></label>
+      </div>
+      <p class="help">Use a network that can reach this server. Leave the password empty only for an open network. Keep the bed empty until the mat reports the result.</p>
+      <div class="form-actions"><button type="submit" name="action" value="wifi">Change Wi-Fi</button></div>
+    </form>
+    {{end}}
+    {{if or .CanRekey .CanCommand}}
+    <form method="post" action="{{$base}}/{{$dev.DeviceID}}/maintenance" class="stack">
+      <p class="help">If the mat rejects its Bluetooth login key, queue a rotation. Commands wait for a secure check-in.</p>
+      <div class="form-actions">
+        {{if .CanCommand}}<button type="submit" name="action" value="reboot">Reboot</button><button type="submit" name="action" value="ble">Open Bluetooth window</button>{{end}}
+        {{if .CanRekey}}<button type="submit" name="action" value="rekey">Rotate Bluetooth key</button>{{end}}
+      </div>
+    </form>
+    {{end}}
+  </div>
+  {{end}}
   <div class="section">
     <h3>Sleeper mapping</h3>
     <p class="help">A sleeper mapping is consent for that sleeper number and time range. Only an active member of the mat's household can be mapped. Changing it closes the current mapping at the chosen time and starts a new sleeper number; an older mapping is never rewritten.</p>

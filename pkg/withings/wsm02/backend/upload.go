@@ -3,6 +3,9 @@ package matbackend
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"github.com/trueforge-org/dexafix/pkg/sleepnight"
+	"github.com/trueforge-org/dexafix/pkg/withings/wsm02/extrasbackend"
 	"strconv"
 	"time"
 
@@ -110,6 +113,7 @@ func (s *Service) upload(ctx context.Context, id int64, r matapi.Request, now ti
 	}
 	reply := p.OKReply()
 	var bedEmpty, bedKnown bool
+	var syncedRows []p.Minute
 	switch r.Kind {
 	case p.KindDetail, p.KindMeasure:
 		var rows []p.Minute
@@ -121,6 +125,7 @@ func (s *Service) upload(ctx context.Context, id int64, r matapi.Request, now ti
 		if err != nil || len(rows) == 0 || len(rows) > models.MaxSleepMinutes {
 			return refused(400)
 		}
+		syncedRows = rows
 		bedEmpty, bedKnown = latestBedState(rows, now)
 		if !s.Limits.Allow(ctx, "mat/minutes/"+ref, len(rows), 100000, time.Hour) {
 			return refused(429)
@@ -167,6 +172,30 @@ func (s *Service) upload(ctx context.Context, id int64, r matapi.Request, now ti
 	}
 	if bedKnown {
 		s.ObserveBed(id, bedEmpty, now)
+	}
+	if len(syncedRows) > 0 {
+		var minutes []sleepnight.Minute
+		var newest time.Time
+		for _, row := range syncedRows {
+			at := time.Unix(row.Time, 0).UTC()
+			if row.Stage == nil || at.After(now.Add(5*time.Minute)) {
+				continue
+			}
+			stage := *row.Stage
+			minutes = append(minutes, sleepnight.Minute{Time: at, Stage: &stage, StillAwake: row.StillAwake})
+			if at.After(newest) {
+				newest = at
+			}
+		}
+		if !newest.IsZero() {
+			bed := sleepnight.CurrentState(minutes, newest)
+			if err := s.withExtras(ctx, id, func(ctx context.Context, _ matstore.Extras, ex *extrasbackend.Service) error {
+				_, err := ex.SyncSleepMinutes(ctx, id, bed, newest)
+				return err
+			}); err != nil && !errors.Is(err, extrasbackend.ErrExtrasMissing) {
+				return refused(503)
+			}
+		}
 	}
 	s.Audit.Record(ctx, scale.Event{Action: AuditUpload, DeviceID: id, Addr: r.ClientAddr})
 	return ok(reply)

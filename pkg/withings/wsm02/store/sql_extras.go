@@ -110,6 +110,7 @@ type sleepStateWire struct {
 	ObservedAt    time.Time        `json:"observed_at"`
 	LastEventAt   time.Time        `json:"last_event_at"`
 	LastEventType int64            `json:"last_event_type"`
+	LastEventWire int64            `json:"last_event_wire,omitempty"`
 }
 
 type sleepTransitionWire struct {
@@ -143,9 +144,10 @@ type wifiOutcomeWire struct {
 }
 
 type wifiStateWire struct {
-	Current networkWire      `json:"current"`
-	Pending *wifiPendingWire `json:"pending,omitempty"`
-	Last    *wifiOutcomeWire `json:"last,omitempty"`
+	LastStamp uint32           `json:"last_stamp,omitempty"`
+	Current   networkWire      `json:"current"`
+	Pending   *wifiPendingWire `json:"pending,omitempty"`
+	Last      *wifiOutcomeWire `json:"last,omitempty"`
 }
 
 type keyPendingWire struct {
@@ -165,9 +167,10 @@ type keyOutcomeWire struct {
 }
 
 type keyStateWire struct {
-	Current string          `json:"current,omitempty"`
-	Pending *keyPendingWire `json:"pending,omitempty"`
-	Last    *keyOutcomeWire `json:"last,omitempty"`
+	LastStamp uint32          `json:"last_stamp,omitempty"`
+	Current   string          `json:"current,omitempty"`
+	Pending   *keyPendingWire `json:"pending,omitempty"`
+	Last      *keyOutcomeWire `json:"last,omitempty"`
 }
 
 type clipWire struct {
@@ -206,6 +209,16 @@ func parseStoredKey(s string) (matextras.BluetoothKey, error) {
 		return matextras.BluetoothKey{}, nil
 	}
 	return matextras.ParseBluetoothKey(s)
+}
+
+// WithDeviceExtras serializes a read/decide/write operation against other backend replicas.
+func (s *SQL) WithDeviceExtras(ctx context.Context, id int64, f func(context.Context, Extras) error) error {
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := s.lockDevice(ctx, tx, id); err != nil {
+			return err
+		}
+		return f(ctx, &SQL{db: tx, sealer: s.sealer})
+	})
 }
 
 func (s *SQL) lockDevice(ctx context.Context, tx bun.Tx, deviceID int64) error {
@@ -273,7 +286,7 @@ func (s *SQL) SleepState(ctx context.Context, deviceID int64) (SleepState, bool,
 	}
 	return SleepState{
 		State: w.State, Since: normTime(w.Since), InBedSince: normTime(w.InBedSince),
-		ObservedAt: normTime(w.ObservedAt), LastEventAt: normTime(w.LastEventAt), LastEventType: w.LastEventType,
+		ObservedAt: normTime(w.ObservedAt), LastEventAt: normTime(w.LastEventAt), LastEventType: w.LastEventType, LastEventWire: w.LastEventWire,
 	}, true, nil
 }
 
@@ -284,7 +297,7 @@ func (s *SQL) SaveSleepState(ctx context.Context, deviceID int64, state SleepSta
 		}
 		data, err := s.sealJSON(sleepStateContext(deviceID), sleepStateWire{
 			State: state.State, Since: utc(state.Since), InBedSince: utc(state.InBedSince),
-			ObservedAt: utc(state.ObservedAt), LastEventAt: utc(state.LastEventAt), LastEventType: state.LastEventType,
+			ObservedAt: utc(state.ObservedAt), LastEventAt: utc(state.LastEventAt), LastEventType: state.LastEventType, LastEventWire: state.LastEventWire,
 		})
 		if err != nil {
 			return err
@@ -349,7 +362,7 @@ func (s *SQL) WifiState(ctx context.Context, deviceID int64) (WifiState, bool, e
 	if err := s.openJSON(wifiStateContext(deviceID), row.Data, &w); err != nil {
 		return WifiState{}, false, err
 	}
-	st := WifiState{Current: Network{SSID: w.Current.SSID, Password: matextras.Password(w.Current.Password)}}
+	st := WifiState{LastStamp: w.LastStamp, Current: Network{SSID: w.Current.SSID, Password: matextras.Password(w.Current.Password)}}
 	if w.Pending != nil {
 		st.Pending = &WifiPending{
 			Offer:     Network{SSID: w.Pending.Offer.SSID, Password: matextras.Password(w.Pending.Offer.Password)},
@@ -371,7 +384,7 @@ func (s *SQL) SaveWifiState(ctx context.Context, deviceID int64, state WifiState
 		if err := s.lockDevice(ctx, tx, deviceID); err != nil {
 			return err
 		}
-		w := wifiStateWire{Current: networkWire{SSID: state.Current.SSID, Password: string(state.Current.Password)}}
+		w := wifiStateWire{LastStamp: state.LastStamp, Current: networkWire{SSID: state.Current.SSID, Password: string(state.Current.Password)}}
 		if state.Pending != nil {
 			w.Pending = &wifiPendingWire{
 				Offer:     networkWire{SSID: state.Pending.Offer.SSID, Password: string(state.Pending.Offer.Password)},
@@ -412,7 +425,7 @@ func (s *SQL) KeyState(ctx context.Context, deviceID int64) (KeyState, bool, err
 	if err != nil {
 		return KeyState{}, false, err
 	}
-	st := KeyState{Current: cur}
+	st := KeyState{LastStamp: w.LastStamp, Current: cur}
 	if w.Pending != nil {
 		k, err := parseStoredKey(w.Pending.NewKey)
 		if err != nil {
@@ -437,7 +450,7 @@ func (s *SQL) SaveKeyState(ctx context.Context, deviceID int64, state KeyState) 
 		if err := s.lockDevice(ctx, tx, deviceID); err != nil {
 			return err
 		}
-		w := keyStateWire{Current: keyText(state.Current)}
+		w := keyStateWire{LastStamp: state.LastStamp, Current: keyText(state.Current)}
 		if state.Pending != nil {
 			w.Pending = &keyPendingWire{
 				NewKey: keyText(state.Pending.NewKey), LastStamp: state.Pending.Stamps.Last, Sent: state.Pending.Stamps.Sent,

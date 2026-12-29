@@ -46,9 +46,10 @@ type WifiOutcome struct {
 // WifiState is the network the mat is known to use, a pending change and the last outcome. The
 // mat's current credentials are set when a moved report confirms an offer.
 type WifiState struct {
-	Current Network
-	Pending *WifiPending
-	Last    *WifiOutcome
+	LastStamp uint32
+	Current   Network
+	Pending   *WifiPending
+	Last      *WifiOutcome
 }
 
 // WifiDecision is what a report or expiry decided about the pending Wi-Fi change.
@@ -127,7 +128,7 @@ func (s *Service) StartWifiOffer(ctx context.Context, deviceID int64, req WifiOf
 		st = WifiState{}
 	}
 	st.Pending = &WifiPending{
-		Offer: req.Network, StartedAt: now, ExpiresAt: now.Add(s.o.OfferTTL),
+		Offer: req.Network, Stamps: matextras.Stamps{Last: st.LastStamp}, StartedAt: now, ExpiresAt: now.Add(s.o.OfferTTL),
 	}
 	if err := s.o.Repo.SaveWifiState(ctx, deviceID, st); err != nil {
 		return WifiState{}, err
@@ -168,6 +169,7 @@ func (s *Service) WifiHeader(ctx context.Context, deviceID int64, adminKey matli
 		return "", false, err
 	}
 	st.Pending.Stamps = stamps
+	st.LastStamp = ts
 	if err := s.o.Repo.SaveWifiState(ctx, deviceID, st); err != nil {
 		return "", false, err
 	}

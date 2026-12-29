@@ -65,9 +65,10 @@ type WifiOutcome struct {
 
 // WifiState is the network the mat is known to use, a pending change and the last outcome.
 type WifiState struct {
-	Current Network
-	Pending *WifiPending
-	Last    *WifiOutcome
+	LastStamp uint32
+	Current   Network
+	Pending   *WifiPending
+	Last      *WifiOutcome
 }
 
 // KeyPending is a Bluetooth key rotation waiting for the mat's signed YRKS report.
@@ -99,9 +100,10 @@ type KeyOutcome struct {
 
 // KeyState is the Bluetooth key the mat uses, a pending rotation and the last outcome.
 type KeyState struct {
-	Current matextras.BluetoothKey
-	Pending *KeyPending
-	Last    *KeyOutcome
+	LastStamp uint32
+	Current   matextras.BluetoothKey
+	Pending   *KeyPending
+	Last      *KeyOutcome
 }
 
 // SleepState is the last resolved bed state of one mat.
@@ -112,6 +114,7 @@ type SleepState struct {
 	ObservedAt    time.Time
 	LastEventAt   time.Time
 	LastEventType int64
+	LastEventWire int64
 }
 
 // SleepTransition is one change of the bed state.

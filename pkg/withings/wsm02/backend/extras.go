@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"sync"
 	"time"
 
 	matapi "github.com/trueforge-org/dexafix/pkg/withings/wsm02/api"
@@ -29,6 +30,7 @@ type ClipBody interface {
 }
 
 type extrasIntegration struct {
+	mu      sync.Mutex
 	service *extrasbackend.Service
 	store   matstore.Extras
 	clips   ClipBody
@@ -48,6 +50,23 @@ func (s *Service) ConfigureExtras(store matstore.Extras, clips ClipBody) {
 	}
 }
 
+// withExtras keeps decisions and the resulting writes in a single per-mat transaction.
+func (s *Service) withExtras(ctx context.Context, id int64, f func(context.Context, matstore.Extras, *extrasbackend.Service) error) error {
+	if s.extras == nil {
+		return extrasbackend.ErrExtrasMissing
+	}
+	if db, ok := s.extras.store.(interface {
+		WithDeviceExtras(context.Context, int64, func(context.Context, matstore.Extras) error) error
+	}); ok {
+		return db.WithDeviceExtras(ctx, id, func(ctx context.Context, store matstore.Extras) error {
+			return f(ctx, store, extrasbackend.New(extrasbackend.Options{Repo: extrasstore.NewRepo(store)}))
+		})
+	}
+	s.extras.mu.Lock()
+	defer s.extras.mu.Unlock()
+	return f(ctx, s.extras.store, s.extras.service)
+}
+
 // PurgeExtras applies bounded cleanup to the extras tables; with no extras configured it does
 // nothing.
 func (s *Service) PurgeExtras(ctx context.Context, now time.Time, batch int) (int64, error) {
@@ -63,8 +82,10 @@ func (s *Service) QueueExtrasCommand(ctx context.Context, deviceID int64, kind m
 	if s.extras == nil {
 		return extrasbackend.ErrExtrasMissing
 	}
-	_, err := s.extras.service.QueueCommand(ctx, deviceID, kind)
-	return err
+	return s.withExtras(ctx, deviceID, func(ctx context.Context, _ matstore.Extras, ex *extrasbackend.Service) error {
+		_, err := ex.QueueCommand(ctx, deviceID, kind)
+		return err
+	})
 }
 
 // ExtrasCalibration reads the confirmed calibration limits stored for a mat.
@@ -90,8 +111,10 @@ func (s *Service) handleExtrasEvent(ctx context.Context, mat matstore.Device, ev
 	if s.extras == nil {
 		return nil
 	}
-	_, err := s.extras.service.HandleSleepEvent(ctx, mat.DeviceID, event)
-	return err
+	return s.withExtras(ctx, mat.DeviceID, func(ctx context.Context, _ matstore.Extras, ex *extrasbackend.Service) error {
+		_, err := ex.HandleSleepEvent(ctx, mat.DeviceID, event)
+		return err
+	})
 }
 
 // handleExtrasUpload routes binary /maint type 9 uploads: signed key and Wi-Fi reports are checked
@@ -104,15 +127,19 @@ func (s *Service) handleExtrasUpload(ctx context.Context, mat matstore.Device, r
 	}
 	switch matextras.ClassifyUpload(r.Binary) {
 	case matextras.UploadKeyReport:
-		_, err := s.extras.service.HandleKeyReport(ctx, mat.DeviceID, mat.Firmware, mat.MAC, mat.Secret, r.Binary, r.TLS)
-		return err
+		return s.withExtras(ctx, mat.DeviceID, func(ctx context.Context, _ matstore.Extras, ex *extrasbackend.Service) error {
+			_, err := ex.HandleKeyReport(ctx, mat.DeviceID, mat.Firmware, mat.MAC, mat.Secret, r.Binary, r.TLS)
+			return err
+		})
 	case matextras.UploadWifiReport:
 		admin, err := matlive.AdminKey(mat.MAC, mat.Secret)
 		if err != nil {
 			return nil // the mat's key is not known yet: no signed report can prove anything
 		}
-		_, err = s.extras.service.HandleWifiReport(ctx, mat.DeviceID, admin, r.Binary, r.TLS)
-		return err
+		return s.withExtras(ctx, mat.DeviceID, func(ctx context.Context, _ matstore.Extras, ex *extrasbackend.Service) error {
+			_, err := ex.HandleWifiReport(ctx, mat.DeviceID, admin, r.Binary, r.TLS)
+			return err
+		})
 	case matextras.UploadClip:
 		return s.storeClip(ctx, mat, r.Binary, now)
 	default:
@@ -219,30 +246,74 @@ func (s *Service) extrasHeaders(ctx context.Context, mat matstore.Device, tls bo
 		return nil
 	}
 	hs := map[string]string{}
-	if matextras.AtLeast(mat.Firmware, matextras.BuildAdminKey) {
-		if admin, err := matlive.AdminKey(mat.MAC, mat.Secret); err == nil {
-			if offer, ok, err := s.extras.service.WifiHeader(ctx, mat.DeviceID, admin, tls); err == nil && ok && offer != "" {
-				hs[matextras.HeaderWifi] = offer
+	target := ""
+	if s.LiveTarget != nil {
+		target = s.LiveTarget(ctx)
+	}
+	err := s.withExtras(ctx, mat.DeviceID, func(ctx context.Context, store matstore.Extras, ex *extrasbackend.Service) error {
+		if matextras.AtLeast(mat.Firmware, matextras.BuildWifiChange) {
+			if _, _, err := ex.SettleWifiOffer(ctx, mat.DeviceID); err != nil {
+				return err
 			}
 		}
-	}
-	if matextras.AtLeast(mat.Firmware, matextras.BuildKeyChange) {
-		if proof, err := matextras.ProofKey(mat.Firmware, mat.MAC, mat.Secret); err == nil {
-			if offer, ok, err := s.extras.service.KeyHeader(ctx, mat.DeviceID, proof, tls); err == nil && ok && offer != "" {
-				hs[matextras.HeaderBluetoothKey] = offer
+		if matextras.AtLeast(mat.Firmware, matextras.BuildKeyChange) {
+			if _, _, err := ex.SettleKeyRotation(ctx, mat.DeviceID); err != nil {
+				return err
 			}
 		}
-	}
-	if cmd, ok, err := s.extras.service.NextCommand(ctx, mat.DeviceID, mat.Firmware, tls); err == nil && ok {
-		hs[matlive.HeaderCommand] = string(cmd)
-		if cmd == matlive.CommandLive && s.LiveTarget != nil {
-			if target := s.LiveTarget(ctx); target != "" {
-				if key, err := matlive.LiveKey(mat.MAC, mat.Secret); err == nil && !key.IsZero() {
-					hs[matlive.HeaderLiveKey] = key.Hex()
+		wifi, _, err := store.WifiState(ctx, mat.DeviceID)
+		if err != nil {
+			return err
+		}
+		key, _, err := store.KeyState(ctx, mat.DeviceID)
+		if err != nil {
+			return err
+		}
+		changing := wifi.Pending != nil || key.Pending != nil
+		cmd, queued, err := ex.NextCommand(ctx, mat.DeviceID, mat.Firmware, !changing)
+		if err != nil {
+			return err
+		}
+		if queued {
+			hs[matlive.HeaderCommand] = string(cmd)
+			if cmd == matlive.CommandLive && target != "" {
+				if liveKey, err := matlive.LiveKey(mat.MAC, mat.Secret); err == nil {
+					hs[matlive.HeaderLiveKey] = liveKey.Hex()
 					hs[matlive.HeaderLiveTarget] = target
 				}
 			}
 		}
+		if queued {
+			return nil
+		}
+		if matextras.AtLeast(mat.Firmware, matextras.BuildWifiChange) && wifi.Pending != nil &&
+			maySendOffer(wifi.Pending.Stamps.Sent) && s.extrasBedEmpty(ctx, store, mat.DeviceID) {
+			admin, err := matlive.AdminKey(mat.MAC, mat.Secret)
+			if err != nil {
+				return nil
+			}
+			offer, ok, err := ex.WifiHeader(ctx, mat.DeviceID, admin, true)
+			if err == nil && ok {
+				hs[matextras.HeaderWifi] = offer
+			}
+		}
+		if matextras.AtLeast(mat.Firmware, matextras.BuildKeyChange) && key.Pending != nil && maySendOffer(key.Pending.Stamps.Sent) {
+			proof, err := matextras.ProofKey(mat.Firmware, mat.MAC, mat.Secret)
+			if err != nil {
+				return nil
+			}
+			offer, ok, err := ex.KeyHeader(ctx, mat.DeviceID, proof, true)
+			if err == nil && ok {
+				hs[matextras.HeaderBluetoothKey] = offer
+				if mat.Firmware == matextras.BuildKeyChange {
+					hs[matlive.HeaderLiveKey] = proof.Hex()
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil
 	}
 	if len(hs) == 0 {
 		return nil

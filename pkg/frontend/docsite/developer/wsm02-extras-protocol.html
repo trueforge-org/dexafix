@@ -1,6 +1,6 @@
 <h1 id="wsm02-extras-live-stream-and-command-channel">WSM02 extras: live stream and command channel</h1>
 <p>Status: <strong>reference; the protocol code and HTTP firmware update delivery are built</strong>.</p>
-<p>This page is the wire contract of the extras that a patched Withings Sleep mat (WSM02) adds to its normal sync. The <a href="/docs/developer/wsm02-sleep-plan">plan</a> says which stage builds which extra. The Go package <code>pkg/withings/wsm02/live</code> (<code>matlive</code>) decodes the live frames and builds the live command headers. The package <code>pkg/withings/wsm02/extras</code> (<code>matextras</code>) has the rest of the protocol code: the offers and signed reports of the key and Wi-Fi changes, the control packets, the clips, the firmware download and the push evidence. It does no I/O. The server stages and serves firmware updates over HTTP (<code>pkg/withings/wsm02/ota</code>, wired in the main backend and gateway), and uses the packages for its queued commands, signed reports, sleep-state pushes, calibration and snoring clips.</p>
+<p>This page is the wire contract of the extras that a patched Withings Sleep mat (WSM02) adds to its normal sync. The <a href="/docs/developer/wsm02-sleep-plan">plan</a> says which stage builds which extra. The Go package <code>pkg/withings/wsm02/live</code> (<code>matlive</code>) decodes the live frames and builds the live command headers. The package <code>pkg/withings/wsm02/extras</code> (<code>matextras</code>) has the rest of the protocol code: the offers and signed reports of the key and Wi-Fi changes, the control packets, the clips, the firmware download and the push evidence. It does no I/O. The server stages and serves firmware updates over HTTP (<code>pkg/withings/wsm02/ota</code>, wired in the main backend and gateway). The main backend and gateway also wire the command headers, sleep-state push, Wi-Fi offers/reports and Bluetooth key rotation through <code>extrasbackend</code>/<code>extrasstore</code> (see the admin Sleep mat page); none of this has been tried on a real mat.</p>
 <p><strong>Not verified on hardware by us.</strong> Every fact was read from the code and documents of <a href="https://github.com/nphil/openthings">OpenThings</a> (MIT) at commit <code>8ddcf6dd6e77a27c38534e4b2f2e4b231ff84114</code>. Where a line says that something worked on a real mat, that is what OpenThings reports. DexaFix has not set up a mat.</p>
 <p>File names below are in that repository. <code>hub.py</code> and the other <code>.py</code> files are in <code>custom_components/openthings/</code>. <code>v101_features.c</code>, <code>tls_http_read.c</code>, <code>admin_v112.h</code>, <code>clip.c</code> and <code>presence_v111.h</code> are in <code>firmware/wsm02_v107/</code>, which also builds 108 to 129. The stage-105 copies are in <code>firmware/wsm02_v105/</code>.</p>
 <p>A &quot;build&quot; is the firmware version number that the mat reports as <code>currentfw</code>. The stock image is 6201. Patched builds are 100 to 999, so &quot;build 105 or newer&quot; never includes the stock image.</p>
@@ -424,6 +424,13 @@
 </ul>
 <p><code>ts</code> must be within 900 seconds of the mat's clock and newer than the last one taken. Before build 119 the mat forgets that at a restart. The mat stores the key at the end of the sync.</p>
 <p>At a later sync the mat posts a 20-byte report to <code>/maint?action=store&amp;source=1&amp;type=9&amp;format=bin</code>: <code>YRKS</code>, version 1, status, two zero bytes, <code>ts</code>, and a SipHash tag over the first 12 bytes under the same signing key. Status: 1 applied, 2 proof rejected, 3 write failed, 4 clock wrong, 5 bad format, 6 no account, 7 several accounts, 8 read-back differs, 9 no user. The mat tries three times. Keep the old key until a signed status 1 arrives over TLS, with the <code>ts</code> of an offer that was sent. OpenThings also takes a report signed with the admin key from any build, and one signed with the live key only from a build below 115.</p>
+<p><strong>DexaFix.</strong> <code>StartKeyRotation</code> generates the 16-byte key on the server, queues it
+for the next TLS reply (<code>X-Yow-Kl</code>) and uses the confirmed key for the bridge's
+<code>sleep.set_account</code> command through <code>BluetoothAccountKey</code>; until a signed status
+1 arrives the setup account secret stays in use. Statuses 2 to 5 stay pending for
+a retry with a new proof time, terminal statuses clear the offer and the last
+status code is shown in the Sleep devices card. A mat set up again over
+Bluetooth clears pending changes and uses its newly installed account secret.</p>
 <h2 id="wsm02-extras-wifi">Wi-Fi change</h2>
 <p>Sources: <code>wifi_remote.py</code>, <code>admin_v112.h</code>, <code>wifi_v119.h</code>, <code>tests/test_wifi_remote.py</code>. Build 115 in code. OpenThings recommends 119; 115 and 116 have faults that 119 fixes.</p>
 <p><code>X-Yow-Wifi</code> is the hex of:</p>
@@ -466,6 +473,17 @@
 </ul>
 <p>The mat acts when the sync is over, and only with the bed empty and no command waiting. From build 116 it otherwise drops the change (status 10). It tests the new network, saves it beside the old one and syncs from there. After three failed syncs it goes back.</p>
 <p>The report is 20 bytes on the same upload route: <code>YWFS</code>, version 1, status, Wi-Fi code, DHCP code, <code>ts</code>, tag over the first 12 bytes. Status: 1 moved, 2 proof rejected, 3 write failed, 4 clock wrong, 5 bad format, 6 join failed, 7 no address, 8 server unreachable, 9 lost, 10 interrupted, 11 radio busy. A check-in alone does not mean the move worked. With no report the result is unknown. A report counts only over TLS and with the <code>ts</code> of an offer that was sent.</p>
+<p><strong>DexaFix.</strong> An owner or administrator queues an offer from the Sleep devices card
+(<code>POST /internal/v1/users/{id}/households/{hid}/sleep/{device}/maintenance</code> or
+<code>POST /internal/v1/admin/sleep/{id}/maintenance</code>, actions <code>wifi</code>, <code>rekey</code>,
+<code>ble</code>, <code>reboot</code>). Wi-Fi needs build 119, an active mat that checked in over TLS
+and a recent empty-bed observation; the owner route needs a recent
+second-factor code when the account has one. Offers are only sent on TLS replies
+to a proven session, throttled to one proof time per five minutes, and held
+while another change or command is pending. The password is sealed in
+<code>wsm02_wifi_state</code>; pending changes expire after two hours and are settled as
+unknown when the page is opened or the mat checks in. Responses and audit show
+status codes only, never the SSID or password.</p>
 <p>The password is a secret. Do not log it or write it to a file.</p>
 <h2 id="wsm02-extras-clips">Snoring clips</h2>
 <p>Sources: <code>clip.c</code>, <code>snore_clips.py</code>, <code>hub.py</code>, <code>tests/test_snore_clips.py</code>, <code>docs/FIRMWARE_DEBUG_STREAMS.md</code> section 4. Build 109 or newer.</p>

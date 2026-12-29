@@ -1,9 +1,12 @@
 package matbackend
 
 import (
+	"context"
 	"time"
 
+	"github.com/trueforge-org/dexafix/pkg/sleepnight"
 	p "github.com/trueforge-org/dexafix/pkg/withings/wsm02/proto"
+	matstore "github.com/trueforge-org/dexafix/pkg/withings/wsm02/store"
 )
 
 const (
@@ -29,7 +32,9 @@ func (s *Service) ObserveBed(deviceID int64, empty bool, at time.Time) {
 	if s.beds == nil {
 		s.beds = map[int64]bedObservation{}
 	}
-	s.beds[deviceID] = bedObservation{empty: empty, at: at}
+	if old := s.beds[deviceID]; !at.Before(old.at) {
+		s.beds[deviceID] = bedObservation{empty: empty, at: at}
+	}
 	s.bedMu.Unlock()
 }
 
@@ -39,11 +44,30 @@ func (s *Service) BedEmpty(deviceID int64) bool {
 	s.bedMu.Lock()
 	o, ok := s.beds[deviceID]
 	s.bedMu.Unlock()
-	if !ok || !o.empty || o.at.IsZero() {
+	return ok && recentEmpty(o)
+}
+
+func recentEmpty(o bedObservation) bool {
+	if !o.empty || o.at.IsZero() {
 		return false
 	}
 	age := time.Since(o.at)
 	return age >= -bedFutureSkew && age <= bedFresh
+}
+
+// extrasBedEmpty merges persisted events with this process's recent live or minute observations.
+func (s *Service) extrasBedEmpty(ctx context.Context, store matstore.Extras, id int64) bool {
+	st, found, err := store.SleepState(ctx, id)
+	if err != nil {
+		return false
+	}
+	s.bedMu.Lock()
+	o := s.beds[id]
+	s.bedMu.Unlock()
+	if found && (!st.ObservedAt.Before(o.at)) {
+		o = bedObservation{empty: st.State == sleepnight.StateAway, at: st.ObservedAt}
+	}
+	return recentEmpty(o)
 }
 
 // latestBedState reads the newest minute with a stage from an upload and returns whether it says
