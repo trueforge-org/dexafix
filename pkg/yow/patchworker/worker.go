@@ -46,25 +46,16 @@ func (w *Worker) Handlers() map[string]runner.Handler {
 // an image.
 func (w *Worker) run(p bridgeapi.PatchPayload) (bridgeapi.PatchResult, error) {
 	var none bridgeapi.PatchResult
-	base, err := w.recipes.Recipe(p.Model)
-	if err != nil {
-		return none, err
-	}
-	checker := patch.NewChecker(base)
 	switch p.Mode {
 	case bridgeapi.PatchBuild:
-		if p.Recipe == "" {
-			image, err := checker.Apply(p.Stock)
-			return bridgeapi.PatchResult{Image: image}, err
-		}
-		own, err := w.recipes.Own(p.Model, p.Recipe)
+		e, err := w.recipes.Get(p.Model, p.Recipe)
 		if err != nil {
 			return none, err
 		}
-		image, err := checker.ApplyCustom(p.Stock, own)
+		image, err := patch.Build(p.Stock, e)
 		return bridgeapi.PatchResult{Image: image}, err
 	case bridgeapi.PatchInspect:
-		r, err := checker.Inspect(p.Image)
+		r, err := patch.InspectSet(w.recipes, p.Image, p.Model)
 		if err != nil {
 			return none, err
 		}

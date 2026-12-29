@@ -21,7 +21,8 @@ type PatchPayload struct {
 	Mode string `json:"mode"`
 	// Model is our name of the model.
 	Model string `json:"model"`
-	// Recipe is the id of an own recipe to build; empty is YOW's release.
+	// Recipe is the reference of the recipe to build, "<stock version>/<id>"; empty is the model's
+	// default.
 	Recipe string `json:"recipe,omitempty"`
 	// Stock is the image to patch (PatchBuild), Image the one to check (PatchInspect).
 	Stock []byte `json:"stock,omitempty"` // base64 in JSON

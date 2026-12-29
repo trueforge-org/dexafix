@@ -2,10 +2,13 @@
 // is a developer tool, not part of the binary:
 //
 //	go run ./tools/yowfirmware inspect --model M FILE
-//	go run ./tools/yowfirmware patch --model M [--recipe ID] --stock FILE --out FILE
+//	go run ./tools/yowfirmware patch --model M [--recipe REF] --stock FILE --out FILE
 //	go run ./tools/yowfirmware check --stock-dir DIR
 //	go run ./tools/yowfirmware seal RECIPE --stock-dir DIR
 //
+// REF is a recipe of the model, <stock version>/<id> (1181/yow127); without it the model's default.
+// seal reads the model and the stock version from the folder of the file, pkg/recipes/<model>/<stock
+// version>/<id>.json, and the base from that folder.
 // A stock directory holds the stock images as <sha256>.bin. The tool makes no network connection and
 // talks to no scale.
 package main
@@ -28,7 +31,7 @@ import (
 
 const usage = `usage:
   yowfirmware inspect --model M FILE
-  yowfirmware patch --model M [--recipe ID] --stock FILE --out FILE
+  yowfirmware patch --model M [--recipe REF] --stock FILE --out FILE
   yowfirmware check --stock-dir DIR
   yowfirmware seal RECIPE --stock-dir DIR
 `
@@ -50,7 +53,7 @@ func parse(args []string, stderr io.Writer) (options, error) {
 	f := flag.NewFlagSet("yowfirmware", flag.ContinueOnError)
 	f.SetOutput(stderr)
 	f.StringVar(&o.model, "model", "", "the scale model (WS30, WS50, WBS04, ...)")
-	f.StringVar(&o.recipe, "recipe", "", "one of DexaFix's own recipes (default: YOW's release)")
+	f.StringVar(&o.recipe, "recipe", "", "a recipe of the model, <stock version>/<id> (default: its pinned release)")
 	f.StringVar(&o.stock, "stock", "", "the stock image")
 	f.StringVar(&o.out, "out", "", "the file to write; it must not exist")
 	f.StringVar(&o.dir, "stock-dir", "", "a directory with stock images named <sha256>.bin")
@@ -89,7 +92,10 @@ func run(args []string, load func() (recipe.Set, error), stdout, stderr io.Write
 		fmt.Fprint(stderr, usage)
 		return 2
 	}
-	set, err := load()
+	var set recipe.Set
+	if args[0] != "seal" { // a draft is not a recipe yet, so seal reads its folder only
+		set, err = load()
+	}
 	if err == nil {
 		err = command(set, o, stdout)
 	}
@@ -101,15 +107,11 @@ func run(args []string, load func() (recipe.Set, error), stdout, stderr io.Write
 }
 
 func inspect(set recipe.Set, o options, stdout io.Writer) error {
-	r, err := set.Recipe(o.model)
-	if err != nil {
-		return err
-	}
 	image, err := os.ReadFile(o.files[0])
 	if err != nil {
 		return err
 	}
-	report, err := patch.NewChecker(r).Inspect(image)
+	report, err := patch.InspectSet(set, image, o.model)
 	if err != nil {
 		return err
 	}
@@ -118,28 +120,16 @@ func inspect(set recipe.Set, o options, stdout io.Writer) error {
 	return e.Encode(report)
 }
 
-// apply builds YOW's release, or the image of an own recipe.
-func apply(set recipe.Set, model, id string, stock []byte) ([]byte, error) {
-	r, err := set.Recipe(model)
-	if err != nil {
-		return nil, err
-	}
-	if id == "" {
-		return patch.Apply(stock, r)
-	}
-	own, err := set.Own(model, id)
-	if err != nil {
-		return nil, err
-	}
-	return patch.ApplyCustom(stock, r, own)
-}
-
 func build(set recipe.Set, o options, stdout io.Writer) error {
 	stock, err := os.ReadFile(o.stock)
 	if err != nil {
 		return err
 	}
-	image, err := apply(set, o.model, o.recipe, stock)
+	e, err := set.Get(o.model, o.recipe)
+	if err != nil {
+		return err
+	}
+	image, err := patch.Build(stock, e)
 	if err != nil {
 		return err
 	}
@@ -154,41 +144,29 @@ func build(set recipe.Set, o options, stdout io.Writer) error {
 	return err
 }
 
-func stockImage(dir string, r recipe.Recipe) ([]byte, error) {
-	return os.ReadFile(filepath.Join(dir, r.SourceSHA256+".bin"))
+func stockImage(dir, sha256 string) ([]byte, error) {
+	return os.ReadFile(filepath.Join(dir, sha256+".bin"))
 }
 
 // check builds every recipe whose stock image is in the directory.
 func check(set recipe.Set, o options, stdout io.Writer) error {
 	checked, failed := 0, 0
-	one := func(model, id string) {
-		p, _ := yowprofile.Lookup(model)
-		model = p.Name // our name, also in what is printed
-		r, err := set.Recipe(model)
-		var stock []byte
-		if err == nil {
-			stock, err = stockImage(o.dir, r)
-			if errors.Is(err, fs.ErrNotExist) {
-				fmt.Fprintf(stdout, "skip %s %s: no stock image\n", model, id)
-				return
-			}
+	for _, e := range set.All() {
+		stock, err := stockImage(o.dir, e.SourceSHA256)
+		if errors.Is(err, fs.ErrNotExist) {
+			fmt.Fprintf(stdout, "skip %s %s: no stock image\n", e.Model, e.Ref)
+			continue
 		}
 		if err == nil {
-			_, err = apply(set, model, id, stock)
+			_, err = patch.Build(stock, e)
 		}
 		checked++
 		if err != nil {
 			failed++
-			fmt.Fprintf(stdout, "FAIL %s %s: %v\n", model, id, err)
-			return
+			fmt.Fprintf(stdout, "FAIL %s %s: %v\n", e.Model, e.Ref, err)
+			continue
 		}
-		fmt.Fprintf(stdout, "ok %s %s\n", model, id)
-	}
-	for _, r := range set.YOW {
-		one(r.Model, "")
-	}
-	for _, c := range set.Custom {
-		one(c.Model, c.ID)
+		fmt.Fprintf(stdout, "ok %s %s\n", e.Model, e.Ref)
 	}
 	if failed > 0 {
 		return fmt.Errorf("%d of %d recipes failed", failed, checked)
@@ -199,9 +177,10 @@ func check(set recipe.Set, o options, stdout io.Writer) error {
 	return nil
 }
 
-// seal fills the hashes and the size of an own recipe and writes it back.
-func seal(set recipe.Set, o options, stdout io.Writer) error {
-	path := o.files[0]
+// seal fills the hashes and the size of an add-on and writes it back. The folder of the file says the
+// model and the stock version, and holds the base.
+func seal(_ recipe.Set, o options, stdout io.Writer) error {
+	path, _ := filepath.Abs(o.files[0]) // without a working directory the read below fails
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
@@ -210,15 +189,35 @@ func seal(set recipe.Set, o options, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	r, err := set.Recipe(own.Model)
+	folder := filepath.Dir(path)
+	model := filepath.Base(filepath.Dir(folder))
+	p, ok := yowprofile.Lookup(model)
+	if !ok || p.YOWKey != model {
+		return fmt.Errorf("%s is not the folder of a model", model)
+	}
+	version, err := recipe.StockVersion(filepath.Base(folder))
 	if err != nil {
 		return err
 	}
-	stock, err := stockImage(o.dir, r)
+	if m, _ := yowprofile.Lookup(own.Model); m.Name != p.Name {
+		return errors.New("the recipe is for another model than its folder")
+	}
+	if own.ID+".json" != filepath.Base(path) {
+		return errors.New("the file is not named after the recipe's id")
+	}
+	files := os.DirFS(folder)
+	base, err := recipe.Base(files, model, version, own.Base)
 	if err != nil {
 		return err
 	}
-	if own, err = patch.Seal(stock, r, own); err != nil {
+	stock, err := stockImage(o.dir, base.SourceSHA256)
+	if err != nil {
+		return err
+	}
+	if own, err = patch.Seal(stock, base, own); err != nil {
+		return err
+	}
+	if err = unlike(files, own); err != nil {
 		return err
 	}
 	var out bytes.Buffer
@@ -230,4 +229,22 @@ func seal(set recipe.Set, o options, stdout io.Writer) error {
 		fmt.Fprintf(stdout, "%s: sealed, %d bytes, %s\n", path, own.OutputSize, own.OutputSHA256)
 	}
 	return err
+}
+
+// unlike refuses an add-on that gives the image of another recipe of its folder.
+func unlike(folder fs.FS, own recipe.Custom) error {
+	names, _ := fs.Glob(folder, "*.json") // the pattern is sound
+	for _, name := range names {
+		if name == own.ID+".json" {
+			continue
+		}
+		data, _ := fs.ReadFile(folder, name) // Base read them all
+		var other struct {
+			OutputSHA256 string `json:"outputSha256"`
+		}
+		if json.Unmarshal(data, &other) == nil && other.OutputSHA256 == own.OutputSHA256 {
+			return fmt.Errorf("the recipe gives the image of %s", name)
+		}
+	}
+	return nil
 }

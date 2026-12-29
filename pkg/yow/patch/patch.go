@@ -1,6 +1,6 @@
 // Package patch checks and patches the firmware images of the scales: a Go translation of YOW's
-// bridge/src/yow_bridge/firmware/__init__.py (inspect and apply), plus DexaFix's own recipes and
-// checksum repair. Images are untrusted: every offset is checked before it is used.
+// bridge/src/yow_bridge/firmware/__init__.py (inspect and apply), plus DexaFix's own recipes, the
+// choice among several recipes of a model and checksum repair. Images are untrusted: every offset is checked before it is used.
 //
 // It is for the patch worker and tools/yowfirmware only; the backend never parses an image.
 package patch
@@ -12,6 +12,7 @@ import (
 	"errors"
 	"hash/crc32"
 	"maps"
+	"slices"
 
 	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
 	"github.com/trueforge-org/dexafix/pkg/yow/recipe"
@@ -45,7 +46,7 @@ type StockProfile struct {
 	Resources            map[int]recipe.Resource // by position among the non-application sections
 }
 
-// Checker inspects and patches against one YOW recipe. NewChecker fills in what YOW knows besides
+// Checker inspects and patches against one complete recipe. NewChecker fills in what YOW knows besides
 // the recipe.
 type Checker struct {
 	Recipe  recipe.Recipe
@@ -81,25 +82,75 @@ func NewChecker(r recipe.Recipe) Checker {
 	return Checker{Recipe: r, Blocked: maps.Clone(blocked), Stock: maps.Clone(stockProfiles[r.Model])}
 }
 
-// Inspect checks an image of a model (our name or YOW's key) against YOW's embedded recipe.
+// Inspect checks an image of a model (our name or YOW's key) against the embedded recipes.
 func Inspect(image []byte, model string) (Report, error) {
-	r, err := recipe.YOW(model)
+	set, _ := recipe.Embedded() // a test holds them; an empty set refuses every model
+	return InspectSet(set, image, model)
+}
+
+// InspectSet checks an image of a model against all of its recipes in a set. The output of any recipe
+// is a known release. The stock image of a recipe is checked against that one; anything else is what
+// the first complete recipe that accepts it says, the default first, or the default's refusal.
+func InspectSet(set recipe.Set, image []byte, model string) (Report, error) {
+	p, err := profileOf(model)
 	if err != nil {
 		return Report{}, err
 	}
-	return NewChecker(r).Inspect(image)
+	var complete []recipe.Recipe
+	for _, e := range set.List(p.Name) {
+		switch {
+		case e.AddOn != nil:
+		case e.Default:
+			complete = slices.Insert(complete, 0, e.Recipe)
+		default:
+			complete = append(complete, e.Recipe)
+		}
+	}
+	if len(complete) == 0 {
+		return Report{}, recipe.ErrUnknown
+	}
+	h := digest(image)
+	if e, ok := set.ByOutput(h); ok && e.Model == p.Name {
+		report, err := NewChecker(e.Recipe).Inspect(image)
+		if err == nil {
+			report.Class, report.ReleaseStatus = KnownRelease, e.ReleaseStatus
+		}
+		return report, err
+	}
+	if i := slices.IndexFunc(complete, func(r recipe.Recipe) bool { return r.SourceSHA256 == h }); i >= 0 {
+		return NewChecker(complete[i]).Inspect(image)
+	}
+	var first error
+	for i, r := range complete {
+		report, err := NewChecker(r).Inspect(image)
+		if err == nil {
+			return report, nil
+		}
+		if i == 0 {
+			first = err
+		}
+	}
+	return Report{}, first
 }
 
-// Apply builds YOW's release from the stock image its recipe names.
+// Build builds the image of any recipe from its stock image.
+func Build(stock []byte, e recipe.Entry) ([]byte, error) {
+	if e.AddOn == nil {
+		return Apply(stock, e.Recipe)
+	}
+	return ApplyCustom(stock, e.Recipe, *e.AddOn)
+}
+
+// Apply builds a complete recipe's image from the stock image it names.
 func Apply(stock []byte, r recipe.Recipe) ([]byte, error) { return NewChecker(r).Apply(stock) }
 
-// ApplyCustom builds the image of one of our own recipes from the stock image; base is YOW's recipe
-// of the model.
+// ApplyCustom builds the image of an add-on from the stock image; base is the complete recipe it is
+// built with.
 func ApplyCustom(stock []byte, base recipe.Recipe, c recipe.Custom) ([]byte, error) {
 	return NewChecker(base).ApplyCustom(stock, c)
 }
 
-// Seal fills in the hashes and the size of an own recipe; see Checker.Seal.
+// Seal fills in the hashes and the size of an add-on; see Checker.Seal.
 func Seal(stock []byte, base recipe.Recipe, c recipe.Custom) (recipe.Custom, error) {
 	return NewChecker(base).Seal(stock, c)
 }

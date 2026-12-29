@@ -8,8 +8,8 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/yow/recipe"
 )
 
-// ApplyCustom builds the image of a sealed own recipe from the stock image: the stock image itself
-// or YOW's release, then the recipe's writes into the application, then the checksums. It gives the
+// ApplyCustom builds the image of a sealed add-on from the stock image: the stock image itself or the
+// image of the checker's recipe, then the recipe's writes into the application, then the checksums. It gives the
 // recipe's output only.
 func (c Checker) ApplyCustom(stock []byte, own recipe.Custom) ([]byte, error) {
 	out, _, err := c.buildCustom(stock, own, false)
@@ -43,10 +43,6 @@ func (c Checker) buildCustom(stock []byte, own recipe.Custom, seal bool) ([]byte
 	}
 	var base []byte
 	switch own.Base {
-	case recipe.BaseYOW:
-		if base, err = c.Apply(stock); err != nil {
-			return nil, nil, err
-		}
 	case recipe.BaseStock:
 		if len(stock) != c.Recipe.SourceSize || digest(stock) != c.Recipe.SourceSHA256 {
 			return nil, nil, errors.New("Stock image hash/length mismatch")
@@ -55,6 +51,10 @@ func (c Checker) buildCustom(stock []byte, own recipe.Custom, seal bool) ([]byte
 			return nil, nil, err
 		}
 		base = stock
+	case c.Recipe.ID:
+		if base, err = c.Apply(stock); err != nil {
+			return nil, nil, err
+		}
 	default:
 		return nil, nil, errors.New("Unknown recipe base")
 	}
