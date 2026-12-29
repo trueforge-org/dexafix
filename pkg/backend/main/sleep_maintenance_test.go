@@ -51,8 +51,8 @@ func TestSleepMaintenanceOwnerAdminAuthorisationAndQueueing(t *testing.T) {
 	if code, _ := do(alice, apiclient.SleepMaintenanceForm{Action: "rekey"}); code != http.StatusOK {
 		t.Fatalf("rekey during wifi: %d", code)
 	}
-	if code, _ := do(bob, apiclient.SleepMaintenanceForm{Action: "rekey"}); code != http.StatusForbidden {
-		t.Fatalf("member: %d", code)
+	if rep := s.g.do("POST", fmt.Sprintf("/users/%d/households/%d/sleep/%d/maintenance", bobID, home.HouseholdID, dev.ID), apiclient.SleepMaintenanceForm{Action: "rekey"}, bob); rep.Code != http.StatusForbidden {
+		t.Fatalf("member: %d", rep.Code)
 	}
 	if code, _ := do(nil, apiclient.SleepMaintenanceForm{Action: "rekey"}); code != http.StatusUnauthorized {
 		t.Fatalf("anonymous: %d", code)
@@ -167,6 +167,9 @@ func TestSleepDashboardShowsFreshPushOnlyToMappedSleeper(t *testing.T) {
 	dev, _ := sleepHome(t, g, mats, aliceID, bobID)
 	ctx := context.Background()
 	now := time.Now().UTC().Truncate(time.Minute)
+	if err := mats.UpdateAfterLogin(ctx, dev.ID, 129, true, now.Add(-24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
 	if err := mats.SetSleeper(ctx, dev.ID, aliceID, now.Add(-24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
@@ -282,6 +285,7 @@ func TestSleepMaintenanceAndDashboardReportStoreFailures(t *testing.T) {
 	if err := s.mats.UpdateAfterLogin(ctx, dev.ID, 129, true, time.Now()); err != nil {
 		t.Fatal(err)
 	}
+	s.g.b.yow.mats.ObserveBed(dev.ID, true, time.Now().UTC())
 	path := fmt.Sprintf("/users/%d/households/%d/sleep/%d/maintenance", aliceID, home.HouseholdID, dev.ID)
 	breakTable(t, s.g.st, "wsm02_wifi_state")
 	if rep := s.g.do("POST", path, apiclient.SleepMaintenanceForm{Action: "wifi", SSID: "NewNet", Password: "newpassword1"}, alice); rep.Code == http.StatusOK {
@@ -294,6 +298,9 @@ func TestSleepMaintenanceAndDashboardReportStoreFailures(t *testing.T) {
 	g, mats := newSleepRig(t)
 	aliceID, alice = g.signUp("alice")
 	dev, _ = sleepHome(t, g, mats, aliceID)
+	if err := mats.UpdateAfterLogin(ctx, dev.ID, 129, true, time.Now().Add(-2*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
 	if err := mats.SetSleeper(ctx, dev.ID, aliceID, time.Now().Add(-time.Hour)); err != nil {
 		t.Fatal(err)
 	}

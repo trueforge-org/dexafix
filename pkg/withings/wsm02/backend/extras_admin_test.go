@@ -47,6 +47,7 @@ func TestExtrasAdminQueuesWifiReportsRollsBackAndExpires(t *testing.T) {
 	if !found {
 		t.Fatalf("wifi offer not delivered: %+v", headers)
 	}
+	st, _, _ = y.WifiState(ctx, mat.DeviceID)
 	admin, err := matlive.AdminKey(mat.MAC, mat.Secret)
 	if err != nil {
 		t.Fatal(err)
