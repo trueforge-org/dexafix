@@ -198,7 +198,9 @@ func (s *Backend) sleepDashboard(ctx context.Context, u models.User, days int, m
 			if err != nil {
 				return apiclient.SleepOverview{}, err
 			}
-			card.State = string(state.State)
+			if state.State != sleepnight.StateUnknown {
+				card.State = string(state.State)
+			}
 			if !state.Since.IsZero() {
 				card.Since = &state.Since
 			}

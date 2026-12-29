@@ -5,7 +5,7 @@
 {{with .Sleep}}
 <section class="card" id="sleep-nights">
   <div class="card-head"><h2>Sleep mat nights</h2></div>
-  {{if .State}}<p class="help">Bed now: <strong>{{.State}}</strong>{{if .Since}} since {{.Since}}{{end}}.</p>{{end}}
+  {{if .State}}<p class="help">Bed now: <strong>{{.State}}</strong>{{if .StateSince}} since {{.StateSince}}{{end}}.</p>{{end}}
   <p class="help">Nights from your Sleep mat are stored encrypted in the body service. This is data the mat recorded, not a medical diagnosis. The scores are DexaFix's own simple summaries, not medical measures, and sleep data stays out of the DEXA calibration and the Withings model.</p>
   {{range .Mats}}{{$mat := .}}
   <div class="section">

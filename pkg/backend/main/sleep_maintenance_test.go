@@ -225,8 +225,8 @@ func TestSleepDashboardShowsFreshPushOnlyToMappedSleeper(t *testing.T) {
 	if err := mats.SetSleeper(ctx, dev.ID, 0, now); err != nil {
 		t.Fatal(err)
 	}
-	if ov = overview(aliceID, alice); ov.State != string(sleepnight.StateAwake) {
-		t.Fatalf("unmapped state: %+v", ov)
+	if ov = overview(aliceID, alice); ov.State != "" {
+		t.Fatalf("unmapped sleeper saw state: %+v", ov)
 	}
 }
 
@@ -294,10 +294,13 @@ func TestSleepMaintenanceAndDashboardReportStoreFailures(t *testing.T) {
 	if rep := s.g.do("GET", fmt.Sprintf("/users/%d/households/%d/sleep", aliceID, home.HouseholdID), nil, alice); rep.Code == http.StatusOK {
 		t.Fatalf("page hid the store failure: %s", rep.body())
 	}
+}
 
+func TestSleepDashboardReportsSleeperStoreFailures(t *testing.T) {
+	ctx := context.Background()
 	g, mats := newSleepRig(t)
-	aliceID, alice = g.signUp("alice")
-	dev, _ = sleepHome(t, g, mats, aliceID)
+	aliceID, alice := g.signUp("alice")
+	dev, _ := sleepHome(t, g, mats, aliceID)
 	if err := mats.UpdateAfterLogin(ctx, dev.ID, 129, true, time.Now().Add(-2*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
