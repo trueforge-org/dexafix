@@ -527,6 +527,21 @@ func TestAFlashIsNeverStopped(t *testing.T) {
 		}
 		finished(t, sim)
 	})
+	t.Run("stop after the transfer ended", func(t *testing.T) {
+		_, r, s, g, sim := flashing(t)
+		close(g.gate)
+		eventually(t, func() bool { return !r.State().Flashing })
+		if !r.Stop() {
+			t.Fatal("stop")
+		}
+		if m := s.end("install"); m["kind"] != "result" {
+			t.Fatal(m)
+		}
+		if err := r.wait(t); err != nil {
+			t.Fatal(err)
+		}
+		finished(t, sim)
+	})
 }
 
 func TestTheFlushIsBounded(t *testing.T) {

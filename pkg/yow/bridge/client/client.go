@@ -170,6 +170,9 @@ func (c *Client) Run(ctx context.Context) error {
 				c.flush()
 			}
 		case <-c.stop:
+			// Stop succeeds only after a transfer ends, when its result and snapshot may still wait
+			// for the writer. Send them before the socket closes.
+			c.flush()
 		}
 		cancel()
 	}()
