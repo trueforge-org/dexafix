@@ -103,7 +103,7 @@ func TestNoProductionCodeImportsTheYOWSimulators(t *testing.T) {
 
 // The simulators stay independent of the code they test (design section 23, rule 1).
 func TestTheScaleSimulatorImportsNoYOWProtocolCode(t *testing.T) {
-	for _, pkg := range []string{"pkg/withings/scalesim", "pkg/yow/yowtest/wppsim"} {
+	for _, pkg := range []string{"pkg/withings/scalesim", "pkg/yow/yowtest/wppsim", "pkg/yow/yowtest/matwppsim"} {
 		deps := strings.Fields(list(t, "{{join .Deps \"\\n\"}}", module+pkg))
 		if len(deps) < 10 {
 			t.Fatalf("%s: suspiciously few dependencies: %v", pkg, deps)
@@ -236,6 +236,7 @@ func TestThePurePackagesStayPure(t *testing.T) {
 		"yow/upstream": nil, "yow/profile": nil, "yow/bridge/record": nil,
 		"yow/bridge/proto": yow,
 		"yow/bridge/scale": {"yow/profile"},
+		"yow/bridge/sleep": {"yow/bridge/scale"},
 		// The order of the Bluetooth steps; the libraries of each system are in bridge/.
 		"yow/bridge/ble":     {"yow/bridge/scale"},
 		"yow/bridge/classic": {"yow/bridge/scale", "yow/bridge/ble"},
@@ -278,12 +279,14 @@ func TestOnlyTheRecipeLoaderImportsTheRecipeTree(t *testing.T) {
 	}
 }
 
-// The scale core does no I/O of its own: it is also meant to run in a browser.
+// The scale and sleep cores do no I/O of their own: they are also meant to run in a browser.
 func TestTheScaleCoreDoesNoIO(t *testing.T) {
-	out := list(t, "{{join .Imports \"\\n\"}}", module+"pkg/yow/bridge/scale")
-	for _, imp := range strings.Fields(out) {
-		if imp == "os" || imp == "net" || imp == "syscall" || strings.HasPrefix(imp, "net/") || strings.HasPrefix(imp, "os/") {
-			t.Errorf("pkg/yow/bridge/scale imports %s", imp)
+	for _, pkg := range []string{"pkg/yow/bridge/scale", "pkg/yow/bridge/sleep"} {
+		out := list(t, "{{join .Imports \"\\n\"}}", module+pkg)
+		for _, imp := range strings.Fields(out) {
+			if imp == "os" || imp == "net" || imp == "syscall" || strings.HasPrefix(imp, "net/") || strings.HasPrefix(imp, "os/") {
+				t.Errorf("%s imports %s", pkg, imp)
+			}
 		}
 	}
 }
