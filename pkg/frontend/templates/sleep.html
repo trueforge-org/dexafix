@@ -1,6 +1,24 @@
 {{define "content"}}
 <div class="page-head"><h1>Sleep {{help "sleep-page"}}</h1></div>
 <p><small>Times are in {{.Timezone}}.</small></p>
+{{with .Sleep}}
+<section class="card" id="sleep-nights">
+  <div class="card-head"><h2>Sleep mat nights</h2></div>
+  <p class="help">Nights from your Sleep mat are stored encrypted in the body service. This is data the mat recorded, not a medical diagnosis. The scores are DexaFix's own simple summaries, not medical measures, and sleep data stays out of the DEXA calibration and the Withings model.</p>
+  {{if .State}}<p class="help">Bed now: <strong>{{.State}}</strong>{{if .StateSince}} since {{.StateSince}}{{end}}.</p>{{end}}
+  {{if .Nights}}
+  <div class="pills" role="group" aria-label="Days of nights shown">{{range .RangeLinks}}<a href="{{.Href}}"{{if .Active}} class="active" aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Night</th><th scope="col">Type</th><th scope="col">Asleep</th><th scope="col">In bed</th><th scope="col">Awake</th><th scope="col">Stages</th><th scope="col">Sleep score</th><th scope="col">Recovery</th><th scope="col">Source</th><th scope="col"></th></tr></thead>
+    <tbody>{{range .Nights}}<tr>
+      <td>{{.When}}</td><td>{{.KindLabel}}</td><td class="num">{{.Asleep}}</td><td class="num">{{.InBed}}</td><td class="num">{{.Awake}}</td>
+      <td>{{.Stages}}</td><td class="num">{{.SleepScore}}</td><td class="num">{{.RecoveryScore}}</td><td><small>{{.Source}}</small></td>
+      <td><a href="/u/{{$.User.ID}}/sleep/night/{{.At}}">View</a></td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<div class="empty"><p>No Sleep mat nights in the last {{.Days}} days.</p></div>{{end}}
+</section>
+{{end}}
 <div id="sections-data">
 {{$data := false}}{{range .Sections}}{{if or .Rows .Pager.Paged}}{{$data = true}}{{end}}{{end}}
 {{if $data}}

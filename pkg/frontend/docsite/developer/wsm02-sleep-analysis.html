@@ -1,5 +1,5 @@
 <h1 id="wsm02-sleep-analysis">WSM02 sleep analysis</h1>
-<p>Status: <strong>written and tested on synthetic nights only. Nothing in DexaFix calls it yet, and no mat was used to check it.</strong></p>
+<p>Status: <strong>written and tested on synthetic nights only. The Sleep pages call it for a person's own nights and night detail; no mat was used to check it.</strong></p>
 <p>The Go package <code>pkg/sleepnight</code> turns the minutes of a Withings Sleep mat (WSM02) into nights and naps, two scores and the current bed state. It is pure (standard library only, no clock, no storage) and has its own input type, <code>Minute</code>. It is part of the <a href="/docs/developer/wsm02-sleep-plan">WSM02 plan</a>. Nothing it returns is a diagnosis, and sleep data stays out of the DEXA calibration and the Withings model.</p>
 <h2 id="wsm02-analysis-assumptions">What is assumed</h2>
 <p>None of this was verified on a mat. The stage codes, the ranges and the timing come from reading <a href="https://github.com/nphil/openthings">OpenThings</a> (MIT) at commit <code>8ddcf6dd6e77a27c38534e4b2f2e4b231ff84114</code> and the <a href="/docs/research/firmware-analysis-wsm02-6201-05-network-protocol">6201 image analysis</a>.</p>

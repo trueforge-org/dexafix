@@ -136,6 +136,7 @@ var adminSections = []struct {
 	{Section: "site", Label: "Site", Path: adminSitePath},
 	{Section: "workers", Label: "Workers", Path: "/admin/workers"},
 	{Section: "scales", Label: "Scales", Path: "/admin/scales"},
+	{Section: "sleep", Label: "Sleep devices", Path: "/admin/sleep"},
 	{Section: "households", Label: "Households", Path: adminHouseholdsPath, Sub: true},
 	{Section: "firmware", Label: "Firmware", Path: adminFirmwarePath, Sub: true},
 	{Section: "setup", Label: "Setup wizard", Path: "/admin/scales/setup", Sub: true},

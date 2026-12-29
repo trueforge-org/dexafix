@@ -26,7 +26,7 @@
   <h2>Manage members</h2>
   <div class="section">
     <h3>Invite</h3>
-    <p class="help">The person answers on their Households page, after reading what joining means: you will see and can move the readings taken on the household's scales.</p>
+    <p class="help">The person answers on their Households page, after reading what joining means: you will see and can move the readings taken on the household's scales. For a Sleep mat, owners see only when nights are unassigned and assign them to a member; the detail of a night stays with the member.</p>
     <form method="post" action="{{$base}}/members" class="stack">
       <input type="hidden" name="do" value="invite">
       <label>User name or e-mail address <input type="text" name="login" maxlength="254" autocomplete="off" required></label>
@@ -149,6 +149,25 @@
 </section>
 {{end}}
 
+{{with $.HouseholdSleep}}
+<section class="card" id="sleep">
+  <div class="card-head"><h2>Sleep mats</h2></div>
+  {{if .Error}}<p class="notice error" role="alert">{{.Error}}</p>{{end}}
+  {{if .Devices}}
+  <p class="help">Times are in {{$.Timezone}}. Sleep data is sensitive health data: night detail belongs to the member; an owner sees only the metadata of unassigned nights and the sleeper mappings.</p>
+  <form method="get" action="{{$base}}" class="stack">
+    <div class="form-row">
+      <label>Unassigned nights from <input type="date" name="sleep_from" value="{{.SleepFrom}}"></label>
+      <label>to <input type="date" name="sleep_to" value="{{.SleepTo}}"></label>
+    </div>
+    <p class="help">Leave both empty for the last 30 days. A range can cover at most 31 days.</p>
+    <div class="form-actions"><button type="submit" class="secondary">Show range</button></div>
+  </form>
+  {{template "sleepdevices" .}}
+  <datalist id="timezones">{{range timezones}}<option value="{{.}}">{{end}}</datalist>
+  {{else if not .Error}}<p class="help">This household has no Sleep mat yet.</p>{{end}}
+</section>
+{{end}}
 <section class="card" id="settings">
   <h2>Household</h2>
   <form method="post" action="{{$base}}" class="stack">

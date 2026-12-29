@@ -480,7 +480,19 @@ back an import fetches is an administrator's setting
 </tbody>
 </table></div>
 <p>Both need Withings' <code>user.activity</code> permission. While there is nothing to show, the page links to
-<a href="/docs/user/using-the-app#add-data">Add data</a>. DexaFix does not import sleep stages or duration.</p>
+<a href="/docs/user/using-the-app#add-data">Add data</a>. DexaFix does not import sleep stages or duration from
+Withings.</p>
+<p>When nights arrive from a Withings Sleep mat (WSM02) of your household, the page starts with <strong>Sleep
+mat nights</strong>: the nights of the last 7, 14 or 30 days with their duration, stages, the two scores and
+the source label (<code>Sleep mat (label)</code>). Choose <strong>View</strong> for the detail of one night: the stage
+timeline, charts of heart rate, breathing rate, heart rate variability, snoring, AFib probability,
+pressure and the other values the mat sent, the summary of the night and the raw values in a
+collapsible section. The charts leave a gap where minutes are missing or a value is outside the
+usable range, and the raw sentinels are listed as the mat sent them. The scores are DexaFix's own
+simple summaries, not Withings' score. Everything on the page is device data, not a medical
+diagnosis, and sleep data is not used in the DEXA calibration or the Withings model. The detail of a
+night is yours alone; in a household, owners only see when a mat has unassigned nights and assign
+them to a member whose sleeper mapping covers them.</p>
 <h3 id="general-page">Wellbeing</h3>
 <p>Page: <code>/u/{id}/wellbeing</code>. Works like the Heart page, with graphs above its lists:</p>
 <div class="scroll"><table>

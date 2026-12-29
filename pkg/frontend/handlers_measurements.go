@@ -149,10 +149,17 @@ func (s *Frontend) sectionsList(p sectionsPage) func(http.ResponseWriter, *http.
 				return
 			}
 		}
+		var sleep *sleepOverviewView
+		if p.tab == "sleep" {
+			if sleep, err = s.sleepOverviewFor(r, u); err != nil {
+				s.fail(w, err)
+				return
+			}
+		}
 		s.render(w, p.template, http.StatusOK, pageData{
 			Title: u.DisplayName() + " · " + p.title, Tab: p.tab, User: &u, Sections: views, Timezone: u.Location().String(),
 			ECGs: extras.ECGs, ECGPager: extras.ECGPager, HeartDay: extras.Day, RangeKey: rng.Key,
-			Ranges: rangeOptions(userPath(u.ID, p.tab), rng),
+			Ranges: rangeOptions(userPath(u.ID, p.tab), rng), Sleep: sleep,
 		})
 	}
 }

@@ -16,6 +16,7 @@ A list beside every Admin page leads to the others. On a phone the list is above
 | Site | `/admin/site` | [Analytics and ads](#admin-analytics) |
 | Workers | `/admin/workers` | [Workers](#admin-workers) |
 | Scales | `/admin/scales` | [Scales that run YOW firmware](12-yow-scales.md), with **Households**, **Firmware**, **Setup wizard**, **Scale observations** and **Scale unsupported calls** below it |
+| Sleep devices | `/admin/sleep` | [Withings Sleep mats](#admin-sleep): label, time zone, sync, firmware, sleeper mappings and unassigned nights |
 | Withings model | `/admin/withings-model` | [The Withings model](#withings-model-page) |
 | Audit log | `/admin/audit` | [Audit log](#audit-log) |
 | Status | `/admin/status` | The state of every part, with the workers |
@@ -260,6 +261,24 @@ Always on; there is no setting for it. The Kalman smoother that estimates the fa
 What to expect, from the [backtest](../developer/08-calibration-ideas.md#calibration-idea-forbes): the estimates change only while the weight changes steadily over weeks (a cut or a bulk), and there they were closer to the truth in simulated histories, by 0.1 to 0.2 points of body fat % on the days after the second scan, with honest uncertainty bands more often. With a steady weight nothing changes. It was not better in every simulated case (a typical cut with a scale whose error follows the lean mass was 0.05 points worse), and on the one real export it was a tie. It needs scans on both sides of a change of weight to learn the strength; without them the estimates lean on the starting 0.5. The strength found for a person is `smoother.forbes_strength` in [the JSON API](../developer/02-json-api.md#api-estimates-smoother).
 
 **Both together.** The two work on different things: the time-of-day correction changes the readings before the smoother, and Forbes' rule changes how the smoother predicts between days. In the backtest the gains mostly added up, and on the one real export both together were better than the plain smoother in all four error measures (a shift of the estimates equal to the sum of the two). Two things to know. When a person's water wanders a lot, the strength found for Forbes' rule falls and its gain shrinks. And in simulations where the hydration follows the lean mass closely, the time-of-day correction alone made the estimates a little worse while the lean mass rose and fell; with Forbes' rule on, most of that went away. Details and numbers: [the covariates and the Forbes prior together](../developer/11-kalman-smoother.md#kalman-additions-together).
+
+## Sleep devices {#admin-sleep}
+
+Administrators manage Withings Sleep mats (WSM02) on **Sleep devices** (`/admin/sleep`). Each mat
+shows its label, household, firmware and bootloader, setup state, whether the last login was over
+TLS, the last time it was seen and its last upload. You can change its label, time zone and whether
+it may sync, and remove it; uploaded nights stay with their owners. No secret is shown.
+
+Under **Sleeper mapping**, a sleeper number of the mat is mapped to an active member of its
+household (an account or a guest/child profile) over a time range. That mapping is the sleep-specific
+consent for that sleeper and range: only an active member can be mapped, changing it closes the
+current mapping at the chosen time and starts the next sleeper number, and an older mapping is never
+rewritten. **Unassigned nights** are shown as metadata only (when and how many minutes, no health
+values). Assigning one needs the target to be an active member whose sleeper mapping covers that
+night; it never crosses another member's mapping. Deleting removes the unassigned minutes and their
+records. An administrator manages the devices and the metadata, not another account's night detail:
+the detail of a night is visible only to the member it belongs to. The night analysis and its
+assumptions are described in [WSM02 sleep analysis](../developer/39-wsm02-sleep-analysis.md).
 
 ## YOW scales {#admin-yow}
 

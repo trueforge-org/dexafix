@@ -1,0 +1,86 @@
+{{define "content"}}
+{{with .SleepNight}}
+<div class="page-head"><h1>Sleep night <small>{{.When}} – {{.Until}}</small></h1></div>
+<p><a href="/u/{{$.User.ID}}/sleep">&larr; Sleep</a></p>
+<p class="notice" role="note">This is data the Sleep mat recorded, not a medical diagnosis. The scores are DexaFix's own simple summaries derived from the mat's minutes and are not medical measures. Sleep data stays out of the DEXA calibration and the Withings model.</p>
+<p><small>Times are in {{.Timezone}}. Type: {{.KindLabel}}. Source: {{.Source}}.</small></p>
+
+<section class="card" id="summary">
+  <div class="card-head"><h2>Summary</h2></div>
+  <div class="tiles">
+    <div class="tile"><div class="tile-label">In bed</div><div class="tile-value">{{.InBed}}</div></div>
+    <div class="tile"><div class="tile-label">Asleep</div><div class="tile-value">{{.Asleep}}</div></div>
+    <div class="tile"><div class="tile-label">Awake</div><div class="tile-value">{{.Awake}}</div></div>
+    <div class="tile"><div class="tile-label">Out of bed / no data</div><div class="tile-value">{{.OutOfBed}} / {{.Unknown}}</div></div>
+  </div>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Stage</th><th scope="col">Minutes</th></tr></thead>
+    <tbody>
+      <tr><td>Light</td><td class="num">{{.Light}}</td></tr>
+      <tr><td>Deep</td><td class="num">{{.Deep}}</td></tr>
+      <tr><td>REM</td><td class="num">{{.REM}}</td></tr>
+    </tbody>
+  </table></div>
+  <div class="form-row">
+    <p>Sleep score: <strong>{{.SleepScore.Value}}</strong>{{if .SleepScore.Reason}} <small>({{.SleepScore.Reason}})</small>{{end}}</p>
+    <p>Recovery score: <strong>{{.RecoveryScore.Value}}</strong>{{if .RecoveryScore.Reason}} <small>({{.RecoveryScore.Reason}})</small>{{end}}</p>
+  </div>
+  <details>
+    <summary>How the scores are made</summary>
+    {{with .SleepScore}}{{if .Parts}}<p class="help">Sleep score parts:</p><ul>{{range .Parts}}<li>{{.Label}}: {{.Value}} (weight {{.Weight}})</li>{{end}}</ul>{{end}}{{end}}
+    {{with .RecoveryScore}}{{if .Parts}}<p class="help">Recovery score parts:</p><ul>{{range .Parts}}<li>{{.Label}}: {{.Value}} (weight {{.Weight}})</li>{{end}}</ul>{{end}}{{end}}
+    <p class="help">These are DexaFix's own simple formulas, not Withings' score and not a medical measure.</p>
+  </details>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Value</th><th scope="col">Summary</th></tr></thead>
+    <tbody>
+      {{range .Vitals}}<tr><td>{{.Label}}</td><td>{{.Value}}</td></tr>{{end}}
+      <tr><td>Snoring</td><td>{{.Snoring}}</td></tr>
+      <tr><td>AFib probability (as sent)</td><td>{{.AFib}}</td></tr>
+      <tr><td>Time to fall asleep</td><td>{{.TimeToSleep}}</td></tr>
+      <tr><td>Time to wake up</td><td>{{.TimeToWakeUp}}</td></tr>
+      <tr><td>Interruptions</td><td>{{.Interruptions}}</td></tr>
+      <tr><td>Awake after falling asleep</td><td>{{.AwakeAfterOnset}}</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+{{if .HasMinutes}}
+<section class="card" id="timeline">
+  <div class="card-head"><h2>Night timeline</h2></div>
+  <div class="metric-chart"><h3>Stages</h3>
+    {{template "linechart" .Hypnogram}}
+  </div>
+  {{if .Charts}}{{range .Charts}}<div class="metric-chart"><h3>{{.Title}}</h3>
+    {{template "linechart" .Chart}}
+    {{if .Warning}}<p class="chart-warning" role="note">{{.Warning}}</p>{{end}}
+  </div>{{end}}{{else}}<p class="help">No usable values to draw for this night.</p>{{end}}
+  <p class="help">{{.RangeNote}}</p>
+</section>
+
+<section class="card flush" id="segments">
+  <div class="card-head"><h2>Stage timeline</h2></div>
+  <p class="help">Every minute from the start to the end is listed. A minute with no data is not awake; an unknown stage code is shown as sent.</p>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">From</th><th scope="col">To</th><th scope="col">Length</th><th scope="col">Stage</th></tr></thead>
+    <tbody>{{range .Segments}}<tr><td>{{.Start}}</td><td>{{.End}}</td><td class="num">{{.Duration}}</td><td>{{.Label}}</td></tr>{{end}}</tbody>
+  </table></div>
+</section>
+
+<section class="card" id="raw">
+  <div class="card-head"><h2>Quality and raw details</h2></div>
+  <p class="help">Minutes from live sync: {{.Live}}. Minutes from the detailed upload: {{.Detail}}. Values outside the usable ranges are left out of the charts and statistics and shown here as sent. {{.IssueCount}} minute(s) have a value outside the usable range{{if .IssueMore}}; the first {{len .Issues}} are listed and {{.IssueMore}} more follow{{end}}.</p>
+  {{if .Issues}}<div class="scroll"><table>
+    <thead><tr><th scope="col">Minute</th><th scope="col">Raw values</th></tr></thead>
+    <tbody>{{range .Issues}}<tr><td>{{.When}}</td><td>{{.Issues}}</td></tr>{{end}}</tbody>
+  </table></div>{{end}}
+  {{if .Records}}{{range .Records}}<details>
+    <summary>{{.Kind}} record, {{.Range}}, as sent</summary>
+    <pre>{{.Raw}}</pre>
+  </details>{{end}}{{else}}<p class="help">No summary or activity record of this night was stored.</p>{{end}}
+</section>
+{{else}}
+<section class="card"><div class="empty"><p>No minutes of this night are stored.</p></div></section>
+{{end}}
+{{end}}
+{{end}}

@@ -915,6 +915,11 @@
               "level": 3
             },
             {
+              "id": "admin-sleep",
+              "title": "Sleep devices",
+              "level": 2
+            },
+            {
               "id": "admin-yow",
               "title": "YOW scales",
               "level": 2
@@ -15413,6 +15418,7 @@
     "admin-password-login": "admin/the-admin-page",
     "admin-providers": "admin/the-admin-page",
     "admin-signup": "admin/the-admin-page",
+    "admin-sleep": "admin/the-admin-page",
     "admin-status": "admin/the-admin-page",
     "admin-tls": "admin/the-admin-page",
     "admin-two-step": "admin/the-admin-page",

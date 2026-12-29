@@ -166,7 +166,20 @@ Page: `/u/{id}/sleep`. Works like the Heart page, with graphs above its lists:
 | Breathing rate in sleep | the average, lowest and highest breathing rate of each night (breaths per minute) |
 
 Both need Withings' `user.activity` permission. While there is nothing to show, the page links to
-[Add data](01-using-the-app.md#add-data). DexaFix does not import sleep stages or duration.
+[Add data](01-using-the-app.md#add-data). DexaFix does not import sleep stages or duration from
+Withings.
+
+When nights arrive from a Withings Sleep mat (WSM02) of your household, the page starts with **Sleep
+mat nights**: the nights of the last 7, 14 or 30 days with their duration, stages, the two scores and
+the source label (`Sleep mat (label)`). Choose **View** for the detail of one night: the stage
+timeline, charts of heart rate, breathing rate, heart rate variability, snoring, AFib probability,
+pressure and the other values the mat sent, the summary of the night and the raw values in a
+collapsible section. The charts leave a gap where minutes are missing or a value is outside the
+usable range, and the raw sentinels are listed as the mat sent them. The scores are DexaFix's own
+simple summaries, not Withings' score. Everything on the page is device data, not a medical
+diagnosis, and sleep data is not used in the DEXA calibration or the Withings model. The detail of a
+night is yours alone; in a household, owners only see when a mat has unassigned nights and assign
+them to a member whose sleeper mapping covers them.
 
 ### Wellbeing {#general-page}
 
