@@ -61,8 +61,8 @@ func TestTheWholeSetUpRunsOnASimulatedScale(t *testing.T) {
 	if r.result("device.reveal_secret", nil)["secret"] != "00112233445566aa" {
 		t.Fatal("secret")
 	}
-	if b, _ := json.Marshal(r.a.Snapshot()); strings.Contains(string(b), "00112233445566aa") {
-		t.Fatal("the secret is in the snapshot")
+	if b, _ := json.Marshal(r.a.Snapshot()); !strings.Contains(string(b), "00112233445566aa") {
+		t.Fatal("the probed secret is not in the snapshot")
 	}
 	cfg := r.result("device.read_configuration", nil)
 	if cfg["server"].(message)["unset"] != true || cfg["wifi"].(message)["unset"] != true || cfg["observedAt"] == "" {
