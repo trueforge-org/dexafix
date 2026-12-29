@@ -305,6 +305,38 @@ default: as another user Nginx could not read the keys, and would not start for 
 For the YOW name, [passthrough](12-yow-scales.md#yow-proxy-npm-passthrough) is the better
 way: it needs no reload, and it also serves a scale that sends no server name.
 
+### Certificates for devices {#device-certificates}
+
+`init` also makes a certificate for each Withings device that could check which server
+it talks to, and the CA that such a device would have to trust. **Nothing uses them
+yet**: no firmware carries these CAs, and YOW firmware does not check the server's
+certificate. No device has been tried with them.
+
+| Devices | CA to trust | Server certificate | Based on |
+| --- | --- | --- | --- |
+| WBS04, WBS05, WBS05S, WBS06, WBS13, WSM02, WUP01 (the second CA of the Sleep mat) | A small CA of the model's own, the same layout and size as the one in the stock firmware | Ed25519 | Analysis of the firmware |
+| WBS07 to WBS12, WBS12C, WBS14 to WBS16, WPM04 to WPM08 | The same kind | Ed25519 | A guess: no firmware was analysed |
+| WSD01, WBP01, WBP02 | `ca_cert` | ECDSA P-256 | A guess |
+| SCT01 | `ca_cert` | RSA 2048 | A guess |
+
+WS-30, WS-50, WBS01 and WSM01 get none: they use plain HTTP, or nothing is known.
+A WBS04 on firmware 1751 uses RSA and is not covered.
+
+| In `./secrets` | Holds |
+| --- | --- |
+| `devices/<model>/ca.pem`, `ca.der` | The CA to trust, as PEM and as the bytes for a firmware |
+| `devices/<model>/ca.pub.pem` | Its public key alone |
+| `devices/<model>/fullchain.pem`, `privkey.pem` | The server certificate and its key |
+| `device_ca_keys/<model>.pem` | The private keys of the small CAs |
+
+The server certificates carry the names in `DEXAFIX_YOW_TLS_NAMES` and are renewed like
+the others. A small certificate has room for only a few names: `init` says which ones it
+left out.
+
+A model's CA is made once and never replaced, because a device's firmware may hold it.
+**Back up `./secrets/devices` and `./secrets/device_ca_keys`**, and keep the latter
+private.
+
 ## Behind a CDN or caching proxy
 
 Everything DexaFix serves except `/static/` is personal: pages, exports, the JSON API and error pages. Every

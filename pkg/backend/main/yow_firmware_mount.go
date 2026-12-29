@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -34,11 +35,12 @@ import (
 const (
 	firmwarePath = apiclient.Prefix + "/admin/yow/firmware"
 
-	auditYowFirmwareStore    = "yow.firmware.store"
-	auditYowFirmwareSend     = "yow.firmware.send"
-	auditYowFirmwareFetch    = "yow.firmware.fetch"
-	auditYowFirmwareDownload = "yow.firmware.download"
-	auditYowFirmwareDelete   = "yow.firmware.delete"
+	auditYowFirmwareStore      = "yow.firmware.store"
+	auditYowFirmwareSend       = "yow.firmware.send"
+	auditYowFirmwareFetch      = "yow.firmware.fetch"
+	auditYowFirmwareDownload   = "yow.firmware.download"
+	auditYowFirmwareDelete     = "yow.firmware.delete"
+	auditYowFirmwareClientCert = "yow.firmware.client_cert"
 
 	firmwareKeyPrefix  = bridgeapi.KindFirmware + ":"
 	firmwareRunning    = 1
@@ -62,6 +64,7 @@ func init() {
 	auditLabels[auditYowFirmwareFetch] = "YOW firmware download asked"
 	auditLabels[auditYowFirmwareDownload] = "YOW firmware downloaded"
 	auditLabels[auditYowFirmwareDelete] = "YOW firmware deleted"
+	auditLabels[auditYowFirmwareClientCert] = "YOW firmware client certificate changed"
 }
 
 // yowFirmwarePins are the pinned images; tests pin images of their own.
@@ -156,6 +159,58 @@ func firmwareJobOf(j models.Job) (firmwareJob, error) {
 	return p, err
 }
 
+// clientIdentity is an administrator-supplied TLS client certificate and private key (PEM), kept for
+// one model under settingFirmwareClientCerts, encrypted like every setting. It is presented to
+// Withings only for the firmware lookup of that model (yowprofile.Profile.RequiresClientCert). No
+// real scale's client identity ships with the server: it is not in any public firmware image.
+type clientIdentity struct {
+	Model   string `json:"model"`
+	CertPEM string `json:"cert_pem"`
+	KeyPEM  string `json:"key_pem"`
+}
+
+// decodeFirmwareClientCerts parses the stored setting, keyed by model name. An empty value is no
+// identities, not an error.
+func decodeFirmwareClientCerts(v string) (map[string]clientIdentity, error) {
+	out := map[string]clientIdentity{}
+	if v == "" {
+		return out, nil
+	}
+	var list []clientIdentity
+	if err := json.Unmarshal([]byte(v), &list); err != nil {
+		return nil, err
+	}
+	for _, c := range list {
+		out[c.Model] = c
+	}
+	return out, nil
+}
+
+// encodeFirmwareClientCerts makes the stored setting value of a set of identities.
+func encodeFirmwareClientCerts(certs map[string]clientIdentity) (string, error) {
+	list := make([]clientIdentity, 0, len(certs))
+	for _, c := range certs {
+		list = append(list, c)
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].Model < list[j].Model })
+	out, err := json.Marshal(list)
+	return string(out), err
+}
+
+// firmwareCertRefusal says why a lookup of model cannot be queued: Withings asks this model for a
+// client certificate (yowprofile.Profile.RequiresClientCert) that is not configured. Empty means the
+// lookup may proceed.
+func (s *Backend) firmwareCertRefusal(model string) string {
+	p, ok := yowprofile.Lookup(model)
+	if !ok || !p.RequiresClientCert {
+		return ""
+	}
+	if _, ok := s.cfg().yow.firmwareClientCerts[p.Name]; ok {
+		return ""
+	}
+	return "Withings asks this model for a certificate that only the scale has. Add the scale's client certificate on the firmware page, or give the firmware address instead."
+}
+
 func leaseYowFirmware(ctx context.Context, s *Backend, j models.Job) (any, error) {
 	p, err := firmwareJobOf(j)
 	if err != nil || s.yow == nil {
@@ -188,6 +243,9 @@ func leaseYowFirmware(ctx context.Context, s *Backend, j models.Job) (any, error
 		return nil, permanent(errors.New("this scale cannot be looked up; give the firmware address instead"))
 	}
 	out.Identity = id
+	if cert, ok := s.cfg().yow.firmwareClientCerts[p.Model]; ok {
+		out.ClientCertPEM, out.ClientKeyPEM = cert.CertPEM, cert.KeyPEM
+	}
 	return out, nil
 }
 
@@ -425,6 +483,8 @@ func (s *Backend) yowFirmwareRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+firmwarePath+"/{sha256}", s.internalAdmin(s.yowFirmwareDownload))
 	mux.HandleFunc("POST "+firmwarePath+"/fetch", s.internalAdmin(s.yowFirmwareFetch))
 	mux.HandleFunc("DELETE "+firmwarePath+"/{sha256}", s.internalAdmin(s.yowFirmwareDelete))
+	mux.HandleFunc("POST "+firmwarePath+"/client-cert", s.internalAdmin(s.yowFirmwareSetClientCert))
+	mux.HandleFunc("DELETE "+firmwarePath+"/client-cert/{model}", s.internalAdmin(s.yowFirmwareClearClientCert))
 }
 
 func (s *Backend) yowFirmwareList(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -471,9 +531,11 @@ func (s *Backend) yowFirmwareList(w http.ResponseWriter, r *http.Request, _ mode
 		if r, err := set.Default(f.Model); err == nil {
 			status = r.ReleaseStatus
 		}
+		_, certSet := y.firmwareClientCerts[p.Name]
 		out.Models = append(out.Models, apiclient.YOWFirmwareModel{ReleaseStatus: status, Model: p.Name, Label: p.Label, Code: p.YOWKey, Lookup: lookup,
 			StockVersion: f.Stock.Version, PatchedVersion: f.Patched.Version,
-			StockStored: stored[f.Stock.SHA256], PatchedStored: stored[f.Patched.SHA256]})
+			StockStored: stored[f.Stock.SHA256], PatchedStored: stored[f.Patched.SHA256],
+			RequiresClientCert: p.RequiresClientCert, ClientCertSet: certSet})
 	}
 	out.Recipes = ownRecipes(set, stored)
 	for _, k := range yowFirmwareCatalogue() {
@@ -528,6 +590,69 @@ func (s *Backend) yowFirmwareDelete(w http.ResponseWriter, r *http.Request, _ mo
 	}
 	s.audit(r, 0, auditYowFirmwareDelete, "sha256="+sha)
 	adminMsg(w, "The firmware image was deleted.")
+}
+
+// yowFirmwareSetClientCert stores an administrator-supplied TLS client certificate and key for one
+// model's firmware lookup. No real scale's client identity ships with the server: an administrator
+// must obtain and paste one themselves. The key is never put in the audit detail or an error.
+func (s *Backend) yowFirmwareSetClientCert(w http.ResponseWriter, r *http.Request, _ models.User) {
+	var in apiclient.YOWFirmwareClientCert
+	if !internalDecode(w, r, &in) {
+		return
+	}
+	p, ok := yowprofile.Lookup(strings.TrimSpace(in.Model))
+	if !ok {
+		adminMsg(w, "Choose a model.")
+		return
+	}
+	if err := bridgeapi.ValidClientIdentity(in.CertPEM, in.KeyPEM); err != nil {
+		adminMsg(w, "This is not a valid client certificate and key: "+err.Error()+".")
+		return
+	}
+	if err := s.saveFirmwareClientCert(r, p.Name, &clientIdentity{Model: p.Name, CertPEM: in.CertPEM, KeyPEM: in.KeyPEM}); err != nil {
+		internalError(w, err)
+		return
+	}
+	s.audit(r, 0, auditYowFirmwareClientCert, "model="+strconv.Quote(p.Name)+" action=set")
+	adminMsg(w, "The client certificate was saved.")
+}
+
+// yowFirmwareClearClientCert removes a model's stored client certificate and key.
+func (s *Backend) yowFirmwareClearClientCert(w http.ResponseWriter, r *http.Request, _ models.User) {
+	p, ok := yowprofile.Lookup(r.PathValue("model"))
+	if !ok {
+		internalFail(w, http.StatusNotFound, apiclient.CodeNotFound, "not found")
+		return
+	}
+	if err := s.saveFirmwareClientCert(r, p.Name, nil); err != nil {
+		internalError(w, err)
+		return
+	}
+	s.audit(r, 0, auditYowFirmwareClientCert, "model="+strconv.Quote(p.Name)+" action=clear")
+	adminMsg(w, "The client certificate was removed.")
+}
+
+// saveFirmwareClientCert sets or, when id is nil, clears one model's stored identity and reloads the
+// settings in force.
+func (s *Backend) saveFirmwareClientCert(r *http.Request, model string, id *clientIdentity) error {
+	ctx := r.Context()
+	certs := map[string]clientIdentity{}
+	for k, v := range s.cfg().yow.firmwareClientCerts {
+		certs[k] = v
+	}
+	if id == nil {
+		delete(certs, model)
+	} else {
+		certs[model] = *id
+	}
+	v, err := encodeFirmwareClientCerts(certs)
+	if err != nil {
+		return err
+	}
+	if err := s.store.PutSetting(ctx, settingFirmwareClientCerts, v); err != nil {
+		return err
+	}
+	return s.reloadSettings(ctx)
 }
 
 // firmwareKey keeps one download of the same thing waiting at a time.
@@ -620,6 +745,9 @@ func (s *Backend) firmwareLookupRequest(ctx context.Context, in apiclient.YOWFir
 			return job, firmwareNoCode, nil
 		}
 		return job, firmwareBadValues, nil
+	}
+	if refused := s.firmwareCertRefusal(job.Model); refused != "" {
+		return job, refused, nil
 	}
 	return job, "", nil
 }

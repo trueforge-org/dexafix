@@ -51,6 +51,7 @@ const (
 	settingYowDefaultCert           = "yow_tls_default" // use the default certificate; unset means while none is stored
 	settingHouseholdCreation        = "household_creation"
 	settingFirmwareDays             = "yow_firmware_days"
+	settingFirmwareClientCerts      = "yow_firmware_client_certs" // stored encrypted like every setting
 	settingYowUnsupportedCalls      = "yow_unsupported_calls"
 	settingYowUnsupportedUnverified = "yow_unsupported_unverified"
 

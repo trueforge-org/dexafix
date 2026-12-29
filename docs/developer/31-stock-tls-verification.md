@@ -64,6 +64,10 @@ model needs its own patch, its own CA location, and **its own test on a real
 scale** — a wrong image can stop a scale syncing or brick it, and WBS04 has no
 recovery path. WS-30 and WS-50 are HTTP-only and out of scope.
 
+`dexafix secrets init` already makes an Ed25519 CA of this layout for each model, and a
+server certificate from it ([certificates for devices](../admin/05-reverse-proxy.md#device-certificates)).
+No firmware carries them yet.
+
 The per-model detail follows. Addresses are runtime Thumb virtual addresses; each
 section gives its application base. For every model, all of YOW's pinned stock
 patch-site bytes were read back from the real binary and matched.

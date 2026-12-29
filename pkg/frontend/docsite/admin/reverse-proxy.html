@@ -300,6 +300,81 @@ number 5 and <code>web</code>:</p>
 default: as another user Nginx could not read the keys, and would not start for any site.</p>
 <p>For the YOW name, <a href="/docs/admin/yow-scales#yow-proxy-npm-passthrough">passthrough</a> is the better
 way: it needs no reload, and it also serves a scale that sends no server name.</p>
+<h3 id="device-certificates">Certificates for devices</h3>
+<p><code>init</code> also makes a certificate for each Withings device that could check which server
+it talks to, and the CA that such a device would have to trust. <strong>Nothing uses them
+yet</strong>: no firmware carries these CAs, and YOW firmware does not check the server's
+certificate. No device has been tried with them.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Devices</th>
+<th>CA to trust</th>
+<th>Server certificate</th>
+<th>Based on</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WBS04, WBS05, WBS05S, WBS06, WBS13, WSM02, WUP01 (the second CA of the Sleep mat)</td>
+<td>A small CA of the model's own, the same layout and size as the one in the stock firmware</td>
+<td>Ed25519</td>
+<td>Analysis of the firmware</td>
+</tr>
+<tr>
+<td>WBS07 to WBS12, WBS12C, WBS14 to WBS16, WPM04 to WPM08</td>
+<td>The same kind</td>
+<td>Ed25519</td>
+<td>A guess: no firmware was analysed</td>
+</tr>
+<tr>
+<td>WSD01, WBP01, WBP02</td>
+<td><code>ca_cert</code></td>
+<td>ECDSA P-256</td>
+<td>A guess</td>
+</tr>
+<tr>
+<td>SCT01</td>
+<td><code>ca_cert</code></td>
+<td>RSA 2048</td>
+<td>A guess</td>
+</tr>
+</tbody>
+</table></div>
+<p>WS-30, WS-50, WBS01 and WSM01 get none: they use plain HTTP, or nothing is known.
+A WBS04 on firmware 1751 uses RSA and is not covered.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>In <code>./secrets</code></th>
+<th>Holds</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>devices/&lt;model&gt;/ca.pem</code>, <code>ca.der</code></td>
+<td>The CA to trust, as PEM and as the bytes for a firmware</td>
+</tr>
+<tr>
+<td><code>devices/&lt;model&gt;/ca.pub.pem</code></td>
+<td>Its public key alone</td>
+</tr>
+<tr>
+<td><code>devices/&lt;model&gt;/fullchain.pem</code>, <code>privkey.pem</code></td>
+<td>The server certificate and its key</td>
+</tr>
+<tr>
+<td><code>device_ca_keys/&lt;model&gt;.pem</code></td>
+<td>The private keys of the small CAs</td>
+</tr>
+</tbody>
+</table></div>
+<p>The server certificates carry the names in <code>DEXAFIX_YOW_TLS_NAMES</code> and are renewed like
+the others. A small certificate has room for only a few names: <code>init</code> says which ones it
+left out.</p>
+<p>A model's CA is made once and never replaced, because a device's firmware may hold it.
+<strong>Back up <code>./secrets/devices</code> and <code>./secrets/device_ca_keys</code></strong>, and keep the latter
+private.</p>
 <h2 id="behind-a-cdn-or-caching-proxy">Behind a CDN or caching proxy</h2>
 <p>Everything DexaFix serves except <code>/static/</code> is personal: pages, exports, the JSON API and error pages. Every
 such response carries <code>Cache-Control: no-store</code>, <code>CDN-Cache-Control: no-store</code> and <code>Surrogate-Control: no-store</code>.

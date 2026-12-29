@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -110,12 +111,21 @@ func read(t *testing.T, root, name string) string {
 	return string(b)
 }
 
+// copyOf is where the copy of a recipe lies.
+func copyOf(key string, stock, version int) string {
+	return fmt.Sprintf("pkg/recipes/%s/%d/yow%d.json", key, stock, version)
+}
+
 // repository makes a DexaFix checkout with the files yowsync knows, as of the pinned commit.
 func repository(t *testing.T, files map[string]string) string {
 	t.Helper()
 	root := t.TempDir()
 	for f, to := range copies {
 		write(t, root, to, files[f])
+	}
+	for _, f := range yowprofile.Firmwares() {
+		p, _ := yowprofile.Lookup(f.Model)
+		write(t, root, copyOf(p.YOWKey, f.Stock.Version, f.Patched.Version), files[recipes+p.YOWKey+".json"])
 	}
 	write(t, root, upstreamGo, `Commit = "`+upstream.Commit+`"`)
 	write(t, root, upstreamMD, "- **Pinned commit:** `"+upstream.Commit+"` (`main`, 2026-01-01). The constant\n")
@@ -184,6 +194,8 @@ func TestASyncReportsTheChangesAndTakesOverTheCopies(t *testing.T) {
 		"new     "+recipes+"WBS99.json", `"firmware/new\x1b[2J/a"`,
 		"removed server/ts/gone.ts", "removed "+recipes+"WBS13.json",
 		"(1 added or removed elsewhere)",
+		copyOf("WBS06", 1181, 127)+" changed under the same version and is replaced",
+		"Record by hand in "+upstreamMD,
 		"WBS13: recipe missing or unreadable", "WBS06 hostLimit: pinned",
 		"WARNING: the licence changed",
 	)
@@ -203,10 +215,10 @@ func TestASyncReportsTheChangesAndTakesOverTheCopies(t *testing.T) {
 	}
 	// A recipe that changed is taken over; one that is gone keeps the old copy.
 	for name, want := range map[string]string{
-		recipes + "WBS06.json": cur[recipes+"WBS06.json"],
-		recipes + "WBS13.json": old[recipes+"WBS13.json"],
+		copyOf("WBS06", 1181, 127): cur[recipes+"WBS06.json"],
+		copyOf("WBS13", 1311, 103): old[recipes+"WBS13.json"],
 	} {
-		if got := read(t, repo, copies[name]); got != want {
+		if got := read(t, repo, name); got != want {
 			t.Errorf("%s: %q", name, got)
 		}
 	}
@@ -361,4 +373,152 @@ func TestWrongArgumentsGiveTheUsageAndMainExitsWithTheCodeOfRun(t *testing.T) {
 	if got != 2 {
 		t.Errorf("exit code %d", got)
 	}
+}
+
+// recipeOf is a recipe of the fixture with other numbers.
+func recipeOf(content string, stock, version int) string {
+	var r map[string]any
+	_ = json.Unmarshal([]byte(content), &r)
+	r["stockVersion"], r["version"] = stock, version
+	b, _ := json.Marshal(r)
+	return string(b)
+}
+
+func TestANewReleaseOrStockVersionAddsAFile(t *testing.T) {
+	old := pinned(t)
+	cur := maps.Clone(old)
+	cur[recipes+"WBS06.json"] = recipeOf(old[recipes+"WBS06.json"], 1181, 128)
+	cur[recipes+"WBS13.json"] = recipeOf(old[recipes+"WBS13.json"], 1400, 103)
+	repo := repository(t, old)
+	row := "| `" + copyOf("WBS06", 1181, 127) + "` | `" + upstream.Commit + "` |\n"
+	md := read(t, repo, upstreamMD) + "| File | YOW commit |\n| --- | --- |\n" + row + "\nAfter.\n"
+	write(t, repo, upstreamMD, md)
+	base := serve(t, map[string][]byte{upstream.Commit: archive(t, old), next: archive(t, cur)})
+
+	code, out := sh(t, base, repo, "-commit", next, "-dry-run")
+	if code != 0 {
+		t.Fatal(out)
+	}
+	contains(t, out, copyOf("WBS13", 1400, 103)+" is new")
+	if _, err := os.Stat(filepath.Join(repo, "pkg/recipes/WBS13/1400")); !os.IsNotExist(err) {
+		t.Fatal("a dry run made a folder", err)
+	}
+	code, out = sh(t, base, repo, "-commit", next)
+	if code != 0 {
+		t.Fatal(out)
+	}
+	contains(t, out, copyOf("WBS06", 1181, 128)+" is new; "+copyOf("WBS06", 1181, 127)+" stays: keep or delete it by hand")
+	if strings.Contains(out, "Record by hand") {
+		t.Error(out)
+	}
+	for name, want := range map[string]string{
+		copyOf("WBS06", 1181, 127): old[recipes+"WBS06.json"], copyOf("WBS06", 1181, 128): cur[recipes+"WBS06.json"],
+		copyOf("WBS13", 1311, 103): old[recipes+"WBS13.json"], copyOf("WBS13", 1400, 103): cur[recipes+"WBS13.json"],
+		// The rows keep the commit each file came from; new ones follow them.
+		upstreamMD: "- **Pinned commit:** `" + next + "` (committed 2030-01-02). The constant\n| File | YOW commit |\n| --- | --- |\n" + row +
+			"| `" + copyOf("WBS06", 1181, 128) + "` | `" + next + "` |\n| `" + copyOf("WBS13", 1400, 103) + "` | `" + next + "` |\n\nAfter.\n",
+	} {
+		if got := read(t, repo, name); got != want {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}
+
+func TestARowOfTheTableIsReplaced(t *testing.T) {
+	row := func(name, commit string) string { return "| `" + name + "` | `" + commit + "` |\n" }
+	a, b := copyOf("WBS06", 1181, 127), copyOf("WBS13", 1311, 103)
+	got, ok := record([]byte(row(a, upstream.Commit)+row(b, upstream.Commit)), a, next)
+	if !ok || string(got) != row(a, next)+row(b, upstream.Commit) {
+		t.Fatalf("%v %q", ok, got)
+	}
+}
+
+func TestARecipeThatCannotBeTakenOverIsReported(t *testing.T) {
+	old := pinned(t)
+	cur := maps.Clone(old)
+	cur[recipes+"WBS06.json"] = recipeOf(old[recipes+"WBS06.json"], 70000, 127)
+	cur[recipes+"WBS13.json"] = "{"
+	cur[recipes+"WBS05.json"] = strings.Replace(old[recipes+"WBS05.json"], `"WBS05"`, `"../../x"`, 1)
+	cur[recipes+"WBS04.json"] = recipeOf(old[recipes+"WBS04.json"], 2231, 0)
+	repo := repository(t, old)
+	base := serve(t, map[string][]byte{upstream.Commit: archive(t, old), next: archive(t, cur)})
+	code, out := sh(t, base, repo, "-commit", next)
+	if code != 0 {
+		t.Fatal(out)
+	}
+	for _, key := range []string{"WBS06", "WBS13", "WBS05", "WBS04"} {
+		contains(t, out, "NOT taken over: "+recipes+key+".json")
+	}
+	if _, err := os.Stat(filepath.Join(repo, "pkg/recipes/WBS06/70000")); !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+}
+
+func TestACopyOfARecipeThatDriftedIsRestored(t *testing.T) {
+	old := pinned(t)
+	repo := repository(t, old)
+	name := copyOf("WBS06", 1181, 127)
+	write(t, repo, name, "edited")
+	base := serve(t, map[string][]byte{upstream.Commit: archive(t, old)})
+	code, out := sh(t, base, repo, "-commit", upstream.Commit)
+	if code != 0 || read(t, repo, name) != old[recipes+"WBS06.json"] {
+		t.Fatal(out)
+	}
+	contains(t, out, "WARNING: "+name+" differs", name+" is restored")
+}
+
+// A link or a file where a folder belongs must not lead a write elsewhere.
+func TestARecipeIsOnlyWrittenIntoPlainFolders(t *testing.T) {
+	old := pinned(t)
+	cur := maps.Clone(old)
+	cur[recipes+"WBS06.json"] = recipeOf(old[recipes+"WBS06.json"], 1200, 127)
+	base := serve(t, map[string][]byte{upstream.Commit: archive(t, old), next: archive(t, cur)})
+	for name, c := range map[string]struct {
+		spoil func(folder string) error
+		want  string
+	}{
+		"a link": {func(folder string) error { return os.Symlink(t.TempDir(), folder) }, "is not a folder"},
+		"a file": {func(folder string) error { return os.WriteFile(folder, nil, 0o644) }, "is not a folder"},
+		"a folder where the file goes": {func(folder string) error {
+			return os.MkdirAll(filepath.Join(folder, "yow127.json"), 0o755)
+		}, "not a regular file"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := repository(t, old)
+			if err := c.spoil(filepath.Join(repo, "pkg/recipes/WBS06/1200")); err != nil {
+				t.Fatal(err)
+			}
+			code, out := sh(t, base, repo, "-commit", next)
+			if code != 1 {
+				t.Fatal(code, out)
+			}
+			contains(t, out, c.want)
+		})
+	}
+}
+
+func TestASyncNeedsThePinnedRecipes(t *testing.T) {
+	old := pinned(t)
+	t.Run("the copy is missing", func(t *testing.T) {
+		repo := repository(t, old)
+		if err := os.Remove(filepath.Join(repo, copyOf("WBS06", 1181, 127))); err != nil {
+			t.Fatal(err)
+		}
+		base := serve(t, map[string][]byte{upstream.Commit: archive(t, old)})
+		code, out := sh(t, base, repo, "-commit", upstream.Commit)
+		if code != 1 {
+			t.Fatal(code, out)
+		}
+		contains(t, out, "-repo")
+	})
+	t.Run("the recipe of the pinned commit cannot be read", func(t *testing.T) {
+		bad := maps.Clone(old)
+		bad[recipes+"WBS06.json"] = "{"
+		base := serve(t, map[string][]byte{upstream.Commit: archive(t, bad)})
+		code, out := sh(t, base, repository(t, old), "-commit", upstream.Commit)
+		if code != 1 {
+			t.Fatal(code, out)
+		}
+		contains(t, out, "at the pinned commit")
+	})
 }

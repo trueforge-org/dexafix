@@ -51,7 +51,7 @@ const (
 // copies maps each YOW file the repository copies unchanged to where the copy is. The recipes are
 // copied too, to a place that follows from their content (recipePath).
 var copies = map[string]string{
-	"LICENSE":                                         "pkg/yow/upstream/data/LICENSE",
+	"LICENSE": "pkg/yow/upstream/data/LICENSE",
 	"contracts/bridge/v1/command.schema.json":         "pkg/yow/upstream/data/contracts/bridge/v1/command.schema.json",
 	"contracts/bridge/v1/commands.json":               "pkg/yow/upstream/data/contracts/bridge/v1/commands.json",
 	"contracts/time/v1/vectors.json":                  "pkg/yow/upstream/data/contracts/time/v1/vectors.json",

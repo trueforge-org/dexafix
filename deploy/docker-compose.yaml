@@ -45,6 +45,9 @@
 #                ./secrets/proxy/web and /yow
 #                             copies of the certificates for browsers and scales, for a reverse proxy
 #                             to mount (that folder only); replaced when they are renewed.
+#                ./secrets/devices and /device_ca_keys
+#                             certificates for devices that could check the server, and their CAs.
+#                             Nothing uses them yet. BACK UP both.
 #                volumes secrets-api, -web, -worker, -body, -yow, -db, -dbsetup, -valkey
 #                             what each container needs and nothing more: its connection string and key,
 #                             the shared secrets (kept once) and the mutual TLS certificates (new at

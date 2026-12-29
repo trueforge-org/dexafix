@@ -242,7 +242,8 @@ func TestThePurePackagesStayPure(t *testing.T) {
 		// The test transport is the only one of the scale core's users that is pure.
 		"yow/bridge/scale/tcpscale": {"yow/bridge/scale"},
 		"yow/bridge/api":            {"yow/profile"},
-		"yow/recipe":                {"yow/upstream", "yow/profile"},
+		"recipes":                   nil,
+		"yow/recipe":                {"recipes", "yow/profile"},
 		"yow/patch":                 {"yow/profile", "yow/recipe"},
 		"withings/model":            {"yow/profile"},
 		"withings/proto":            {"withings/model", "yow/profile", "yow/upstream"},
@@ -255,6 +256,23 @@ func TestThePurePackagesStayPure(t *testing.T) {
 				t.Errorf("the pure package pkg/%s imports %s", rel, imp)
 			}
 		}
+	}
+}
+
+// The recipe tree is read through pkg/yow/recipe, which checks it; only the developer tools and tests
+// may read it otherwise.
+func TestOnlyTheRecipeLoaderImportsTheRecipeTree(t *testing.T) {
+	out := list(t, "{{.ImportPath}} {{join .Imports \",\"}}", module+"...")
+	var got []string
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		pkg, imports, _ := strings.Cut(line, " ")
+		rel := strings.TrimPrefix(pkg, module)
+		if !strings.HasPrefix(rel, "tools/") && slices.Contains(strings.Split(imports, ","), module+"pkg/recipes") {
+			got = append(got, rel)
+		}
+	}
+	if want := []string{"pkg/yow/recipe"}; !slices.Equal(got, want) {
+		t.Errorf("pkg/recipes is imported by %v, want %v", got, want)
 	}
 }
 

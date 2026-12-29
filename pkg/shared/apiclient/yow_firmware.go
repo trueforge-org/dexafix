@@ -72,6 +72,10 @@ type YOWFirmwareModel struct {
 	// ReleaseStatus is YOW's mark of the patched release: "released", or for example "candidate"
 	// (not yet tested on hardware).
 	ReleaseStatus string `json:"releaseStatus,omitempty"`
+	// RequiresClientCert says Withings asks this model for a TLS client certificate during a firmware
+	// lookup; ClientCertSet says whether an administrator has supplied one (never the key itself).
+	RequiresClientCert bool `json:"requiresClientCert,omitempty"`
+	ClientCertSet      bool `json:"clientCertSet,omitempty"`
 }
 
 // YOWFirmwareKnown is a stock image whose address is known. Verified is false when no hash of it was
@@ -144,6 +148,15 @@ type YOWFirmwareFetched struct {
 	JobID   string `json:"jobId"`
 }
 
+// YOWFirmwareClientCert sets the TLS client certificate and private key (PEM) an administrator
+// supplies for a model's firmware lookup (see YOWFirmwareModel.RequiresClientCert). No real scale's
+// client identity ships with the server.
+type YOWFirmwareClientCert struct {
+	Model   string `json:"model"`
+	CertPEM string `json:"certPem"`
+	KeyPEM  string `json:"keyPem"`
+}
+
 // AdminYOWFirmware lists the stored images, the models and the latest downloads.
 func (c *Client) AdminYOWFirmware(ctx context.Context) (AdminYOWFirmware, error) {
 	var out AdminYOWFirmware
@@ -190,5 +203,19 @@ func (c *Client) AdminYOWFirmwarePatch(ctx context.Context, p YOWFirmwarePatch) 
 func (c *Client) AdminYOWFirmwareVerify(ctx context.Context, sha256 string) (YOWFirmwareFetched, error) {
 	var out YOWFirmwareFetched
 	err := c.Post(ctx, adminFirmware+"/"+url.PathEscape(sha256)+"/verify", nil, &out)
+	return out, err
+}
+
+// AdminYOWFirmwareSetClientCert sets the client certificate and key of a model's firmware lookup.
+func (c *Client) AdminYOWFirmwareSetClientCert(ctx context.Context, in YOWFirmwareClientCert) (AdminResult, error) {
+	var out AdminResult
+	err := c.Post(ctx, adminFirmware+"/client-cert", in, &out)
+	return out, err
+}
+
+// AdminYOWFirmwareClearClientCert removes the client certificate of a model.
+func (c *Client) AdminYOWFirmwareClearClientCert(ctx context.Context, model string) (AdminResult, error) {
+	var out AdminResult
+	_, err := c.Do(ctx, http.MethodDelete, adminFirmware+"/client-cert/"+url.PathEscape(model), nil, &out)
 	return out, err
 }

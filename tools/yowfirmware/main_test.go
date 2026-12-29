@@ -8,30 +8,50 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
+	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
 	"github.com/trueforge-org/dexafix/pkg/yow/recipe"
 	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/imagesim"
 )
 
 // A write into the application of the synthetic WBS06 image, unsealed.
-const draft = `{"format":"DexaFix-recipe-v1","id":"mine","label":"Mine <1>","description":"","model":"WBS06","base":"yow",
+const draft = `{"format":"DexaFix-recipe-v1","id":"mine","label":"Mine <1>","description":"","model":"WBS06","base":"yow100",
 "writes":[{"offset":164,"length":2,"hex":"aabb"}]}`
 
 type rig struct {
-	dir, stock, recipeFile string
-	im                     imagesim.Image
-	set                    recipe.Set
+	dir, stock, folder, recipeFile string
+	im                             imagesim.Image
+	set                            recipe.Set
 }
 
+// newRig lays out a tree of recipes on disk with the draft in the folder of its base, and loads the
+// recipes of two models.
 func newRig(t *testing.T) *rig {
 	t.Helper()
 	im := imagesim.New("WBS06")
 	dir := t.TempDir()
-	r := &rig{dir: dir, stock: filepath.Join(dir, im.Recipe.SourceSHA256+".bin"), recipeFile: filepath.Join(dir, "mine.json"),
-		im: im, set: recipe.Set{YOW: []recipe.Recipe{im.Recipe, imagesim.New("WBS05S").Recipe}}}
+	folder := filepath.Join(dir, "tree", "WBS06", "1000")
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	r := &rig{dir: dir, stock: filepath.Join(dir, im.Recipe.SourceSHA256+".bin"), folder: folder,
+		recipeFile: filepath.Join(folder, "mine.json"), im: im}
+	_, base := im.File()
+	write(t, filepath.Join(folder, "yow100.json"), base)
 	write(t, r.stock, im.Stock)
 	write(t, r.recipeFile, []byte(draft))
+	r.load(t, imagesim.Tree(im, imagesim.New("WBS05S")))
 	return r
+}
+
+func (r *rig) load(t *testing.T, tree fstest.MapFS) {
+	t.Helper()
+	set, err := recipe.Load(tree, []yowprofile.Firmware{r.im.Pin()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.set = set
 }
 
 func write(t *testing.T, path string, data []byte) {
@@ -57,6 +77,7 @@ func (r *rig) wants(t *testing.T, code int, text string, args ...string) {
 
 func TestSealPatchInspectAndCheck(t *testing.T) {
 	r := newRig(t)
+	// seal reads the folder of the file, never the recipes of the binary.
 	r.wants(t, 0, "sealed", "seal", r.recipeFile, "--stock-dir", r.dir)
 	data, err := os.ReadFile(r.recipeFile)
 	if err != nil {
@@ -66,7 +87,10 @@ func TestSealPatchInspectAndCheck(t *testing.T) {
 	if err != nil || !strings.Contains(string(data), "Mine <1>") {
 		t.Fatal(err, string(data))
 	}
-	r.set.Custom = []recipe.Custom{own}
+	tree := imagesim.Tree(r.im, imagesim.New("WBS05S"))
+	path, file := r.im.AddOn(own)
+	tree[path] = &fstest.MapFile{Data: file}
+	r.load(t, tree)
 
 	released, mine := filepath.Join(r.dir, "released"), filepath.Join(r.dir, "mine.bin")
 	r.wants(t, 0, "bytes written", "patch", "--model", "WBS06", "--stock", r.stock, "--out", released)
@@ -74,16 +98,54 @@ func TestSealPatchInspectAndCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.wants(t, 1, "file exists", "patch", "--model", "WBS06", "--stock", r.stock, "--out", released)
-	r.wants(t, 0, "bytes written", "patch", "--model", "WBS06", "--recipe", "mine", "--stock", r.stock, "--out", mine)
+	r.wants(t, 0, "bytes written", "patch", "--model", "WBS06", "--recipe", "1000/mine", "--stock", r.stock, "--out", mine)
 
 	_, out, _ := r.run("inspect", mine, "--model", "WBS06")
 	var report struct{ Model, Classification, SHA256 string }
-	if err := json.Unmarshal([]byte(out), &report); err != nil || report.Model != "WBS06" || report.Classification != "custom" || report.SHA256 != own.OutputSHA256 {
+	if err := json.Unmarshal([]byte(out), &report); err != nil || report.Model != "WBS06" || report.Classification != "known_release" || report.SHA256 != own.OutputSHA256 {
 		t.Error(out, err)
 	}
 	// The WBS05S stock image is not there.
-	r.wants(t, 0, "skip WBS05S", "check", "--stock-dir", r.dir)
-	r.wants(t, 0, "ok WBS06 mine", "check", "--stock-dir", r.dir)
+	r.wants(t, 0, "skip WBS05S 1000/yow100", "check", "--stock-dir", r.dir)
+	r.wants(t, 0, "ok WBS06 1000/mine", "check", "--stock-dir", r.dir)
+
+	// Sealing again, from inside the folder, changes nothing.
+	t.Chdir(r.folder)
+	r.wants(t, 0, "sealed", "seal", "mine.json", "--stock-dir", r.dir)
+}
+
+func TestSealRefusesWhatItsFolderDoesNotAllow(t *testing.T) {
+	r := newRig(t)
+	at := func(path ...string) string {
+		file := filepath.Join(append([]string{r.dir, "tree"}, path...)...)
+		if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		return file
+	}
+	seal := func(want, file, content string) {
+		t.Helper()
+		write(t, file, []byte(content))
+		r.wants(t, 1, want, "seal", file, "--stock-dir", r.dir)
+	}
+	seal("not the folder of a model", at("WS30", "1000", "mine.json"), draft)
+	seal("not the folder of a model", at("x", "1000", "mine.json"), draft)
+	seal("folder of a stock version", at("WBS06", "new", "mine.json"), draft)
+	seal("another model", at("WBS13", "1000", "mine.json"), draft)
+	seal("named after", at("WBS06", "1000", "other.json"), draft)
+	if err := os.Remove(filepath.Join(r.folder, "other.json")); err != nil {
+		t.Fatal(err)
+	}
+	seal("no complete recipe", r.recipeFile, strings.Replace(draft, "yow100", "yow5", 1))
+	write(t, r.recipeFile, []byte(draft))
+	r.wants(t, 1, "no such file", "seal", r.recipeFile, "--stock-dir", filepath.Join(r.dir, "missing"))
+	// Another recipe of the folder gives the same image.
+	r.wants(t, 0, "sealed", "seal", r.recipeFile, "--stock-dir", r.dir)
+	data, err := os.ReadFile(r.recipeFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seal("the image of mine.json", at("WBS06", "1000", "twin.json"), strings.Replace(string(data), `"id": "mine"`, `"id": "twin"`, 1))
 }
 
 func TestFailuresAreReported(t *testing.T) {
@@ -94,25 +156,18 @@ func TestFailuresAreReported(t *testing.T) {
 	r.wants(t, 1, "size outside", "inspect", "--model", "WBS06", r.recipeFile)
 	r.wants(t, 1, "no such file", "patch", "--model", "WBS06", "--stock", missing, "--out", out)
 	r.wants(t, 1, "Unsupported", "patch", "--model", "WBS99", "--stock", r.stock, "--out", out)
-	r.wants(t, 1, "Unsupported", "patch", "--model", "WBS06", "--recipe", "no", "--stock", r.stock, "--out", out)
+	r.wants(t, 1, "Unsupported", "patch", "--model", "WBS06", "--recipe", "1000/no", "--stock", r.stock, "--out", out)
 	if _, err := os.Stat(out); err == nil {
 		t.Error("an image was written after a failure")
 	}
+	r.wants(t, 1, "hash/length", "patch", "--model", "WBS06", "--stock", r.recipeFile, "--out", out)
 	r.wants(t, 1, "no such file", "seal", missing, "--stock-dir", r.dir)
 	r.wants(t, 1, "Invalid recipe", "seal", r.stock, "--stock-dir", r.dir)
-	r.wants(t, 1, "no such file", "seal", r.recipeFile, "--stock-dir", missing)
 	r.wants(t, 1, "no stock image", "check", "--stock-dir", missing)
 
-	empty := *r
-	empty.set = recipe.Set{}
-	empty.wants(t, 1, "Unsupported", "seal", r.recipeFile, "--stock-dir", r.dir)
-
-	// An own recipe that no longer fits, one for a model without a recipe, and a damaged stock image.
-	r.set.Custom = []recipe.Custom{{ID: "old", Model: "WBS06", Base: "stock"}, {ID: "lost", Model: "WBS13"}}
-	r.wants(t, 1, "FAIL WBS06 old", "check", "--stock-dir", r.dir)
-	r.wants(t, 1, "FAIL WBS13 lost", "check", "--stock-dir", r.dir)
-	r.set.Custom = nil
+	// A damaged stock image.
 	write(t, r.stock, []byte("damaged"))
+	r.wants(t, 1, "FAIL WBS06 1000/yow100", "check", "--stock-dir", r.dir)
 	r.wants(t, 1, "1 of 1 recipes failed", "check", "--stock-dir", r.dir)
 	r.wants(t, 1, "hash/length", "seal", r.recipeFile, "--stock-dir", r.dir)
 	if err := os.Remove(r.stock); err != nil {

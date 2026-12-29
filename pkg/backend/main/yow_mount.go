@@ -642,6 +642,10 @@ type yowSettings struct {
 	saved                                 [2]string // the certificate and key an administrator stored, in use or not
 	defaultCert                           bool      // the default certificate, issued by secrets init, is in use
 	firmwareDays                          int       // for how long firmware is kept; 0 is without end
+	// firmwareClientCerts are the administrator-supplied TLS client certificates for a firmware lookup
+	// that needs one (yowprofile.Profile.RequiresClientCert), keyed by our model name. None ship with
+	// the server: a real scale's client identity is not in any public firmware image.
+	firmwareClientCerts map[string]clientIdentity
 }
 
 func (s *Backend) loadYowSettings(ctx context.Context) (y yowSettings, err error) {
@@ -666,6 +670,18 @@ func (s *Backend) loadYowSettings(ctx context.Context) (y yowSettings, err error
 		return y, err
 	}
 	y.firmwareDays, err = s.settingDays(ctx, settingFirmwareDays, defaultFirmwareDays)
+	if err != nil {
+		return y, err
+	}
+	v, err := s.settingValue(ctx, settingFirmwareClientCerts)
+	if err != nil {
+		return y, err
+	}
+	y.firmwareClientCerts, err = decodeFirmwareClientCerts(v)
+	if err != nil {
+		log.Warn().Err(err).Msg("ignoring the stored firmware client certificates")
+		y.firmwareClientCerts, err = map[string]clientIdentity{}, nil
+	}
 	return y, err
 }
 

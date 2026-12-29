@@ -221,8 +221,8 @@ it, and run the other containers as it), but then the same rule holds.</p>
 <tbody>
 <tr>
 <td><code>./secrets/</code> on the host</td>
-<td>The database passwords, the connection strings, the Valkey password the two encryption keys (<code>encryption_key</code>, <code>body_encryption_key</code>), and your own CA for the <a href="/docs/admin/reverse-proxy#default-certificate">default certificates</a> (<code>ca_cert</code>, <code>ca_key</code>)</td>
-<td>Never: a file that exists is kept</td>
+<td>The database passwords, the connection strings, the Valkey password the two encryption keys (<code>encryption_key</code>, <code>body_encryption_key</code>), and your own CA for the <a href="/docs/admin/reverse-proxy#default-certificate">default certificates</a> (<code>ca_cert</code>, <code>ca_key</code>), and the <a href="/docs/admin/reverse-proxy#device-certificates">certificates for devices</a> (<code>devices</code>, <code>device_ca_keys</code>)</td>
+<td>Never: a password, a key or a CA that exists is kept; certificates are renewed</td>
 </tr>
 <tr>
 <td><code>./secrets/proxy/</code> on the host</td>
@@ -249,7 +249,7 @@ it, and run the other containers as it), but then the same rule holds.</p>
 <p><strong>Back up <code>./secrets/encryption_key</code> and <code>./secrets/body_encryption_key</code>
 together with the database.</strong> Without an encryption key the encrypted values
 cannot be read again. Back up <code>./secrets/ca_key</code> and <code>./secrets/ca_cert</code> with them:
-without them every device has to trust a new CA. They are on the host, so <code>docker compose down -v</code> does not
+without them every device has to trust a new CA. Back up <code>./secrets/devices</code> and <code>./secrets/device_ca_keys</code> too. They are on the host, so <code>docker compose down -v</code> does not
 delete them. <code>./secrets</code> is private to <code>568:568</code> (mode <code>700</code>); read it with <code>sudo</code>.</p>
 <p>The mutual TLS certificates between the containers are valid for 397 days and are
 replaced at every <code>docker compose up</code>, so run it at least once a year. They come
