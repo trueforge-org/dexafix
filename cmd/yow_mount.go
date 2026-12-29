@@ -21,9 +21,10 @@ func init() {
 // yowBackendOptions gives the backend the YOW tables of the main store. vs is the Valkey client of
 // --valkey-url, or nil.
 func yowBackendOptions(st *sqlstore.Store, vs *valkeystate.Client) []mainbackend.Option {
+	mats := matstore.NewSQL(st.DB(), st.Sealer())
 	reg := yowstore.NewSQL(st.DB(), st.Sealer())
 	if vs != nil {
-		return []mainbackend.Option{mainbackend.WithYOW(reg, yowstore.NewValkey(vs.Raw()))}
+		return []mainbackend.Option{mainbackend.WithYOW(reg, yowstore.NewValkey(vs.Raw())), mainbackend.WithWSM02(mats, matstore.NewValkey(vs.Raw()))}
 	}
-	return []mainbackend.Option{mainbackend.WithYOW(reg, reg)}
+	return []mainbackend.Option{mainbackend.WithYOW(reg, reg), mainbackend.WithWSM02(mats, mats)}
 }

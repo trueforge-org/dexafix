@@ -13,6 +13,7 @@ import (
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 	matapi "github.com/trueforge-org/dexafix/pkg/withings/wsm02/api"
 	matgateway "github.com/trueforge-org/dexafix/pkg/withings/wsm02/gateway"
+	matstore "github.com/trueforge-org/dexafix/pkg/withings/wsm02/store"
 )
 
 // StartYow runs the YOW gateway in this process (design section 16.3, mount file). The gateway calls
@@ -38,6 +39,7 @@ func yowBackendOptions(st store.Store) []mainbackend.Option {
 	if !ok {
 		return nil
 	}
+	mats := matstore.NewSQL(db.DB(), db.Sealer())
 	reg := yowstore.NewSQL(db.DB(), db.Sealer())
-	return []mainbackend.Option{mainbackend.WithYOW(reg, reg)}
+	return []mainbackend.Option{mainbackend.WithYOW(reg, reg), mainbackend.WithWSM02(mats, mats)}
 }
