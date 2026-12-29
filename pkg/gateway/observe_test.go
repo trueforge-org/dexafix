@@ -71,7 +71,7 @@ func TestAnUnmatchedBodyOverTheLimitLeavesThe404Alone(t *testing.T) {
 		ObserveUnmatched: func(*Request, int) { observed = true },
 	})
 	req, _ := http.NewRequest(http.MethodPost, "http://x/other", strings.NewReader(strings.Repeat("x", MaxBody+1)))
-	rep := g.unmatched(req, "127.0.0.1", false, true)
+	rep := g.unmatched(req, &g.sites[0], "127.0.0.1", false, true, MaxBody)
 	if !strings.HasPrefix(string(rep.Raw), "HTTP/1.1 404 ") || !rep.Close || observed {
 		t.Fatalf("got %q, close %v, observed %v", rep.Raw, rep.Close, observed)
 	}
@@ -90,18 +90,18 @@ func TestAnUnreadableUnmatchedBodyLeavesThe404Alone(t *testing.T) {
 		},
 	})
 	req, _ := http.NewRequest(http.MethodPost, "http://x/other", failingReader{})
-	rep := g.unmatched(req, "127.0.0.1", false, true)
+	rep := g.unmatched(req, &g.sites[0], "127.0.0.1", false, true, MaxBody)
 	if !strings.HasPrefix(string(rep.Raw), "HTTP/1.1 404 ") || !rep.Close || observed {
 		t.Fatalf("got %q, close %v, observed %v", rep.Raw, rep.Close, observed)
 	}
 	req.Body = io.NopCloser(strings.NewReader("body"))
-	rep = g.unmatched(req, "127.0.0.1", false, false)
+	rep = g.unmatched(req, &g.sites[0], "127.0.0.1", false, false, MaxBody)
 	if !strings.HasPrefix(string(rep.Raw), "HTTP/1.1 404 ") || !observed {
 		t.Fatalf("with a readable body: %q, observed %v", rep.Raw, observed)
 	}
 	only := newGateway(t, Options{ObserveUnmatched: func(*Request, int) { observed = true }})
 	req.Body = io.NopCloser(strings.NewReader("body"))
-	if rep := only.unmatched(req, "127.0.0.1", false, false); !strings.HasPrefix(string(rep.Raw), "HTTP/1.1 404 ") {
+	if rep := only.unmatched(req, &only.sites[0], "127.0.0.1", false, false, MaxBody); !strings.HasPrefix(string(rep.Raw), "HTTP/1.1 404 ") {
 		t.Fatalf("without Wanted: %q", rep.Raw)
 	}
 }
