@@ -166,7 +166,12 @@ func (s *Backend) internalAdminPage(w http.ResponseWriter, r *http.Request, u mo
 	view.ResetByEmail = s.selfServiceReset(ctx)
 	view.YOW = s.yowView()
 	mat := s.cfg().wsm02
-	view.YOW.WSM02 = apiclient.WSM02Settings{Enabled: mat.Enabled, Host: mat.Host}
+	liveTarget, err := s.sleepLiveTargetValue(ctx)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	view.YOW.WSM02 = apiclient.WSM02Settings{Enabled: mat.Enabled, Host: mat.Host, LiveTarget: liveTarget}
 	view.HouseholdCreation = s.householdCreation()
 	if view.TLS, err = s.tlsViewFor(r); err != nil {
 		internalError(w, err)

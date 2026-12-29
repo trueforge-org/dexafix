@@ -194,10 +194,12 @@ type YOWForm struct {
 	DefaultCert  bool // use the default certificate; ignored where there is none
 }
 
-// WSM02Settings is the independent Sleep mat site on the YOW gateway.
+// WSM02Settings is the independent Sleep mat site on the YOW gateway and the live stream target
+// (an IPv4 address with an optional UDP port; empty turns the live stream off).
 type WSM02Settings struct {
-	Enabled bool
-	Host    string
+	Enabled    bool
+	Host       string
+	LiveTarget string
 }
 
 func (c *Client) AdminSaveWSM02(ctx context.Context, f WSM02Settings) (AdminResult, error) {

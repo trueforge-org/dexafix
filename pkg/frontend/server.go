@@ -25,7 +25,7 @@ import (
 //go:embed templates static
 var assets embed.FS
 
-var pages = []string{"index.html", "home.html", "dexa.html", "scale.html", "add.html", "heart.html", "ecg.html", "sleep.html", "sleep_night.html", "wellbeing.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "yow_scales.html", "admin_sleep.html", "device_setup.html", "devices.html", "devices_owner.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html", "households.html", "household.html", "household_import.html", "household_profile.html", "admin_households.html", "admin_firmware.html", "admin_scale_observations.html", "admin_scale_unsupported_calls.html"}
+var pages = []string{"index.html", "home.html", "dexa.html", "scale.html", "add.html", "heart.html", "ecg.html", "sleep.html", "sleep_night.html", "sleep_live.html", "wellbeing.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "yow_scales.html", "admin_sleep.html", "device_setup.html", "devices.html", "devices_owner.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html", "households.html", "household.html", "household_import.html", "household_profile.html", "admin_households.html", "admin_firmware.html", "admin_scale_observations.html", "admin_scale_unsupported_calls.html"}
 
 // assetURL returns the cache-busting URL of an embedded static file.
 func (s *Frontend) assetURL(name string) string {
@@ -68,6 +68,7 @@ func (s *Frontend) Handler() http.Handler {
 	mux.HandleFunc("POST /u/{id}/scale/{item}/delete", s.user(s.scaleDelete))
 	s.measurementsRoutes(mux)
 	s.sleepRoutes(mux)
+	s.sleepLiveRoutes(mux)
 	s.deviceRoutes(mux)
 	s.householdRoutes(mux)
 	s.householdProfileRoutes(mux)
@@ -117,9 +118,14 @@ func (s *Frontend) Handler() http.Handler {
 	}
 	// The panel's socket stays open: it goes around the limits of requests, not around who may ask.
 	pages, socket, program := h, s.ownerBridgeSocket(), s.programBridgeSocket()
+	sleepLive := s.sleepLiveSocket()
 	h = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == ownerBridgeSocketPath && r.Method == http.MethodGet {
 			socket.ServeHTTP(w, r)
+			return
+		}
+		if r.URL.Path == sleepLiveSocketPath && r.Method == http.MethodGet {
+			sleepLive.ServeHTTP(w, r)
 			return
 		}
 		// The DexaFix bridge's socket stays open too. Only an upgrade goes around the limits.
@@ -228,6 +234,8 @@ type pageData struct {
 	Sleep *sleepOverviewView
 	// SleepNight is the detail of one Sleep mat night.
 	SleepNight *sleepNightView
+	// SleepLive is the Sleep mat live view page.
+	SleepLive *sleepLiveView
 	// AdminSleep is the Sleep devices page of the Admin section.
 	AdminSleep *sleepDevicesView
 	// HouseholdSleep are the Sleep mats and unassigned nights of a household, for owners.

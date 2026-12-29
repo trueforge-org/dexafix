@@ -22,6 +22,7 @@ func (s *Frontend) adminSettingRoutes(mux *http.ServeMux) {
 func (s *Frontend) adminSaveWSM02(w http.ResponseWriter, r *http.Request, _ models.User) {
 	res, err := s.api.AdminSaveWSM02(r.Context(), apiclient.WSM02Settings{
 		Enabled: r.PostFormValue("wsm02_enabled") != "", Host: r.PostFormValue("wsm02_host"),
+		LiveTarget: r.PostFormValue("wsm02_live_target"),
 	})
 	s.adminDone(w, r, adminIntegrationsPath, res, err)
 }

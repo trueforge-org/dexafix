@@ -288,6 +288,8 @@
     <label class="check"><input type="checkbox" name="wsm02_enabled" value="1"{{if .YOW.WSM02.Enabled}} checked{{end}}> Accept Sleep mat traffic</label>
     <label>WSM02 hostname <input type="text" name="wsm02_host" value="{{.YOW.WSM02.Host}}" maxlength="48" placeholder="wsm02.example.com" autocomplete="off" spellcheck="false">
       <small>Use a separate DNS name on the reverse proxy, up to 48 ASCII characters, without a scheme, port or path. Turning traffic off keeps the name reserved.</small></label>
+    <label>Live stream target <input type="text" name="wsm02_live_target" value="{{.YOW.WSM02.LiveTarget}}" maxlength="21" placeholder="203.0.113.9:8446" autocomplete="off" spellcheck="false">
+      <small>The IPv4 address and UDP port the mat sends its live stream to, as host[:port] with port 8446 when left out. The address must be reachable from the mat (UDP does not pass an HTTP reverse proxy). Empty turns the live stream off. The mat picks it up at its next secure check-in.</small></label>
     <div class="form-actions"><button type="submit">Save</button></div>
   </form>
 </section>

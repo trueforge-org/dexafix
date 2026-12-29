@@ -191,9 +191,11 @@ func NewBackend(st store.Store, opts ...Option) (*Backend, error) {
 	s.internalBudget = &edge.Limiter{
 		MaxInFlight: internalMaxInFlight, MaxQueue: internalMaxQueue, MaxWait: budgetMaxWait,
 		Rate: internalRate, Burst: internalBurst,
-		// The YOW panel's sockets stay open: they have a cap of their own and hold no slot of the budget.
+		// The YOW panel's and Sleep live view sockets stay open: they have caps of their own and hold
+		// no slot of the budget.
 		Skip: func(r *http.Request) bool {
-			return strings.HasSuffix(r.URL.Path, "/healthz") || r.URL.Path == ownerBridgeUISocket
+			return strings.HasSuffix(r.URL.Path, "/healthz") || r.URL.Path == ownerBridgeUISocket ||
+				strings.HasSuffix(r.URL.Path, "/sleep/live/socket")
 		},
 	}
 	return s, nil

@@ -90,19 +90,28 @@ func (s *Backend) initSleepLive() {
 	}
 }
 
-// sleepLiveTarget reads wsm02_live_target, the IPv4:port the mat is told to send its live stream to.
-// Empty or invalid means the live stream is off. It is read per login so an Admin change applies at
-// the next check-in.
-func (s *Backend) sleepLiveTarget(ctx context.Context) string {
+// sleepLiveTargetValue reads and normalises wsm02_live_target: the IPv4:port the mat is told to
+// send its live stream to. An empty or invalid value means the live stream is off (not an error).
+func (s *Backend) sleepLiveTargetValue(ctx context.Context) (string, error) {
 	raw, err := s.settingValue(ctx, settingWSM02LiveTarget)
 	if err != nil || raw == "" {
-		return ""
+		return "", err
 	}
 	ip, port, err := matlive.ParseLiveTarget(raw)
 	if err != nil {
+		return "", nil
+	}
+	return must.Value(matlive.LiveTarget(ip, port)), nil // ParseLiveTarget checked what LiveTarget needs
+}
+
+// sleepLiveTarget reads wsm02_live_target for the mat service. It is read per login so an Admin
+// change applies at the next check-in.
+func (s *Backend) sleepLiveTarget(ctx context.Context) string {
+	target, err := s.sleepLiveTargetValue(ctx)
+	if err != nil {
 		return ""
 	}
-	return must.Value(matlive.LiveTarget(ip, port)) // ParseLiveTarget checked what LiveTarget needs
+	return target
 }
 
 func (s *Backend) mountSleepLive(mux *http.ServeMux) {

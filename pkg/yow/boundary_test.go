@@ -179,13 +179,15 @@ func TestTheCapturePackagesKeepTheirLayers(t *testing.T) {
 }
 
 // The WebSocket library is the one new dependency: only the bridge's socket on the server side, the
-// bridge program's client and the bridge simulator use it (tests may). The YOW gateway's bridge door
-// is gone, so no other package of the trees may import it.
+// bridge program's client, the bridge simulator and the main backend's Sleep mat live view use it
+// (tests may). The YOW gateway's bridge door is gone, so no other package of the trees may import
+// it.
 func TestOnlyTheBridgeUsesTheWebSocketLibrary(t *testing.T) {
 	allowed := map[string]bool{
 		"pkg/yow/bridge/backend":    true,
 		"pkg/yow/bridge/client":     true,
 		"pkg/yow/yowtest/bridgesim": true,
+		"pkg/backend/main":          true,
 	}
 	out := list(t, "{{.ImportPath}} {{join .Imports \",\"}}", module+"...")
 	n := 0

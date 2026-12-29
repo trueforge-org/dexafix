@@ -1,6 +1,7 @@
 {{define "content"}}
 <div class="page-head"><h1>Sleep {{help "sleep-page"}}</h1></div>
 <p><small>Times are in {{.Timezone}}.</small></p>
+<p><a href="/u/{{.User.ID}}/sleep/live">Live view</a> — experimental heart rate and breathing from your Sleep mat.</p>
 {{with .Sleep}}
 <section class="card" id="sleep-nights">
   <div class="card-head"><h2>Sleep mat nights</h2></div>

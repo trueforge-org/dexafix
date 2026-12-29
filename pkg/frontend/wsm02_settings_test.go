@@ -13,9 +13,11 @@ func TestSleepSettingsReserveTheMatHostEvenWhenTrafficIsOff(t *testing.T) {
 	contains(t, save("yow", "yow_host", "Scale.Example:443"), "YOW settings saved")
 	contains(t, save("wsm02", "wsm02_host", "scale.example", "wsm02_enabled", "1"), "different host names")
 	contains(t, save("wsm02", "wsm02_host", "https://mat.example"), "WSM02 DNS name")
-	page := save("wsm02", "wsm02_host", "Mat.Example", "wsm02_enabled", "1")
+	contains(t, save("wsm02", "wsm02_host", "Mat.Example", "wsm02_enabled", "1", "wsm02_live_target", "mat.example"), "live stream target")
+	page := save("wsm02", "wsm02_host", "Mat.Example", "wsm02_enabled", "1", "wsm02_live_target", " 203.0.113.9 ")
 	contains(t, page, `name="wsm02_enabled" value="1" checked`)
 	contains(t, page, `name="wsm02_host" value="mat.example"`)
+	contains(t, page, `name="wsm02_live_target" value="203.0.113.9:8446"`)
 	page = save("wsm02", "wsm02_host", "")
 	contains(t, page, `name="wsm02_host" value="mat.example"`)
 	if strings.Contains(page, `name="wsm02_enabled" value="1" checked`) {

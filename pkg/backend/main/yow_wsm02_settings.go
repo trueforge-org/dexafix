@@ -12,7 +12,9 @@ import (
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/shared/must"
 	matapi "github.com/trueforge-org/dexafix/pkg/withings/wsm02/api"
+	matlive "github.com/trueforge-org/dexafix/pkg/withings/wsm02/live"
 )
 
 const (
@@ -88,6 +90,17 @@ func (s *Backend) internalAdminSaveWSM02(w http.ResponseWriter, r *http.Request,
 			adminMsg(w, matHostConflict)
 			return
 		}
+	}
+	liveTarget := ""
+	if raw := strings.TrimSpace(in.LiveTarget); raw != "" {
+		ip, port, err := matlive.ParseLiveTarget(raw)
+		if err != nil {
+			adminMsg(w, "Enter the live stream target as an IPv4 address with an optional UDP port, such as 203.0.113.9:8446 (empty turns it off).")
+			return
+		}
+		liveTarget = must.Value(matlive.LiveTarget(ip, port)) // ParseLiveTarget checked what LiveTarget needs
+	}
+	if host != "" || in.Enabled {
 		if err := s.store.PutSetting(ctx, settingWSM02Host, strings.ToLower(host)); err != nil {
 			internalError(w, err)
 			return
@@ -98,6 +111,10 @@ func (s *Backend) internalAdminSaveWSM02(w http.ResponseWriter, r *http.Request,
 		enabled = valueEnabled
 	}
 	if err := s.store.PutSetting(ctx, settingWSM02Enabled, enabled); err != nil {
+		internalError(w, err)
+		return
+	}
+	if err := s.store.PutSetting(ctx, settingWSM02LiveTarget, liveTarget); err != nil {
 		internalError(w, err)
 		return
 	}
