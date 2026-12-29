@@ -2,13 +2,21 @@ package bridgefirmware
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/sha1"
 	"crypto/sha256"
 	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
+	"math/big"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -17,6 +25,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trueforge-org/dexafix/pkg/shared/must"
 	"github.com/trueforge-org/dexafix/pkg/shared/workerapi"
 	"github.com/trueforge-org/dexafix/pkg/workers/runner"
 	bridgeapi "github.com/trueforge-org/dexafix/pkg/yow/bridge/api"
@@ -346,6 +355,73 @@ func TestAScaleServerThatWantsACertificateIsReported(t *testing.T) {
 	w = New(&http.Client{Transport: redirect{}})
 	_, err = run(t, w, bridgeapi.FirmwarePayload{Mode: "lookup", Identity: identity()})
 	wantError(t, err, "could not reach", false)
+}
+
+// clientIdentity makes a self-signed client certificate and its key, both PEM.
+func clientIdentity(t *testing.T) (*x509.Certificate, string, string) {
+	t.Helper()
+	key := must.Value(ecdsa.GenerateKey(elliptic.P256(), rand.Reader))
+	tpl := &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "scale"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+	}
+	der := must.Value(x509.CreateCertificate(rand.Reader, tpl, tpl, key.Public(), key))
+	certPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: must.Value(x509.MarshalECPrivateKey(key))})
+	return must.Value(x509.ParseCertificate(der)), string(certPEM), string(keyPEM)
+}
+
+// certServer is a scale server that only talks to a client whose certificate trusted signed, and a
+// worker whose transport is a real one (only that can be given a client certificate) and dials it.
+func certServer(t *testing.T, trusted *x509.Certificate) *Worker {
+	t.Helper()
+	pool := x509.NewCertPool()
+	pool.AddCert(trusted)
+	s := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/once" {
+			fmt.Fprint(w, challenge)
+			return
+		}
+		fmt.Fprint(w, `{"status":0,"body":{"sessionid":"s1"}}`)
+	}))
+	s.TLS = &tls.Config{ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: pool, MinVersion: tls.VersionTLS12}
+	s.StartTLS()
+	t.Cleanup(s.Close)
+	transport := s.Client().Transport.(*http.Transport).Clone()
+	transport.TLSClientConfig.ServerName = "example.com" // the name of httptest's certificate
+	transport.DialContext = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, s.Listener.Addr().String())
+	}
+	return New(&http.Client{Transport: transport})
+}
+
+func TestALookupPresentsTheGivenClientCertificate(t *testing.T) {
+	cert, certPEM, keyPEM := clientIdentity(t)
+	other, otherPEM, otherKey := clientIdentity(t)
+	w := certServer(t, cert)
+	p := bridgeapi.FirmwarePayload{Mode: "lookup", Identity: identity(), ClientCertPEM: certPEM, ClientKeyPEM: keyPEM}
+
+	res, err := run(t, w, p)
+	if err != nil || res.Offered {
+		t.Fatalf("with the certificate: %+v %v", res, err)
+	}
+	_, err = run(t, w, bridgeapi.FirmwarePayload{Mode: "lookup", Identity: identity()})
+	wantError(t, err, "certificate that only the scale has", true)
+
+	_, err = run(t, certServer(t, other), p)
+	wantError(t, err, "did not accept the given client certificate", true)
+
+	p.ClientCertPEM, p.ClientKeyPEM = certPEM, otherKey
+	_, err = run(t, w, p)
+	wantError(t, err, "do not form a valid pair", true)
+
+	// A transport that is not a real one is used as it is.
+	p.ClientCertPEM = otherPEM
+	f := &fake{once: challenge, session: `{"status":0,"body":{"sessionid":"s1"}}`}
+	if res, err := run(t, f.worker(t), p); err != nil || res.Offered {
+		t.Errorf("test transport: %+v %v", res, err)
+	}
 }
 
 func TestBadJobsAreRefusedWithoutARequest(t *testing.T) {
