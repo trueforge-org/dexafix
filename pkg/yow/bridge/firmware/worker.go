@@ -96,15 +96,16 @@ func (w *Worker) clientFor(certPEM, keyPEM string) (client *http.Client, hasCert
 	if certPEM == "" && keyPEM == "" {
 		return w.http, false, nil
 	}
-	base, ok := w.base.(*http.Transport)
-	if !ok {
-		return w.http, false, nil
-	}
 	pair, err := tls.X509KeyPair([]byte(certPEM), []byte(keyPEM))
 	if err != nil {
 		return nil, false, runner.Permanent(errBadClientIdentity)
 	}
+	base, ok := w.base.(*http.Transport)
+	if !ok {
+		return w.http, false, nil
+	}
 	t := base.Clone()
+	t.DisableKeepAlives = true // a transport per job must not leave connections behind
 	tlsCfg := t.TLSClientConfig
 	if tlsCfg == nil {
 		tlsCfg = &tls.Config{} // #nosec G402 -- the default config, only Certificates is added
