@@ -12,12 +12,12 @@ Checked against `main` at `be034f6` and, as text only, against
 | Step | Contents | State |
 | --- | --- | --- |
 | 0 | this page, branch and draft pull request | done |
-| 1 | protocol package and simulated mat | being built |
+| 1 | protocol package and simulated mat | done, no real capture yet |
 | 2 | body storage | being built |
-| 3 | main backend and store | being built |
-| 4 | gateway | named sites, caps and rates done; WSM02 handlers open |
+| 3 | main backend and store | store done (SQLite only); backend open |
+| 4 | gateway | named sites done; WSM02 handlers being built |
 | 4b | certificate, Compose | done; Docker check owed |
-| 5 | firmware recipe | being built |
+| 5 | firmware recipe | done: builds 129 and 105 match their pinned checksums |
 | 6 | bridge sleep adapter | Bluetooth core done (simulated mat only); bridge commands open |
 | 7 | pages and wizard | open |
 | W0 | captures and acceptance on a real mat | open, needs a mat |
