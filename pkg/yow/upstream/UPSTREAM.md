@@ -10,11 +10,12 @@ read, run beside DexaFix or not used, is in
 - **Pinned commit:** `ae2e533867b6bdecddf050fd435c175dee791e78` (committed 2026-12-22). The constant
   `upstream.Commit` holds the same value; a test keeps the two equal.
 - **Licence:** MIT, Copyright (c) 2026 Tom Anthony and YourOwnWeigh contributors. The notice is
-  `data/LICENSE`, embedded and returned by `upstream.License()`. Every file under `data/` is copied
-  unchanged from YOW, and the notice must travel with it.
+  `data/LICENSE`, embedded and returned by `upstream.License()`. Every file under `data/` and every
+  `yow<version>.json` under `pkg/recipes/` is copied unchanged from YOW, and the notice must travel
+  with them.
 - **Untrusted data:** YOW sources are third-party code. To write ours they are fetched as text for
   reading and comparison only, and DexaFix neither runs nor compiles YOW's sources. The files under
-  `data/` are embedded as data; the firmware recipes hold YOW's replacement bytes for the scale's
+  `data/` and the recipes are embedded as data; the firmware recipes hold YOW's replacement bytes for the scale's
   firmware. The one place YOW's code runs is `tools/yowcheck` (the CI job `yow`): YOW's scale check
   against DexaFix, and YOW's `apply` and `inspect` of firmware images
   against `../patch/`, inside a throwaway container without mounts, variables of the caller or a
@@ -22,7 +23,7 @@ read, run beside DexaFix or not used, is in
 
 ## Files
 
-Files copied unchanged into `data/`:
+Files copied unchanged into `data/`, the recipes into `pkg/recipes/` (below):
 
 - `LICENSE`
 - `bridge/src/yow_bridge/firmware/recipes/WBS02.json`
@@ -36,8 +37,23 @@ Files copied unchanged into `data/`:
 - `contracts/bridge/v1/command.schema.json`
 - `contracts/bridge/v1/commands.json`
 
+Each recipe is at `pkg/recipes/<model>/<stock version>/yow<version>.json`, from the numbers in the
+recipe. A new release or stock version adds a file; the older one stays until a person deletes it.
+The commit each file came from:
+
+| File | YOW commit |
+| --- | --- |
+| `pkg/recipes/WBS02/1721/yow1023.json` | `ae2e533867b6bdecddf050fd435c175dee791e78` |
+| `pkg/recipes/WBS03/921/yow102.json` | `ae2e533867b6bdecddf050fd435c175dee791e78` |
+| `pkg/recipes/WBS04/2231/yow101.json` | `ae2e533867b6bdecddf050fd435c175dee791e78` |
+| `pkg/recipes/WBS05/1651/yow100.json` | `ae2e533867b6bdecddf050fd435c175dee791e78` |
+| `pkg/recipes/WBS05S/171/yow100.json` | `ae2e533867b6bdecddf050fd435c175dee791e78` |
+| `pkg/recipes/WBS06/1181/yow127.json` | `ae2e533867b6bdecddf050fd435c175dee791e78` |
+| `pkg/recipes/WBS13/1311/yow103.json` | `ae2e533867b6bdecddf050fd435c175dee791e78` |
+
 The pins of the recipes (versions, sizes, SHA-256 and the stock address) are also written by hand in
-`../profile/firmware.go`; a test keeps them equal to the recipes.
+`../profile/firmware.go`; a test keeps them equal to the recipes. The pinned output of a model is what
+makes a recipe its default.
 
 A file copied unchanged elsewhere, as a test fixture:
 
@@ -86,7 +102,8 @@ of it is run), then:
 - reports the mirrored files that changed, the Go symbols that translate them (and, for TypeScript,
   whether the translated declaration itself changed), new or removed files in mirrored folders, and
   firmware recipes that differ from the pins and profiles in `../profile/`;
-- replaces the files copied unchanged, the recipes among them;
+- replaces the files copied unchanged;
+- adds or replaces the recipes under `pkg/recipes/`, and records their commit in the table above;
 - bumps the pinned commit here, in `upstream.go` and in `.github/workflows/ci.yaml`
   (`tools/yowcheck` reads it from this file).
 

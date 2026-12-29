@@ -65,6 +65,17 @@ No WBS08 sample or genuine public firmware address is documented.</li>
 <li><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs08/bluetooth-debug-dump.md">Bluetooth debug dump</a>: observed WBS08
 debug-dump container, decoded records, field layouts and capture procedure.</li>
 </ul>
+<h2 id="blood-pressure-monitors-wpm-series--preparation-notes">Blood pressure monitors (WPM series) — preparation notes</h2>
+<p>No WPM-series stock firmware sample exists in this repository, and no genuine
+public firmware address is documented for any WPM model. Each page below is
+model-level preparation only, recording what is known and what is still unknown.</p>
+<ul>
+<li><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wpm04/README.md">BPM Core (WPM04)</a>: model-level, not a stock entry. No version or address known.</li>
+<li><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wpm05/README.md">BPM Connect (WPM05)</a>: model-level, not a stock entry. Version 1501 known (size and SHA-256 published), but the download suffix is withheld — no address can be formed.</li>
+<li><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wpm06/README.md">BPM Connect Pro (WPM06)</a>: model-level, not a stock entry. No version or address known.</li>
+<li><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wpm07/README.md">BPM Pro 2 / BPM Vision (WPM07)</a>: model-level, not a stock entry. WPM07 is the regulatory/FCC model code; no version or address known under that naming. The firmware namespace name WPM08 is used for the same hardware family.</li>
+<li><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wpm08/README.md">BPM Vision (WPM08)</a>: model-level, not a stock entry. WPM08 is the firmware/wire-protocol namespace name for the WPM07 hardware family. Version 221 known (size and SHA-256 published), but the download suffix is withheld — no address can be formed.</li>
+</ul>
 <h2 id="extracted-certificates">Extracted certificates</h2>
 <p>Images where certificate material was located carry a committed
 <code>certificates/</code> folder with the recovered bytes and an index. The scale/mat

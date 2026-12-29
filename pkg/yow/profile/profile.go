@@ -41,6 +41,12 @@ type Profile struct {
 	// DetectionOnly marks a model known to the bridge but not served: it is detected and identified,
 	// with no firmware, recipes or server protocol.
 	DetectionOnly bool
+	// RequiresClientCert marks a model whose firmware lookup (logging in to Withings as the scale to
+	// read its firmware offer) needs a TLS client certificate: Withings asks the scale for one during
+	// the handshake. The per-device certificate and key are not in any public firmware image, so an
+	// administrator must supply them (the admin page); without one the lookup is refused with
+	// guidance to give the firmware address instead. Not tested on hardware.
+	RequiresClientCert bool
 }
 
 const (
@@ -53,7 +59,7 @@ var profiles = []Profile{
 	{
 		Name: "WBS13", YOWKey: "WBS13", Label: "Body Smart (WBS13)", Transport: BLE, HostnameLimit: 48,
 		Bootloader: 2, EnrolledFirmware: []int{100, 101, 102, 103}, OwnerFirmware: []int{100, 101, 102, 103},
-		ExportFormat: bleExport, NamePattern: "^Body Smart$",
+		ExportFormat: bleExport, NamePattern: "^Body Smart$", RequiresClientCert: true,
 	},
 	{
 		Name: "WBS05", YOWKey: "WBS05", Label: "Body+ (WBS05)", Transport: BLE, HostnameLimit: 48,

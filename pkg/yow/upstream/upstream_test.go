@@ -86,6 +86,11 @@ func TestUpstreamMDNamesTheCommitAndEveryFile(t *testing.T) {
 			t.Errorf("UPSTREAM.md does not list %s", f)
 		}
 	}
+	for _, f := range recipeCopies(t) {
+		if !strings.Contains(text, "| `"+f+"` | `") {
+			t.Errorf("UPSTREAM.md does not say which commit %s came from", f)
+		}
+	}
 	for symbol, target := range Mirror {
 		path, fn, ok := strings.Cut(target, "#")
 		if !ok || fn == "" || !contains(Files, path) {
@@ -121,11 +126,30 @@ func TestTheReusePageNamesTheCommitAndEveryFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	want = append(want, recipeCopies(t)...)
 	for _, f := range want {
 		if !strings.Contains(text, "`"+f+"`") {
 			t.Errorf("the reuse page does not list %s", f)
 		}
 	}
+}
+
+// recipeCopies are YOW's recipes in the tree, by their path in the repository.
+func recipeCopies(t *testing.T) []string {
+	t.Helper()
+	root := repoRoot(t)
+	files, err := filepath.Glob(filepath.Join(root, "pkg", "recipes", "*", "*", "yow*.json"))
+	if err != nil || len(files) < 7 {
+		t.Fatalf("%v %v", files, err)
+	}
+	for i, f := range files {
+		rel, err := filepath.Rel(root, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[i] = filepath.ToSlash(rel)
+	}
+	return files
 }
 
 func contains(list []string, s string) bool {

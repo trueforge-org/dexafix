@@ -5,8 +5,11 @@
 //	go run ./tools/yowsync -commit <40 hex digits> [-dry-run] [-repo DIR]
 //
 // It downloads the archive of the pinned and of the new commit from GitHub and reads both in memory:
-// nothing of YOW's is unpacked or run. It only writes files it knows by name (pinned below), never a
-// path taken from the archive. It prints what changed; the Go code is revisited by hand.
+// nothing of YOW's is unpacked or run. It only writes files it knows by name (pinned below) and the
+// recipes of the models it knows, under pkg/recipes/<model>/<stock version>/yow<version>.json, from
+// the numbers in the recipe, never a path taken from the archive. A recipe of another release or
+// stock version is added beside the old one, which a person keeps or deletes. It prints what changed;
+// the Go code is revisited by hand.
 package main
 
 import (
@@ -36,6 +39,7 @@ import (
 const (
 	archives   = "https://codeload.github.com/tomanthony/YourOwnWeigh/tar.gz/"
 	recipes    = "bridge/src/yow_bridge/firmware/recipes/"
+	recipeTree = "pkg/recipes"
 	upstreamGo = "pkg/yow/upstream/upstream.go"
 	upstreamMD = "pkg/yow/upstream/UPSTREAM.md"
 	workflow   = ".github/workflows/ci.yaml"
@@ -44,16 +48,10 @@ const (
 	maxArchive = 256 << 20
 )
 
-// copies maps each YOW file the repository copies unchanged to where the copy is.
+// copies maps each YOW file the repository copies unchanged to where the copy is. The recipes are
+// copied too, to a place that follows from their content (recipePath).
 var copies = map[string]string{
 	"LICENSE":                                         "pkg/yow/upstream/data/LICENSE",
-	recipes + "WBS02.json":                            "pkg/yow/upstream/data/" + recipes + "WBS02.json",
-	recipes + "WBS03.json":                            "pkg/yow/upstream/data/" + recipes + "WBS03.json",
-	recipes + "WBS04.json":                            "pkg/yow/upstream/data/" + recipes + "WBS04.json",
-	recipes + "WBS05.json":                            "pkg/yow/upstream/data/" + recipes + "WBS05.json",
-	recipes + "WBS05S.json":                           "pkg/yow/upstream/data/" + recipes + "WBS05S.json",
-	recipes + "WBS06.json":                            "pkg/yow/upstream/data/" + recipes + "WBS06.json",
-	recipes + "WBS13.json":                            "pkg/yow/upstream/data/" + recipes + "WBS13.json",
 	"contracts/bridge/v1/command.schema.json":         "pkg/yow/upstream/data/contracts/bridge/v1/command.schema.json",
 	"contracts/bridge/v1/commands.json":               "pkg/yow/upstream/data/contracts/bridge/v1/commands.json",
 	"contracts/time/v1/vectors.json":                  "pkg/yow/upstream/data/contracts/time/v1/vectors.json",
@@ -64,6 +62,8 @@ var (
 	exit     = os.Exit
 	shaRE    = regexp.MustCompile(`^[0-9a-f]{40}$`)
 	pinnedRE = regexp.MustCompile("(\\*\\*Pinned commit:\\*\\* `)[0-9a-f]{40}(` \\()[^)]*(\\))")
+	// rowRE is a row of the table of UPSTREAM.md that says which commit each recipe came from.
+	rowRE = regexp.MustCompile("(?m)^\\| `" + recipeTree + "/[^`]+` \\| `[0-9a-f]{40}` \\|\n")
 )
 
 func main() { exit(run(os.Args[1:], archives, os.Stdout, os.Stderr)) }
@@ -184,12 +184,23 @@ func sync(repo, base, commit string, dry bool, out io.Writer) error {
 			writes[copies[f]] = b
 		}
 	}
+	taken, err := takeRecipes(out, repo, old, cur, writes)
+	if err != nil {
+		return err
+	}
 	if b, ok := cur.files["LICENSE"]; ok && !bytes.Equal(b, old.files["LICENSE"]) {
 		fmt.Fprintln(out, "\nWARNING: the licence changed: update THIRD_PARTY_NOTICES by hand")
 	}
 	if commit != upstream.Commit {
 		if err := bump(repo, commit, cur.date, writes); err != nil {
 			return err
+		}
+		for _, name := range taken {
+			md, ok := record(writes[upstreamMD], name, commit)
+			if !ok {
+				fmt.Fprintf(out, "\nRecord by hand in %s: %s is from %s\n", upstreamMD, name, commit)
+			}
+			writes[upstreamMD] = md
 		}
 	}
 	verb := "Written"
@@ -199,7 +210,12 @@ func sync(repo, base, commit string, dry bool, out io.Writer) error {
 	fmt.Fprintf(out, "\n%s:\n", verb)
 	for _, name := range slices.Sorted(maps.Keys(writes)) {
 		if !dry {
-			if err := os.WriteFile(filepath.Join(repo, name), writes[name], 0o644); err != nil {
+			full := filepath.Join(repo, name)
+			err := os.MkdirAll(filepath.Dir(full), 0o755) // a new stock version has no folder yet
+			if err == nil {
+				err = os.WriteFile(full, writes[name], 0o644)
+			}
+			if err != nil {
 				return err
 			}
 		}
@@ -243,11 +259,119 @@ func bump(repo, commit string, date time.Time, writes map[string][]byte) error {
 			return fmt.Errorf("%s does not name the pinned commit %s", name, upstream.Commit)
 		}
 		if name == upstreamMD {
-			b = pinnedRE.ReplaceAll(b, []byte("${1}"+commit+"${2}committed "+date.Format(time.DateOnly)+"${3}"))
+			// Only the pinned commit: the table keeps the commit each recipe came from.
+			writes[name] = pinnedRE.ReplaceAll(b, []byte("${1}"+commit+"${2}committed "+date.Format(time.DateOnly)+"${3}"))
+			continue
 		}
 		writes[name] = bytes.ReplaceAll(b, []byte(upstream.Commit), []byte(commit))
 	}
 	return nil
+}
+
+// record puts into the table of UPSTREAM.md the commit a recipe file came from; it reports whether
+// there is a table.
+func record(md []byte, name, commit string) ([]byte, bool) {
+	row := []byte("| `" + name + "` | `" + commit + "` |\n")
+	rows := rowRE.FindAllIndex(md, -1)
+	for _, r := range rows {
+		if bytes.HasPrefix(md[r[0]:], []byte("| `"+name+"` |")) {
+			return slices.Concat(md[:r[0]], row, md[r[1]:]), true
+		}
+	}
+	if len(rows) == 0 {
+		return md, false
+	}
+	end := rows[len(rows)-1][1]
+	return slices.Concat(md[:end], row, md[end:]), true
+}
+
+// recipePath is where the copy of YOW's recipe of a model belongs. The model is one we know and both
+// numbers are checked, so that nothing of the archive names a path.
+func recipePath(key string, content []byte) (string, error) {
+	var r struct {
+		Model        string `json:"model"`
+		StockVersion int    `json:"stockVersion"`
+		Version      int    `json:"version"`
+	}
+	if err := json.Unmarshal(content, &r); err != nil {
+		return "", err
+	}
+	if r.Model != key || r.StockVersion < 1 || r.StockVersion > 0xFFFF || r.Version < 1 || r.Version > 0xFFFF {
+		return "", fmt.Errorf("model %q, stock version %d and version %d are not those of a recipe of %s",
+			r.Model, r.StockVersion, r.Version, key)
+	}
+	return fmt.Sprintf("%s/%s/%d/yow%d.json", recipeTree, key, r.StockVersion, r.Version), nil
+}
+
+// readTarget reads what is where a recipe goes: nil when there is nothing. Every folder on the way
+// must be a plain folder, so that a link cannot lead a write elsewhere.
+func readTarget(repo, name string) ([]byte, error) {
+	parts := strings.Split(name, "/")
+	full := repo
+	for i, part := range parts {
+		full = filepath.Join(full, part)
+		info, err := os.Lstat(full)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		if err != nil || i < len(parts)-1 && !info.IsDir() {
+			return nil, fmt.Errorf("%s is not a folder", full)
+		}
+	}
+	return readKnown(repo, name)
+}
+
+// takeRecipes adds to writes the recipes of the new commit that are not in the tree as they are, and
+// returns their names.
+func takeRecipes(out io.Writer, repo string, old, cur tree, writes map[string][]byte) ([]string, error) {
+	fmt.Fprintln(out, "\nFirmware recipes to take over:")
+	var taken []string
+	for _, f := range upstream.Files {
+		key, ok := strings.CutPrefix(f, recipes)
+		if !ok {
+			continue
+		}
+		key = strings.TrimSuffix(key, ".json")
+		before, err := recipePath(key, old.files[f])
+		if err != nil {
+			return nil, fmt.Errorf("%s at the pinned commit: %w", f, err)
+		}
+		local, err := readKnown(repo, before)
+		if err != nil {
+			return nil, err
+		}
+		if !bytes.Equal(local, old.files[f]) {
+			fmt.Fprintf(out, "  WARNING: %s differs from %s at the pinned commit\n", before, f)
+		}
+		b, ok := cur.files[f]
+		if !ok {
+			continue // gone upstream; listed above
+		}
+		after, err := recipePath(key, b)
+		if err != nil {
+			fmt.Fprintf(out, "  NOT taken over: %s: %v\n", f, err)
+			continue
+		}
+		there, err := readTarget(repo, after)
+		if err != nil {
+			return nil, err
+		}
+		if bytes.Equal(there, b) {
+			continue
+		}
+		switch {
+		case there == nil:
+			fmt.Fprintf(out, "  %s is new; %s stays: keep or delete it by hand\n", after, before)
+		case !bytes.Equal(b, old.files[f]):
+			fmt.Fprintf(out, "  %s changed under the same version and is replaced\n", after)
+		default:
+			fmt.Fprintf(out, "  %s is restored\n", after)
+		}
+		writes[after] = b
+		taken = append(taken, after)
+	}
+	none(out, len(taken))
+	return taken, nil
 }
 
 // report names the Go symbols that translate a changed file and, for TypeScript, how much the
