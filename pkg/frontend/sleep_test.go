@@ -42,7 +42,7 @@ func TestSleepChartsBreakAtGapsAndLeaveOutUnusableValues(t *testing.T) {
 	if strings.Count(heart.Chart.Series[0].Solid, "L") != 2 {
 		t.Errorf("sentinel value was drawn: %q", heart.Chart.Series[0].Solid)
 	}
-	if issues := sleepMinuteIssues(ms[4]); len(issues) < 2 || !strings.Contains(strings.Join(issues, ","), "heart rate raw -1") || !strings.Contains(strings.Join(issues, ","), "stage 9") {
+	if issues := sleepMinuteIssues(ms[4]); len(issues) < 2 || !strings.Contains(strings.Join(issues, ","), "Heart rate raw -1") || !strings.Contains(strings.Join(issues, ","), "stage 9") {
 		t.Errorf("sentinel issues: %v", issues)
 	}
 
