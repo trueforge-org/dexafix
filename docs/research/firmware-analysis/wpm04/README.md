@@ -19,6 +19,7 @@ for it is documented anywhere here.
 | Public firmware address | None known | [`developer/33-firmware-download-sources.md`](../../../developer/33-firmware-download-sources.md) |
 | Firmware URL fetch security standard | Likely standard 1 (MAC + secret, no client certificate) — inferred: Withings tends to introduce newer security standards with newer models past a cut-off date, and the BPM Core is a newer Wi-Fi + BLE device; no reverse-engineering source confirms this | — |
 | Bluetooth stack | Likely open — inferred: directly framed WPP messages over BLE, no application-level TLS envelope; no reverse-engineering source confirms this | — |
+| Bluetooth identifiers | Not documented | — |
 
 No reverse-engineering source covers the BPM Core specifically. GitHub code search for
 `cdnfw.withings.net/wpm04`, the Wayback Machine's CDX index of `withings.net`, and general web
