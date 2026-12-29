@@ -110,6 +110,18 @@ func firmwareCheckText(c *apiclient.YOWFirmwareCheck, u models.User) string {
 	return text + " (" + whenIn(time.Unix(c.At, 0), u) + ")"
 }
 
+// firmwarePatcherCheckText is firmwareCheckText for an image of a model whose patch is another
+// project's (OpenThings for the Sleep mat).
+func firmwarePatcherCheckText(c *apiclient.YOWFirmwareCheck, patcher string, u models.User) string {
+	if c.State != models.JobSucceeded {
+		return firmwareCheckText(c, u)
+	}
+	os := firmwareClasses
+	defer func() { firmwareClasses = os }()
+	firmwareClasses = map[string]string{"known_release": "A known " + patcher + " build", "known_stock": "Known stock firmware", "custom": "Not a known stock image or " + patcher + " build"}
+	return firmwareCheckText(c, u)
+}
+
 const adminFirmwarePath = "/admin/firmware"
 
 func (s *Frontend) adminFirmwareRoutes(mux *http.ServeMux) {
@@ -145,6 +157,9 @@ func (s *Frontend) adminFirmwarePage(w http.ResponseWriter, r *http.Request, u m
 		row := firmwareImageRow{YOWFirmwareImage: x, KiB: (x.Size + 1023) / 1024, Short: shortHash(x.SHA256), At: at(x.StoredAt), From: firmwareName(firmwareOrigins, x.Origin)}
 		if x.Check != nil {
 			row.LastCheck = firmwareCheckText(x.Check, u)
+			if x.Patcher != "" {
+				row.LastCheck = firmwarePatcherCheckText(x.Check, x.Patcher, u)
+			}
 		}
 		v.Images = append(v.Images, row)
 	}

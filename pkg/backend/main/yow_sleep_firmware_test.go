@@ -265,7 +265,7 @@ func TestNoScalePathAcceptsTheSleepMat(t *testing.T) {
 	}
 	y := yowFirmware{r.b}
 	actor := bridgebackend.Actor{UserID: r.admin.ID, IP: "203.0.113.7"}
-	if _, err := y.Want(ctx, actor, "WSM02"); !errors.Is(err, bridgebackend.ErrNoFirmware) {
+	if _, err := y.Want(ctx, actor, "WSM02", ""); !errors.Is(err, bridgebackend.ErrNoFirmware) {
 		t.Error(err)
 	}
 	if _, ok := firmwarePin("WSM02"); ok {
