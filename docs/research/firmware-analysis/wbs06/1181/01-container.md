@@ -106,7 +106,7 @@ confirms the model identity: `Name: "WBS06"`, `Label: "Body (WBS06)"`, `Transpor
 is listed first in `EnrolledFirmware`.
 
 The `WBS06.json` recipe
-(`pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS06.json`) additionally records:
+(`pkg/recipes/WBS06/1181/yow127.json`) additionally records:
 
 - `expansionAt: 481204` (`0x757b4`) — exactly the wifi section's `start`, i.e. the byte right
   after the stock application once rebased to its load address `0x4000`; this is the YOW-only

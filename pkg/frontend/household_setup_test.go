@@ -53,6 +53,32 @@ func TestAnOwnersWizardTakesTheServerFromTheOriginAndOffersNothingTheyMayNotDo(t
 	contains(t, fs.get(setupPage).body, "Scales cannot be set up now")
 }
 
+// The wizard lists the firmware recipes, filtered by the model in the browser; a server without
+// any or that cannot say leaves the page usable or shows the failure.
+func TestTheOwnersWizardOffersTheFirmwareRecipes(t *testing.T) {
+	fs := setupStack(t, "https://yow.example.com")
+	fs.fail(answering(200, `{"recipes":[
+	 {"model":"WBS13","code":"WBS13","modelLabel":"Body Smart (WBS13)","reference":"1311/yow103","label":"YOW release 103","description":"The current release","stockVersion":1311,"version":103,"releaseStatus":"released","default":true},
+	 {"model":"WBS13","code":"WBS13","modelLabel":"Body Smart (WBS13)","reference":"1311/test","label":"A test","description":"It&#39;s <b>not</b> done","stockVersion":1311,"version":100,"releaseStatus":"candidate"}]}`), "GET", "/bridge/recipes")
+	res := fs.get(setupPage)
+	contains(t, res.body, `id="recipe-choice"`, `id="firmware-recipe"`, `value="1311/yow103"`, `value="1311/test"`,
+		`data-model="WBS13"`, `data-description="The current release"`, `data-default="true"`, `data-status="candidate"`,
+		"not been released or tested on hardware", "YOW release 103 (1311/yow103)")
+	if strings.Contains(res.body, "<b>not</b>") {
+		t.Error("the description is not escaped")
+	}
+	fs.fail(answering(404, `{"code":"not_found","error":"not found"}`), "GET", "/bridge/recipes")
+	res = fs.get(setupPage)
+	contains(t, res.body, "device-setup.js")
+	if strings.Contains(res.body, `id="recipe-choice"`) {
+		t.Error("a recipe list without recipes")
+	}
+	fs.fail(serverError, "GET", "/bridge/recipes")
+	if res := fs.get(setupPage); res.code != http.StatusServiceUnavailable {
+		t.Fatalf("%d %s", res.code, res.body)
+	}
+}
+
 func TestAnOwnersWizardIsForTheOwnersOfThatHousehold(t *testing.T) {
 	fs := setupStack(t, "https://yow.example.com")
 	if res := fs.anonymous("GET", setupPage, nil); res.code == http.StatusOK {

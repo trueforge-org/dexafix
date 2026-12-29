@@ -100,6 +100,7 @@ type YOWPairedBridge struct {
 // recipe's release status ("released", "candidate" or "custom").
 type YOWBridgeRecipe struct {
 	Model         string `json:"model"`
+	Code          string `json:"code"` // YOW's model key, as the bridge reports it
 	ModelLabel    string `json:"modelLabel,omitempty"`
 	Reference     string `json:"reference"`
 	Label         string `json:"label"`

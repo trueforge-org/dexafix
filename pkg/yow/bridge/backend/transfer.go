@@ -21,8 +21,8 @@ import (
 // serverPrefix, so that no reply of theirs reaches a panel or the relay. A bridge does one thing at
 // a time, so there is one command in flight, and it takes one place of the bridge's queue.
 //
-// Nothing a panel sends chooses what is sent: the image sent is the one the server holds for the
-// model.
+// A panel names the model and, optionally, the recipe reference; the image sent is the one the
+// server holds for that recipe, or the model's default when none is named.
 //
 // The server waits, within a bound, for the workers to make what is missing and sends the stored
 // image, or says what is missing.

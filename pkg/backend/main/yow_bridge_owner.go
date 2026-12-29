@@ -212,11 +212,11 @@ func (s *Backend) yowBridgeRecipes(w http.ResponseWriter, r *http.Request, _ mod
 	}
 	out := apiclient.YOWBridgeRecipes{Recipes: []apiclient.YOWBridgeRecipe{}}
 	for _, e := range yowRecipes().All() {
-		label := e.Model
+		label, code := e.Model, e.Model
 		if p, ok := yowprofile.Lookup(e.Model); ok {
-			label = p.Label
+			label, code = p.Label, p.YOWKey
 		}
-		out.Recipes = append(out.Recipes, apiclient.YOWBridgeRecipe{Model: e.Model, ModelLabel: label, Reference: e.Ref,
+		out.Recipes = append(out.Recipes, apiclient.YOWBridgeRecipe{Model: e.Model, Code: code, ModelLabel: label, Reference: e.Ref,
 			Label: e.Label, Description: e.Description, StockVersion: int(e.StockVersion), Version: int(e.Version),
 			ReleaseStatus: e.ReleaseStatus, Default: e.Default, Stored: stored[e.SHA256]})
 	}

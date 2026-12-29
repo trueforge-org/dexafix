@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/must"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 )
@@ -284,7 +285,8 @@ func TestTheFirmwarePatchAndCheckForms(t *testing.T) {
 func TestTheFirmwarePageShowsWhatCanBePatchedAndWhatWasChecked(t *testing.T) {
 	fs := newScalesStack(t)
 	body := fs.get("/admin/firmware").body
-	for _, gone := range []string{`id="recipes"`, `id="patch"`, "Build patched image"} {
+	contains(t, body, `id="recipes"`, "Firmware recipes", "Body Smart (WBS13)", "Default")
+	for _, gone := range []string{`id="patch"`, "Build patched image", "Patch all"} {
 		if strings.Contains(body, gone) {
 			t.Errorf("an empty store shows %q", gone)
 		}
@@ -304,20 +306,51 @@ func TestTheFirmwarePageShowsWhatCanBePatchedAndWhatWasChecked(t *testing.T) {
 		image("h", ""),
 	}
 	fs.fail(answering(200, `{"days":0,"images":[`+strings.Join(images, ",")+`],
-	 "models":[{"model":"WBS06","label":"One","stockStored":true,"releaseStatus":"candidate"},{"model":"WBS13","label":"Two","stockStored":true,"patchedStored":true,"releaseStatus":"released"}],
-	 "recipes":[{"id":"r1","label":"Quiet","description":"No beeps","model":"WBS13","base":"yow","stockStored":true},
-	  {"id":"r2","label":"Loud","model":"WBS13","base":"stock","stockStored":true,"stored":true}],
+	 "models":[{"model":"WBS06","label":"One","stockStored":true,"releaseStatus":"candidate"},{"model":"WBS13","label":"Two","lookup":true,"requiresClientCert":true,"stockStored":true,"patchedStored":true,"releaseStatus":"released"}],
+	 "recipes":[
+	  {"model":"WBS06","modelLabel":"One","reference":"1181/yow127","label":"YOW release 127","stockVersion":1181,"version":127,"releaseStatus":"released","base":"stock","default":true,"stockStored":true},
+	  {"model":"WBS13","modelLabel":"Two","reference":"1311/r1","label":"Quiet","description":"No beeps","stockVersion":1311,"version":103,"releaseStatus":"candidate","base":"yow103","stockStored":true},
+	  {"model":"WBS13","modelLabel":"Two","reference":"1311/r2","label":"Loud","stockVersion":1311,"version":1311,"releaseStatus":"custom","base":"stock","stockStored":true,"stored":true}],
 	 "jobs":[{"id":"1","mode":"inspect","what":"0123456789abcdef","state":"queued","createdAt":1},{"id":"2","mode":"patch","what":"WBS13 r1","state":"queued","createdAt":1},
 	  {"id":"3","mode":"new-kind","what":"x","state":"queued","createdAt":1}]}`), "GET", "/admin/yow/firmware")
 	body = html.UnescapeString(fs.get("/admin/firmware").body)
 	contains(t, body, "patched by this server", "DexaFix recipe", "Check waiting (", "Check running (",
 		"A known YOW release, version 7 (YOW: not yet tested on hardware) (", "Known stock firmware (", "Not a known stock image or YOW release (",
-		"Check failed: a bad checksum (", "Check expired (", `action="/admin/firmware/h/verify"`, `>YOW: not yet tested on hardware</span>`,
-		"Patch all", "DexaFix recipes", "No beeps", "YOW's release", "Stock firmware", `value="r1"`, "image 01234567", "WBS13 r1", "new-kind")
-	if strings.Contains(body, `value="r2"`) {
+		"Check failed: a bad checksum (", "Check expired (", `action="/admin/firmware/h/verify"`, "Patch all", "Firmware recipes",
+		"Stock 1181: stored", "Stock 1311: stored", "One (WBS06)", "Two (WBS13)", "Lookup: possible", "needs a client certificate",
+		"Add-on on yow103", "No beeps", "Default", `>YOW: not yet tested on hardware</span>`,
+		`value="1181/yow127"`, `value="1311/r1"`, "image 01234567", "WBS13 r1", "new-kind")
+	if strings.Contains(body, `value="1311/r2"`) {
 		t.Error("a stored image is offered again")
 	}
-	if n := strings.Count(body, "Build patched image"); n != 2 { // WBS06 and r1
+	if n := strings.Count(body, "Build patched image"); n != 2 { // yow127 and r1
 		t.Errorf("%d patch buttons", n)
+	}
+	if strings.Contains(body, "DexaFix recipes") || strings.Contains(body, "Models with a recipe") {
+		t.Error("the old tables are still shown")
+	}
+}
+
+// The recipes are grouped by model and stock version, the model's lookup and certificate from the
+// model list.
+func TestRecipesAreGroupedByModelAndStockVersion(t *testing.T) {
+	groups := groupRecipes([]apiclient.YOWFirmwareRecipe{
+		{Model: "WBS13", Reference: "1311/a", StockVersion: 1311},
+		{Model: "WBS13", ModelLabel: "Body Smart (WBS13)", Reference: "1311/b", StockVersion: 1311, StockStored: true},
+		{Model: "WBS13", ModelLabel: "Body Smart (WBS13)", Reference: "1000/c", StockVersion: 1000},
+		{Model: "WBS06", Reference: "1181/d", StockVersion: 1181},
+	}, []apiclient.YOWFirmwareModel{{Model: "WBS13", Lookup: true, RequiresClientCert: true, ClientCertSet: true}})
+	if len(groups) != 2 {
+		t.Fatalf("%+v", groups)
+	}
+	a, b := groups[0], groups[1]
+	if a.Model != "WBS13" || a.Label != "WBS13" || !a.Lookup || !a.RequiresClientCert || !a.ClientCertSet || len(a.Stocks) != 2 {
+		t.Fatalf("%+v", a)
+	}
+	if a.Stocks[0].Version != 1311 || !a.Stocks[0].StockStored || len(a.Stocks[0].Recipes) != 2 || a.Stocks[1].Version != 1000 || a.Stocks[1].StockStored {
+		t.Fatalf("%+v", a.Stocks)
+	}
+	if b.Model != "WBS06" || b.Label != "WBS06" || b.Lookup || b.RequiresClientCert || len(b.Stocks) != 1 || len(b.Stocks[0].Recipes) != 1 {
+		t.Fatalf("%+v", b)
 	}
 }

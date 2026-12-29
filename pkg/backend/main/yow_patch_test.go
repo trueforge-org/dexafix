@@ -217,7 +217,13 @@ func TestStoredFirmwareIsPatchedAndCheckedByTheWorker(t *testing.T) {
 	}
 	idle(t, r)
 	list, err := r.api.AdminYOWFirmware(r.ctx())
-	if err != nil || len(list.Recipes) != 2 || !list.Recipes[0].Stored || !list.Recipes[0].StockStored || list.Recipes[0].Model != "WBS13" ||
+	byRef := map[string]apiclient.YOWFirmwareRecipe{}
+	for _, x := range list.Recipes {
+		byRef[x.Reference] = x
+	}
+	own, def := byRef["1000/on-stock"], byRef["1000/yow100"]
+	if err != nil || len(list.Recipes) != 4 || !own.Stored || !own.StockStored || own.Model != "WBS13" || own.Default ||
+		!def.Default || !def.StockStored || !def.Stored || def.ModelLabel == "" ||
 		len(list.Models) != 2 || list.Models[0].ReleaseStatus != "released" {
 		t.Fatalf("%+v %v", list, err)
 	}
@@ -551,14 +557,21 @@ func TestAPatchResultIsCheckedBeforeItIsStored(t *testing.T) {
 	}
 }
 
-// A complete recipe beside the default is listed as written on the stock image.
-func TestTheOtherRecipesOfAModelAreListed(t *testing.T) {
+// Every recipe of a model is listed, the default and a complete recipe beside it.
+func TestEveryRecipeOfAModelIsListed(t *testing.T) {
 	def, newer := imagesim.New("WBS13"), imagesim.NewVersions("WBS13", imagesim.StockVersion, 101)
 	set := loadRecipes(t, imagesim.Tree(def, newer), []yowprofile.Firmware{def.Pin()})
-	got := ownRecipes(set, map[string]bool{hashOf(newer.Stock): true})
-	want := apiclient.YOWFirmwareRecipe{ID: "1000/yow101", Label: "YOW release 101", Model: "WBS13", Base: "stock", StockStored: true}
-	if len(got) != 1 || got[0] != want {
+	got := allRecipes(set, map[string]bool{hashOf(newer.Stock): true})
+	if len(got) != 2 {
 		t.Fatalf("%+v", got)
+	}
+	want := apiclient.YOWFirmwareRecipe{Model: "WBS13", ModelLabel: "Body Smart (WBS13)", Reference: "1000/yow101", Label: "YOW release 101",
+		StockVersion: imagesim.StockVersion, Version: 101, ReleaseStatus: "released", Base: "stock", StockStored: true}
+	if got[0].Reference != "1000/yow100" || !got[0].Default {
+		t.Errorf("the default: %+v", got[0])
+	}
+	if got[1] != want {
+		t.Errorf("got %+v, want %+v", got[1], want)
 	}
 }
 
@@ -599,7 +612,7 @@ func TestTheReleaseIsBuiltAutomatically(t *testing.T) {
 	actor := bridgebackend.Actor{UserID: r.admin.ID, IP: "203.0.113.7"}
 	queued := func() int {
 		t.Helper()
-		if plan, err := y.Want(ctx, actor, "WBS13"); err != nil || plan.Stored {
+		if plan, err := y.Want(ctx, actor, "WBS13", ""); err != nil || plan.Stored {
 			t.Fatal(plan, err)
 		}
 		return len(patchJobs(t, r))
@@ -646,11 +659,11 @@ func TestTheReleaseIsBuiltAutomatically(t *testing.T) {
 	exec("DELETE FROM yow_firmware WHERE sha256 <> ?", hashOf(wbs13.Stock))
 	exec("DELETE FROM audit_log")
 	breakTable(t, r.st, "worker_jobs")
-	if _, err := y.Want(ctx, actor, "WBS13"); err != nil {
+	if _, err := y.Want(ctx, actor, "WBS13", ""); err != nil {
 		t.Fatal(err)
 	}
 	breakTable(t, r.st, "audit_log")
-	if _, err := y.Want(ctx, actor, "WBS13"); err != nil {
+	if _, err := y.Want(ctx, actor, "WBS13", ""); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -697,4 +710,222 @@ func TestStoredFirmwareIsPatchedAndCheckedFromThePage(t *testing.T) {
 	idle(t, r)
 	_, page := body(t, root, ts.URL+"/admin/firmware")
 	shows(t, html.UnescapeString(page), "patched by this server", "DexaFix recipe", "DexaFix recipes", "On stock", "Known stock firmware", "image "+stock[:8])
+}
+
+// useRecipes gives the server a set of recipes of synthetic images and its pins for one test.
+func useRecipes(t *testing.T, set recipe.Set, pins []yowprofile.Firmware) {
+	t.Helper()
+	old, oldPins := yowRecipes, yowFirmwarePins
+	t.Cleanup(func() { yowRecipes, yowFirmwarePins = old, oldPins })
+	yowRecipes = func() recipe.Set { return set }
+	yowFirmwarePins = func() []yowprofile.Firmware { return pins }
+}
+
+func putStockAt(t *testing.T, r *adminRig, model string, version int, data []byte) {
+	t.Helper()
+	f := yowstore.Firmware{SHA256: hashOf(data), Model: model, Version: version, Kind: yowstore.FirmwareStock,
+		Origin: yowstore.OriginRecipe, Verified: yowstore.VerifiedPinned, StoredAt: time.Now(), Data: data}
+	if err := r.reg.PutFirmware(context.Background(), f); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Two stock versions and three complete recipes of one model, from the loader to the stored images.
+// Every YOW recipe's image is a verified patched image, also when it is not the default.
+func TestShippedRecipesOfTwoStockVersionsBuildTheirImages(t *testing.T) {
+	def := imagesim.NewVersions("WBS13", 1000, 100)
+	newer := imagesim.NewVersions("WBS13", 1000, 101)
+	other := imagesim.NewVersions("WBS13", 1001, 102)
+	set := loadRecipes(t, imagesim.Tree(def, newer, other), []yowprofile.Firmware{def.Pin()})
+	useRecipes(t, set, []yowprofile.Firmware{def.Pin()})
+	r := newAdminRig(t)
+	storeOn(t, r.b, "90")
+	startPatchWorker(t, r, set)
+	putStockAt(t, r, "WBS13", 1000, def.Stock)
+	putStockAt(t, r, "WBS13", 1001, other.Stock)
+
+	for _, tc := range []struct {
+		ref     string
+		version int
+		sha     string
+	}{
+		{"1000/yow101", 101, newer.Recipe.OutputSHA256},
+		{"1001/yow102", 102, other.Recipe.OutputSHA256},
+	} {
+		out, err := r.api.AdminYOWFirmwarePatch(r.ctx(), apiclient.YOWFirmwarePatch{Mode: "one", Model: "WBS13", Recipe: tc.ref})
+		if err != nil || out.JobID == "" {
+			t.Fatalf("%s: %+v %v", tc.ref, out, err)
+		}
+		idle(t, r)
+		f := listFirmware(t, r.reg)[tc.sha]
+		if f.Origin != yowstore.OriginPatch || f.Verified != yowstore.VerifiedPinned || f.Version != tc.version || f.Model != "WBS13" {
+			t.Fatalf("%s: %+v", tc.ref, f)
+		}
+	}
+	all, err := r.api.AdminYOWFirmwarePatch(r.ctx(), apiclient.YOWFirmwarePatch{Mode: "all"})
+	if err != nil || all.Message != "1 patch jobs were queued." {
+		t.Fatal(all, err)
+	}
+	idle(t, r)
+	got := listFirmware(t, r.reg)[def.Recipe.OutputSHA256]
+	if got.Origin != yowstore.OriginPatch || got.Verified != yowstore.VerifiedPinned {
+		t.Fatalf("the default: %+v", got)
+	}
+	log := auditText(t, r.b)
+	for _, ref := range []string{"1000/yow101", "1001/yow102"} {
+		if !strings.Contains(log, auditYowFirmwarePatch+" sha256="+recipeOfTest(t, set, "WBS13", ref).SHA256) ||
+			!strings.Contains(log, "recipe="+ref) {
+			t.Errorf("no audit of %s in %s", ref, log)
+		}
+	}
+	if strings.Contains(log, "recipe=1000/yow100") {
+		t.Error("the default is named as another recipe")
+	}
+}
+
+// DexaFix's own complete recipe gives an image of its own, not verified against YOW's pins.
+func TestOurOwnCompleteRecipeGivesACustomImage(t *testing.T) {
+	own := imagesim.NewVersions("WBS13", 1000, 103)
+	own.Recipe.Format, own.Recipe.ID, own.Recipe.Label, own.Recipe.Description = recipe.FormatImage, "mine", "Mine", "Our own image"
+	set := loadRecipes(t, imagesim.Tree(own), nil)
+	useRecipes(t, set, nil)
+	r := newAdminRig(t)
+	storeOn(t, r.b, "90")
+	startPatchWorker(t, r, set)
+	putStockAt(t, r, "WBS13", 1000, own.Stock)
+	if out, err := r.api.AdminYOWFirmwarePatch(r.ctx(), apiclient.YOWFirmwarePatch{Mode: "one", Model: "WBS13", Recipe: "1000/mine"}); err != nil || out.JobID == "" {
+		t.Fatal(out, err)
+	}
+	idle(t, r)
+	f := listFirmware(t, r.reg)[own.Recipe.OutputSHA256]
+	if f.Origin != yowstore.OriginCustom || f.Verified != yowstore.VerifiedNone || f.Version != 103 {
+		t.Fatalf("%+v", f)
+	}
+}
+
+func jobsOfKind(t *testing.T, r *adminRig, kind string) []models.Job {
+	t.Helper()
+	jobs, err := r.st.ListJobs(context.Background(), models.JobFilter{Kinds: []string{kind}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return jobs
+}
+
+// A set-up asks for the stock image and the image of the recipe it chose: the default as before,
+// any other through the known images, counted for each model and recipe on its own.
+func TestASetUpAsksForTheRecipeItChose(t *testing.T) {
+	def := imagesim.NewVersions("WBS13", 1000, 100)
+	newer := imagesim.NewVersions("WBS13", 1000, 101)
+	other := imagesim.NewVersions("WBS13", 1001, 102)
+	set := loadRecipes(t, imagesim.Tree(def, newer, other), []yowprofile.Firmware{def.Pin()})
+	useRecipes(t, set, []yowprofile.Firmware{def.Pin()})
+	r := newAdminRig(t)
+	ctx := context.Background()
+	storeOn(t, r.b, "90")
+	y := yowFirmware{r.b}
+	actor := bridgebackend.Actor{UserID: r.admin.ID, IP: "203.0.113.7"}
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if err := r.st.ExecForTests(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := y.Want(ctx, actor, "WBS13", "1000/nope"); !errors.Is(err, bridgebackend.ErrNoFirmware) {
+		t.Fatal(err)
+	}
+	if jobs := jobsOfKind(t, r, bridgeapi.KindFirmware); len(jobs) != 0 {
+		t.Fatalf("asked before refusing: %+v", jobs)
+	}
+	// The default asks for its pinned stock image, as before.
+	if _, err := y.Want(ctx, actor, "WBS13", ""); err != nil {
+		t.Fatal(err)
+	}
+	if jobs := jobsOfKind(t, r, bridgeapi.KindFirmware); len(jobs) != 1 || jobs[0].DedupeKey != "yow.firmware:pinned:WBS13" {
+		t.Fatalf("%+v", jobs)
+	}
+	exec("DELETE FROM worker_jobs")
+	// Another recipe asks for the stock image of its version through the known images.
+	entry := recipeOfTest(t, set, "WBS13", "1000/yow101")
+	if plan, err := y.Want(ctx, actor, "WBS13", entry.Ref); err != nil || plan.Pin != imageOf(entry) || plan.Stored {
+		t.Fatalf("%+v %v", plan, err)
+	}
+	jobs := jobsOfKind(t, r, bridgeapi.KindFirmware)
+	if len(jobs) != 1 || jobs[0].DedupeKey != "yow.firmware:known:WBS13 1000" {
+		t.Fatalf("%+v", jobs)
+	}
+	if p, err := firmwareJobOf(jobs[0]); err != nil || p.Mode != bridgeapi.FirmwareKnown || p.Model != "WBS13" || p.Version != 1000 {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if st, err := y.State(ctx, "WBS13", entry.Ref); err != nil || !st.Working || st.Stock || st.Stored {
+		t.Fatalf("state: %+v %v", st, err)
+	}
+	if st, err := y.State(ctx, "WBS13", ""); err != nil || st.Working {
+		t.Fatalf("the default's state: %+v %v", st, err)
+	}
+	if !strings.Contains(auditText(t, r.b), auditYowFirmwareFetch+` mode=known model="WBS13" recipe="1000/yow101" for a set-up`) {
+		t.Fatalf("audit: %s", auditText(t, r.b))
+	}
+	// Another stock version is counted for its own recipe too.
+	exec("DELETE FROM worker_jobs")
+	if _, err := y.Want(ctx, actor, "WBS13", "1001/yow102"); err != nil {
+		t.Fatal(err)
+	}
+	if jobs = jobsOfKind(t, r, bridgeapi.KindFirmware); len(jobs) != 1 || jobs[0].DedupeKey != "yow.firmware:known:WBS13 1001" {
+		t.Fatalf("%+v", jobs)
+	}
+
+	// With the stock image stored, the selected recipe is patched, not the default.
+	r.reg.PutFirmware(ctx, yowstore.Firmware{SHA256: hashOf(def.Stock), Model: "WBS13", Version: 1000, Kind: yowstore.FirmwareStock,
+		Origin: yowstore.OriginRecipe, Verified: yowstore.VerifiedPinned, StoredAt: time.Now(), Data: def.Stock})
+	exec("DELETE FROM worker_jobs")
+	if _, err := y.Want(ctx, actor, "WBS13", entry.Ref); err != nil {
+		t.Fatal(err)
+	}
+	pjobs := patchJobs(t, r)
+	if len(pjobs) != 1 || pjobs[0].DedupeKey != "yow.patch:patch:WBS13 1000/yow101" {
+		t.Fatalf("%+v", pjobs)
+	}
+	if p, err := patchJobOf(pjobs[0]); err != nil || p.Mode != bridgeapi.PatchBuild || p.Recipe != "1000/yow101" {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if st, err := y.State(ctx, "WBS13", entry.Ref); err != nil || !st.Working || !st.Stock || st.Stored {
+		t.Fatalf("state: %+v %v", st, err)
+	}
+	if st, err := y.State(ctx, "WBS13", ""); err != nil || st.Working || !st.Stock || st.Stored {
+		t.Fatalf("the default's state: %+v %v", st, err)
+	}
+	if !strings.Contains(auditText(t, r.b), auditYowFirmwarePatchAsk+` mode=patch model="WBS13" recipe="1000/yow101" for a set-up`) {
+		t.Fatalf("audit: %s", auditText(t, r.b))
+	}
+	// Each recipe has its own hour: another recipe may still be asked, the same one waits.
+	exec("DELETE FROM worker_jobs")
+	if _, err := y.Want(ctx, actor, "WBS13", ""); err != nil {
+		t.Fatal(err)
+	}
+	if pjobs = patchJobs(t, r); len(pjobs) != 1 || pjobs[0].DedupeKey != "yow.patch:patch:WBS13" {
+		t.Fatalf("%+v", pjobs)
+	}
+	exec("DELETE FROM worker_jobs")
+	if _, err := y.Want(ctx, actor, "WBS13", entry.Ref); err != nil {
+		t.Fatal(err)
+	}
+	if pjobs = patchJobs(t, r); len(pjobs) != 0 {
+		t.Fatalf("asked again within the hour: %+v", pjobs)
+	}
+
+	// The stored image of the chosen recipe is read and its sending recorded with the recipe.
+	r.reg.PutFirmware(ctx, yowstore.Firmware{SHA256: entry.SHA256, Model: "WBS13", Version: int(entry.Version), Kind: yowstore.FirmwarePatched,
+		Origin: yowstore.OriginPatch, Verified: yowstore.VerifiedPinned, StoredAt: time.Now(), Data: newer.Release})
+	if st, err := y.State(ctx, "WBS13", entry.Ref); err != nil || st.Working || !st.Stock || !st.Stored {
+		t.Fatalf("state: %+v %v", st, err)
+	}
+	if got, err := y.Load(ctx, "WBS13", entry.Ref); err != nil || string(got) != string(newer.Release) {
+		t.Fatal(len(got), err)
+	}
+	y.Sent(ctx, actor, "WBS13", entry.Ref, imageOf(entry))
+	if !strings.Contains(auditText(t, r.b), auditYowFirmwareSend+" sha256="+entry.SHA256) ||
+		!strings.Contains(auditText(t, r.b), " recipe="+entry.Ref) {
+		t.Fatalf("audit: %s", auditText(t, r.b))
+	}
 }

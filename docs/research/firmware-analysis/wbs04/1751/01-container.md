@@ -119,7 +119,7 @@ CRCs, the application identity, the stack pointer and the reset vector all pass
 `inspectLegacy`; the rejection happens at the **resource baseline check**
 (`legacy.go` lines 50–59), which compares the three non-application sections
 against the embedded WBS04 recipe
-(`pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS04.json`, which
+(`pkg/recipes/WBS04/2231/yow101.json`, which
 describes **v2231**):
 
 | Resource | This v1751 image | WBS04 recipe (v2231) | Match? |

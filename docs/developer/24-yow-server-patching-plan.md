@@ -148,7 +148,7 @@ Checked against YOW's whole tree at `ae2e533867b6`. "Today" is `main`; **new** m
 | `contracts/bridge/v1/command.schema.json`, `commands.json` | `pkg/yow/upstream/data/` | the bridge command contract |
 | `contracts/time/v1/vectors.json` | `pkg/yow/upstream/data/` | time-zone test vectors |
 | `contracts/withings/ws30-baseline.sanitized.json` | `pkg/withings/capturecheck/testdata/` | test fixture |
-| `bridge/src/yow_bridge/firmware/recipes/*.json` | `pkg/yow/upstream/data/` | patching |
+| `bridge/src/yow_bridge/firmware/recipes/*.json` | `pkg/recipes/<model>/<stock version>/<id>.json` (`yow<version>.json` for YOW's own) | patching |
 
 **What the recipes bring into our binary** (new): YOW's replacement bytes, which include its compiled injected code and its startup-face artwork. Per [`package_firmware.py`](https://github.com/tomanthony/YourOwnWeigh/blob/ae2e533867b6bdecddf050fd435c175dee791e78/tools/package_firmware.py), Withings' unchanged bytes are never literals in a recipe: they are taken from the stock image the server downloaded.
 

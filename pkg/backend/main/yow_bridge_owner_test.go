@@ -25,7 +25,9 @@ import (
 	bridgebackend "github.com/trueforge-org/dexafix/pkg/yow/bridge/backend"
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
 	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
+	"github.com/trueforge-org/dexafix/pkg/yow/recipe"
 	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/bridgesim"
+	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/imagesim"
 )
 
 const ownerOrigin = "https://yow.example"
@@ -306,6 +308,73 @@ func TestTwoOwnersSetUpTheirScalesAndSeeNothingOfEachOther(t *testing.T) {
 	}
 }
 
+// Every recipe of every model is offered to a set-up, with what is stored; another household's
+// owner may not read it.
+func TestTheRecipesRouteListsEveryRecipeWithItsStorage(t *testing.T) {
+	def, newer := imagesim.New("WBS13"), imagesim.NewVersions("WBS13", imagesim.StockVersion, 101)
+	set := loadRecipes(t, imagesim.Tree(def, newer), []yowprofile.Firmware{def.Pin()})
+	useRecipes(t, set, []yowprofile.Firmware{def.Pin()})
+	r := newOwnerRig(t, nil)
+	ctx := context.Background()
+	ann, elsewhere := r.person("ann", true), r.person("elsewhere", true)
+	h := r.household("Home", ann, elsewhere)
+	r.household("Other", elsewhere)
+	if err := r.reg.PutFirmware(ctx, yowstore.Firmware{SHA256: hashOf(newer.Release), Model: "WBS13", Version: 101, Kind: yowstore.FirmwarePatched,
+		Origin: yowstore.OriginPatch, Verified: yowstore.VerifiedPinned, StoredAt: time.Now(), Data: newer.Release}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := r.client.BridgeRecipes(ann.ctx(), h.ID)
+	if err != nil || len(out.Recipes) != 2 {
+		t.Fatalf("%+v %v", out, err)
+	}
+	want := []apiclient.YOWBridgeRecipe{
+		{Model: "WBS13", Code: "WBS13", ModelLabel: "Body Smart (WBS13)", Reference: "1000/yow100", Label: "YOW release 100", StockVersion: 1000,
+			Version: 100, ReleaseStatus: "released", Default: true},
+		{Model: "WBS13", Code: "WBS13", ModelLabel: "Body Smart (WBS13)", Reference: "1000/yow101", Label: "YOW release 101", StockVersion: 1000,
+			Version: 101, ReleaseStatus: "released", Stored: true},
+	}
+	for i := range want {
+		if out.Recipes[i] != want[i] {
+			t.Errorf("recipe %d: got %+v, want %+v", i, out.Recipes[i], want[i])
+		}
+	}
+	if _, err := r.client.BridgeRecipes(elsewhere.ctx(), h.ID); !apiclient.IsCode(err, apiclient.CodeForbidden) {
+		t.Errorf("another household's owner: %v", err)
+	}
+	if err := r.st.ExecForTests(ctx, "DROP TABLE yow_firmware"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.client.BridgeRecipes(ann.ctx(), h.ID); !apiclient.IsCode(err, apiclient.CodeInternal) {
+		t.Errorf("without a store: %v", err)
+	}
+}
+
+// An owner may install any image a shipped recipe gives, YOW's or DexaFix's own, and no other.
+func TestAnOwnerMayInstallAnyShippedRecipe(t *testing.T) {
+	def, newer := imagesim.New("WBS13"), imagesim.NewVersions("WBS13", imagesim.StockVersion, 101)
+	own := imagesim.NewVersions("WBS13", imagesim.StockVersion, 102)
+	own.Recipe.Format, own.Recipe.ID, own.Recipe.Label, own.Recipe.Description = recipe.FormatImage, "mine", "Mine", "Our own image"
+	set := loadRecipes(t, imagesim.Tree(def, newer, own), []yowprofile.Firmware{def.Pin()})
+	useRecipes(t, set, []yowprofile.Firmware{def.Pin()})
+	install := func(sha, word string) string {
+		return yowOwnerRefusal(bridgeproto.Command{Name: bridgeproto.CmdFirmwareInstall,
+			Parameters: json.RawMessage(`{"artifactId":"a","sha256":"` + sha + `","confirmation":"` + word + `"}`)}, ownerOrigin)
+	}
+	for _, sha := range []string{newer.Recipe.OutputSHA256, own.Recipe.OutputSHA256, def.Recipe.OutputSHA256} {
+		if why := install(sha, bridgeproto.Flash); why != "" {
+			t.Errorf("%s: %s", sha, why)
+		}
+	}
+	for _, sha := range []string{strings.Repeat("0", 64), def.Recipe.SourceSHA256} {
+		if why := install(sha, bridgeproto.Flash); why != bridgeUnpinnedMsg {
+			t.Errorf("%s: %s", sha, why)
+		}
+	}
+	if why := install(newer.Recipe.OutputSHA256, bridgeproto.FlashUnknown); why != bridgeUnknownMsg {
+		t.Error(why)
+	}
+}
+
 func TestWhatAnOwnerMaySendToTheirBridge(t *testing.T) {
 	r := newOwnerRig(t, nil)
 	ann, root := r.person("ann", true), r.root()
@@ -460,6 +529,7 @@ func TestWhoMayUseTheRoutesOfTheBridge(t *testing.T) {
 		nobody, stranger, member, ownerIs, adminIs int
 	}{
 		{"GET", "/bridge/status", 401, 403, 403, 200, 200},
+		{"GET", "/bridge/recipes", 401, 403, 403, 200, 200},
 		{"POST", "/bridge/revoke", 401, 403, 403, 404, 404},
 		{"POST", "/bridge/commands", 401, 403, 403, 400, 400},
 		{"GET", "/admin/yow/bridges", 401, 403, 403, 403, 200},
@@ -476,9 +546,9 @@ func TestWhoMayUseTheRoutesOfTheBridge(t *testing.T) {
 		}
 	}
 	// The household of every other route is checked too, on its own.
-	for _, path := range []string{"/bridge/status", "/bridge/revoke", "/bridge/commands"} {
+	for _, path := range []string{"/bridge/status", "/bridge/recipes", "/bridge/revoke", "/bridge/commands"} {
 		method := "POST"
-		if path == "/bridge/status" {
+		if path == "/bridge/status" || path == "/bridge/recipes" {
 			method = "GET"
 		}
 		for _, tc := range []struct {

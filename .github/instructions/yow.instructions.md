@@ -28,7 +28,7 @@ These rules add to [`AGENTS.md`](../../AGENTS.md). The design is [`12-yow-design
 - **Mount files** are the only places outside the trees (besides `tools/yowsim`, `tools/yowsync`, `tools/yowfirmware`, `tools/yowbridge` and the module `bridge/`, which takes `pkg/yow` only) that import them: `cmd/serve_yow.go`, `cmd/yow_mount.go`, `cmd/secrets_init_devices.go` (the list of devices), `pkg/app/yow_mount.go`, `pkg/backend/main/yow_*.go` and `internal_yow.go`, `pkg/workers/builtin/yow_mount.go`. `pkg/frontend`, `pkg/backend/body` and `pkg/store` import neither tree.
 - What any device could use (households, shared devices, profiles, moving readings, the relay, pages, the gateway skeleton) is ordinary DexaFix code outside the trees, named for what it does.
 - **Only the `yow-patch` worker, `tools/yowfirmware` and the bridge program's agent (`pkg/yow/bridge/agent`, which checks an image before flashing it, and never patches) parse a firmware image** (`pkg/yow/patch`); the backend and frontend never depend on it and use `pkg/yow/recipe` for the expected size and SHA-256. An image is untrusted: check every offset before slicing.
-- Own recipes are `pkg/yow/recipe/custom/<id>.json`, changed only by pull request, sealed with `yowfirmware seal`; they write inside the application only and are never sent by the set-up flow.
+- Own recipes are `pkg/recipes/<model>/<stock version>/<id>.json` (DexaFix-recipes, base `stock` or another complete recipe in the same folder), changed only by pull request, sealed with `yowfirmware seal`; they write inside the application only and are never sent by the set-up flow.
 - `pkg/yow/boundary_test.go` holds these rules. Change the design and the test together, never the test alone.
 
 ## Attribution and following YOW

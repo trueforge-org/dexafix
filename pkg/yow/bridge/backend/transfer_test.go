@@ -10,6 +10,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -26,12 +27,15 @@ type shelf struct {
 	pin   yowprofile.Image
 	image []byte // the stored patched image
 	sent  int
+	refs  []string // what each call was asked for, as "want=ref" and so on
 	// unreadable: Load fails
 	unreadable        bool
 	wantErr, stateErr error
 	stuck             bool // Want does not answer
 	states            []FirmwareState
 }
+
+func (s *shelf) note(what, ref string) { s.refs = append(s.refs, what+"="+ref) }
 
 func pinOf(data []byte, version int) yowprofile.Image {
 	sum := sha256.Sum256(data)
@@ -40,19 +44,21 @@ func pinOf(data []byte, version int) yowprofile.Image {
 
 // Want and State are what a firmware.generate asks: wanted, then the states of State, the last of
 // them again and again.
-func (s *shelf) Want(ctx context.Context, _ Actor, _ string) (FirmwarePlan, error) {
+func (s *shelf) Want(ctx context.Context, _ Actor, model, ref string) (FirmwarePlan, error) {
 	if s.stuck {
 		<-ctx.Done()
 		return FirmwarePlan{}, ctx.Err()
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.note("want "+model, ref)
 	return FirmwarePlan{Pin: s.pin}, s.wantErr
 }
 
-func (s *shelf) State(ctx context.Context, _ string) (FirmwareState, error) {
+func (s *shelf) State(ctx context.Context, model, ref string) (FirmwareState, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.note("state "+model, ref)
 	if s.stateErr != nil {
 		return FirmwareState{}, s.stateErr
 	}
@@ -72,18 +78,20 @@ func (s *shelf) set(f func()) {
 	f()
 }
 
-func (s *shelf) Load(context.Context, string) ([]byte, error) {
+func (s *shelf) Load(_ context.Context, model, ref string) ([]byte, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.note("load "+model, ref)
 	if s.unreadable {
 		return nil, errors.New("no image")
 	}
 	return s.image, nil
 }
 
-func (s *shelf) Sent(context.Context, Actor, string, yowprofile.Image) {
+func (s *shelf) Sent(_ context.Context, _ Actor, model, ref string, _ yowprofile.Image) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.note("sent "+model, ref)
 	s.sent++
 }
 
@@ -156,9 +164,14 @@ func (f *flow) refuse(c map[string]any, message string) {
 // chunks takes the transfer up to the finish of it, which it returns.
 func (f *flow) chunks() map[string]any {
 	f.t.Helper()
+	return f.chunksNamed("wbs13_yow_103.bin")
+}
+
+func (f *flow) chunksNamed(filename string) map[string]any {
+	f.t.Helper()
 	begin := f.take("artifact.begin")
 	p := begin["parameters"].(map[string]any)
-	if p["sha256"] != f.shelf.pin.SHA256 || int(p["size"].(float64)) != len(testImage) || p["filename"] != "wbs13_yow_103.bin" {
+	if p["sha256"] != f.shelf.pin.SHA256 || int(p["size"].(float64)) != len(testImage) || p["filename"] != filename {
 		f.t.Fatalf("begin: %v", p)
 	}
 	f.result(begin, map[string]any{"transferId": "t1", "nextOffset": 0})
@@ -575,6 +588,27 @@ func TestTheBridgeGetsTheStoredImage(t *testing.T) {
 		t.Fatalf("sent %d", sent)
 	}
 	f.untouched()
+}
+
+// The recipe of firmware.generate is passed on, and another recipe's file name includes it.
+func TestTheBridgeGetsTheChosenRecipe(t *testing.T) {
+	f := newFlow(t, Timings{}, true)
+	if err := f.command("g", "firmware.generate", `{"model":"WBS13","recipe":"1000/yow101"}`); err != nil {
+		f.t.Fatal(err)
+	}
+	if got := strings.Join(f.r.audit, "\n"); !strings.Contains(got, `model="WBS13" recipe="1000/yow101"`) {
+		t.Fatalf("audit: %s", got)
+	}
+	f.stage("progress", stageSending)
+	finish := f.chunksNamed("wbs13_1000-yow101_yow_103.bin")
+	f.result(finish, map[string]any{"artifactId": "art", "model": "WBS13", "sha256": f.shelf.pin.SHA256, "size": len(testImage), "classification": "known_release"})
+	f.panel.next("result")
+	f.shelf.mu.Lock()
+	defer f.shelf.mu.Unlock()
+	if got := strings.Join(f.shelf.refs, ","); !strings.Contains(got, "want WBS13=1000/yow101") || !strings.Contains(got, "state WBS13=1000/yow101") ||
+		!strings.Contains(got, "load WBS13=1000/yow101") || !strings.Contains(got, "sent WBS13=1000/yow101") {
+		t.Fatalf("refs: %s", got)
+	}
 }
 
 func TestTheBridgeWaitsForTheWorkers(t *testing.T) {

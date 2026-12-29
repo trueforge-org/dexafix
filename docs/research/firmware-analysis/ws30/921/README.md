@@ -39,7 +39,7 @@ flashing internal flash.
 
 - **Container**: confirmed byte-for-byte against `pkg/yow/patch/legacy.go`'s
   `inspectLegacy` and the independently-maintained recipe
-  `pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS03.json`
+  `pkg/recipes/WBS03/921/yow102.json`
   (`sourceSize`, `sourceSha256`, and all three non-application resources'
   size/version/SHA-256 match `sections.json` exactly). See
   [`01-container.md`](01-container.md).
@@ -122,7 +122,7 @@ This independently parses the container with `pkg/yow/patch` (the same code
 DexaFix uses at run time) and reports `model: WS30`, `version: 921`,
 `bootloader: 15`, `classification: known_stock` — i.e. this image matches a
 recipe DexaFix already has pinned
-(`pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS03.json`,
+(`pkg/recipes/WBS03/921/yow102.json`,
 `stockVersion: 921`).
 
 The Ghidra evidence and pseudocode this document set is built from were

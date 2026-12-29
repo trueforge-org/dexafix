@@ -105,8 +105,7 @@ the stored words; the padded range is the one the code actually checks.
 ## Cross-check against DexaFix's own parser
 
 SCT01 is a **new model family**, not in DexaFix's recipe set. `yowfirmware`
-supports only WBS02/03/04/05/05S/06/13 (`ls
-pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/`), so the tool
+supports only WBS02/03/04/05/05S/06/13 (`ls pkg/recipes/`), so the tool
 refuses the image at `profileOf(c.Recipe.Model)` before any container parsing:
 
 ```text

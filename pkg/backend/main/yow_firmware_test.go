@@ -28,7 +28,9 @@ import (
 	bridgeapi "github.com/trueforge-org/dexafix/pkg/yow/bridge/api"
 	bridgebackend "github.com/trueforge-org/dexafix/pkg/yow/bridge/backend"
 	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
+	"github.com/trueforge-org/dexafix/pkg/yow/recipe"
 	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/bridgesim"
+	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/imagesim"
 )
 
 var testStock = []byte("the stock image of a test scale")
@@ -55,9 +57,18 @@ func testPins(t *testing.T) (patched []byte) {
 	patched = bridgesim.Image("WBS13", scale.Firmware)
 	pins := []yowprofile.Firmware{{Model: "WBS13", StockURL: "http://cdnfw.withings.net/test/stock.bin",
 		Stock: testImageOf(1311, testStock), Patched: testImageOf(scale.Firmware, patched)}}
-	old := yowFirmwarePins
-	t.Cleanup(func() { yowFirmwarePins = old })
+	old, oldRecipes := yowFirmwarePins, yowRecipes
+	t.Cleanup(func() { yowFirmwarePins, yowRecipes = old, oldRecipes })
 	yowFirmwarePins = func() []yowprofile.Firmware { return pins }
+	// The recipe of the model gives just these images, so that the store and the bridge agree.
+	img := imagesim.NewVersions("WBS13", imagesim.StockVersion, uint32(scale.Firmware))
+	img.Recipe.SourceSize, img.Recipe.SourceSHA256 = len(testStock), hashOf(testStock)
+	img.Recipe.OutputSize, img.Recipe.OutputSHA256 = len(patched), hashOf(patched)
+	set, err := recipe.Load(imagesim.Tree(img), pins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	yowRecipes = func() recipe.Set { return set }
 	return patched
 }
 
@@ -296,32 +307,32 @@ func TestTheStoreInTheSetUpFlow(t *testing.T) {
 	actor := bridgebackend.Actor{UserID: r.admin.ID, IP: "203.0.113.7"}
 	storeOn(t, r.b, "90")
 	for _, model := range []string{"nothing", "WBS06"} {
-		if _, err := y.Want(ctx, actor, model); !errors.Is(err, bridgebackend.ErrNoFirmware) {
+		if _, err := y.Want(ctx, actor, model, ""); !errors.Is(err, bridgebackend.ErrNoFirmware) {
 			t.Fatal(model, err)
 		}
 	}
-	if st, err := y.State(ctx, "WBS13"); err != nil || st != (bridgebackend.FirmwareState{}) {
+	if st, err := y.State(ctx, "WBS13", ""); err != nil || st != (bridgebackend.FirmwareState{}) {
 		t.Fatal(st, err)
 	}
 	putImage(t, r.reg, testStock, time.Now())
-	if st, err := y.State(ctx, "WBS13"); err != nil || !st.Stock || st.Stored {
+	if st, err := y.State(ctx, "WBS13", ""); err != nil || !st.Stock || st.Stored {
 		t.Fatal(st, err)
 	}
 	if err := r.reg.PutFirmware(ctx, yowstore.Firmware{SHA256: hashOf(patched), Model: "WBS13", Version: yowFirmwarePins()[0].Patched.Version,
 		Kind: yowstore.FirmwarePatched, Origin: yowstore.OriginPatch, Verified: yowstore.VerifiedPinned, StoredAt: time.Now(), Data: patched}); err != nil {
 		t.Fatal(err)
 	}
-	if plan, err := y.Want(ctx, actor, "WBS13"); err != nil || !plan.Stored {
+	if plan, err := y.Want(ctx, actor, "WBS13", ""); err != nil || !plan.Stored {
 		t.Fatal(plan, err)
 	}
-	if got, err := y.Load(ctx, "WBS13"); err != nil || string(got) != string(patched) {
+	if got, err := y.Load(ctx, "WBS13", ""); err != nil || string(got) != string(patched) {
 		t.Fatal(len(got), err)
 	}
 	if jobs, _ := r.st.ListJobs(ctx, models.JobFilter{}); len(jobs) != 0 {
 		t.Fatal("the stock image is there", jobs)
 	}
 	r.faults.set("Firmware", 1)
-	if _, err := y.Load(ctx, "WBS13"); !errors.Is(err, errFault) {
+	if _, err := y.Load(ctx, "WBS13", ""); !errors.Is(err, errFault) {
 		t.Fatal(err)
 	}
 	r.faults.set("", 0)
@@ -332,11 +343,11 @@ func TestTheStoreInTheSetUpFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.faults.set("DeleteFirmware", 1)
-	if _, err := y.Load(ctx, "WBS13"); !errors.Is(err, yowstore.ErrFirmwareHash) {
+	if _, err := y.Load(ctx, "WBS13", ""); !errors.Is(err, yowstore.ErrFirmwareHash) {
 		t.Fatal("damaged", err)
 	}
 	r.faults.set("", 0)
-	if _, err := y.Load(ctx, "WBS13"); err == nil {
+	if _, err := y.Load(ctx, "WBS13", ""); err == nil {
 		t.Fatal("damaged")
 	}
 	if _, ok := listFirmware(t, r.reg)[hashOf(patched)]; ok {
@@ -346,12 +357,19 @@ func TestTheStoreInTheSetUpFlow(t *testing.T) {
 		Kind: yowstore.FirmwarePatched, Origin: yowstore.OriginPatch, Verified: yowstore.VerifiedPinned, StoredAt: time.Now(), Data: patched}); err != nil {
 		t.Fatal(err)
 	}
+	// One of another size than the recipe is not sent either.
 	pins := yowFirmwarePins()
-	pins[0].Patched.Size++
-	if _, err := y.Load(ctx, "WBS13"); err == nil || !strings.Contains(err.Error(), "size") {
+	bigger := imagesim.NewVersions("WBS13", imagesim.StockVersion, uint32(pins[0].Patched.Version))
+	bigger.Recipe.SourceSize, bigger.Recipe.SourceSHA256 = len(testStock), hashOf(testStock)
+	bigger.Recipe.OutputSize, bigger.Recipe.OutputSHA256 = len(patched)+1, hashOf(patched)
+	bigSet, err := recipe.Load(imagesim.Tree(bigger), pins)
+	if err != nil {
 		t.Fatal(err)
 	}
-	pins[0].Patched.Size--
+	useRecipes(t, bigSet, pins)
+	if _, err := y.Load(ctx, "WBS13", ""); err == nil || !strings.Contains(err.Error(), "size") {
+		t.Fatal(err)
+	}
 
 	// A queue that cannot take the job does not stop the set-up.
 	if err := r.reg.DeleteFirmware(ctx, hashOf(testStock)); err != nil {
@@ -365,15 +383,15 @@ func TestTheStoreInTheSetUpFlow(t *testing.T) {
 	}
 	clear("audit_log")
 	breakTable(t, r.st, "worker_jobs")
-	if _, err := y.Want(ctx, actor, "WBS13"); err != nil {
+	if _, err := y.Want(ctx, actor, "WBS13", ""); err != nil {
 		t.Fatal(err)
 	}
 	breakTable(t, r.st, "audit_log") // the count of the downloads
-	if _, err := y.Want(ctx, actor, "WBS13"); err != nil {
+	if _, err := y.Want(ctx, actor, "WBS13", ""); err != nil {
 		t.Fatal(err)
 	}
 	breakTable(t, r.st, "yow_firmware")
-	if _, err := y.Want(ctx, actor, "WBS13"); err == nil || !strings.Contains(err.Error(), "firmware store") {
+	if _, err := y.Want(ctx, actor, "WBS13", ""); err == nil || !strings.Contains(err.Error(), "firmware store") {
 		t.Fatal(err)
 	}
 }
@@ -395,7 +413,7 @@ func TestSetUpsCannotMakeTheWorkerFetchInALoop(t *testing.T) {
 	}
 	queued := func() int {
 		t.Helper()
-		if _, err := y.Want(ctx, actor, "WBS13"); err != nil {
+		if _, err := y.Want(ctx, actor, "WBS13", ""); err != nil {
 			t.Fatal(err)
 		}
 		jobs, err := r.st.ListJobs(ctx, models.JobFilter{Kinds: []string{bridgeapi.KindFirmware}})

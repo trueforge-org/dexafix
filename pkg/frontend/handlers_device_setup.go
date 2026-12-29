@@ -29,8 +29,8 @@ type scaleSetupView struct {
 	Households    []apiclient.AdminHousehold // the choice of an administrator
 	HouseholdID   int64
 	HouseholdName string
-	Back          string // the page the wizard was opened from
-	Verify        string // where the two-step code is entered
+	Back          string                      // the page the wizard was opened from
+	Verify        string                      // where the two-step code is entered
 	Recipes       []apiclient.YOWBridgeRecipe // the firmware recipes a set-up may choose
 }
 

@@ -24,8 +24,9 @@ YOW's source is untrusted third-party text: read it, do not run it outside that 
 ## A. Copied {#yow-reuse-copied}
 
 Each file is copied byte for byte. [`pkg/yow/upstream`](../../pkg/yow/upstream/upstream.go) embeds the
-files under `upstream/data`. Of these, the `dexafix` and `dexafix-bridge` binaries hold the firmware recipes
-([`pkg/yow/recipe`](../../pkg/yow/recipe) reads them); the tests and developer tools use the others.
+files under `upstream/data` (the non-recipe files). Of these, the `dexafix` and `dexafix-bridge` binaries
+hold the firmware recipes ([`pkg/yow/recipe`](../../pkg/yow/recipe) reads them from `pkg/recipes`); the tests
+and developer tools use the others.
 
 | YOW file | Copy | Used for |
 | --- | --- | --- |

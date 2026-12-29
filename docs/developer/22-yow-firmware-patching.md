@@ -158,7 +158,7 @@ hashes are pinned there, in each model's `README.md`, in the recipes and in Dexa
 
 ## 7. What DexaFix copies, and what it does not
 
-DexaFix copies the seven recipes byte for byte into `pkg/yow/upstream/data/`, with the patch data
+DexaFix copies the seven recipes byte for byte into `pkg/recipes/<model>/<stock version>/<id>.json` (`yow<version>.json` for YOW's own), with the patch data
 (the literal replacement bytes), and keeps the **pins** (per model, the stock and patched version,
 size, SHA-256 and the stock URL) in `pkg/yow/profile/firmware.go`, with a test that keeps them equal to
 the recipes. The server applies the patch data with [the Go port](#yow-firmware-go-port). It compiles
@@ -180,7 +180,8 @@ the web from importing the package.
 ### Own recipes {#yow-firmware-own-recipes}
 
 Besides YOW's recipes there can be DexaFix recipes, one JSON file each in
-[`pkg/yow/recipe/custom`](../../pkg/yow/recipe/custom/README.md), embedded in the binary and changed
+`pkg/recipes/<model>/<stock version>/<id>.json` (own recipes, base `stock` or another complete recipe
+in the same folder), embedded in the binary and changed
 only by pull request. **None ships.** A recipe writes bytes of the application section on top of the
 stock image or of YOW's release, never over a version word or a checksum, and keeps the size and the
 version. The checksums are recomputed, and the result must have the recipe's size and SHA-256 and

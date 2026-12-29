@@ -7,7 +7,7 @@ Model **WS-50** (Withings Body), YOW key **WBS02**, family WBS02. Image
 Container type: **legacy 4-section** (the `0x500001` magic form). Every claim
 below is **observed** from the raw bytes and cross-checked against DexaFix's
 parser `pkg/yow/patch/legacy.go` (`Checker.inspectLegacy`) and the WBS02 recipe
-`pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS02.json`.
+`pkg/recipes/WBS02/1721/yow1023.json`.
 
 ## Fixed header (offset 0x00 .. 0x84, 132 bytes) — observed
 

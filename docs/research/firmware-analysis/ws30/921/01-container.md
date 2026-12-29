@@ -16,7 +16,7 @@ $ go run ./tools/yowfirmware inspect --model WS30 firmware-files/ws30_921_stock.
 ```
 
 `known_stock` means DexaFix's own recipe
-(`pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS03.json`,
+`pkg/recipes/WBS03/921/yow102.json`,
 pinned again in `pkg/yow/profile/firmware.go:pinWS30`) already has this exact
 file's SHA-256, size and version recorded. Every check below is the one
 `inspectLegacy` in `pkg/yow/patch/legacy.go` makes (observed, read the
@@ -79,7 +79,7 @@ bootloader sections have none.
 
 Records 1–3 (everything but the application) are checked against a reviewed
 baseline by exact `size`, `detail`/`version` and SHA-256
-(`pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS03.json`
+(`pkg/recipes/WBS03/921/yow102.json`
 `resources[]`), **never** by CRC alone — a patch may never touch them
 (`docs/developer/23-yow-firmware-discovery.md` §3.4). All three match this
 image exactly, which is exactly what makes it `known_stock` rather than

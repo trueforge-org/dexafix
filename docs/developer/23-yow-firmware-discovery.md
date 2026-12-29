@@ -725,7 +725,7 @@ metadata. These steps touch no scale and no firmware bytes.
 - `pkg/yow/profile/firmware.go` — the per-model pins: stock and patched version, size, SHA-256 and
   the stock CDN URL, each carrying a `// yow:mirror …#outputSha256` comment back to the YOW recipe it
   mirrors.
-- `pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/` — YOW's recipes, copied byte for
+- `pkg/recipes/<model>/<stock version>/<id>.json` (`yow<version>.json` for YOW's own) — YOW's recipes, copied byte for
   byte, patch data (the replacement bytes) included. [`pkg/yow/patch`](../../pkg/yow/patch) applies
   them, in the `yow-patch` worker and in `tools/yowfirmware`. A test compares the pins
   with them, so a drift from upstream fails CI rather than shipping silently. See

@@ -124,7 +124,8 @@ func TestParameterRulesRefuse(t *testing.T) {
 	ok := map[string]string{
 		CmdDescribe: `{}`, CmdScanStart: `{"model":"WBS13","durationSeconds":60}`, CmdEnroll: `{"approved":true}`,
 		CmdArtifactDiscard: `{}`, CmdFirmwareInstall: `{"artifactId":"a","sha256":"` + strings.Repeat("a", 64) + `","confirmation":"FLASH UNKNOWN"}`,
-		CmdSetTime: `{"utcSeconds":1766000000,"goff":-3600,"dst":0,"ngoff":0}`,
+		CmdSetTime:          `{"utcSeconds":1766000000,"goff":-3600,"dst":0,"ngoff":0}`,
+		CmdFirmwareGenerate: `{"model":"WBS13","recipe":"1311/yow103"}`,
 	}
 	for name, p := range ok {
 		if err := ValidateParameters(name, []byte(p)); err != nil {
@@ -138,10 +139,35 @@ func TestParameterRulesRefuse(t *testing.T) {
 		{CmdEnroll, `{"approved":false}`}, {CmdEnroll, `{"approved":true,"label":null}`},
 		{CmdFirmwareInstall, `{"artifactId":"a","sha256":"xx","confirmation":"FLASH"}`},
 		{CmdFirmwareInstall, `{"artifactId":"a","sha256":"` + strings.Repeat("a", 64) + `","confirmation":"flash"}`},
+		{CmdFirmwareGenerate, `{"model":"WBS13","recipe":1}`}, {CmdFirmwareGenerate, `{"model":"WBS13","recipe":"yow103"}`},
+		{CmdFirmwareGenerate, `{"model":"WBS13","recipe":"0/yow103"}`}, {CmdFirmwareGenerate, `{"model":"WBS13","recipe":"1311/Bad"}`},
+		{CmdFirmwareGenerate, `{"model":"WBS13","recipe":""}`}, {CmdProbe, `{"recipe":"1311/yow103"}`},
 	}
 	for _, c := range bad {
 		if err := ValidateParameters(c[0], []byte(c[1])); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s %s: %v", c[0], c[1], err)
+		}
+	}
+}
+
+// DexaFix's recipe parameter is optional on firmware.generate and stays apart from YOW's table.
+func TestTheRecipeParameterOfFirmwareGenerateIsDexaFixes(t *testing.T) {
+	if _, ok := commands[CmdFirmwareGenerate]["recipe"]; ok {
+		t.Error("YOW's table holds DexaFix's recipe")
+	}
+	for _, raw := range []string{`{"model":"WBS13"}`, `{"model":"WBS13","recipe":"1181/my-logo"}`} {
+		if err := ValidateParameters(CmdFirmwareGenerate, []byte(raw)); err != nil {
+			t.Error(raw, err)
+		}
+	}
+	c, err := ParseBrowserCommand([]byte(`{"id":"c1","operationId":"o1","name":"firmware.generate","parameters":{"model":"WBS13","recipe":"1311/yow103"}}`))
+	if err != nil || !strings.Contains(string(c.Parameters), `"recipe":"1311/yow103"`) {
+		t.Fatal(c, err)
+	}
+	for _, raw := range []string{`{"id":"c1","operationId":"o1","name":"device.probe","parameters":{"recipe":"1311/yow103"}}`,
+		`{"id":"c1","operationId":"o1","name":"firmware.generate","parameters":{"model":"WBS13","recipe":"x"}}`} {
+		if _, err := ParseBrowserCommand([]byte(raw)); !errors.Is(err, ErrInvalid) {
+			t.Error(raw, err)
 		}
 	}
 }

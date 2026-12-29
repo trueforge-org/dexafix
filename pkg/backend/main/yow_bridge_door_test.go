@@ -362,31 +362,31 @@ func TestTheStoreTellsADexaFixBridgeHowFarItIs(t *testing.T) {
 	y := yowFirmware{r.b}
 	actor := bridgebackend.Actor{UserID: r.admin.ID, IP: "203.0.113.7"}
 	storeOn(t, r.b, "90")
-	if _, err := y.Want(ctx, actor, "WBS06"); !errors.Is(err, bridgebackend.ErrNoFirmware) {
+	if _, err := y.Want(ctx, actor, "WBS06", ""); !errors.Is(err, bridgebackend.ErrNoFirmware) {
 		t.Fatal(err)
 	}
-	if st, err := y.State(ctx, "WBS13"); err != nil || st != (bridgebackend.FirmwareState{}) {
+	if st, err := y.State(ctx, "WBS13", ""); err != nil || st != (bridgebackend.FirmwareState{}) {
 		t.Fatal(st, err)
 	}
-	if _, err := y.Want(ctx, actor, "WBS13"); err != nil {
+	if _, err := y.Want(ctx, actor, "WBS13", ""); err != nil {
 		t.Fatal(err)
 	}
-	if st, err := y.State(ctx, "WBS13"); err != nil || !st.Working || st.Stock || st.Stored {
+	if st, err := y.State(ctx, "WBS13", ""); err != nil || !st.Working || st.Stock || st.Stored {
 		t.Fatal(st, err)
 	}
 	stock := putStock(t, r, "WBS13", testStock)
-	if st, err := y.State(ctx, "WBS13"); err != nil || !st.Stock || st.Stored {
+	if st, err := y.State(ctx, "WBS13", ""); err != nil || !st.Stock || st.Stored {
 		t.Fatal(stock, st, err)
 	}
 	breakTable(t, r.st, "yow_firmware")
-	if _, err := y.State(ctx, "WBS13"); err == nil {
+	if _, err := y.State(ctx, "WBS13", ""); err == nil {
 		t.Fatal("no error")
 	}
-	if _, err := y.Want(ctx, actor, "WBS13"); err == nil {
+	if _, err := y.Want(ctx, actor, "WBS13", ""); err == nil {
 		t.Fatal("no error")
 	}
 	breakTable(t, r.st, "worker_jobs")
-	if _, err := y.State(ctx, "WBS13"); err == nil {
+	if _, err := y.State(ctx, "WBS13", ""); err == nil {
 		t.Fatal("no error")
 	}
 }

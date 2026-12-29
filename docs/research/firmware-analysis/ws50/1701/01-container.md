@@ -98,11 +98,10 @@ layout:
   0x79694 < 0x80000`).
 - Radio/bootloader sections (`wifi`, `bluetooth`, `bootloader`) are checked
   against the recipe's pinned baseline for `WS50` (`pkg/yow/profile/firmware.go`,
-  mirrored from `pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/WBS02.json`),
+  mirrored from `pkg/recipes/WBS02/1721/yow1023.json`),
   which pins **stock firmware 1721** (752,448 bytes,
   SHA-256 `4aa0d754…5704bb690d86`), not 1721 overrides for an older 1701
   baseline.
-
 **Result of running the real tool, read-only** (`go run ./tools/yowfirmware
 inspect --model WS50 firmware-files/ws50_1701_stock.bin`):
 
