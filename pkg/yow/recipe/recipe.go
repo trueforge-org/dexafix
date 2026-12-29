@@ -1,6 +1,6 @@
-// Package recipe holds the firmware recipes: YOW's, embedded by pkg/yow/upstream, and DexaFix's own
-// (custom/*.json). It loads them strictly and says which image each one must give. It never parses a
-// firmware image; that is pkg/yow/patch.
+// Package recipe reads the firmware recipes of the tree pkg/recipes, YOW's and DexaFix's own. It
+// loads them strictly and says which image each one must give. It never parses a firmware image; that
+// is pkg/yow/patch.
 package recipe
 
 import (
@@ -10,24 +10,29 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"strconv"
 
 	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
 )
 
-// The formats of the two kinds of recipe.
+// The formats. A complete recipe (stock image to patched image) is YOW's or ours, the same fields
+// with an id, a label and a description; an add-on writes a few bytes on top of one of them or of the
+// stock image.
 const (
 	FormatYOW    = "YOW-recipe-v1"
+	FormatImage  = "DexaFix-image-v1"
 	FormatCustom = "DexaFix-recipe-v1"
 )
 
-// The release status of an output: YOW's "released" unless its recipe says otherwise (for example
-// "candidate"), and "custom" for one of our own recipes.
+// The release status of an output: a complete recipe's "released" unless it says otherwise (for
+// example "candidate"), and "custom" for an add-on.
 const (
 	StatusReleased = "released"
 	StatusCustom   = "custom"
 )
 
-// Recipe is one of YOW's recipes, with the fields of its JSON file.
+// Recipe is a complete recipe, with the fields of its JSON file. YOW's have no id, label or
+// description in the file: Parse derives the first two from the version.
 type Recipe struct {
 	Format               string     `json:"format"`
 	Model                string     `json:"model"` // YOW's key (WBS03, not WS30)
@@ -56,6 +61,9 @@ type Recipe struct {
 	ReleaseSource        string     `json:"releaseSource"`
 	Transport            string     `json:"transport"`
 	ReleaseStatus        string     `json:"releaseStatus"`
+	ID                   string     `json:"id,omitempty"`
+	Label                string     `json:"label,omitempty"`
+	Description          string     `json:"description,omitempty"`
 }
 
 // Copy takes bytes of the stock image into the inserted space.
@@ -82,30 +90,32 @@ type Write struct {
 	BeforeSHA256 string `json:"beforeSha256"`
 }
 
-// Custom is one of DexaFix's own recipes: same-length writes into the application, on top of the
-// stock image or of YOW's release.
+// Custom is an add-on: same-length writes into the application, on top of the stock image or of the
+// image of a complete recipe.
 type Custom struct {
 	Format       string  `json:"format"`
 	ID           string  `json:"id"`
 	Label        string  `json:"label"`
 	Description  string  `json:"description"`
 	Model        string  `json:"model"`
-	Base         string  `json:"base"` // BaseStock or BaseYOW
+	Base         string  `json:"base"` // BaseStock or the id of a complete recipe of the folder
 	Writes       []Write `json:"writes"`
 	OutputSize   int     `json:"outputSize"`
 	OutputSHA256 string  `json:"outputSha256"`
+	StockVersion uint32  `json:"-"` // of the folder it is in; set by Load
 }
 
-// What an own recipe writes on.
-const (
-	BaseStock = "stock"
-	BaseYOW   = "yow"
-)
+// BaseStock is the base of an add-on that writes on the stock image.
+const BaseStock = "stock"
 
 var (
 	shaRE = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	idRE  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
+	yowRE = regexp.MustCompile(`^yow[0-9]+$`) // YOW's ids, which none of ours may take
 )
+
+// ownID tells whether one of our recipes may have this id.
+func ownID(id string) bool { return idRE.MatchString(id) && id != BaseStock && !yowRE.MatchString(id) }
 
 // decode reads exactly one JSON value into v and refuses unknown fields.
 func decode(data []byte, v any) error {
@@ -120,17 +130,39 @@ func decode(data []byte, v any) error {
 	return nil
 }
 
-// Parse reads one of YOW's recipes. Unknown fields are refused, so that a new field of YOW's is
-// noticed. The offsets are checked against the image when the recipe is applied.
+// Parse reads a complete recipe, one of YOW's or one of ours. Unknown fields are refused, so that a
+// new field of YOW's is noticed. The offsets are checked against the image when the recipe is applied.
 func Parse(data []byte) (Recipe, error) {
-	var r Recipe
-	if err := decode(data, &r); err != nil {
+	// The three fields that are ours alone, to tell whether a file has them at all.
+	var in struct {
+		Recipe
+		ID          json.RawMessage `json:"id"`
+		Label       json.RawMessage `json:"label"`
+		Description json.RawMessage `json:"description"`
+	}
+	if err := decode(data, &in); err != nil {
 		return Recipe{}, err
+	}
+	r := in.Recipe
+	switch r.Format {
+	case FormatYOW:
+		if in.ID != nil || in.Label != nil || in.Description != nil {
+			return Recipe{}, errors.New("Invalid recipe: YOW's format has no id, label or description")
+		}
+		version := strconv.FormatUint(uint64(r.Version), 10)
+		r.ID, r.Label = "yow"+version, "YOW release "+version
+	case FormatImage:
+		if err := decode(data, &r); err != nil {
+			return Recipe{}, err
+		}
+		if !ownID(r.ID) || r.Label == "" || r.Description == "" {
+			return Recipe{}, errors.New("Invalid recipe: id, label or description")
+		}
+	default:
+		return Recipe{}, errors.New("Invalid recipe: unknown format")
 	}
 	p, ok := yowprofile.Lookup(r.Model)
 	switch {
-	case r.Format != FormatYOW:
-		return Recipe{}, errors.New("Invalid recipe: unknown format")
 	case !ok || p.YOWKey != r.Model:
 		return Recipe{}, errors.New("Invalid recipe: unknown model")
 	case r.Version == 0 || r.SourceSize <= 0 || r.OutputSize <= 0 || r.MaxSize <= 0 || r.ExpansionAt < 4:
@@ -141,6 +173,14 @@ func Parse(data []byte) (Recipe, error) {
 		return Recipe{}, errors.New("Invalid recipe: resources or writes missing")
 	}
 	return r, nil
+}
+
+// Status is the release status of the recipe's output.
+func (r Recipe) Status() string {
+	if r.ReleaseStatus == "" {
+		return StatusReleased
+	}
+	return r.ReleaseStatus
 }
 
 // ParseDraft reads an own recipe that may not be sealed yet: the before-hashes, the output size and
@@ -154,12 +194,12 @@ func ParseDraft(data []byte) (Custom, error) {
 	switch {
 	case c.Format != FormatCustom:
 		return Custom{}, errors.New("Invalid recipe: unknown format")
-	case !idRE.MatchString(c.ID) || c.Label == "":
+	case !ownID(c.ID) || c.Label == "":
 		return Custom{}, errors.New("Invalid recipe: id or label")
 	case !known:
 		return Custom{}, errors.New("Invalid recipe: unknown model")
-	case c.Base != BaseStock && c.Base != BaseYOW:
-		return Custom{}, errors.New("Invalid recipe: base must be stock or yow")
+	case c.Base != BaseStock && !idRE.MatchString(c.Base):
+		return Custom{}, errors.New("Invalid recipe: base must be stock or the id of a recipe")
 	case len(c.Writes) == 0:
 		return Custom{}, errors.New("Invalid recipe: no writes")
 	case c.OutputSize < 0 || (c.OutputSHA256 != "" && !shaRE.MatchString(c.OutputSHA256)):
