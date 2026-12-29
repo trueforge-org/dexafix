@@ -61,12 +61,15 @@ func init() {
 var stepUpCommands = map[string]bool{
 	bridgeproto.CmdFirmwareInstall: true, bridgeproto.CmdSetServer: true,
 	bridgeproto.CmdEnroll: true, bridgeproto.CmdRevealSecret: true,
+	bridgeproto.CmdSleepInstall: true, bridgeproto.CmdSleepSetServer: true,
+	bridgeproto.CmdSleepWifiJoin: true, bridgeproto.CmdSleepComplete: true, bridgeproto.CmdSleepEnroll: true,
 }
 
 // initYowBridge builds the broker; it runs with initYow.
 func (s *Backend) initYowBridge() {
 	s.yow.bridge = bridgebackend.New(bridgebackend.Config{
 		Store: s.yow.stores, Relay: s.store, Enrol: s.yowBridgeEnrol, Observe: s.yowObserveScale, Timings: yowBridgeTimings,
+		SleepOwner: s.yowSleepOwner, SleepHost: s.yowSleepHost,
 		Allowed: s.yowBridgeAllowed, Reserved: s.yowBridgeReserved, Paired: s.yowTellPaired, Firmware: yowFirmware{s},
 		Audit: func(ctx context.Context, a bridgebackend.Actor, detail string) {
 			s.yowActorAudit(ctx, a, auditYowCommand, detail)
@@ -325,6 +328,16 @@ func yowBrowserCommand(raw []byte, u models.User, now time.Time) (cmd bridgeprot
 	}
 	var name string
 	_ = json.Unmarshal(m["name"], &name) // checked by the parser
+	// Confirmation belongs to the browser contract only, not the bridge wire format.
+	if name == bridgeproto.CmdSleepInstall {
+		var p map[string]json.RawMessage
+		var word string
+		if json.Unmarshal(m["parameters"], &p) != nil || json.Unmarshal(p["confirmation"], &word) != nil || word != bridgeproto.Flash {
+			return cmd, bridgeproto.ErrInvalid
+		}
+		delete(p, "confirmation")
+		m["parameters"], _ = json.Marshal(p)
+	}
 	if name == bridgeproto.CmdSetTime {
 		var p struct {
 			TimeZone string `json:"timeZone"`
@@ -375,6 +388,8 @@ func yowReadCommand(w http.ResponseWriter, r *http.Request, u models.User) (brid
 func (s *Backend) yowSendCommand(w http.ResponseWriter, r *http.Request, u models.User, household int64, cmd bridgeproto.Command) {
 	err := s.yow.bridge.Command(r.Context(), bridgebackend.Actor{UserID: u.ID, Household: household, IP: clientIP(r)}, cmd)
 	switch {
+	case errors.Is(err, bridgebackend.ErrSleepDenied):
+		internalFail(w, http.StatusForbidden, apiclient.CodeForbidden, err.Error())
 	case errors.Is(err, bridgebackend.ErrDisconnected), errors.Is(err, bridgebackend.ErrNoPanel), errors.Is(err, bridgebackend.ErrReused),
 		errors.Is(err, bridgebackend.ErrTransferring):
 		internalFail(w, http.StatusConflict, apiclient.CodeExists, err.Error())

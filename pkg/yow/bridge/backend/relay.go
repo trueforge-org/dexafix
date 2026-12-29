@@ -230,6 +230,9 @@ func (b *Broker) readDown(h *helperConn) {
 		case relayCommand:
 			b.heard(l) // it came from a panel there
 			c, err := bridgeproto.ParseCommand(r.Message)
+			if bridgeproto.IsSleepCommand(c.Name) && r.Helper != h.run {
+				err = ErrDisconnected
+			}
 			if err == nil {
 				err = b.dispatch(h, r.Actor, c)
 			}

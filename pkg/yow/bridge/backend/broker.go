@@ -120,6 +120,10 @@ var writeTimeout = 10 * time.Second
 type Config struct {
 	Store Store
 	Relay Relay
+	// SleepOwner checks active household ownership. SleepHost returns the configured
+	// HTTPS hostname, or empty when disabled. Missing callbacks deny access.
+	SleepOwner func(ctx context.Context, userID, householdID int64) bool
+	SleepHost  func(ctx context.Context) string
 	// Enrol adds the scale of a device.enroll reply.
 	Enrol func(ctx context.Context, actor Actor, e Enrolment) error
 	// Audit records a command; detail holds no secret.
@@ -353,7 +357,7 @@ func (b *Broker) Command(ctx context.Context, actor Actor, c bridgeproto.Command
 		return ErrRate
 	}
 	h := b.localHelper(actor.holder())
-	var helperID string // of a bridge on another instance
+	var helperID, run string // of a bridge on another instance
 	if h == nil {
 		st, err := b.Status(ctx, actor.UserID, actor.Household)
 		if err != nil {
@@ -363,6 +367,12 @@ func (b *Broker) Command(ctx context.Context, actor Actor, c bridgeproto.Command
 			return ErrDisconnected
 		}
 		helperID = st.HelperID
+		if bridgeproto.IsSleepCommand(c.Name) {
+			run, err = b.sleepRun(ctx, actor, c, helperID)
+			if err != nil {
+				return err
+			}
+		}
 	}
 	// The record of the command comes before it is sent: nothing is done unrecorded.
 	if detail, ok := auditDetail(c); ok {
@@ -372,7 +382,7 @@ func (b *Broker) Command(ctx context.Context, actor Actor, c bridgeproto.Command
 	if h != nil {
 		return b.dispatch(h, actor, c)
 	}
-	id, err := b.publishID(ctx, helperID, dirDown, relayRecord{Type: relayCommand, Actor: actor, Message: c.Encode()})
+	id, err := b.publishID(ctx, helperID, dirDown, relayRecord{Type: relayCommand, Helper: run, Actor: actor, Message: c.Encode()})
 	if err == nil {
 		b.expireRelayed(id)
 	}
@@ -382,6 +392,9 @@ func (b *Broker) Command(ctx context.Context, actor Actor, c bridgeproto.Command
 // auditDetail describes a command without its secrets. The transfer of bytes is not recorded one
 // chunk at a time: the begin and the finish of it are.
 func auditDetail(c bridgeproto.Command) (string, bool) {
+	if bridgeproto.IsSleepCommand(c.Name) {
+		return "name=" + c.Name, true
+	}
 	if c.Name == bridgeproto.CmdArtifactChunk || c.Name == bridgeproto.CmdArtifactRead {
 		return "", false
 	}
@@ -407,9 +420,30 @@ func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) err
 	if strings.HasPrefix(c.ID, serverPrefix) || strings.HasPrefix(c.OperationID, serverPrefix) {
 		return ErrReused // those are the server's own
 	}
+	sleep := bridgeproto.IsSleepCommand(c.Name)
+	if sleep && (h.line.id != h.id || h.line.helper != h) {
+		return ErrDisconnected
+	}
+	if sleep {
+		run, err := b.sleepRun(b.ctx, actor, c, h.id)
+		if err != nil {
+			return err
+		}
+		if run != h.run {
+			return ErrDisconnected
+		}
+	}
 	now := time.Now()
 	want := pending{fingerprint: c.Fingerprint(), replyTo: c.ReplyTo, name: c.Name, target: p.OperationID, operation: c.OperationID, at: now}
 	b.mu.Lock()
+	if sleep && (l.helper != h || !sleepLink(l.snapshot, c)) {
+		b.mu.Unlock()
+		return ErrDisconnected
+	}
+	if strings.HasPrefix(c.Name, "artifact.") && matArtifact(l.snapshot) {
+		b.mu.Unlock()
+		return ErrSleepDenied
+	}
 	l.expire(now, b.t.Pending)
 	done, stopped, err := b.admit(h, c, want)
 	// The bridge makes no image, so its firmware.generate never goes to it (a closed broker's sockets
@@ -513,7 +547,11 @@ func (b *Broker) handle(h *helperConn, raw []byte) bool {
 	}
 	if snap, ok := e.Snapshot(); ok {
 		b.mu.Lock()
-		l.snapshot = withoutServerOperation(snap)
+		if l.helper != h {
+			b.mu.Unlock()
+			return false
+		}
+		l.snapshot = withoutServerOperation(safeSleepFields(snap))
 		moving := l.transfer != nil && !l.transfer.preparing // its many snapshots would drown a slow panel: one follows
 		b.mu.Unlock()
 		if !moving {
@@ -523,10 +561,25 @@ func (b *Broker) handle(h *helperConn, raw []byte) bool {
 	if e.Kind == bridgeproto.KindHello || e.Kind == bridgeproto.KindSnapshot {
 		return true
 	}
+	b.mu.Lock()
+	p, found := l.pending[e.ID]
+	b.mu.Unlock()
+	if bridgeproto.IsSleepCommand(e.Name) || bridgeproto.IsSleepCommand(p.name) {
+		if !found || p.conn != h || p.operation != e.OperationID || p.name != e.Name {
+			return true
+		}
+	}
 	if op, ok := e.Operation(); ok {
-		b.operation(l, op)
+		b.operation(l, safeSleepFields(op))
 	}
 	out, _ := e.Browser() // every other kind is relayed
+	if bridgeproto.IsSleepCommand(e.Name) && len(out.Error) != 0 {
+		out.Error = sleepFailure
+	}
+	out.Progress = safeSleepFields(out.Progress)
+	if e.Name == bridgeproto.CmdDescribe || e.Name == bridgeproto.CmdOperationGet {
+		out.Result = safeSleepFields(out.Result)
+	}
 	if e.Kind == bridgeproto.KindResult && e.Name == bridgeproto.CmdDescribe {
 		out.Result = withoutServerOperation(out.Result)
 	}
