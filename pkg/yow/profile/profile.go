@@ -80,7 +80,7 @@ var profiles = []Profile{
 		Name: "WBS06", YOWKey: "WBS06", Label: "Body (WBS06)", Transport: BLE, HostnameLimit: 48,
 		Bootloader: 4, EnrolledFirmware: []int{1181, 123, 124, 125, 126, 127}, OwnerFirmware: []int{123, 124, 125, 126, 127},
 		UpdatableStock: []int{551}, // over classic Bluetooth only
-		ExportFormat: bleExport, NamePattern: "^Body$",
+		ExportFormat:   bleExport, NamePattern: "^Body$",
 	},
 	{
 		Name: "WBS08", YOWKey: "WBS08", Label: "Body Scan (WBS08)", Transport: BLE, HostnameLimit: 48,
