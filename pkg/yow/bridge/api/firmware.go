@@ -2,7 +2,6 @@ package bridgeapi
 
 import (
 	"crypto/tls"
-	"crypto/x509"
 	"errors"
 	"net/url"
 	"regexp"
@@ -106,14 +105,7 @@ func ValidClientIdentity(certPEM, keyPEM string) error {
 	if err != nil {
 		return errors.New("the certificate and key do not form a valid pair")
 	}
-	if len(pair.Certificate) == 0 {
-		return errors.New("no certificate was given")
-	}
-	leaf, err := x509.ParseCertificate(pair.Certificate[0])
-	if err != nil {
-		return errors.New("the certificate could not be parsed")
-	}
-	if leaf.IsCA {
+	if pair.Leaf.IsCA {
 		return errors.New("this is a certificate authority, not the scale's own client certificate")
 	}
 	return nil
