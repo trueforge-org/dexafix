@@ -31,6 +31,7 @@ type firmwareView struct {
 	RecipeGroups []firmwareRecipeGroup
 	PatchAll     bool                 // a stock image of a recipe is stored
 	Scales       []apiclient.YOWScale // the registered scales a lookup can be made as
+	Sleep        []apiclient.YOWFirmwareSleep
 }
 
 type firmwareImageRow struct {
@@ -152,6 +153,7 @@ func (s *Frontend) adminFirmwarePage(w http.ResponseWriter, r *http.Request, u m
 		}
 	}
 	v.Days = page.Days
+	v.Sleep = page.Sleep
 	at := func(unix int64) string { return whenIn(time.Unix(unix, 0), u) }
 	for _, x := range page.Images {
 		row := firmwareImageRow{YOWFirmwareImage: x, KiB: (x.Size + 1023) / 1024, Short: shortHash(x.SHA256), At: at(x.StoredAt), From: firmwareName(firmwareOrigins, x.Origin)}
