@@ -120,7 +120,7 @@ The worker `yow-firmware` (job `yow.firmware`) downloads only from `cdnfw.within
 
 | Mode | Checked against |
 | --- | --- |
-| `pinned` | size and SHA-256 of the pin from YOW's recipe (`pkg/yow/profile/firmware.go`) |
+| `pinned` | size and SHA-256 of the pin from YOW's recipe (`pkg/yow/profile/firmware.go`); the pin is the default recipe of a model, the one whose patched output the pin names |
 | `lookup` | the SHA-1 that Withings names with its offer |
 | `url` (administrator) | nothing |
 | `known` (administrator) | size and SHA-256 of `devicemodel.KnownFirmware` (`pkg/withings/model/firmware.go`), when it has them |

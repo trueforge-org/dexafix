@@ -475,6 +475,8 @@ Administrators only, with a second-factor code when the account has two-step ver
 | `POST /admin/firmware/patch` | `mode` (`one` or `all`), `model`, `recipe` |
 | `POST /admin/firmware/{sha256}/verify` | none |
 
+A `recipe` names one recipe of a model: `<stock version>/<id>` (for example `1651/yow100`). An empty `recipe` means the model's default, the recipe whose output is the pinned release. Each recipe starts from one stock image; an add-on (`base` set to another recipe's id) builds on a complete recipe of the same folder. The page lists recipes grouped by model and stock image, with the default marked.
+
 The settings and what they mean are in [the admin guide](../admin/12-yow-scales.md).
 
 ### Household and Scales pages

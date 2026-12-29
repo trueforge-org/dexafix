@@ -1025,7 +1025,7 @@ Compose: `yow` is on `yow-public` and `yowlink` **only**. `yowlink` is a new int
 | 14 | `X-Dexafix-*` headers spoofed through the gateway | They are believed only after `yow_secret` and mutual TLS check out, and never on a public listener (the existing rule). | api |
 | 15 | A supply chain from YOW | We **reimplement** the protocol in Go. YOW code is never executed. Only data files are embedded (the schema, time vectors, firmware recipes with pinned SHA‑256, under the MIT notice), pinned to a commit. Firmware images are always checked against the pinned hash before they are offered. | build |
 | 16 | A faulty or hostile firmware image (a parser bug, a patch that bricks a scale) | Images are parsed only by the `yow-patch` worker, which has no database, key or way out; offsets are bounds-checked and fuzzed. The api parses nothing and stores a built image only with the recipe's size and SHA-256. CI compares the patcher with YOW's on the real stock images. | workers, api |
-| 17 | A bad DexaFix recipe reaching a scale | No upload of recipes (pull request only), writes inside the application only. The set-up flow never sends such an image; installing one needs `FLASH UNKNOWN`, which only administrators may type. | build, api |
+| 17 | A bad DexaFix recipe reaching a scale | No upload of recipes (pull request only), writes inside the application only. An image built from one is sent by the set-up flow and installed with `FLASH`, which any owner may type; an image not known to DexaFix still needs `FLASH UNKNOWN`, administrator only. | build, api |
 
 ### 15.3 What changes in the security docs
 

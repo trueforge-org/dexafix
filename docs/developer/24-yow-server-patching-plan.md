@@ -12,6 +12,17 @@ was agreed; [the differences](#yow-patching-differences) are listed below. How i
 [design section 24.7](12-yow-design.md#247-firmware-store), how to use it in the
 [admin guide](../admin/12-yow-scales.md#yow-firmware-patch).
 
+### Current behaviour note {#yow-patching-current}
+
+Since commit `bad7d7dd` ("feat: choose a firmware recipe per model and stock version") a model may have
+several recipes, each starting from one stock image, and each stock version folder can hold YOW's
+`yow<version>.json` next to DexaFix add-on recipes. A recipe names itself `<stock version>/<id>`; an
+empty id is the model's default (the pinned release). What this page calls "the recipe of a model" is
+therefore that default; **patch** and **verify** act on one named recipe, and **Patch all** builds every
+missing output of every stored pinned stock image. The historical prose below is kept as it was agreed;
+where it says "the recipe" it means the default of a model, and where it describes one recipe per model
+it now means one default plus any number of alternatives.
+
 | Step | Contents | State |
 | --- | --- | --- |
 | 1 | reuse page | implemented |
@@ -228,6 +239,14 @@ Feature by feature, the comparison stays in [the parity page](17-yow-feature-par
 | [`UPSTREAM.md`](../../pkg/yow/upstream/UPSTREAM.md) | recipes move to "copied unchanged"; drop "the patch data is not copied" |
 | [`tools/yowsync/main.go`](../../tools/yowsync/main.go) | add the 7 to `copies` (l.49); delete `pinsJSON` and `pinFile` (l.415); keep `checkPins` (l.377) |
 | [`firmware_test.go`](../../pkg/yow/profile/firmware_test.go) | compare the pins with the embedded recipes; delete `testdata/firmware-pins.json` |
+
+Each stock version folder holds the complete recipes of one stock image: YOW's `yow<version>.json`
+(`YOW-recipe-v1`, copied unchanged) and any number of DexaFix complete or add-on recipes
+(`DexaFix-image-v1` / `DexaFix-recipe-v1`). A complete recipe starts from the stock image of its
+folder; an add-on (`"base"` set to another recipe's id of the same folder, or to `stock`) builds on
+the pinned complete recipe or on the stock image. A recipe names itself `<stock version>/<id>`; the
+default of a model is the recipe whose output is pinned in `pkg/yow/profile/firmware.go` (the empty
+id in a reference). `pkg/yow/recipe` loads the whole tree and indexes recipes by model and reference.
 
 A sync then: `go run ./tools/yowsync -commit <sha>` replaces the recipes; the pin test names the pins to update in [`firmware.go`](../../pkg/yow/profile/firmware.go); strict decoding flags new recipe fields; changes to `__init__.py` are reported for translation.
 
