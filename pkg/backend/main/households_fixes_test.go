@@ -226,7 +226,9 @@ func TestRemovingThingsNeedsACodeFromSomeoneWithTwoStepVerification(t *testing.T
 	r, alex, _, kim := home(t)
 	ctx := context.Background()
 	kid := r.profile(alex, kidForm)
-	r.join(kim, true)
+	// kim is already a member: make them the second owner, while no code is asked yet.
+	res, err := r.members(alex, apiclient.HouseholdMembersForm{Owner: &apiclient.HouseholdOwnerForm{UserID: kim.ID, Owner: true}})
+	want(t, "make kim an owner", res, err, 0, false)
 	if err := r.st.PutPendingTOTP(ctx, alex.ID, "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"); err != nil {
 		t.Fatal(err)
 	}

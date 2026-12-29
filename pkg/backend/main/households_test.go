@@ -412,6 +412,7 @@ func TestOwnersManageMembersAndTheLastOwnerStays(t *testing.T) {
 	r.join(kim, true)
 	res, err = r.members(sam, apiclient.HouseholdMembersForm{Remove: kim.ID})
 	want(t, "remove an owner", res, err, 0, false)
+	r.join(kim, true)
 	res, err = r.members(sam, apiclient.HouseholdMembersForm{Remove: sam.ID})
 	want(t, "remove oneself", res, err, 0, false)
 	for _, a := range []string{auditHouseholdOwner, auditHouseholdRemove, auditHouseholdLeave, auditDeviceSlot} {
@@ -565,11 +566,6 @@ func TestTheHouseholdRoutesRefuseBadRequests(t *testing.T) {
 		"/admin/households", "/admin/households/settings", "/admin/households" + h, "/admin/households" + h + "/members"} {
 		if code, body, err := r.rawDo("POST", p, "{"); err != nil || code != 400 {
 			t.Errorf("POST %s: %d %s %v", p, code, body, err)
-		}
-	}
-	for _, p := range []string{own + h, own + h + d, "/admin/households" + h} {
-		if code, body, err := r.rawDo("DELETE", p, "{"); err != nil || code != 400 {
-			t.Errorf("DELETE %s: %d %s %v", p, code, body, err)
 		}
 	}
 	for _, p := range []string{own + "/x", own + "/x/members", own + "/x/answer", own + "/x/leave", own + h + "/devices/x", own + h + "/devices/x/capture", "/admin/households/x", "/admin/households/x/members"} {

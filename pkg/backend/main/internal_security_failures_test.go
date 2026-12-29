@@ -44,7 +44,7 @@ func TestTheProfileIsSavedOnlyWhenItIsValidAndTheStoreAgrees(t *testing.T) {
 		g := newRig(t)
 		g.signUp("bob")
 		uid, session := g.signUp("alice")
-		rep := profile(uid, g, session, apiclient.Profile{Username: "Alice", Email: "bob@example.com"})
+		rep := profile(uid, g, session, apiclient.Profile{Username: "Alice", Email: "bob@example.com", Current: testPassword})
 		wantStatus(t, rep, http.StatusUnprocessableEntity, "taken address")
 		if !strings.Contains(rep.body(), "Another account already uses") {
 			t.Fatal(rep.body())
@@ -56,7 +56,7 @@ func TestTheProfileIsSavedOnlyWhenItIsValidAndTheStoreAgrees(t *testing.T) {
 	t.Run("a new address needs the current password", func(t *testing.T) {
 		g := newRig(t)
 		uid, session := g.signUp("alice")
-		rep := profile(uid, g, session, apiclient.Profile{Username: "Alice", Email: "new@example.com"})
+		rep := profile(uid, g, session, apiclient.Profile{Username: "Alice", Email: "new@example.com", Current: "wrong"})
 		wantStatus(t, rep, http.StatusUnprocessableEntity, "wrong password")
 		if u, _ := g.st.GetUser(context.Background(), uid); u.Email != "alice@example.com" {
 			t.Fatalf("the address changed to %q without the password", u.Email)
@@ -66,7 +66,7 @@ func TestTheProfileIsSavedOnlyWhenItIsValidAndTheStoreAgrees(t *testing.T) {
 		g := newRig(t)
 		uid, session := g.signUp("alice")
 		breakTable(t, g.st, "user_identities")
-		rep := profile(uid, g, session, apiclient.Profile{Username: "Alice", Email: "new@example.com"})
+		rep := profile(uid, g, session, apiclient.Profile{Username: "Alice", Email: "new@example.com", Current: testPassword})
 		wantStatus(t, rep, http.StatusInternalServerError, "identities")
 	})
 	t.Run("the profile cannot be saved", func(t *testing.T) {
@@ -92,7 +92,7 @@ func TestTheProfileIsSavedOnlyWhenItIsValidAndTheStoreAgrees(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		wantStatus(t, profile(uid, g, session, apiclient.Profile{Username: "Alice", Email: "new@example.com"}), http.StatusNoContent, "change")
+		wantStatus(t, profile(uid, g, session, apiclient.Profile{Username: "Alice", Email: "new@example.com", Current: testPassword}), http.StatusNoContent, "change")
 		rep := g.doWithToken("GET", "/pages/password/reset", token, nil)
 		var out apiclient.ResetStep
 		rep.decode(t, &out)
@@ -179,10 +179,10 @@ func TestAccessTokensAreRefusedWhenTheirRequestIsWrong(t *testing.T) {
 	}
 	for name, in := range map[string]apiclient.NewTokenRequest{
 		"without a name":         {Current: testPassword},
-		"with a name too long":   {Name: strings.Repeat("n", maxTokenNameLen+1)},
-		"with an expiry of text": {Name: "script", Expires: "soon"},
-		"with an expiry of zero": {Name: "script", Expires: "0"},
-		"with an expiry too far": {Name: "script", Expires: "3651"},
+		"with a name too long":   {Name: strings.Repeat("n", maxTokenNameLen+1), Current: testPassword},
+		"with an expiry of text": {Name: "script", Expires: "soon", Current: testPassword},
+		"with an expiry of zero": {Name: "script", Expires: "0", Current: testPassword},
+		"with an expiry too far": {Name: "script", Expires: "3651", Current: testPassword},
 	} {
 		t.Run(name, func(t *testing.T) {
 			wantStatus(t, create(in), http.StatusUnprocessableEntity, name)
@@ -193,7 +193,7 @@ func TestAccessTokensAreRefusedWhenTheirRequestIsWrong(t *testing.T) {
 	}
 	t.Run("a token that cannot be saved", func(t *testing.T) {
 		breakTable(t, g.st, "access_tokens")
-		wantStatus(t, create(apiclient.NewTokenRequest{Name: "script"}), http.StatusInternalServerError, "store")
+		wantStatus(t, create(apiclient.NewTokenRequest{Name: "script", Current: testPassword}), http.StatusInternalServerError, "store")
 	})
 	t.Run("a token that is not a number is not found", func(t *testing.T) {
 		wantStatus(t, g.do("DELETE", userPathOf(uid, "tokens/abc"), nil, session), http.StatusNotFound, "bad id")
