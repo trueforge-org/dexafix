@@ -190,7 +190,7 @@ func (s *BodyStore) DeleteUserBodyData(ctx context.Context, userID int64) error 
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		tables := []any{(*dexaRow)(nil), (*scaleRow)(nil), (*measurementRow)(nil), (*deviceRow)(nil), (*seriesRow)(nil), (*bodyStateRow)(nil)}
 		if userID > 0 {
-			tables = append(tables, (*sleepHourRow)(nil), (*sleepRecordRow)(nil))
+			tables = append(tables, (*sleepHourRow)(nil), (*sleepRecordRow)(nil), (*sleepClipRow)(nil))
 		}
 		for _, m := range tables {
 			if _, err := tx.NewDelete().Model(m).Where("user_id = ?", userID).Exec(ctx); err != nil {
@@ -208,6 +208,7 @@ func (s *BodyStore) BodyUserIDs(ctx context.Context) ([]int64, error) {
 	err := s.db.NewRaw(`SELECT user_id FROM dexa_scans UNION SELECT user_id FROM scale_readings
 		UNION SELECT user_id FROM measurements UNION SELECT user_id FROM devices UNION SELECT user_id FROM series
 		UNION SELECT user_id FROM sleep_hours WHERE user_id > 0 UNION SELECT user_id FROM sleep_records WHERE user_id > 0
+		UNION SELECT user_id FROM sleep_clips WHERE user_id > 0
 		UNION SELECT user_id FROM body_user_state ORDER BY user_id`).Scan(ctx, &ids)
 	return ids, err
 }

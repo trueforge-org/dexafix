@@ -142,12 +142,20 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET "+p+"/users/{id}/sleep/minutes", user(bodyapi.ScopeRead, s.listSleepMinutes))
 	mux.HandleFunc("GET "+p+"/users/{id}/sleep/records", user(bodyapi.ScopeRead, s.listSleepRecords))
 	mux.HandleFunc("GET "+p+"/users/{id}/sleep/last", user(bodyapi.ScopeRead, s.lastSleep))
+	mux.HandleFunc("GET "+p+"/users/{id}/sleep/clips", user(bodyapi.ScopeRead, s.listSleepClips))
+	mux.HandleFunc("GET "+p+"/users/{id}/sleep/clips/{item}/data", user(bodyapi.ScopeRead, s.sleepClipData))
+	mux.HandleFunc("DELETE "+p+"/users/{id}/sleep/clips/{item}", user(bodyapi.ScopeWrite, s.deleteSleepClip))
 	sleep := s.sleepGuard
 	mux.HandleFunc("POST "+p+"/devices/{device}/sleep", sleep(sleepOptionalTarget, s.putSleep))
 	mux.HandleFunc("GET "+p+"/devices/{device}/sleep/unassigned", sleep(sleepNoTarget, s.listUnassignedSleep))
 	mux.HandleFunc("DELETE "+p+"/devices/{device}/sleep/unassigned", sleep(sleepNoTarget, s.deleteUnassignedSleep))
 	mux.HandleFunc("POST "+p+"/devices/{device}/sleep/unassigned/claim", sleep(sleepRequiredTarget, s.claimSleep))
+	mux.HandleFunc("POST "+p+"/devices/{device}/sleep/clips", sleep(sleepOptionalTarget, s.putSleepClip))
+	mux.HandleFunc("GET "+p+"/devices/{device}/sleep/clips/unassigned", sleep(sleepNoTarget, s.listUnassignedSleepClips))
+	mux.HandleFunc("DELETE "+p+"/devices/{device}/sleep/clips/unassigned", sleep(sleepNoTarget, s.deleteUnassignedSleepClips))
+	mux.HandleFunc("POST "+p+"/devices/{device}/sleep/clips/unassigned/claim", sleep(sleepRequiredTarget, s.claimSleepClips))
 	mux.HandleFunc("POST "+p+"/sleep/purge", global(s.purgeUnassignedSleep))
+	mux.HandleFunc("POST "+p+"/sleep/clips/purge", global(s.purgeSleepClips))
 	return mux
 }
 

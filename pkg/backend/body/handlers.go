@@ -416,8 +416,12 @@ func (s *Service) exportHandler(w http.ResponseWriter, r *http.Request, c bodyap
 		storeError(w, err)
 		return
 	}
+	if e.SleepClips, err = s.store.ListSleepClips(r.Context(), c.Subject, time.Time{}, time.Time{}); err != nil {
+		storeError(w, err)
+		return
+	}
 	e.DexaScans, e.ScaleReadings, e.Measurements, e.Devices = orEmpty(e.DexaScans), orEmpty(e.ScaleReadings), orEmpty(e.Measurements), orEmpty(e.Devices)
-	e.SleepMinutes, e.SleepRecords = orEmpty(e.SleepMinutes), orEmpty(e.SleepRecords)
+	e.SleepMinutes, e.SleepRecords, e.SleepClips = orEmpty(e.SleepMinutes), orEmpty(e.SleepRecords), orEmpty(e.SleepClips)
 	writeJSON(w, http.StatusOK, e)
 }
 

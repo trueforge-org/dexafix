@@ -287,6 +287,33 @@ type BodyStore interface {
 	// were.
 	PurgeUnassignedSleep(ctx context.Context, cutoff time.Time) (int, error)
 
+	// PutSleepClip stores a parsed snoring clip of a sleep device (userID 0: nobody owns it yet). A
+	// clip with the same device and clip id, or the same device and start time, is updated in place
+	// (an idempotent resend) and keeps its owner; an unassigned one moves to userID when it is set.
+	// Clips beyond MaxSleepClipsPerDevice for the device drop the oldest received. It returns the
+	// stored clip. The body version of every user whose clips changed grows once.
+	PutSleepClip(ctx context.Context, deviceRef string, userID int64, clip models.SleepClip, audio []byte) (models.SleepClip, error)
+	// ListSleepClips returns the user's clips that start in [from, to), oldest first. A zero bound is
+	// open (the export reads all of them). The audio is not opened.
+	ListSleepClips(ctx context.Context, userID int64, from, to time.Time) ([]models.SleepClip, error)
+	// SleepClipAudio returns the playback WAV of one of the user's clips, or ErrNotFound.
+	SleepClipAudio(ctx context.Context, userID, id int64) ([]byte, error)
+	// ListUnassignedSleepClips lists the unassigned clips of one device that start in [from, to),
+	// oldest first, without their audio.
+	ListUnassignedSleepClips(ctx context.Context, deviceRef string, from, to time.Time) ([]models.SleepClip, error)
+	// ClaimSleepClips moves the unassigned clips of a device that start in [from, to) to a user in one
+	// transaction, resealing them. ErrNotFound means nothing was unassigned in the range. The user's
+	// body version grows.
+	ClaimSleepClips(ctx context.Context, deviceRef string, from, to time.Time, toUserID int64) (int, error)
+	// DeleteUnassignedSleepClips deletes the unassigned clips of a device that start in [from, to).
+	DeleteUnassignedSleepClips(ctx context.Context, deviceRef string, from, to time.Time) (int, error)
+	// DeleteSleepClip deletes one of the user's clips, or returns ErrNotFound. The user's body version
+	// grows.
+	DeleteSleepClip(ctx context.Context, userID, id int64) error
+	// PurgeSleepClips deletes clips received before cutoff, of every owner and device, in batches,
+	// and returns how many there were. Every affected user's body version grows.
+	PurgeSleepClips(ctx context.Context, cutoff time.Time) (int, error)
+
 	// BodyVersion counts the changes to a user's scans and readings (0 when there are none). It
 	// grows in the same transaction as each change, so a reader never sees new data under an old
 	// version, whichever process made the change.

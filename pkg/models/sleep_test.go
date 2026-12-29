@@ -73,6 +73,33 @@ func TestWSM02IsNotInTheWithingsScaleFamily(t *testing.T) {
 	}
 }
 
+func TestSleepClipMetadataRoundTripsWithoutTheUserID(t *testing.T) {
+	start := time.Date(2026, 1, 2, 23, 0, 0, 0, time.UTC)
+	c := SleepClip{ID: 7, UserID: 42, ClipID: "c1", Start: start, DurationMs: 4123, SampleRate: 4076,
+		Shift: 2, Aborted: true, Size: 1234, CreatedAt: start.Add(time.Second)}
+	b, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if contains(string(b), `"user_id"`) || !contains(string(b), `"clip_id":"c1"`) ||
+		!contains(string(b), `"duration_ms":4123`) {
+		t.Fatalf("json %s", b)
+	}
+	var back SleepClip
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	back.UserID = c.UserID
+	if back != c {
+		t.Fatalf("round trip: %+v", back)
+	}
+	if MaxSleepClipID != 64 || MaxSleepClipDurationMs != 300_000 || MaxSleepClipAudio != 4<<20+64<<10 ||
+		MaxSleepClipsPerDevice != 60 || MinSleepClipRate != 1000 || MaxSleepClipRate != 16000 ||
+		MaxSleepClipShift != 24 || DefaultSleepClipRetentionDays != 7 {
+		t.Error("clip limits changed")
+	}
+}
+
 func contains(s, sub string) bool {
 	for i := 0; i+len(sub) <= len(s); i++ {
 		if s[i:i+len(sub)] == sub {

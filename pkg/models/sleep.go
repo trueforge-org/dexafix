@@ -27,6 +27,38 @@ const (
 	SleepRecordActivity = "activity"
 )
 
+// Limits of the snoring clips of a sleep mat. The parser accepts up to 64 blocks of 4096 samples at
+// 1000 Hz; raising 1000 Hz to about 8152 Hz for playback multiplies the samples by 8, and 16-bit
+// mono samples are 2 bytes each, so the largest playback WAV is 4,194,348 bytes including its
+// 44-byte header. The mat sends at most 6 clips a night and OpenThings keeps at most 60 per mat.
+const (
+	MaxSleepClipID         = 64
+	MaxSleepClipDurationMs = 300_000 // 5 minutes; the parser allows at most 262.144 seconds
+	MaxSleepClipAudio      = 4<<20 + 64<<10
+	MaxSleepClipsPerDevice = 60
+	MinSleepClipRate       = 1000
+	MaxSleepClipRate       = 16000
+	MaxSleepClipShift      = 24
+	// DefaultSleepClipRetentionDays is how many days clips are kept unless the caller says otherwise.
+	DefaultSleepClipRetentionDays = 7
+)
+
+// SleepClip is a snoring clip of a sleep mat without its audio: what identifies and lists it. The
+// audio is a 16-bit mono PCM WAV file for playback, downloaded separately (SleepClipAudio in the
+// body store).
+type SleepClip struct {
+	ID         int64     `json:"id"`
+	UserID     int64     `json:"-"`
+	ClipID     string    `json:"clip_id"`
+	Start      time.Time `json:"start"`
+	DurationMs int64     `json:"duration_ms"`
+	SampleRate int       `json:"sample_rate"`
+	Shift      int       `json:"shift"`
+	Aborted    bool      `json:"aborted"`
+	Size       int       `json:"size"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
 // ValidSleepRecordKind reports whether kind is a kind of SleepRecord.
 func ValidSleepRecordKind(kind string) bool {
 	return kind == SleepRecordSummary || kind == SleepRecordActivity

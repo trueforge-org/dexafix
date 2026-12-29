@@ -242,7 +242,28 @@ type SleepResult struct {
 	Records int `json:"records"`
 }
 
-// Export is all of a user's scans, readings, measurements and sleep data.
+// SleepClipPutRequest is a parsed snoring clip of a sleep device to store. The device is in the path
+// and named in DeviceRef; TargetUser 0 means nobody owns the clip yet (no target token is needed).
+// Audio is the clip as a 16-bit mono PCM WAV file for playback, at most models.MaxSleepClipAudio bytes.
+type SleepClipPutRequest struct {
+	DeviceRef  string    `json:"device_ref"`
+	TargetUser int64     `json:"target_user,omitempty"`
+	ClipID     string    `json:"clip_id"`
+	Start      time.Time `json:"start"`
+	DurationMs int64     `json:"duration_ms"`
+	SampleRate int       `json:"sample_rate"`
+	Shift      int       `json:"shift"`
+	Aborted    bool      `json:"aborted"`
+	Audio      []byte    `json:"audio"`
+}
+
+// SleepClipCount is what a clip claim, delete or purge did.
+type SleepClipCount struct {
+	Clips int `json:"clips"`
+}
+
+// Export is all of a user's scans, readings, measurements and sleep data. SleepClips holds the
+// metadata of the user's clips; their audio is not part of the export.
 type Export struct {
 	DexaScans     []models.DexaScan     `json:"dexa_scans"`
 	ScaleReadings []models.ScaleReading `json:"scale_readings"`
@@ -250,6 +271,7 @@ type Export struct {
 	Devices       []models.Device       `json:"devices"`
 	SleepMinutes  []models.SleepMinute  `json:"sleep_minutes"`
 	SleepRecords  []models.SleepRecord  `json:"sleep_records"`
+	SleepClips    []models.SleepClip    `json:"sleep_clips"`
 }
 
 // Stats counts what the body service holds.
