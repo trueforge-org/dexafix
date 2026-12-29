@@ -19,7 +19,6 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/yow/bridge/scale"
 	"github.com/trueforge-org/dexafix/pkg/yow/bridge/sleep"
 	"github.com/trueforge-org/dexafix/pkg/yow/patch"
-	"github.com/trueforge-org/dexafix/pkg/yow/recipe"
 	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/imagesim"
 	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/matwppsim"
 	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/wppsim"
@@ -182,7 +181,7 @@ func newMatRig(t *testing.T, o matwppsim.Options, change ...func(*Config)) *matR
 			if model != bridgeproto.SleepModel {
 				return inspect(data, model)
 			}
-			return patch.InspectWith(data, []recipe.Recipe{r.image.Recipe})
+			return patch.NewChecker(r.image.Recipe).Inspect(data)
 		},
 		Backend: func(string) scale.Backend { return r.link },
 		Logf: func(format string, args ...any) {
