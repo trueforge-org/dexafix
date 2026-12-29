@@ -77,7 +77,7 @@ branch <code>feat/wsm02</code>. Keep the progress table below current, so that t
 <tr>
 <td>10a to 10e</td>
 <td>live stream</td>
-<td>decoder being built, the rest open</td>
+<td>decoder done; listener, arming, UI open</td>
 </tr>
 <tr>
 <td>11</td>
@@ -394,7 +394,7 @@ does the same: one sleeper at a time per mat.</li>
 <td>10a</td>
 <td><strong>Live UDP stream: listener and decoder</strong></td>
 <td>— (v104+ sends it)</td>
-<td>UDP 8446 endpoint on the <code>serve yow</code> process with a published UDP port (UDP does not pass the HTTP proxy; deployment docs and Compose port); decode the captured frame format, check the stream key from the command, source/rate/size bounds; forward frames to the api with <code>yow_secret</code></td>
+<td>UDP 8446 endpoint on the <code>serve yow</code> process with a published UDP port (UDP does not pass the HTTP proxy; deployment docs and Compose port); decode the captured frame format, check the stream key from the command, source/rate/size bounds; UDP control packets to refresh the stream; forward frames to the api with <code>yow_secret</code></td>
 <td>9b</td>
 </tr>
 <tr>
@@ -453,7 +453,7 @@ does the same: one sleeper at a time per mat.</li>
 <li><strong>Live interval/UDP</strong> — phases 10a–10e. Two live-data channels the 6201 has that nightly sync does not need:
 <ul>
 <li><code>WPP 0x0808</code> (phase 10e): a BLE command in the 6201 image for pulling recent intervals / live data while connected. Not used by stock or OpenThings setup; its reply shape is not captured.</li>
-<li><strong>OpenThings' UDP 8446 stream</strong> (phases 10a–10d): after a TLS check-in reply carries <code>X-Yow-Cmd: live</code> with a key and the hub's UDP target, the patched mat streams live signals (the pressure/cardiac signal and the derived live readings) about 10 times a second to UDP port 8446. It feeds OpenThings' &quot;live heart rate and breathing&quot; window and its calibration wizard (phase 9e). It needs a UDP port published next to the reverse proxy.</li>
+<li><strong>OpenThings' UDP 8446 stream</strong> (phases 10a–10d): after a TLS check-in reply carries <code>X-Yow-Cmd: live</code> with a key and the hub's UDP target, the patched mat streams live signals (the pressure/cardiac signal and the derived live readings) to UDP port 8446: about 5 frames a second, and 10 with the calibration control packets (<a href="/docs/developer/wsm02-extras-protocol">extras reference</a>). One live command streams for 15 seconds only; keeping it going needs those UDP control packets. It feeds OpenThings' &quot;live heart rate and breathing&quot; window and its calibration wizard (phase 9e). It needs a UDP port published next to the reverse proxy.</li>
 <li><strong>Until phase 10</strong>, sleeper state comes from the newest synced minute: the mat syncs every ~2 min on an empty bed/awake and every ~30–33 min asleep (newest minute ~10 min old), so &quot;Asleep&quot; can lag by up to half an hour; phase 9a's sleep-state push removes that lag without UDP.</li>
 </ul>
 </li>
