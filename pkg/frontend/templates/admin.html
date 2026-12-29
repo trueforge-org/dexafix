@@ -283,13 +283,20 @@
     <h2>Withings Sleep mats</h2>
     {{if .YOW.WSM02.Enabled}}<span class="status on">On</span>{{else}}<span class="status">Off</span>{{end}}
   </div>
-  <p class="help">The YOW gateway can accept Sleep mat traffic even when scale traffic is off.</p>
+  <p class="help">The YOW gateway can accept Sleep mat traffic even when scale traffic is off. Offering a firmware version makes the mat install it automatically on its next empty-bed check-in; there is no prompt on the device.</p>
   <form method="post" action="/admin/wsm02" class="fields">
     <label class="check"><input type="checkbox" name="wsm02_enabled" value="1"{{if .YOW.WSM02.Enabled}} checked{{end}}> Accept Sleep mat traffic</label>
     <label>WSM02 hostname <input type="text" name="wsm02_host" value="{{.YOW.WSM02.Host}}" maxlength="48" placeholder="wsm02.example.com" autocomplete="off" spellcheck="false">
       <small>Use a separate DNS name on the reverse proxy, up to 48 ASCII characters, without a scheme, port or path. Turning traffic off keeps the name reserved.</small></label>
     <label>Live stream target <input type="text" name="wsm02_live_target" value="{{.YOW.WSM02.LiveTarget}}" maxlength="21" placeholder="203.0.113.9:8446" autocomplete="off" spellcheck="false">
       <small>The IPv4 address and UDP port the mat sends its live stream to, as host[:port] with port 8446 when left out. The address must be reachable from the mat (UDP does not pass an HTTP reverse proxy). Empty turns the live stream off. The mat picks it up at its next secure check-in.</small></label>
+    <label class="check"><input type="checkbox" name="wsm02_offer_updates" value="1"{{if .YOW.WSM02.OfferUpdates}} checked{{end}}> Offer firmware updates over Wi-Fi
+      <small>When on, a selected version below is offered to Sleep mats running an older build when the bed is empty. The mat installs an offered update automatically on its next empty-bed check-in, with no prompt on the device. Only a pinned, verified image that is stored is offered.</small></label>
+    {{range .YOW.WSM02.Versions}}
+    <label class="check"><input type="checkbox" name="wsm02_update_{{.Version}}" value="1"{{if .Enabled}} checked{{end}}> Offer version {{.Version}}{{if .Target}} (target build){{else}} (fallback build){{end}} - installs automatically on the next empty-bed check-in for mats on an older build</label>
+    {{end}}
+    <label>Public origin <input type="text" name="wsm02_public_origin" value="{{.YOW.WSM02.PublicOrigin}}" placeholder="https://wsm02.example.com" autocomplete="off" spellcheck="false">
+      <small>The address the mat downloads updates from, with no path; its host must be the WSM02 hostname. Empty uses https:// followed by the WSM02 hostname.</small></label>
     <div class="form-actions"><button type="submit">Save</button></div>
   </form>
 </section>

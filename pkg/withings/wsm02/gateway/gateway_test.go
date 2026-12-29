@@ -38,6 +38,9 @@ type fakeAPI struct {
 	scales []scaleapi.ScaleCallRequest
 	fail   int              // status of the mat route instead of an answer
 	answer *matapi.Response // instead of the protocol's answer
+	fwReqs []matapi.FirmwareRequest
+	fw     matapi.FirmwareResponse
+	hasFW  bool
 	errs   []string
 	srv    *httptest.Server
 }
@@ -89,6 +92,21 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(matapi.Response{Status: 200, Body: f.reply(in)})
+	case matapi.PathFirmware:
+		var in matapi.FirmwareRequest
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			f.errs = append(f.errs, err.Error())
+		}
+		f.fwReqs = append(f.fwReqs, in)
+		if f.fail != 0 {
+			w.WriteHeader(f.fail)
+			return
+		}
+		if f.hasFW {
+			_ = json.NewEncoder(w).Encode(f.fw)
+			return
+		}
+		w.WriteHeader(404)
 	}
 }
 
@@ -253,6 +271,41 @@ func raw(t *testing.T, addr, host, path, body string) string {
 	return string(out)
 }
 
+// rawMethod sends one GET or HEAD to the gateway and returns all that came back.
+func rawMethod(t *testing.T, addr, host, method, path string, headers map[string]string) string {
+	t.Helper()
+	conn, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	req, _ := http.NewRequest(method, "http://"+host+path, nil)
+	req.Host = host
+	req.Close = true
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
+	go func() { _ = req.Write(conn) }()
+	out, _ := io.ReadAll(conn)
+	return string(out)
+}
+
+func splitReply(t *testing.T, out string) (string, string) {
+	t.Helper()
+	head, body, ok := strings.Cut(out, "\r\n\r\n")
+	if !ok {
+		t.Fatalf("no reply head: %q", out)
+	}
+	return head, body
+}
+
+func (f *fakeAPI) fwCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.fwReqs)
+}
+
 func wants(t *testing.T, out string, status, reason string) {
 	t.Helper()
 	if !strings.HasPrefix(out, "HTTP/1.1 "+status+" "+reason+"\r\n") || !strings.Contains(out, "Content-Type: application/json\r\n") ||
@@ -381,5 +434,138 @@ func TestTheScaleRoutesStayOnTheirOwnHost(t *testing.T) {
 	}
 	if res, err := m.Session(ctx5(t), c); err != nil || res.Err() != nil {
 		t.Fatalf("mats with the scales off: %v %v", err, res.Err())
+	}
+}
+
+func TestFirmwareRouteServesBinaryRepliesOnTheMatHost(t *testing.T) {
+	f := newFakeAPI(t)
+	addr := start(t, f)
+	tokenPath := "/fw/0123456789abcdef"
+	f.set(func() {
+		f.hasFW = true
+		f.fw = matapi.FirmwareResponse{Status: 206, Header: map[string]string{
+			"Accept-Ranges": "bytes", "Connection": "keep-alive", "Content-Length": "4",
+			"Content-Range": "bytes 0-3/10", "Content-Type": "application/octet-stream",
+		}, Body: []byte{0, 1, 2, 3}}
+	})
+	out := rawMethod(t, addr, matHost, "GET", tokenPath, map[string]string{"Range": "bytes=0-3"})
+	head, body := splitReply(t, out)
+	if !strings.HasPrefix(head, "HTTP/1.1 206 Partial Content\r\n") || !strings.Contains(head, "Content-Range: bytes 0-3/10\r\n") ||
+		!strings.Contains(head, "Content-Length: 4\r\n") || body != string([]byte{0, 1, 2, 3}) {
+		t.Fatalf("GET reply %q", out)
+	}
+	if f.fwCount() != 1 || f.fwReqs[0].Method != "GET" || f.fwReqs[0].Path != tokenPath || f.fwReqs[0].Range != "bytes=0-3" || f.fwReqs[0].Host != matHost {
+		t.Fatalf("request %+v", f.fwReqs)
+	}
+	f.set(func() {
+		f.fw = matapi.FirmwareResponse{Status: 200, Header: map[string]string{
+			"Accept-Ranges": "bytes", "Connection": "keep-alive", "Content-Length": "10",
+			"Content-Type": "application/octet-stream",
+		}}
+	})
+	out = rawMethod(t, addr, matHost, "HEAD", tokenPath, nil)
+	head, body = splitReply(t, out)
+	if !strings.HasPrefix(head, "HTTP/1.1 200 OK\r\n") || !strings.Contains(head, "Content-Length: 10\r\n") || body != "" {
+		t.Fatalf("HEAD reply %q", out)
+	}
+	if f.fwReqs[1].Method != "HEAD" || f.fwReqs[1].Range != "" {
+		t.Fatalf("HEAD request %+v", f.fwReqs[1])
+	}
+	f.set(func() {
+		f.fw = matapi.FirmwareResponse{Status: 416, Header: map[string]string{
+			"Connection": "keep-alive", "Content-Length": "0", "Content-Range": "bytes */10",
+		}}
+	})
+	out = rawMethod(t, addr, matHost, "GET", tokenPath, map[string]string{"Range": "bytes=-3"})
+	head, body = splitReply(t, out)
+	if !strings.HasPrefix(head, "HTTP/1.1 416 Range Not Satisfiable\r\n") || !strings.Contains(head, "Content-Range: bytes */10") || body != "" {
+		t.Fatalf("416 reply %q", out)
+	}
+	// The scale host keeps its own 404 and the API is not called for the image route.
+	before := f.fwCount()
+	if out := rawMethod(t, addr, scaleHost, "GET", tokenPath, nil); !strings.HasPrefix(out, "HTTP/1.1 404 ") || !strings.Contains(out, "text/plain") {
+		t.Fatalf("scale host: %q", out)
+	}
+	if f.fwCount() != before {
+		t.Fatal("a scale request reached the firmware route")
+	}
+	if out := rawMethod(t, addr, "other.test", "GET", tokenPath, nil); !strings.HasPrefix(out, "HTTP/1.1 403 ") {
+		t.Fatalf("other host: %q", out)
+	}
+	// A POST to an image path is not a mat route.
+	wants(t, raw(t, addr, matHost, tokenPath, ""), "404", "Not Found")
+}
+
+func TestFirmwareRouteFailsClosedWhenTheApiIsUnavailableOrUnusable(t *testing.T) {
+	f := newFakeAPI(t)
+	addr := start(t, f)
+	path := "/fw/0123456789abcdef"
+	check503 := func(t *testing.T, method string) {
+		t.Helper()
+		out := rawMethod(t, addr, matHost, method, path, nil)
+		head, body := splitReply(t, out)
+		if !strings.HasPrefix(head, "HTTP/1.1 503 Service Unavailable\r\n") || !strings.Contains(head, "Connection: keep-alive\r\n") ||
+			!strings.Contains(head, "Content-Length: 0\r\n") || body != "" {
+			t.Fatalf("%s: %q", method, out)
+		}
+	}
+	for name, setup := range map[string]func(){
+		"api fails":   func() { f.fail = 500 },
+		"api refused": func() { f.fail = 401 },
+		"no connection": func() {
+			f.hasFW = true
+			f.fw = matapi.FirmwareResponse{Status: 200, Header: map[string]string{"Content-Length": "0"}}
+		},
+		"unknown status": func() {
+			f.hasFW = true
+			f.fw = matapi.FirmwareResponse{Status: 999, Header: map[string]string{"Connection": "keep-alive", "Content-Length": "0"}}
+		},
+		"forbidden header": func() {
+			f.hasFW = true
+			f.fw = matapi.FirmwareResponse{Status: 200, Header: map[string]string{"Connection": "close", "Content-Length": "0"}}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f.set(func() { f.fail, f.hasFW = 0, false; f.fw = matapi.FirmwareResponse{}; setup() })
+			check503(t, "GET")
+			check503(t, "HEAD")
+		})
+	}
+	t.Run("api gone", func(t *testing.T) {
+		f.srv.Close()
+		check503(t, "GET")
+	})
+}
+
+func TestFirmwareRangeRequestsAreExemptFromTheMatSiteRate(t *testing.T) {
+	f := newFakeAPI(t)
+	addr := start(t, f)
+	f.set(func() {
+		f.hasFW = true
+		f.fw = matapi.FirmwareResponse{Status: 404, Header: map[string]string{
+			"Connection": "keep-alive", "Content-Length": "0",
+		}}
+	})
+	for i := 0; i < 45; i++ {
+		out := rawMethod(t, addr, matHost, "GET", "/fw/0123456789abcdef", map[string]string{"Range": "bytes=0-3"})
+		if !strings.HasPrefix(out, "HTTP/1.1 404 Not Found\r\n") {
+			t.Fatalf("range %d: %q", i, out)
+		}
+	}
+	// The mat sync routes still have their own small bucket.
+	m, c := newMat(t, addr, matHost)
+	limited := false
+	for range 100 {
+		res, err := m.Run(ctx5(t), c, matsim.Scenario{Steps: []matsim.Step{{Kind: matsim.StepProbe}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Calls[0].HTTP == 429 {
+			limited = true
+			break
+		}
+	}
+	if !limited {
+		t.Fatal("the mat sync rate was lost")
 	}
 }

@@ -24,7 +24,7 @@ Checked against `main` at `be034f6` and, as text only, against
 | 8 | dashboard and device management | open |
 | 9a to 9f | firmware extras | open |
 | 10a to 10e | live stream | decoder done; listener, arming, UI open |
-| 11 | firmware updates over HTTP | open |
+| 11 | firmware updates over HTTP | built: admin opt-in per pinned build, staging, offers and `/fw/<token>`; hardware capture owed |
 
 **Owed before the pull request leaves draft.** Docker-based tests and builds are paused (2026-12-28). Not
 run until that ends: the store and body tests on PostgreSQL, the real Valkey tests, `docker compose

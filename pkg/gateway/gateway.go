@@ -106,6 +106,9 @@ type Site struct {
 	// default), separate from the default site's and the other sites'.
 	Rate  float64
 	Burst int
+	// SkipRate, when set, exempts the matched requests for which it returns true from the site's
+	// request rate (for example bulk image range downloads).
+	SkipRate func(method, path string) bool
 	// UnmatchedWanted and ObserveUnmatched are this site's unmatched-route observation hooks, as
 	// on Options.
 	UnmatchedWanted  func(*http.Request) bool
@@ -568,7 +571,8 @@ func (g *Gateway) answer(req *http.Request, bc *budgetConn, h head) Reply {
 	if !siteEnabled(s, idx) {
 		return Reply{st.plain(http.StatusNotFound, true), true}
 	}
-	if !st.limiter.Allow(edge.IPKey(&http.Request{RemoteAddr: net.JoinHostPort(addr, "0")})) {
+	if (st.cfg.SkipRate == nil || !st.cfg.SkipRate(req.Method, req.URL.Path)) &&
+		!st.limiter.Allow(edge.IPKey(&http.Request{RemoteAddr: net.JoinHostPort(addr, "0")})) {
 		return Reply{st.plain(http.StatusTooManyRequests, true), true}
 	}
 	if idx == 0 && s.Host != "" && !sameHost(s.Host, req.Host) {

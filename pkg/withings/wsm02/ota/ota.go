@@ -144,6 +144,8 @@ func (o Outcome) String() string {
 type Result struct {
 	Offer   *Offer
 	Outcome Outcome
+	// Build is the staged target build the decision was made for (zero when none is staged).
+	Build int
 	// RolledBack reports a completed download whose next currentfw is not the target: the server
 	// does not trust the download as applied and retries only while offers remain.
 	RolledBack bool
@@ -284,6 +286,17 @@ func New(o Options) *Service {
 		byToken: map[string]*stage{},
 		images:  map[string]*cachedImage{},
 	}
+}
+
+// SetOrigin changes the scheme and host used for offers staged from now on. Offers already staged
+// keep their address and token. An empty scheme means "https"; an empty host makes Stage fail closed.
+func (s *Service) SetOrigin(scheme, host string) {
+	if scheme == "" {
+		scheme = "https"
+	}
+	s.mu.Lock()
+	s.o.Scheme, s.o.Host = scheme, host
+	s.mu.Unlock()
 }
 
 func randomToken() string {
@@ -439,30 +452,30 @@ func (s *Service) Session(deviceID int64, currentBuild int) Result {
 	now := s.o.Now()
 	if st.expired(now) {
 		s.removeLocked(st)
-		return Result{Outcome: OutcomeExpired}
+		return Result{Outcome: OutcomeExpired, Build: st.build}
 	}
 	if currentBuild == st.build {
 		s.removeLocked(st)
-		return Result{Outcome: OutcomeApplied}
+		return Result{Outcome: OutcomeApplied, Build: st.build}
 	}
 	if patched(currentBuild) && currentBuild > st.build {
 		s.removeLocked(st)
-		return Result{Outcome: OutcomeNoDowngrade}
+		return Result{Outcome: OutcomeNoDowngrade, Build: st.build}
 	}
 	rolledBack := st.completed && currentBuild != st.build
 	if !s.bedEmpty(deviceID) {
 		st.held = true
-		return Result{Outcome: OutcomeHeld, RolledBack: rolledBack}
+		return Result{Outcome: OutcomeHeld, Build: st.build, RolledBack: rolledBack}
 	}
 	st.held = false
 	if st.offers >= MaxOffers {
 		s.removeLocked(st)
-		return Result{Outcome: OutcomeExhausted, RolledBack: rolledBack}
+		return Result{Outcome: OutcomeExhausted, Build: st.build, RolledBack: rolledBack}
 	}
 	st.offers++
 	st.lastBuild = currentBuild
 	offer := st.offer
-	return Result{Offer: &offer, Outcome: OutcomeOffered, RolledBack: rolledBack}
+	return Result{Offer: &offer, Outcome: OutcomeOffered, Build: st.build, RolledBack: rolledBack}
 }
 
 // Nudge decides whether an authenticated request of a mat's session is answered with status 2555
@@ -650,6 +663,17 @@ func (s *Service) Clear(deviceID int64) bool {
 	}
 	s.removeLocked(st)
 	return true
+}
+
+// ClearAll removes every staged update and its token; it returns how many went.
+func (s *Service) ClearAll() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := len(s.stages)
+	for _, st := range s.stages {
+		s.removeLocked(st)
+	}
+	return n
 }
 
 // Expire drops every staged update that outlived its lifetime and grace; it returns how many went.

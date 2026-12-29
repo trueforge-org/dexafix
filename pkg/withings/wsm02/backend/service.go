@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"sync"
 	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
@@ -41,6 +42,16 @@ type Service struct {
 	LiveTarget func(context.Context) string
 	// extras holds the firmware-extras repository and clip body hook, when configured.
 	extras *extrasIntegration
+	// UpdateOffer returns the firmware update offer for a successful login of a mat reporting
+	// currentBuild, or nil when no offer is to be sent. Errors inside the callback are handled by
+	// the callback: a missing answer means no offer.
+	UpdateOffer func(ctx context.Context, deviceID int64, currentBuild int) *p.SessionOffer
+	// NudgeOffer reports whether an authenticated request of the mat must be answered 2555 so it
+	// logs in again and picks up an update offer or starts its download.
+	NudgeOffer func(ctx context.Context, deviceID int64) bool
+
+	bedMu sync.Mutex
+	beds  map[int64]bedObservation
 }
 
 func ok(body []byte) matapi.Response { return matapi.Response{Status: 200, Body: body} }
@@ -93,6 +104,9 @@ func (s *Service) Handle(ctx context.Context, r matapi.Request) matapi.Response 
 		return refused(200)
 	}
 	if r.Kind == p.KindSessionDelete {
+		if s.NudgeOffer != nil && s.NudgeOffer(ctx, sess.DeviceID) {
+			return refused(200)
+		}
 		if s.DeleteSession(ctx, hash) != nil {
 			return refused(503)
 		}
@@ -112,6 +126,9 @@ func (s *Service) Handle(ctx context.Context, r matapi.Request) matapi.Response 
 		}
 		return refused(200)
 	}
+	if s.NudgeOffer != nil && s.NudgeOffer(ctx, mat.DeviceID) {
+		return refused(200)
+	}
 	switch r.Kind {
 	case p.KindAssociation:
 		return ok(p.AssociationReply())
@@ -124,6 +141,9 @@ func (s *Service) Handle(ctx context.Context, r matapi.Request) matapi.Response 
 		}
 		if err := s.handleExtrasEvent(ctx, mat, event); err != nil {
 			return refused(503)
+		}
+		if empty, ok := eventBedState(int(event.Type)); ok {
+			s.ObserveBed(mat.DeviceID, empty, now)
 		}
 		resp := ok(p.OKReply())
 		resp.Headers = s.extrasHeaders(ctx, mat, r.TLS)
@@ -229,10 +249,6 @@ func (s *Service) login(ctx context.Context, r matapi.Request, addr string, now 
 			in.Person = &p.Person{ID: int64(sl.WireID), FirstName: "Sleeper"}
 		}
 	}
-	body, err := p.SessionReply(in)
-	if err != nil {
-		return refused(503)
-	}
 	fw := mat.Firmware
 	if l.Firmware != nil && *l.Firmware > 0 && *l.Firmware <= math.MaxInt32 {
 		fw = int(*l.Firmware)
@@ -244,6 +260,15 @@ func (s *Service) login(ctx context.Context, r matapi.Request, addr string, now 
 	}
 	session := matstore.Session{DeviceID: dev.ID, TokenHash: s.HashToken(in.SessionID), AddrKey: addr, ExpiresAt: now.Add(scale.SessionTTL)}
 	if s.Touch(ctx, dev.ID, battery, now) != nil || s.UpdateAfterLogin(ctx, dev.ID, fw, r.TLS, now) != nil || s.CreateSession(ctx, session, now) != nil {
+		return refused(503)
+	}
+	if s.UpdateOffer != nil {
+		if offer := s.UpdateOffer(ctx, dev.ID, fw); offer != nil {
+			in.Offer = offer
+		}
+	}
+	body, err := p.SessionReply(in)
+	if err != nil {
 		return refused(503)
 	}
 	resp := ok(body)

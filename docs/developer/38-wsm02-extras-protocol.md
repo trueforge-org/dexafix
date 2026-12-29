@@ -1,8 +1,8 @@
 # WSM02 extras: live stream and command channel
 
-Status: **reference; only the protocol code is built**.
+Status: **reference; the protocol code and HTTP firmware update delivery are built**.
 
-This page is the wire contract of the extras that a patched Withings Sleep mat (WSM02) adds to its normal sync. The [plan](37-wsm02-sleep-plan.md) says which stage builds which extra. The Go package `pkg/withings/wsm02/live` (`matlive`) decodes the live frames and builds the live command headers. The package `pkg/withings/wsm02/extras` (`matextras`) has the rest of the protocol code: the offers and signed reports of the key and Wi-Fi changes, the control packets, the clips, the firmware download and the push evidence. It does no I/O, and nothing in DexaFix calls either package yet. The server side is not built.
+This page is the wire contract of the extras that a patched Withings Sleep mat (WSM02) adds to its normal sync. The [plan](37-wsm02-sleep-plan.md) says which stage builds which extra. The Go package `pkg/withings/wsm02/live` (`matlive`) decodes the live frames and builds the live command headers. The package `pkg/withings/wsm02/extras` (`matextras`) has the rest of the protocol code: the offers and signed reports of the key and Wi-Fi changes, the control packets, the clips, the firmware download and the push evidence. It does no I/O. The server stages and serves firmware updates over HTTP (`pkg/withings/wsm02/ota`, wired in the main backend and gateway); the other extras have no server side yet.
 
 **Not verified on hardware by us.** Every fact was read from the code and documents of [OpenThings](https://github.com/nphil/openthings) (MIT) at commit `8ddcf6dd6e77a27c38534e4b2f2e4b231ff84114`. Where a line says that something worked on a real mat, that is what OpenThings reports. DexaFix has not set up a mat.
 
@@ -297,6 +297,21 @@ All replies are `Connection: keep-alive`.
 **Not known:** which of these requests the mat really makes, and in what range sizes. OpenThings does not record it. Its tests use made-up ranges. The plan says to capture it from a real mat. It reports that real mats download an image in about 8 to 10 seconds.
 
 The mat verifies the image and reboots. The bootloader takes an image only if its checksums are right. There is no signature check, so whoever controls the check-in can install firmware. Offer an update only with both sides of the bed empty. OpenThings offers it three times, drops it after 2 hours (unless a part was served in the last 10 minutes) and answers `status 2555` once to make the mat open a new session. The next `currentfw` shows whether it worked.
+
+**DexaFix.** Updates are optional and off by default. `wsm02_offer_updates` is a master switch,
+`wsm02_update_versions` names the selected pinned patched builds (each is a separate toggle on the
+Admin Integrations card; a build that is not pinned for WSM02 is refused), and
+`wsm02_public_origin` is the URL prefix in `syp.blc` (empty uses `https://` and `wsm02_host`). On a
+mat's login the backend offers the first selected build that is older than its `currentfw`, whose
+image is stored and verified pinned, and whose bed is observed empty from its recent uploads,
+events or live frames; the stage lasts 2 hours (with the 10 minute grace), is offered at most three
+times, is retried after a partial transfer or bootloader rollback, and is cleared when the mat
+reports the target build, a newer patched build, expiry or the last offer. The image is served on
+the mat host at `/fw/<token>` through the gateway and the yow-secret internal door, with HEAD, GET
+and byte ranges; the gateway checks the site Host again in the api, and the route never answers on
+the scale host. An enabled offer installs automatically on the mat's next empty-bed check-in; no
+background job stages or flashes anything. The staging and settled state live in the api process
+memory, so a restart may offer once more. None of this has been checked on a real mat yet.
 
 ## Risks {#wsm02-extras-risks}
 

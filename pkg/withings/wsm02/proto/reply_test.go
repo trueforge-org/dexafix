@@ -73,6 +73,25 @@ func TestSessionReplyCarriesOnlyKnownValues(t *testing.T) {
 	if err != nil || !strings.Contains(string(got), `"sp":{"accountids":[7],"users":[{"id":7}]}`) {
 		t.Fatalf("%s %v", got, err)
 	}
+	// An offer adds blc and sha1 to syp, and only when both are present and well formed.
+	offer := &SessionOffer{BLC: "https://mat.example/fw/0123456789abcdef?v=1", SHA1: strings.Repeat("A1", 20)}
+	got, err = SessionReply(SessionInput{SessionID: sid, UTC: 7, Offer: offer})
+	if err != nil || string(got) != `{"status":0,"body":{"sessionid":"0123456789abcdef01234567","syp":{"utc":7,"blc":"https://mat.example/fw/0123456789abcdef?v=1","sha1":"`+strings.Repeat("A1", 20)+`"}}}` {
+		t.Fatalf("offer %s %v", got, err)
+	}
+	for _, bad := range []*SessionOffer{
+		{BLC: "", SHA1: offer.SHA1},
+		{BLC: offer.BLC, SHA1: ""},
+		{BLC: offer.BLC, SHA1: "abc"},
+		{BLC: offer.BLC, SHA1: strings.Repeat("g", 40)},
+		{BLC: "https://mat.example/a b", SHA1: offer.SHA1},
+		{BLC: "https://mat.example/\r\n", SHA1: offer.SHA1},
+		{BLC: "https://" + strings.Repeat("a", MaxOfferURL), SHA1: offer.SHA1},
+	} {
+		if b, err := SessionReply(SessionInput{SessionID: sid, Offer: bad}); !errors.Is(err, ErrReply) || b != nil {
+			t.Errorf("bad offer %+v: %s %v", bad, b, err)
+		}
+	}
 	// The name is cut to 16 characters, counted as characters; non-ASCII is escaped.
 	got, err = SessionReply(SessionInput{SessionID: sid, Person: &Person{ID: 7, FirstName: strings.Repeat("é", 17)}})
 	if err != nil || !strings.Contains(string(got), `"fn":"`+strings.Repeat(`\u00e9`, 16)+`"`) {

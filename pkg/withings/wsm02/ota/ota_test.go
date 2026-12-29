@@ -772,3 +772,31 @@ func itoa(n int) string {
 	}
 	return string(b)
 }
+
+func TestSetOriginAppliesToNewStagesAndClearAllDropsEveryStage(t *testing.T) {
+	c := newClock()
+	s := newService(c, nil)
+	mustStage(t, s, 1, []byte("x"), 104)
+	s.SetOrigin("", "other.example:8443")
+	if got := s.Serve("GET", "/fw/"+statusToken(t, s, 1), ""); got.Status != 200 {
+		t.Fatal(got.Status)
+	}
+	if res := s.Session(2, 103); res.Outcome != OutcomeNone {
+		t.Fatal(res)
+	}
+	st2 := mustStage(t, s, 2, []byte("y"), 105)
+	res := s.Session(2, 104)
+	if res.Offer == nil || res.Offer.BLC != "https://other.example:8443/fw/"+st2.Token+"?v=1" {
+		t.Fatalf("%+v", res)
+	}
+	if n := s.ClearAll(); n != 2 {
+		t.Fatalf("cleared %d", n)
+	}
+	if s.ClearAll() != 0 || s.Serve("GET", "/fw/"+st2.Token, "").Status != 404 {
+		t.Fatal("stages left")
+	}
+	s.SetOrigin("ftp", "bad host")
+	if _, err := s.Stage(3, imageOf([]byte("z"), 106)); !errors.Is(err, ErrOffer) {
+		t.Fatalf("bad origin: %v", err)
+	}
+}

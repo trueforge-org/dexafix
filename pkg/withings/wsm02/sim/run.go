@@ -181,7 +181,9 @@ func (r *run) doLogin(wrongSecret, chunked bool) error {
 	var body struct {
 		SessionID *string `json:"sessionid"`
 		Syp       *struct {
-			UTC *int64 `json:"utc"`
+			UTC  *int64 `json:"utc"`
+			BLC  string `json:"blc"`
+			SHA1 string `json:"sha1"`
 		} `json:"syp"`
 		SP *struct {
 			Users []struct {
@@ -205,6 +207,9 @@ func (r *run) doLogin(wrongSecret, chunked bool) error {
 	r.res.SessionID = r.sid
 	if body.Syp != nil && body.Syp.UTC != nil {
 		r.res.UTC = *body.Syp.UTC
+	}
+	if body.Syp != nil {
+		r.res.BLC, r.res.SHA1 = body.Syp.BLC, body.Syp.SHA1
 	}
 	if body.SP != nil && len(body.SP.Users) > 0 && body.SP.Users[0].ID != nil {
 		r.userID = *body.SP.Users[0].ID

@@ -12,7 +12,7 @@ A list beside every Admin page leads to the others. On a phone the list is above
 | Users | `/admin/users` | [Users](#admin-users), their permissions and reset links |
 | Sign-in | `/admin/sign-in` | [New accounts](#admin-signup), [two-step](#admin-two-step), [password sign-in](#admin-password-login) and [providers](#providers) |
 | Server | `/admin/server` | [Network and retention](#admin-network), [e-mail](#admin-email) and [HTTPS](#admin-tls) |
-| Integrations | `/admin/integrations` | [Withings application](#withings-app), [Withings Sleep mats settings](13-wsm02-sleep-mats.md#wsm02-hostname) and [YOW settings](#admin-yow) |
+| Integrations | `/admin/integrations` | [Withings application](#withings-app), [Withings Sleep mats settings](13-wsm02-sleep-mats.md#wsm02-hostname), [Sleep mat update settings](#admin-wsm02-updates) and [YOW settings](#admin-yow) |
 | Site | `/admin/site` | [Analytics and ads](#admin-analytics) |
 | Workers | `/admin/workers` | [Workers](#admin-workers) |
 | Scales | `/admin/scales` | [Scales that run YOW firmware](12-yow-scales.md), with **Households**, **Firmware**, **Setup wizard**, **Scale observations** and **Scale unsupported calls** below it |
@@ -280,6 +280,23 @@ night; it never crosses another member's mapping. Deleting removes the unassigne
 records. An administrator manages the devices and the metadata, not another account's night detail:
 the detail of a night is visible only to the member it belongs to. The night analysis and its
 assumptions are described in [WSM02 sleep analysis](../developer/39-wsm02-sleep-analysis.md).
+
+## Sleep mat update settings {#admin-wsm02-updates}
+
+The **Withings Sleep mats** card on the Integrations page holds the host name and traffic toggle,
+the public origin for download links, and the firmware update choices. **Offer firmware updates
+over Wi-Fi** is off by default. When it is on, each checked pinned patched build in the list is
+offered to a mat that runs an older build and whose bed is empty; the server lists the pinned
+target and fallback builds and refuses any other version. The mat installs an offered update
+automatically on its next empty-bed check-in, with no prompt on the device, so leave a build off
+until you want it installed. Only a build whose verified pinned image is stored can be offered;
+the server never stages a build that is not pinned and verified for the Sleep mat. Each offer is
+kept for two hours and offered at most three times, is retried after a partial transfer or bootloader
+rollback, and is cleared once the mat reports the new build. The public origin is the URL prefix
+of `syp.blc` (for example `https://wsm02.example.com`, no path, same host name as the WSM02 host);
+empty uses `https://` followed by the host name. There is no background install job: updates are
+decided only when the mat checks in. See
+[firmware update over Wi-Fi](../developer/38-wsm02-extras-protocol.md#wsm02-extras-ota).
 
 ## YOW scales {#admin-yow}
 

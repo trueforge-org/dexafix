@@ -677,6 +677,7 @@ func (s *Backend) sleepSaveDevice(ctx context.Context, d models.SharedDevice, in
 		return "", false, err
 	}
 	if !in.Enabled && s.yow != nil && s.yow.mats != nil {
+		s.clearWSM02Update(d.ID)
 		if err := s.yow.mats.DeleteDeviceSessions(ctx, d.ID); err != nil {
 			return "", false, s.yowSleepErr(err)
 		}
@@ -687,6 +688,7 @@ func (s *Backend) sleepSaveDevice(ctx context.Context, d models.SharedDevice, in
 // removeSleepMat removes a mat and its device. The nights already uploaded stay with their owners.
 func (s *Backend) removeSleepMat(ctx context.Context, d models.SharedDevice) error {
 	if s.yow != nil && s.yow.mats != nil {
+		s.clearWSM02Update(d.ID)
 		if err := s.yow.mats.DeleteDeviceSessions(ctx, d.ID); err != nil && !errors.Is(err, matstore.ErrNotFound) {
 			return s.yowSleepErr(err)
 		}

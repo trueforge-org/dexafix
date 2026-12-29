@@ -109,6 +109,7 @@ func (s *Service) upload(ctx context.Context, id int64, r matapi.Request, now ti
 		return refused(503)
 	}
 	reply := p.OKReply()
+	var bedEmpty, bedKnown bool
 	switch r.Kind {
 	case p.KindDetail, p.KindMeasure:
 		var rows []p.Minute
@@ -120,6 +121,7 @@ func (s *Service) upload(ctx context.Context, id int64, r matapi.Request, now ti
 		if err != nil || len(rows) == 0 || len(rows) > models.MaxSleepMinutes {
 			return refused(400)
 		}
+		bedEmpty, bedKnown = latestBedState(rows, now)
 		if !s.Limits.Allow(ctx, "mat/minutes/"+ref, len(rows), 100000, time.Hour) {
 			return refused(429)
 		}
@@ -162,6 +164,9 @@ func (s *Service) upload(ctx context.Context, id int64, r matapi.Request, now ti
 	}
 	if s.MarkUpload(ctx, id, now) != nil {
 		return refused(503)
+	}
+	if bedKnown {
+		s.ObserveBed(id, bedEmpty, now)
 	}
 	s.Audit.Record(ctx, scale.Event{Action: AuditUpload, DeviceID: id, Addr: r.ClientAddr})
 	return ok(reply)

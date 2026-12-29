@@ -6,6 +6,8 @@
 // Routes (the api answers them behind the yow secret only):
 //
 //	POST /internal/v1/yow/wsm02/request    Request -> Response
+//	POST /internal/v1/yow/wsm02/fw         FirmwareRequest -> FirmwareResponse
+//	POST /internal/v1/yow/wsm02/live       LiveFrame -> {"ok":true}
 //
 // The gateway's WSM02 settings are part of the gateway config (GET /internal/v1/yow/config, see
 // Config). A reply other than HTTP 200 is a failure of the link or of the api, never an answer to a

@@ -295,6 +295,8 @@ type Call struct {
 type Result struct {
 	SessionID  string
 	UTC        int64
+	BLC        string
+	SHA1       string
 	Logins     int
 	Relogins   int
 	ActivityID int64

@@ -253,6 +253,9 @@ func (s *Backend) reload(ctx context.Context, generate bool) error {
 	if l.wsm02, err = s.wsm02Config(ctx); err != nil {
 		return err
 	}
+	if s.yow != nil && s.yow.mats != nil && s.yow.mats.ota != nil {
+		s.yow.mats.ota.configure(l.wsm02)
+	}
 	if l.yow, err = s.loadYowSettings(ctx); err != nil {
 		return err
 	}

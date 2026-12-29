@@ -940,6 +940,11 @@
               "level": 2
             },
             {
+              "id": "admin-wsm02-updates",
+              "title": "Sleep mat update settings",
+              "level": 2
+            },
+            {
               "id": "admin-yow",
               "title": "YOW scales",
               "level": 2
@@ -15495,6 +15500,7 @@
     "admin-two-step": "admin/the-admin-page",
     "admin-users": "admin/the-admin-page",
     "admin-workers": "admin/the-admin-page",
+    "admin-wsm02-updates": "admin/the-admin-page",
     "admin-yow": "admin/the-admin-page",
     "api-estimates-smoother": "developer/json-api",
     "api-measurements": "developer/json-api",

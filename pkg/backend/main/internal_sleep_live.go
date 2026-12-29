@@ -147,6 +147,10 @@ func (s *Backend) internalSleepLive(w http.ResponseWriter, r *http.Request) {
 	if in.At == 0 {
 		in.At = time.Now().UnixMilli()
 	}
+	ctx := r.Context()
+	if mat, err := s.yow.mats.DeviceByMAC(ctx, mac); err == nil {
+		s.yow.mats.ObserveBed(mat.DeviceID, !in.Frame.Flags.InBed && !in.Frame.Flags.StockInBed, time.UnixMilli(in.At))
+	}
 	s.sleepLive.publish(in)
 	internalJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }

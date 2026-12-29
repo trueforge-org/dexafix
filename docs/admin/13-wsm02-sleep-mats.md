@@ -21,8 +21,8 @@ medical diagnosis.
 | Bridge Sleep commands, simulated mat and server enrolment | Built and tested with a simulated mat only; **no browser set-up wizard page for mats yet** |
 | Sleep page nights, night detail, Admin Sleep devices, sleeper mapping, unassigned nights | Built and tested with synthetic nights only |
 | Live UDP listener, decoder, arming and ephemeral forwarding | Server side built; **no live view page and no stored history** |
-| Firmware updates over Wi-Fi (`/fw/<token>`, `syp.blc`, `syp.sha1`) | OTA package written, **not wired into the gateway or session replies** |
-| OpenThings' behavioural extras (sleep-state push, commands, snoring clips, calibration, ...) | Wire code and recipes pinned; server behaviour is not built or used |
+| Firmware updates over Wi-Fi (`/fw/<token>`, `syp.blc`, `syp.sha1`) | Built and wired (optional, off by default, selected pinned builds only); **not tried on a real mat** |
+| OpenThings' behavioural extras (sleep-state push, commands, snoring clips, calibration, ...) | Push reports, commands and clips are stored; the rest is not built or used |
 
 The server side is served by `dexafix serve yow` (or by `dexafix serve`) as a
 named site on the same gateway as YOW scales, behind the existing `yow_secret`
@@ -132,7 +132,10 @@ On the Admin page, **Integrations → Withings Sleep mats**:
 | --- | --- | --- |
 | **Accept Sleep mat traffic** (`wsm02_enabled`) | off | Accept mat requests. While off, requests on the mat's Host get a 404 JSON answer; they do not fall through to the scale handlers. Scale traffic can stay off. |
 | **WSM02 hostname** (`wsm02_host`) | empty | The only `Host` the mat site answers (port and case ignored). Stored in lower case. It is the value the set-up writes into the mat's owner target. |
-| `wsm02_live_target` | empty | IPv4 address, with an optional port (default 8446), the mat is told to send live UDP frames to. It has no Admin field yet; empty turns the live stream off. |
+| **Live stream target** (`wsm02_live_target`) | empty | IPv4 address, with an optional port (default 8446), the mat is told to send live UDP frames to. Empty turns the live stream off. |
+| **Offer firmware updates over Wi-Fi** (`wsm02_offer_updates`) | off | Master switch for firmware update offers in session replies. Off by default. |
+| **Offer version X** (`wsm02_update_versions`) | empty | Selected pinned patched builds (129 target, 105 fallback). Only selected, pinned, verified, stored builds are offered, to mats on an older build; an offer installs automatically on the next empty-bed check-in. |
+| `wsm02_public_origin` | empty | URL prefix for `syp.blc`, no path, same host name as `wsm02_host`; empty uses `https://` plus the host. |
 
 The gateway pulls its settings from the api every 30 seconds, so a change takes
 effect within that time. Saving the scale settings refuses a scale host or
@@ -167,9 +170,9 @@ need it.
 
 **UDP does not pass an HTTP reverse proxy.** The mat must reach the gateway host
 directly on UDP: publish `8446:8446/udp` or forward it at the firewall. The mat
-is told an IPv4 address and port (never a host name): set `wsm02_live_target` to
-that address (for example `192.0.2.10:8446`); there is no Admin page field for
-it yet. An empty or invalid value keeps the live stream off.
+is told an IPv4 address and port (never a host name): set **Live stream target**
+(`wsm02_live_target`) on the Admin page to that address (for example
+`192.0.2.10:8446`). An empty or invalid value keeps the live stream off.
 
 When a TLS `/session new` reply carries the live key, target and `X-Yow-Cmd:
 live`, or a later TLS reply carries the live command, the gateway remembers an
@@ -234,11 +237,16 @@ stays out of the DEXA calibration and the Withings model.
 
 ## Firmware updates and pending extras {#wsm02-pending}
 
-**Firmware updates over Wi-Fi are not active yet.** The OTA package that offers
-a pinned patched build in `/session new` (`syp.blc` and `syp.sha1`), serves
-`/fw/<token>` with HEAD, GET and byte ranges, and detects rollback is written
-but not wired into the gateway or session replies. Until it is, updates go over
-Bluetooth OTA only (the bridge command exists; there is no browser action yet).
+**Firmware updates over Wi-Fi are optional and off by default.** When
+**Offer firmware updates over Wi-Fi** is on and a pinned build is selected, the
+session reply can carry `syp.blc` and `syp.sha1`; the mat downloads `/fw/<token>`
+with HEAD, GET and byte ranges and installs the update automatically on its
+next empty-bed check-in. Offers are limited to three per stage, expire after
+two hours, and retry after a partial transfer or bootloader rollback; no
+background job installs anything. See
+[Sleep mat update settings](09-the-admin-page.md#admin-wsm02-updates) and the
+[wire contract](../developer/38-wsm02-extras-protocol.md#wsm02-extras-ota).
+Bluetooth OTA remains available through the bridge setup flow.
 
 The following OpenThings behaviour is pinned in the recipes and has protocol
 code, but no server behaviour or page is built for it:

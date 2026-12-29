@@ -34,7 +34,7 @@
 <tr>
 <td>Integrations</td>
 <td><code>/admin/integrations</code></td>
-<td><a href="#withings-app">Withings application</a>, <a href="/docs/admin/wsm02-sleep-mats#wsm02-hostname">Withings Sleep mats settings</a> and <a href="#admin-yow">YOW settings</a></td>
+<td><a href="#withings-app">Withings application</a>, <a href="/docs/admin/wsm02-sleep-mats#wsm02-hostname">Withings Sleep mats settings</a>, <a href="#admin-wsm02-updates">Sleep mat update settings</a> and <a href="#admin-yow">YOW settings</a></td>
 </tr>
 <tr>
 <td>Site</td>
@@ -263,6 +263,21 @@ night; it never crosses another member's mapping. Deleting removes the unassigne
 records. An administrator manages the devices and the metadata, not another account's night detail:
 the detail of a night is visible only to the member it belongs to. The night analysis and its
 assumptions are described in <a href="/docs/developer/wsm02-sleep-analysis">WSM02 sleep analysis</a>.</p>
+<h2 id="admin-wsm02-updates">Sleep mat update settings</h2>
+<p>The <strong>Withings Sleep mats</strong> card on the Integrations page holds the host name and traffic toggle,
+the public origin for download links, and the firmware update choices. <strong>Offer firmware updates
+over Wi-Fi</strong> is off by default. When it is on, each checked pinned patched build in the list is
+offered to a mat that runs an older build and whose bed is empty; the server lists the pinned
+target and fallback builds and refuses any other version. The mat installs an offered update
+automatically on its next empty-bed check-in, with no prompt on the device, so leave a build off
+until you want it installed. Only a build whose verified pinned image is stored can be offered;
+the server never stages a build that is not pinned and verified for the Sleep mat. Each offer is
+kept for two hours and offered at most three times, is retried after a partial transfer or bootloader
+rollback, and is cleared once the mat reports the new build. The public origin is the URL prefix
+of <code>syp.blc</code> (for example <code>https://wsm02.example.com</code>, no path, same host name as the WSM02 host);
+empty uses <code>https://</code> followed by the host name. There is no background install job: updates are
+decided only when the mat checks in. See
+<a href="/docs/developer/wsm02-extras-protocol#wsm02-extras-ota">firmware update over Wi-Fi</a>.</p>
 <h2 id="admin-yow">YOW scales</h2>
 <p>Off by default; the card appears when the deployment includes the YOW feature. Switch on to let <code>dexafix serve yow</code> pass scale requests to the api. Fields: the host name, the public origin, binding of codes and sessions to the address, the toggle <strong>Use the default self-signed certificate</strong> (there when <code>init</code> issued <a href="/docs/admin/reverse-proxy#default-certificate">one</a>, and on until you save your own), and your own certificate and key for the gateway, used while the toggle is off (ECDSA P-256 only; a certificate whose TLS handshake record would exceed 4096 bytes is refused, as scales cannot take it). Saving is audited as a <code>yow</code> settings change and the gateway picks it up within 30 seconds. The key is never shown again; <strong>Clear certificate</strong> removes both. The scales themselves, the people on them and the paired bridges are managed on <strong>Scales</strong> (<code>/admin/scales</code>), the groups that share scales on <strong>Households</strong> (<code>/admin/households</code>), and stored firmware on <strong>Firmware</strong> (<code>/admin/firmware</code>); all are described in <a href="/docs/admin/yow-scales">Scales that run YOW firmware</a>. <strong>Scale setup</strong> (<code>/admin/scales/setup</code>) flashes and sets up a scale through the DexaFix bridge; see <a href="/docs/admin/yow-scales#yow-setup">Setting up a scale</a>.</p>
 <h2 id="admin-analytics">Analytics and ads</h2>

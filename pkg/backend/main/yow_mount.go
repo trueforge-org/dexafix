@@ -365,7 +365,7 @@ func (s *Backend) yowHandle(ctx context.Context, in scaleapi.ScaleCallRequest) s
 
 func (s *Backend) yowConfig(w http.ResponseWriter, r *http.Request) {
 	l := s.cfg()
-	cfg := scaleapi.GatewayConfig{WSM02: l.wsm02, Enabled: l.yow.enabled, Host: l.yow.host, ProxyProtocol: l.proxyProtocol,
+	cfg := scaleapi.GatewayConfig{WSM02: l.wsm02.Config, Enabled: l.yow.enabled, Host: l.yow.host, ProxyProtocol: l.proxyProtocol,
 		ObserveUnsupported: l.yow.observeUnsupported, IncludeUnverified: l.yow.observeUnverified}
 	if l.yow.cert != "" && l.yow.key != "" {
 		cfg.TLSCert, cfg.TLSKey = l.yow.cert, l.yow.key

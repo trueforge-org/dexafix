@@ -51,6 +51,13 @@ type Person struct {
 	WeightKg  *float64 `json:"wt,omitempty"`
 }
 
+// SessionOffer is the firmware update offer of a session reply (syp.blc and syp.sha1). BLC holds
+// the image token, so do not log it.
+type SessionOffer struct {
+	BLC  string `json:"blc"`
+	SHA1 string `json:"sha1"`
+}
+
 // SessionInput is what a session reply is built from.
 type SessionInput struct {
 	SessionID string
@@ -59,6 +66,8 @@ type SessionInput struct {
 	CTP    *scaleproto.CTP
 	Ind    Ind
 	Person *Person
+	// Offer is the optional firmware image offer (syp.blc and syp.sha1).
+	Offer *SessionOffer
 }
 
 type sessionSP struct {
@@ -69,11 +78,33 @@ type sessionSP struct {
 type sessionBody struct {
 	SessionID string `json:"sessionid"`
 	Syp       struct {
-		UTC int64 `json:"utc"`
+		UTC  int64  `json:"utc"`
+		BLC  string `json:"blc,omitempty"`
+		SHA1 string `json:"sha1,omitempty"`
 	} `json:"syp"`
 	CTP *scaleproto.CTP `json:"ctp,omitempty"`
 	Ind *Ind            `json:"ind,omitempty"`
 	SP  *sessionSP      `json:"sp,omitempty"`
+}
+
+func validSessionOffer(o *SessionOffer) bool {
+	if o == nil {
+		return true
+	}
+	if o.BLC == "" || len(o.BLC) > MaxOfferURL || o.SHA1 == "" || len(o.SHA1) != 40 {
+		return false
+	}
+	for i := 0; i < len(o.BLC); i++ {
+		if o.BLC[i] <= ' ' || o.BLC[i] >= 0x7f {
+			return false
+		}
+	}
+	for _, c := range []byte(o.SHA1) {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F') {
+			return false
+		}
+	}
+	return true
 }
 
 type envelope struct {
@@ -137,11 +168,15 @@ func OnceReply(once string) ([]byte, error) {
 
 // SessionReply is the reply of /session action=new.
 func SessionReply(in SessionInput) ([]byte, error) {
-	if in.SessionID == "" || len(in.SessionID) > MaxSessionID {
+	if in.SessionID == "" || len(in.SessionID) > MaxSessionID || !validSessionOffer(in.Offer) {
 		return nil, ErrReply
 	}
 	b := sessionBody{SessionID: in.SessionID, CTP: in.CTP}
 	b.Syp.UTC = in.UTC
+	if in.Offer != nil {
+		b.Syp.BLC = in.Offer.BLC
+		b.Syp.SHA1 = in.Offer.SHA1
+	}
 	if in.Ind != (Ind{}) {
 		b.Ind = &in.Ind
 	}

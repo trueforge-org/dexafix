@@ -485,3 +485,16 @@ func TestActivityUpdateWithoutIDAndRunValidation(t *testing.T) {
 		t.Fatal(res.Err())
 	}
 }
+
+func TestRunReadsTheFirmwareOfferFromTheSessionReply(t *testing.T) {
+	m := newTestMat(t)
+	res, err, _, _, _ := runFake(t, m, func(r reqLog, _ int) []byte {
+		if r.Path == "/session" && r.Action == "new" {
+			return okFrame(`{"status":0,"body":{"sessionid":"sid","syp":{"utc":7,"blc":"https://mat.example/fw/0123456789abcdef?v=1","sha1":"` + strings.Repeat("ab", 20) + `"}}}`)
+		}
+		return defaultReply(r)
+	}, Scenario{Steps: []Step{{Kind: StepLogin}, {Kind: StepDelete}}})
+	if err != nil || res.Err() != nil || res.BLC != "https://mat.example/fw/0123456789abcdef?v=1" || res.SHA1 != strings.Repeat("ab", 20) {
+		t.Fatalf("%+v %v %v", res, err, res.Err())
+	}
+}

@@ -45,6 +45,7 @@ func mount(c *matapi.Client, live *Live) scalegateway.Site {
 			BodyCap:    func(_, path string) int { return matproto.BodyLimit(path) },
 			Rate:       rate,
 			Burst:      burst,
+			SkipRate:   func(method, _ string) bool { return method == http.MethodGet || method == http.MethodHead },
 		},
 		Settings: func(cfg scaleapi.GatewayConfig) gateway.SiteSettings {
 			return gateway.SiteSettings{Enabled: cfg.WSM02.Enabled, Host: cfg.WSM02.Host}
@@ -64,6 +65,15 @@ func failed(status int) gateway.Reply {
 	return gateway.Reply{Raw: plainFrame(time.Now(), status, false)}
 }
 
+// failedImage is a binary-route answer the gateway makes itself when the api cannot be reached or
+// gives no usable answer.
+func failedImage(method string) gateway.Reply {
+	raw, _ := matproto.ImageFrame(time.Now(), method, http.StatusServiceUnavailable, map[string]string{
+		"Connection": "keep-alive", "Content-Length": "0", "Retry-After": "120",
+	}, nil) // the method and status are known to ImageFrame
+	return gateway.Reply{Raw: raw}
+}
+
 type handler struct {
 	client *matapi.Client
 	live   *Live
@@ -72,6 +82,9 @@ type handler struct {
 // handle passes the request to the api and frames its answer. When the api cannot be reached or
 // gives no usable answer, the mat gets a 503 and sends again later.
 func (h handler) handle(r *gateway.Request) gateway.Reply {
+	if r.Method == http.MethodGet || r.Method == http.MethodHead {
+		return h.firmware(r)
+	}
 	p, err := matproto.Parse(r.Method, r.URL.Path, r.URL.RawQuery, r.Header.Get("Session-Id"), r.Body)
 	if err != nil {
 		if errors.Is(err, matproto.ErrTooLarge) {
@@ -98,6 +111,25 @@ func (h handler) handle(r *gateway.Request) gateway.Reply {
 	if err != nil {
 		log.Warn().Err(err).Str("id", r.ID).Str("kind", string(p.Kind)).Msg("the api did not answer a mat request")
 		return failed(http.StatusServiceUnavailable)
+	}
+	return gateway.Reply{Raw: raw}
+}
+
+// firmware passes a HEAD or GET of /fw/<token> to the api and frames its binary answer.
+func (h handler) firmware(r *gateway.Request) gateway.Reply {
+	ctx, cancel := context.WithTimeout(r.Context(), callTimeout)
+	defer cancel()
+	resp, err := h.client.Firmware(ctx, r.ID, matapi.FirmwareRequest{
+		Method: r.Method, Path: r.URL.Path, Range: r.Header.Get("Range"), Host: r.Host, ClientAddr: r.ClientAddr,
+	})
+	if err != nil {
+		log.Warn().Err(err).Str("id", r.ID).Msg("the api did not answer a firmware request")
+		return failedImage(r.Method)
+	}
+	raw, err := matproto.ImageFrame(time.Now(), r.Method, resp.Status, resp.Header, resp.Body)
+	if err != nil {
+		log.Warn().Err(err).Str("id", r.ID).Msg("the api gave an unusable firmware answer")
+		return failedImage(r.Method)
 	}
 	return gateway.Reply{Raw: raw}
 }

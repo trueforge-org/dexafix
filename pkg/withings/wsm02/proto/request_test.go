@@ -48,6 +48,26 @@ func TestMatchAndBodyLimit(t *testing.T) {
 			t.Errorf("%s matched", p)
 		}
 	}
+	for _, method := range []string{"GET", "HEAD"} {
+		for _, p := range []string{"/fw/0123456789abcdef", "/fw/0123456789ABCDEF"} {
+			if !Match(method, p) || BodyLimit(p) != 0 {
+				t.Errorf("%s %s not matched or has a body limit", method, p)
+			}
+		}
+		for _, p := range []string{"/fw/", "/fw/abc", "/fw/0123456789abcdef0", "/fw/0123456789abcdeg", "/fw/0123456789abcdef/x"} {
+			if Match(method, p) {
+				t.Errorf("%s %s matched", method, p)
+			}
+		}
+	}
+	for _, method := range []string{"PUT", "POST", "DELETE"} {
+		if Match(method, "/fw/0123456789abcdef") && method == "POST" {
+			t.Error("POST /fw matched")
+		}
+	}
+	if Match("PUT", "/once") || Match("PUT", "/fw/0123456789abcdef") {
+		t.Error("PUT matched")
+	}
 }
 
 func TestParseRoutes(t *testing.T) {

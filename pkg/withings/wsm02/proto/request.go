@@ -52,13 +52,26 @@ var routes = map[string]bool{
 	PathActivity: true, PathEvent: true, PathAssociation: true, PathDevice: true,
 }
 
-// Match reports whether a request is one a mat makes. The gateway uses it to dispatch.
-func Match(method, path string) bool { return method == "POST" && routes[path] }
+// Match reports whether a request is one a mat makes. The gateway uses it to dispatch. Besides
+// the POST routes it takes a GET or HEAD of a firmware image path /fw/<16 hex digits>.
+func Match(method, path string) bool {
+	if method == "POST" {
+		return routes[path]
+	}
+	if method != "GET" && method != "HEAD" {
+		return false
+	}
+	_, ok := firmwarePath(path)
+	return ok
+}
 
 // BodyLimit is the largest body to read for a request path.
 func BodyLimit(path string) int {
 	if path == PathMaint {
 		return MaxCSVBody
+	}
+	if _, ok := firmwarePath(path); ok {
+		return 0
 	}
 	return MaxBody
 }

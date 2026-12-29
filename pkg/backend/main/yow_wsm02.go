@@ -13,18 +13,25 @@ import (
 	scalebackend "github.com/trueforge-org/dexafix/pkg/withings/backend"
 	matapi "github.com/trueforge-org/dexafix/pkg/withings/wsm02/api"
 	matbackend "github.com/trueforge-org/dexafix/pkg/withings/wsm02/backend"
+	matproto "github.com/trueforge-org/dexafix/pkg/withings/wsm02/proto"
 	matstore "github.com/trueforge-org/dexafix/pkg/withings/wsm02/store"
 )
 
 type matFeature struct {
 	*matbackend.Service
-	rate *edge.Limiter
+	rate   *edge.Limiter
+	fwRate *edge.Limiter
+	ota    *sleepOTA
 }
 
 // WithWSM02 adds the mats to the gateway door installed by WithYOW. Apply it after WithYOW.
 func WithWSM02(reg matstore.Registry, state matstore.State) Option {
 	return func(s *Backend) {
-		s.yow.mats = &matFeature{Service: &matbackend.Service{Registry: reg, State: state}, rate: &edge.Limiter{Rate: yowScaleRate, Burst: yowScaleBurst}}
+		s.yow.mats = &matFeature{
+			Service: &matbackend.Service{Registry: reg, State: state},
+			rate:    &edge.Limiter{Rate: yowScaleRate, Burst: yowScaleBurst},
+			fwRate:  &edge.Limiter{Rate: matFirmwareRate, Burst: matFirmwareBurst},
+		}
 	}
 }
 
@@ -44,11 +51,19 @@ func (s *Backend) initWSM02() {
 	m.Device, m.Active, m.Touch = s.store.GetSharedDevice, s.activeMembers, s.store.TouchSharedDevice
 	m.PutSleep = s.body.c.PutSleep
 	s.initWSM02Extras()
+	m.ota = newSleepOTA(s, m.BedEmpty, time.Now)
+	m.Service.UpdateOffer = func(ctx context.Context, deviceID int64, currentBuild int) *matproto.SessionOffer {
+		return m.ota.offer(ctx, deviceID, currentBuild)
+	}
+	m.Service.NudgeOffer = func(ctx context.Context, deviceID int64) bool {
+		return m.ota.nudge(ctx, deviceID)
+	}
 }
 
 func (s *Backend) mountWSM02(mux *http.ServeMux) {
 	if s.yow.mats != nil {
 		mux.HandleFunc("POST "+matapi.PathRequest, s.wsm02Request)
+		mux.HandleFunc("POST "+matapi.PathFirmware, s.wsm02Firmware)
 	}
 }
 
@@ -119,6 +134,13 @@ func (s *Backend) closeWSM02Sleeper(ctx context.Context, id, user int64) error {
 		return err
 	}
 	return m.DeleteDeviceSessions(ctx, id)
+}
+
+// clearWSM02Update drops a mat's staged firmware update and the build it stopped offering.
+func (s *Backend) clearWSM02Update(id int64) {
+	if m := s.yow.mats; m != nil && m.ota != nil {
+		m.ota.clearDevice(id)
+	}
 }
 
 // deleteWSM02Sessions drops the sessions of a mat when it is switched off or removed.
