@@ -592,7 +592,7 @@ The server keeps firmware images, so that a set-up does not depend on the bridge
 When **Generate firmware** is chosen for a model whose images DexaFix has reviewed (pinned) (see [its firmware](#yow-bridge-program-firmware)):
 
 - If the patched image is stored, the server sends it to the bridge.
-- If the stock image is missing and the store has room, the server queues a download of it, at most once an hour and 4 times a day for each model.
+- If the stock image is missing and the store has room, the server queues a download of it, at most once an hour and 4 times a day for each model and recipe.
 - If the patched image is missing and the stock image is stored, the server also queues [building it](#yow-firmware-patch), with the same limit. The set-up waits up to 5 minutes for the image, then sends it.
 
 The store holds at most 64 images and 120 MiB, and an image is at most 40 MiB. A full store refuses new images; it never deletes one to make room.
