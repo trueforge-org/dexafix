@@ -37,7 +37,8 @@ func (s *Frontend) importRoutes(mux *http.ServeMux) {
 }
 
 func importVerifyPath(userID, householdID int64) string {
-	return householdPath(userID, householdID) + "/verify?back=import"
+	_, verify := householdReturn(userID, householdID, backImport, 0)
+	return verify
 }
 
 // importOwner is the household of the path, for its owners; to others the page does not exist.

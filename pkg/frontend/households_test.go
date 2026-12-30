@@ -126,18 +126,45 @@ func TestAnOwnerSeesTheMembersAndScalesWithTheirControls(t *testing.T) {
 	fs := newFaultStack(t)
 	fs.fail(answering(200, ownedHouseholdJSON), "GET", "/users/1/households/7")
 	fs.fail(answering(200, `{"weigh_ins":[]}`), "GET", "/users/1/households/7/unassigned")
-	res := fs.get("/u/1/households/7")
-	contains(t, res.body, `name="member" value="2"><button class="link" type="submit">Remove`,
-		`value="invite"`, `value="cancel"`, `<option value="3">Kim (owner)</option>`, `value="not-owner"`,
-		`href="/u/1/households/7/setup">Add a scale`, `href="/u/1/scales/4"`, `action="/u/1/households/7/devices/4"`,
-		`action="/u/1/households/7/devices/4/capture"`, `action="/u/1/households/7/devices/4/delete"`,
-		"2026-12-05 07:12", "Battery 80 %", "3 of 8 places", "the scale did not answer", `value="Europe/Amsterdam"`,
-		"Last seen: never", `action="/u/1/households/7/delete"`, `action="/u/1/households/7/leave"`, "Rename")
-	for _, absent := range []string{`name="member" value="1">`, `name="member" value="3">`, `devices/5/capture`, "You see the owners"} {
-		if strings.Contains(res.body, absent) {
-			t.Errorf("the page shows %q", absent)
+	fs.fail(answering(200, `{"devices":[{"device_id":4,"household_id":7,"label":"Bathroom","owner":true},{"device_id":5,"household_id":7,"label":"Hall","owner":true}]}`), "GET", "/users/1/devices")
+	fs.fail(answering(200, `{"device_id":4,"label":"Bathroom","members":[],"readings":[],"unassigned":[]}`), "GET", "/users/1/devices/scales/4")
+	page := func(path string, want ...string) string {
+		t.Helper()
+		res := fs.get(path)
+		if res.code != http.StatusOK {
+			t.Fatalf("%s: %d %s", path, res.code, res.body)
+		}
+		contains(t, res.body, want...)
+		return res.body
+	}
+	lacks := func(body string, absent ...string) {
+		t.Helper()
+		for _, a := range absent {
+			if strings.Contains(body, a) {
+				t.Errorf("the page shows %q", a)
+			}
 		}
 	}
+	// The overview: what needs doing, and short lists.
+	body := page("/u/1/households/7", "The last capture of", "the scale did not answer", `href="/u/1/devices/add?hid=7">Add a device`,
+		`href="/u/1/scales/4"`, "Sam", "Kim", `href="/u/1/households/7/people"`,
+		`href="/u/1/households/7" class="active" aria-current="page">Overview`, `href="/u/1/households/7/devices">Devices`, `href="/u/1/households/7/settings">Settings`)
+	lacks(body, `value="invite"`, "Rename", "/devices/4/delete", "/leave")
+	body = page("/u/1/households/7/people", `name="do" value="remove"><input type="hidden" name="member" value="2">`,
+		`value="invite"`, `value="cancel"`, `name="do" value="not-owner"><input type="hidden" name="member" value="3">`,
+		`name="do" value="owner"><input type="hidden" name="member" value="2">`, `aria-current="page">People`)
+	lacks(body, `name="do" value="remove"><input type="hidden" name="member" value="1">`)
+	page("/u/1/households/7/devices", "2026-12-05 07:12", "Battery 80 %", "3 of 8 places", "Last seen: never",
+		`href="/u/1/scales/4"`, `href="/u/1/scales/5"`, `href="/u/1/households/7/import"`, `href="/u/1/devices/add?hid=7">Add a device`,
+		`aria-current="page">Devices`)
+	page("/u/1/households/7/settings", `action="/u/1/households/7/delete"`, `action="/u/1/households/7/leave"`, "Rename",
+		`aria-current="page">Settings`)
+	// The scale's own page has its name, sync, recapture and removal.
+	page("/u/1/scales/4", `action="/u/1/households/7/devices/4"`, `action="/u/1/households/7/devices/4/capture"`,
+		`action="/u/1/households/7/devices/4/delete"`, "2026-12-05 07:12", "Battery 80 %", "3 of 8 places", "the scale did not answer",
+		`value="Europe/Amsterdam"`, `href="/u/1/households/7/devices"`)
+	fs.fail(answering(200, `{"device_id":5,"label":"Hall","members":[],"readings":[],"unassigned":[]}`), "GET", "/users/1/devices/scales/5")
+	lacks(page("/u/1/scales/5", `action="/u/1/households/7/devices/5"`), "devices/5/capture")
 }
 
 func TestAMemberSeesTheHouseholdWithoutTheOwnersControls(t *testing.T) {
@@ -145,7 +172,7 @@ func TestAMemberSeesTheHouseholdWithoutTheOwnersControls(t *testing.T) {
 	fs.fail(answering(200, memberHouseholdJSON), "GET", "/users/1/households/8")
 	res := fs.get("/u/1/households/8")
 	contains(t, res.body, "You see the owners and yourself", "Locker", "2026-12-05 07:12", "never", "<td>Off</td>", "Leave household")
-	for _, absent := range []string{"Add a scale", "Manage members", "Rename", "Delete this household", "/members", "/devices/"} {
+	for _, absent := range []string{"Add a device", "Manage", "Rename", "Delete this household", "/members", "/devices", "/people", "/households/8/settings", "/setup", "/scales/"} {
 		if strings.Contains(res.body, absent) {
 			t.Errorf("a member sees %q", absent)
 		}
@@ -154,7 +181,7 @@ func TestAMemberSeesTheHouseholdWithoutTheOwnersControls(t *testing.T) {
 	contains(t, fs.get("/u/1/households/8").body, "This household has no scale yet")
 	fs.fail(answering(200, `{"id":7,"name":"Home","owner":true,"members":[],"scales":[]}`), "GET", "/users/1/households/7")
 	fs.fail(answering(200, `{"weigh_ins":[],"unread":["Hall"]}`), "GET", "/users/1/households/7/unassigned")
-	contains(t, fs.get("/u/1/households/7").body, "This household has no scale yet", "Add a scale", "The weigh-ins of Hall could not be read.")
+	contains(t, fs.get("/u/1/households/7").body, "This household has no scale yet", "Add a device", "The weigh-ins of Hall could not be read.")
 	fs.fail(serverError, "GET", "/users/1/households/7/unassigned")
 	if res := fs.get("/u/1/households/7"); res.code != http.StatusServiceUnavailable {
 		t.Errorf("%d", res.code)
@@ -171,6 +198,7 @@ func TestAMemberSeesTheHouseholdWithoutTheOwnersControls(t *testing.T) {
 func TestEveryHouseholdChangeReachesTheBackendAndShowsItsAnswer(t *testing.T) {
 	const home, own = "/u/1/households/7", "/users/1/households/7"
 	const list = "/u/1/households"
+	const people, devices, settings, scale = home + "/people", home + "/devices", home + "/settings", "/u/1/scales/4"
 	cases := []struct {
 		name, path      string
 		form            url.Values
@@ -179,20 +207,20 @@ func TestEveryHouseholdChangeReachesTheBackendAndShowsItsAnswer(t *testing.T) {
 		back            string // where it goes when done; a refusal goes to refused
 		refused         string
 	}{
-		{"rename", home, v("name", "New"), "POST", own, `{"name":"New"}`, home, home},
-		{"delete", home + "/delete", nil, "DELETE", own, ``, list, home},
-		{"invite", home + "/members", v("do", "invite", "login", " sam "), "POST", own + "/members", `{"invite":"sam"}`, home, home},
-		{"withdraw", home + "/members", v("do", "cancel", "login", "sam"), "POST", own + "/members", `{"cancel":"sam"}`, home, home},
-		{"remove", home + "/members", v("do", "remove", "member", "2"), "POST", own + "/members", `{"remove":2}`, home, home},
-		{"remove yourself", home + "/members", v("do", "remove", "member", "1"), "POST", own + "/members", `{"remove":1}`, list, home},
-		{"make owner", home + "/members", v("do", "owner", "member", "2"), "POST", own + "/members", `{"owner":{"user_id":2,"owner":true}}`, home, home},
-		{"take owner", home + "/members", v("do", "not-owner", "member", "2"), "POST", own + "/members", `{"owner":{"user_id":2,"owner":false}}`, home, home},
-		{"no change chosen", home + "/members", nil, "POST", own + "/members", `{}`, home, home},
+		{"rename", home, v("name", "New"), "POST", own, `{"name":"New"}`, settings, settings},
+		{"delete", home + "/delete", nil, "DELETE", own, ``, list, settings},
+		{"invite", home + "/members", v("do", "invite", "login", " sam "), "POST", own + "/members", `{"invite":"sam"}`, people, people},
+		{"withdraw", home + "/members", v("do", "cancel", "login", "sam"), "POST", own + "/members", `{"cancel":"sam"}`, people, people},
+		{"remove", home + "/members", v("do", "remove", "member", "2"), "POST", own + "/members", `{"remove":2}`, people, people},
+		{"remove yourself", home + "/members", v("do", "remove", "member", "1"), "POST", own + "/members", `{"remove":1}`, list, people},
+		{"make owner", home + "/members", v("do", "owner", "member", "2"), "POST", own + "/members", `{"owner":{"user_id":2,"owner":true}}`, people, people},
+		{"take owner", home + "/members", v("do", "not-owner", "member", "2"), "POST", own + "/members", `{"owner":{"user_id":2,"owner":false}}`, people, people},
+		{"no change chosen", home + "/members", nil, "POST", own + "/members", `{}`, people, people},
 		{"accept", home + "/answer", v("action", "accept"), "POST", own + "/answer", `{"action":"accept"}`, list, list},
 		{"leave", home + "/leave", nil, "POST", own + "/leave", ``, list, home},
-		{"save scale", home + "/devices/4", v("label", "Bath", "time_zone", "UTC", "enabled", "1"), "POST", own + "/devices/4", `{"label":"Bath","time_zone":"UTC","enabled":true}`, home, home},
-		{"remove scale", home + "/devices/4/delete", nil, "DELETE", own + "/devices/4", ``, home, home},
-		{"recapture", home + "/devices/4/capture", nil, "POST", own + "/devices/4/capture", ``, home, home},
+		{"save scale", home + "/devices/4", v("label", "Bath", "time_zone", "UTC", "enabled", "1"), "POST", own + "/devices/4", `{"label":"Bath","time_zone":"UTC","enabled":true}`, scale, scale},
+		{"remove scale", home + "/devices/4/delete", nil, "DELETE", own + "/devices/4", ``, devices, scale},
+		{"recapture", home + "/devices/4/capture", nil, "POST", own + "/devices/4/capture", ``, scale, scale},
 	}
 	fs := newFaultStack(t)
 	for _, c := range cases {
@@ -218,7 +246,12 @@ func TestEveryHouseholdChangeReachesTheBackendAndShowsItsAnswer(t *testing.T) {
 			}
 			fs.fail(answering(403, `{"code":"step_up_required","error":"enter a verification code first"}`), c.method, c.backend)
 			res = fs.post(c.path, c.form)
-			if c.name != "accept" && res.header.Get("Location") != home+"/verify" {
+			// The code page leads back to the page the form was on.
+			verify := map[string]string{people: "?back=people", settings: "?back=settings", scale: "?back=scale&device=4", list: "", home: ""}[c.refused]
+			if c.name == "delete" {
+				verify = "?back=settings"
+			}
+			if c.name != "accept" && res.header.Get("Location") != home+"/verify"+verify {
 				t.Fatalf("step-up: %d %q", res.code, res.header.Get("Location"))
 			}
 			fs.fail(answering(403, `{"code":"forbidden","error":"Only an owner of this household can do that."}`), c.method, c.backend)

@@ -4,7 +4,7 @@
 {{$house := printf "/u/%d/households/%d" $uid .HouseholdID}}
 {{$base := printf "%s/profiles/%d" $house .UserID}}
 <div class="page-head"><h1>{{.Name}}</h1></div>
-<p><a href="{{$house}}">&larr; {{.Household}}</a></p>
+<p><a href="{{$house}}/people">&larr; {{.Household}}</a></p>
 <p class="help">A profile of the household: this person cannot sign in. Only the household's owners see this page.</p>
 {{if $.Msg}}<p class="notice" role="status">{{$.Msg}}</p>{{end}}
 

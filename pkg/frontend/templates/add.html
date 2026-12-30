@@ -117,6 +117,11 @@
   <div class="form-actions"><a class="button secondary" href="/u/{{$.User.ID}}/scales">My scales</a></div>
 </section>
 {{end}}
+<section class="card" id="add-device">
+  <h2>Your own scale or Sleep mat</h2>
+  <p class="help">A scale on YOW firmware, or a Sleep mat, sends its measurements to this server by itself.</p>
+  <div class="form-actions"><a class="button secondary" href="/u/{{.User.ID}}/devices/add">Add a device</a></div>
+</section>
 <section class="card" id="scripts">
   <h2>Scripts</h2>
   <p class="help">Use the JSON API with an access token.</p>

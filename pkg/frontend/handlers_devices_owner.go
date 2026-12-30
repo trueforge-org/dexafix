@@ -25,6 +25,12 @@ type ownerScaleView struct {
 	Unassigned  []weighInRow
 	Pager       pager
 	Waiting     pager // of the unassigned weigh-ins
+
+	// Scale is the scale in its household, whose name, sync and removal are on this page too; nil
+	// when the household could not be told.
+	HouseholdID   int64
+	HouseholdName string
+	Scale         *householdScaleRow
 }
 
 type ownerReadingRow struct {
@@ -73,9 +79,38 @@ func (s *Frontend) ownerScalePage(w http.ResponseWriter, r *http.Request, u mode
 	for _, x := range p.Unassigned {
 		v.Unassigned = append(v.Unassigned, weighInRow{ID: x.ID, When: whenIn(x.MeasuredAt, u), Weight: weighInWeight(x.WeightKg, u), Fat: optionalNumber(x.FatRatioPct)})
 	}
+	if err := s.ownerScaleHousehold(r, u, v); err != nil {
+		s.fail(w, err)
+		return
+	}
 	s.render(w, "devices_owner.html", http.StatusOK, pageData{
 		Title: u.DisplayName() + " · " + p.Label, Tab: "scales", User: &u, Msg: flashParam(r), Timezone: u.Location().String(), OwnerScale: v,
 	})
+}
+
+// ownerScaleHousehold adds the scale as its household knows it. The person's list of devices says
+// which household that is.
+func (s *Frontend) ownerScaleHousehold(r *http.Request, u models.User, v *ownerScaleView) error {
+	p, err := s.api.Devices(r.Context(), u.ID)
+	if err != nil {
+		return err
+	}
+	for _, d := range p.Devices {
+		if d.DeviceID != v.DeviceID || d.HouseholdID == 0 {
+			continue
+		}
+		h, err := s.api.Household(r.Context(), u.ID, d.HouseholdID)
+		if err != nil {
+			return err
+		}
+		for _, x := range h.Scales {
+			if h.Owner && x.DeviceID == v.DeviceID {
+				row := scaleRow(x, u)
+				v.HouseholdID, v.HouseholdName, v.Scale = h.ID, h.Name, &row
+			}
+		}
+	}
+	return nil
 }
 
 // parseMove reads the move form: the checked readings and the member to give them to, or the button
