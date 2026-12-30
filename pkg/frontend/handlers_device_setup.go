@@ -4,6 +4,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
@@ -14,6 +15,26 @@ import (
 // Scale setup for administrators, with a household to choose, and the page of a household for its
 // owners. The page is filled in by static/device-setup.js, which talks to the routes of
 // handlers_yow_bridge.go; these handlers only draw it and suggest the server the scale should use.
+// ?kind=sleep opens the same wizard for a Sleep mat; any other kind is the scale wizard.
+
+const (
+	setupKindScale = "scale"
+	setupKindSleep = "sleep"
+)
+
+// setupKind returns the allowlisted kind of device the wizard sets up.
+func setupKind(q url.Values) string {
+	if q.Get("kind") == setupKindSleep {
+		return setupKindSleep
+	}
+	return setupKindScale
+}
+
+// setupKindGiven reports whether the address names a valid kind of device.
+func setupKindGiven(q url.Values) bool {
+	k := q.Get("kind")
+	return k == setupKindScale || k == setupKindSleep
+}
 
 type scaleSetupView struct {
 	Available bool // false when this server has no YOW support
@@ -25,6 +46,15 @@ type scaleSetupView struct {
 	// WSM02 is true when Sleep mats can be set up too; WSM02Host is their owner target host.
 	WSM02     bool
 	WSM02Host string
+	BaseURL   string // the DexaFix Base URL, which invitations need
+
+	Kind      string // "scale" or "sleep"
+	Sleep     bool   // the explicit Sleep mat wizard
+	KindGiven bool   // the address named a valid kind of device
+	// Owner reports an active owner membership of the chosen household. The backend decides
+	// whether the person may enroll a Sleep mat, also for an administrator.
+	Owner  bool
+	Switch string // the same wizard in the scale mode, when this one is for a Sleep mat
 
 	// Admin is the wizard of an administrator: it may upload an image, flash an unknown one and
 	// choose the server and the household. An owner's has the household of the page.
@@ -40,7 +70,7 @@ type scaleSetupView struct {
 // scaleSetup takes the suggestions from the YOW settings: the public origin, or else the YOW host.
 func scaleSetup(y apiclient.YOWView, zone string) *scaleSetupView {
 	v := &scaleSetupView{Available: y.Available, Enabled: y.Enabled, Origin: y.PublicOrigin, Transport: "https", TimeZone: zone,
-		Admin: true, Back: "/admin/scales", Verify: "/admin/verify"}
+		Kind: setupKindScale, Admin: true, Back: "/admin/scales", Verify: "/admin/verify"}
 	if y.WSM02.Enabled && y.WSM02.Host != "" {
 		v.WSM02, v.WSM02Host = true, y.WSM02.Host
 	}
@@ -63,6 +93,11 @@ func (s *Frontend) adminScaleSetup(w http.ResponseWriter, r *http.Request, u mod
 		return
 	}
 	v := scaleSetup(page.YOW, u.Timezone)
+	v.BaseURL = page.Server.BaseURL
+	v.KindGiven = setupKindGiven(r.URL.Query())
+	if setupKind(r.URL.Query()) == setupKindSleep {
+		v.Kind, v.Sleep = setupKindSleep, true
+	}
 	if v.Available {
 		households, err := s.api.AdminHouseholds(r.Context())
 		if err != nil {
@@ -74,15 +109,42 @@ func (s *Frontend) adminScaleSetup(w http.ResponseWriter, r *http.Request, u mod
 		asked, _ := apiclient.BridgeHousehold(r.URL.Query())
 		for _, h := range households.Households {
 			if h.ID == asked {
-				v.HouseholdID = h.ID
+				v.HouseholdID, v.HouseholdName = h.ID, h.Name
 			}
 		}
+		v.Owner = adminOwnsHousehold(households.Households, v.HouseholdID, u.ID)
 		if v.Recipes, err = s.setupRecipes(r, v.HouseholdID); err != nil {
 			s.fail(w, err)
 			return
 		}
 	}
-	s.render(w, "device_setup.html", http.StatusOK, pageData{Title: "Scale setup · DexaFix", Tab: "admin", Section: "setup", User: &u, ScaleSetup: v})
+	if v.Sleep {
+		v.Switch = "/admin/scales/setup?kind=scale"
+		if v.HouseholdID != 0 {
+			v.Switch += "&household=" + strconv.FormatInt(v.HouseholdID, 10)
+		}
+	}
+	title := "Scale setup · DexaFix"
+	if v.Sleep {
+		title = "Sleep mat setup · DexaFix"
+	}
+	s.render(w, "device_setup.html", http.StatusOK, pageData{Title: title, Tab: "admin", Section: "setup", User: &u, ScaleSetup: v})
+}
+
+// adminOwnsHousehold reports whether the administrator is an active owner of the household. It is
+// only a notice: the backend checks ownership again when a Sleep mat is enrolled.
+func adminOwnsHousehold(list []apiclient.AdminHousehold, id, user int64) bool {
+	for _, h := range list {
+		if h.ID != id {
+			continue
+		}
+		for _, m := range h.Members {
+			if m.UserID == user && m.Owner && m.State == models.HouseholdMemberActive {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // setupRecipes are the firmware recipes a set-up of a household's bridge may choose. A server

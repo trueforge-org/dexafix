@@ -1,6 +1,7 @@
 package frontend
 
 import (
+	"net/http"
 	"regexp"
 	"strings"
 	"testing"
@@ -70,4 +71,61 @@ func TestAnOwnersWizardShowsTheSleepMatFromTheBridgeStatus(t *testing.T) {
 	fs.fail(answering(200, `{"enabled":true,"origin":"https://yow.example.com","wsm02Enabled":true,"wsm02Host":"mat.example"}`), "GET", "/bridge/status")
 	page := fs.get(setupPage)
 	contains(t, page.body, `data-wsm02="true"`, `data-wsm02-host="mat.example"`, `id="scan-model-sleep">Sleep mat (WSM02)</option>`)
+}
+
+func TestTheAdministratorsSleepWizardExplainsItsPrerequisites(t *testing.T) {
+	fs := newScalesStack(t)
+	fs.followed(fs.post("/u/1/households", v("name", "Home")))
+	contains(t, fs.get("/admin/scales/setup").body, `<li id="step-item-1">Bridge</li>`)
+	page := fs.get("/admin/scales/setup?kind=sleep")
+	contains(t, page.body, "Sleep mat setup", `data-kind="sleep"`, `data-owner="false"`,
+		`<li class="done">What</li>`, `<option value="WSM02" id="scan-model-sleep" selected>Sleep mat (WSM02)</option>`,
+		"Before you set up a Sleep mat", `/admin/integrations#yow-settings`, `/admin/integrations#wsm02-settings`,
+		`href="/admin/server#server-settings"`, "No DexaFix Base URL is set", "Turn YOW scales on and set the YOW public origin",
+		"Sleep mat setup is not configured", "Accept Sleep mat traffic", "Choose a household you own below", "also for administrators",
+		`href="/admin/scales/setup?kind=scale"`, "set up a scale instead", "Download the latest DexaFix bridge",
+		"Manage it on the", `href="/admin/sleep"`)
+	if strings.Contains(page.body, "You do not own") {
+		t.Error("no household was chosen yet")
+	}
+	contains(t, fs.get("/admin/scales/setup?kind=scale").body, `<li class="done">What</li>`)
+
+	fs.followed(fs.post("/admin/yow", v("yow_enabled", "1", "yow_public_origin", "https://yow.example.com")))
+	contains(t, fs.get("/admin/scales/setup?kind=sleep").body, "Sleep mat setup is not configured")
+	fs.followed(fs.post("/admin/wsm02", v("wsm02_enabled", "1", "wsm02_host", "mat.example")))
+	contains(t, fs.get("/admin/scales/setup?kind=sleep&household=1").body, `data-owner="true"`, `<option value="1" selected>Home</option>`)
+	// An administrator is not an owner of another household just by being an administrator.
+	fs.fail(answering(200, `{"households":[{"id":1,"name":"Theirs","members":[{"user_id":1,"username":"root","name":"root","owner":false,"state":"active"},{"user_id":2,"username":"sam","name":"Sam","owner":true,"state":"active"}]}],"creation":"admins"}`), "GET", "/admin/households")
+	contains(t, fs.get("/admin/scales/setup?kind=sleep&household=1").body, `data-owner="false"`, "You do not own Theirs", "also for administrators")
+}
+
+func TestTheOwnersSleepWizardNamesTheHouseholdAndShowsItsProgress(t *testing.T) {
+	fs := setupStack(t, "https://yow.example.com")
+	fs.fail(answering(200, `{"enabled":true,"origin":"https://yow.example.com","wsm02Enabled":true,"wsm02Host":"mat.example"}`), "GET", "/bridge/status")
+	page := fs.get(setupPage + "?kind=sleep")
+	contains(t, page.body, "Sleep mat setup", `data-kind="sleep"`, `data-owner="true"`,
+		`<li class="done"><a href="/u/1/devices/add">What</a></li>`,
+		`<li class="done"><a href="/u/1/devices/add?kind=sleep">Where</a></li>`,
+		`id="adding-to"`, "Adding to Home.", `href="/u/1/devices/add?kind=sleep">Change</a>`,
+		`data-verify="/u/1/households/7/verify?back=setup&amp;kind=sleep"`,
+		"Before you set up a Sleep mat", "Ask your administrator to turn YOW scales on and set their public origin",
+		"Ask your administrator to turn on Sleep mat traffic and set the Sleep mat hostname",
+		"Ask your administrator to configure it",
+		`<option value="WSM02" id="scan-model-sleep" selected>Sleep mat (WSM02)</option>`,
+		"set up a scale instead", `href="/u/1/households/7/setup?kind=scale"`,
+		"Download the latest DexaFix bridge", "How to start and use it",
+		`id="finished"`, `href="/u/1/households/7#sleep">Sleep mats on your household page</a>`)
+	for _, absent := range []string{`/admin/integrations`, `/admin/server`, `/admin/sleep`} {
+		if strings.Contains(page.body, absent) {
+			t.Errorf("an owner page links to %q", absent)
+		}
+	}
+	fs.fail(answering(200, `{"enabled":true,"origin":"https://yow.example.com"}`), "GET", "/bridge/status")
+	contains(t, fs.get(setupPage+"?kind=sleep").body, "Sleep mat setup is not configured: Sleep mat traffic is off or no Sleep mat hostname is set")
+	fs.withOrigin("")
+	contains(t, fs.get(setupPage+"?kind=sleep").body, "A Sleep mat cannot be set up now")
+	fs.fail(answering(200, memberHouseholdJSON), "GET", "/users/1/households/7")
+	if res := fs.get(setupPage + "?kind=sleep"); res.code != http.StatusForbidden || !strings.Contains(res.body, "Only an owner of this household can add a Sleep mat.") {
+		t.Fatalf("a member: %d %s", res.code, res.body)
+	}
 }

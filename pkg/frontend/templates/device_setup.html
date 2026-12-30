@@ -1,19 +1,37 @@
 {{define "content"}}
 {{with .ScaleSetup}}
-<div class="page-head"><h1>Scale setup {{if .Admin}}{{help "yow-setup"}}{{else}}{{help "yow-owner-setup"}}{{end}}</h1></div>
+<div class="page-head"><h1>{{if .Sleep}}Sleep mat setup{{else}}Scale setup{{end}} {{if .Admin}}{{help "yow-setup"}}{{else}}{{help "yow-owner-setup"}}{{end}}</h1></div>
 <p><a href="{{.Back}}">&larr; {{if .Admin}}Scales{{else}}{{.HouseholdName}}{{end}}</a></p>
+{{if not .Admin}}<p id="adding-to">Adding to {{.HouseholdName}}. <a href="/u/{{$.User.ID}}/devices/add?kind={{.Kind}}">Change</a></p>{{end}}
 {{if not .Available}}
 <section class="card">
-  <p class="notice" role="status">This server was started without support for scales that run YOW firmware.</p>
+  <p class="notice" role="status">This server was started without support for {{if .Sleep}}Sleep mats{{else}}scales that run YOW firmware{{end}}.</p>
 </section>
 {{else}}
-{{if or (not .Enabled) (not .Origin)}}<p class="notice" role="alert">{{if .Admin}}Turn YOW scales on and set the public origin on the <a href="/admin/integrations#yow-settings">Admin page</a> first: the bridge and the scale connect to it.{{else}}Scales cannot be set up now: YOW scales are off or have no public address. Ask your administrator.{{end}}</p>{{end}}
-{{if and (not .Admin) (eq .Transport "https")}}<p class="notice">The WS-30 (WBS03) and WS-50 (WBS02) speak only plain HTTP, and this server's address is HTTPS. An owner cannot set them up here: ask an administrator.</p>{{end}}
+{{if .Sleep}}
+<section class="card" id="sleep-prepare" aria-labelledby="h-sleep-prepare">
+  <h2 id="h-sleep-prepare">Before you set up a Sleep mat</h2>
+  <ul>
+    <li>The current DexaFix bridge needs YOW scales turned on and a YOW public origin. {{if .Admin}}Configure them under <a href="/admin/integrations#yow-settings">Integrations: YOW scales</a>.{{else}}Ask your administrator to turn YOW scales on and set their public origin.{{end}}</li>
+    <li>Sleep mat setup also needs Sleep mat traffic turned on and a Sleep mat hostname. {{if .Admin}}Configure them under <a href="/admin/integrations#wsm02-settings">Integrations: Withings Sleep mats</a>.{{else}}Ask your administrator to turn on Sleep mat traffic and set the Sleep mat hostname.{{end}}</li>
+    <li>An invitation needs a usable DexaFix Base URL. {{if .Admin}}Set it under <a href="/admin/server#server-settings">Network</a>.{{else}}Ask your administrator to configure it.{{end}}</li>
+    <li>Enrolling a Sleep mat needs a household the person owns, also for administrators. {{if not .Admin}}This wizard adds it to {{.HouseholdName}}.{{end}}</li>
+  </ul>
+  {{if and .Admin (not .BaseURL)}}<p class="notice" role="alert">No DexaFix Base URL is set: making an invitation will fail until you set it under <a href="/admin/server#server-settings">Network</a>.</p>{{end}}
+</section>
+{{end}}
+{{if or (not .Enabled) (not .Origin)}}<p class="notice" role="alert">{{if .Admin}}{{if .Sleep}}Turn YOW scales on and set the YOW public origin under <a href="/admin/integrations#yow-settings">Integrations</a> first: the current bridge needs them to pair.{{else}}Turn YOW scales on and set the public origin on the <a href="/admin/integrations#yow-settings">Admin page</a> first: the bridge and the scale connect to it.{{end}}{{else}}{{if .Sleep}}A Sleep mat cannot be set up now: YOW scales are off or have no public address. Ask your administrator to turn YOW scales on and set the public origin.{{else}}Scales cannot be set up now: YOW scales are off or have no public address. Ask your administrator.{{end}}{{end}}</p>{{end}}
+{{if .Sleep}}
+  {{if not .WSM02}}<p class="notice" role="alert">Sleep mat setup is not configured: {{if .Admin}}turn on <a href="/admin/integrations#wsm02-settings">Accept Sleep mat traffic</a> and set a Sleep mat hostname under <a href="/admin/integrations#wsm02-settings">Withings Sleep mats</a>.{{else}}Sleep mat traffic is off or no Sleep mat hostname is set. Ask your administrator to configure it.{{end}}</p>{{end}}
+  {{if .Admin}}{{if not .HouseholdID}}<p class="notice" role="alert">Choose a household you own below. A Sleep mat needs one, also for administrators.</p>{{else if not .Owner}}<p class="notice" role="alert">You do not own {{.HouseholdName}}. Sleep mat enrollment needs a household you own, also for administrators. Choose one you own.</p>{{end}}{{end}}
+{{end}}
+{{if and (not .Admin) (not .Sleep) (eq .Transport "https")}}<p class="notice">The WS-30 (WBS03) and WS-50 (WBS02) speak only plain HTTP, and this server's address is HTTPS. An owner cannot set them up here: ask an administrator.</p>{{end}}
 <noscript><p class="error" role="alert">This page needs JavaScript.</p></noscript>
-<div id="device-setup" class="stack setup" data-enabled="{{.Enabled}}" data-admin="{{.Admin}}" data-household="{{.HouseholdID}}" data-verify="{{.Verify}}" data-wsm02="{{.WSM02}}" data-wsm02-host="{{.WSM02Host}}" data-server-host="{{.Host}}" data-server-transport="{{.Transport}}">
+<div id="device-setup" class="stack setup" data-kind="{{.Kind}}" data-owner="{{.Owner}}" data-enabled="{{.Enabled}}" data-admin="{{.Admin}}" data-household="{{.HouseholdID}}" data-verify="{{.Verify}}" data-wsm02="{{.WSM02}}" data-wsm02-host="{{.WSM02Host}}" data-server-host="{{.Host}}" data-server-transport="{{.Transport}}">
 
 <nav class="wizard-head" aria-label="Set-up steps">
   <ol class="wizard-steps">
+    {{if .Admin}}{{if .KindGiven}}<li class="done">What</li>{{end}}{{else}}<li class="done"><a href="/u/{{$.User.ID}}/devices/add">What</a></li><li class="done"><a href="/u/{{$.User.ID}}/devices/add?kind={{.Kind}}">Where</a></li>{{end}}
     <li id="step-item-1">Bridge</li>
     <li id="step-item-2">Find</li>
     <li id="step-item-3">Firmware</li>
@@ -26,14 +44,14 @@
 
 <section class="card" id="step-1" aria-labelledby="h-pair">
   <h2 id="h-pair">1. Connect the bridge</h2>
-  <p id="help-dexafix" class="help">The DexaFix bridge is a small program that runs on a computer with Bluetooth near the scale. <a href="https://github.com/trueforge-org/dexafix/releases" target="_blank" rel="noopener">Download the DexaFix bridge</a>, make an invitation and paste it into the bridge. It is valid for 10 minutes and works once. <a href="{{if .Admin}}{{docsURL "yow-bridge-program"}}{{else}}{{docsURL "yow-owner-bridge-program"}}{{end}}">How to start and use it</a>.</p>
+  <p id="help-dexafix" class="help">The DexaFix bridge is a small program that runs on a computer with Bluetooth near the {{if .Sleep}}Sleep mat{{else}}scale{{end}}. {{if .Sleep}}Use the current version, which supports Sleep mats. {{end}}<a href="https://github.com/trueforge-org/dexafix/releases" target="_blank" rel="noopener">Download the DexaFix bridge</a>, make an invitation and paste it into the bridge. It is valid for 10 minutes and works once. <a href="{{if .Admin}}{{docsURL "yow-bridge-program"}}{{else}}{{docsURL "yow-owner-bridge-program"}}{{end}}">How to start and use it</a>.</p>
   <p id="bridge-detail" class="help"></p>
   <form id="invite-form" method="post" class="stack">
-    {{if .Admin}}{{$chosen := .HouseholdID}}<label>Household for the scales <select id="invite-household">
+    {{if .Admin}}{{$chosen := .HouseholdID}}<label>Household for the {{if .Sleep}}Sleep mat{{else}}scales{{end}} <select id="invite-household">
       <option value="0">No household</option>
       {{range .Households}}<option value="{{.ID}}"{{if eq .ID $chosen}} selected{{end}}>{{.Name}}</option>{{end}}
     </select></label>{{end}}
-    <p class="help">Each household has its own pairing, with its own running copy of the bridge. {{if .Admin}}The pairing here is that of the household chosen above.{{else}}The pairing here adds scales to {{.HouseholdName}}.{{end}}</p>
+    <p class="help">Each household has its own pairing, with its own running copy of the bridge. {{if .Admin}}The pairing here is that of the household chosen above.{{else}}The pairing here adds {{if .Sleep}}a Sleep mat{{else}}scales{{end}} to {{.HouseholdName}}.{{end}}</p>
     <div class="form-actions">
       <button type="button" id="revoke" class="danger start" hidden>End the pairing</button>
       <button type="submit" id="invite">Make invitation</button>
@@ -46,22 +64,23 @@
 </section>
 
 <section class="card" id="step-2" aria-labelledby="h-scan" hidden>
-  <h2 id="h-scan">2. Find the scale</h2>
-  <p class="help">Put the scale in its setup mode, then scan and choose it. WS-30 and WS-50 use Bluetooth Classic: choose them under Advanced.</p>
+  <h2 id="h-scan">2. Find the {{if .Sleep}}Sleep mat{{else}}scale{{end}}</h2>
+  {{if .Sleep}}<p class="help">Put the Sleep mat in its setup mode, then scan and choose it.</p>{{else}}<p class="help">Put the scale in its setup mode, then scan and choose it. WS-30 and WS-50 use Bluetooth Classic: choose them under Advanced.</p>{{end}}
   <label>Kind of device <select id="scan-model">
-    <option value="WBS06">Any Bluetooth LE scale</option>
-    {{if .WSM02}}<option value="WSM02" id="scan-model-sleep">Sleep mat (WSM02)</option>{{end}}
+    {{if .Sleep}}<option value="WSM02" id="scan-model-sleep" selected>Sleep mat (WSM02)</option>{{else}}<option value="WBS06">Any Bluetooth LE scale</option>
+    {{if .WSM02}}<option value="WSM02" id="scan-model-sleep">Sleep mat (WSM02)</option>{{end}}{{end}}
   </select></label>
-  <p id="no-identity" class="help">No scale has been identified yet.</p>
+  {{if .Sleep}}<p id="sleep-support" class="notice" role="alert" hidden>This paired DexaFix bridge does not support Sleep mats. <a href="https://github.com/trueforge-org/dexafix/releases" target="_blank" rel="noopener">Download the latest DexaFix bridge</a> and pair it again, or <a href="{{.Switch}}">set up a scale instead</a>. <a href="{{if .Admin}}{{docsURL "yow-bridge-program"}}{{else}}{{docsURL "yow-owner-bridge-program"}}{{end}}">How to start and use it</a>.</p>{{end}}
+  <p id="no-identity" class="help">No {{if .Sleep}}Sleep mat{{else}}scale{{end}} has been identified yet.</p>
   <div class="form-actions">
     <button type="button" id="disconnect" class="secondary start">Disconnect</button>
     <button type="button" id="scan">Scan</button>
   </div>
-  <div class="scroll" tabindex="0" role="region" aria-label="Scales found"><table id="candidates" hidden>
+  <div class="scroll" tabindex="0" role="region" aria-label="{{if .Sleep}}Sleep mats{{else}}Scales{{end}} found"><table id="candidates" hidden>
     <thead><tr><th scope="col">Name</th><th scope="col">Address</th><th scope="col">Signal</th><th scope="col"><span class="help">Action</span></th></tr></thead>
     <tbody></tbody>
   </table></div>
-  <details class="fold"><summary>Advanced</summary><div class="stack">
+  <details class="fold"{{if .Sleep}} hidden{{end}}><summary>Advanced</summary><div class="stack">
     <label>Bluetooth Classic model <select id="scan-classic">
       <option value="">None: use the kind above</option>
       <option value="WBS03">WS-30 (Bluetooth Classic)</option>
@@ -76,10 +95,10 @@
   <h2 id="h-firmware">3. Firmware</h2>
   <dl id="identity"></dl>
   <p id="firmware-state" role="status"></p>
-  <p class="help">Flashing can make a scale unusable: keep it close, with good batteries, and do not interrupt it.</p>
+  <p class="help">Flashing can make a {{if .Sleep}}Sleep mat{{else}}scale{{end}} unusable: keep it close, with good batteries, and do not interrupt it.</p>
   {{if .Recipes}}<p id="recipe-warning" class="notice" role="alert" hidden>This recipe has not been released or tested on hardware.</p>{{end}}
   <p id="artifact" class="help digest" hidden></p>
-  <p id="artifact-warning" class="error" role="alert" hidden>This image does not match a known YOW release or stock firmware. Its application has not been verified and could leave the scale unable to start. {{if .Admin}}Only continue if you trust the image and can recover the scale.{{else}}Only an administrator can install it.{{end}}</p>
+  <p id="artifact-warning" class="error" role="alert" hidden>This image does not match a known YOW release or stock firmware. Its application has not been verified and could leave the {{if .Sleep}}Sleep mat{{else}}scale{{end}} unable to start. {{if .Admin}}Only continue if you trust the image and can recover the {{if .Sleep}}Sleep mat{{else}}scale{{end}}.{{else}}Only an administrator can install it.{{end}}</p>
   <form id="flash-form" method="post" class="stack" hidden>
     <label><span id="flash-prompt">Type FLASH to confirm</span> <input type="text" id="flash-word" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
     <div class="form-actions"><button type="submit" id="flash" class="danger">Confirm and install</button></div>
@@ -102,16 +121,16 @@
 
 <section class="card" id="step-4" aria-labelledby="h-wifi" hidden>
   <h2 id="h-wifi">4. Wi-Fi</h2>
-  <p class="help">A 2.4 GHz WPA2 network. The password goes to the scale through the bridge and is not stored by DexaFix.</p>
+  <p class="help">A 2.4 GHz WPA2 network. The password goes to the {{if .Sleep}}Sleep mat{{else}}scale{{end}} through the bridge and is not stored by DexaFix.</p>
   <p id="server-summary" class="help"></p>
   <p id="server-warning" class="error" role="alert" hidden></p>
   <form id="wifi-form" method="post" class="stack">
     <label>Network name <input type="text" id="wifi-ssid" autocomplete="off" spellcheck="false" maxlength="32" required></label>
     <label>Network password <input type="password" id="wifi-password" autocomplete="new-password" maxlength="63" required></label>
-    <div class="form-actions"><button type="submit" id="connect-wifi">Connect the scale to Wi-Fi</button></div>
+    <div class="form-actions"><button type="submit" id="connect-wifi">Connect the {{if .Sleep}}Sleep mat{{else}}scale{{end}} to Wi-Fi</button></div>
   </form>
   <details class="fold" id="advanced-server"><summary>Advanced</summary><div class="stack">
-    <p class="help">{{if .Admin}}Where the scale sends its readings. The name must be one the scale can reach on your network, without a scheme, port or path.{{else}}Where the scale sends its readings: the public address of this server, which cannot be changed here.{{end}}</p>
+    <p class="help">{{if .Admin}}Where the {{if .Sleep}}Sleep mat{{else}}scale{{end}} sends its readings. The name must be one the {{if .Sleep}}Sleep mat{{else}}scale{{end}} can reach on your network, without a scheme, port or path.{{else}}Where the {{if .Sleep}}Sleep mat{{else}}scale{{end}} sends its readings: the public address of this server, which cannot be changed here.{{end}}</p>
     <form id="server-form" method="post" class="stack">
       <label>Host <input type="text" id="server-host" value="{{.Host}}" autocomplete="off" spellcheck="false" required{{if not .Admin}} readonly{{end}}></label>
       <label>Connection <select id="server-transport"{{if not .Admin}} disabled{{end}}>
@@ -129,13 +148,13 @@
 </section>
 
 <section class="card" id="step-5" aria-labelledby="h-enroll" hidden>
-  <h2 id="h-enroll">5. Name the scale</h2>
-  <p class="help">This adds the scale to DexaFix and ends its setup mode. The server takes the scale's secret from the bridge; it is never shown here.</p>
+  <h2 id="h-enroll">5. Name the {{if .Sleep}}Sleep mat{{else}}scale{{end}}</h2>
+  <p class="help">This adds the {{if .Sleep}}Sleep mat{{else}}scale{{end}} to DexaFix and ends its setup mode. The server takes the {{if .Sleep}}Sleep mat's{{else}}scale's{{end}} secret from the bridge; it is never shown here.</p>
   <div id="enroll-unknown" class="notice stack" role="alert" hidden>
-    <p>It is not known whether the scale was added. Check the list of scales first. If it is not there, disconnect, connect the scale again and add it.</p>
+    <p>It is not known whether the {{if .Sleep}}Sleep mat{{else}}scale{{end}} was added. Check the list of {{if .Sleep}}Sleep mats{{else}}scales{{end}} first. If it is not there, disconnect, connect the {{if .Sleep}}Sleep mat{{else}}scale{{end}} again and add it.</p>
     <div class="form-actions"><button type="button" id="complete-known" class="secondary">It is listed: complete setup</button></div>
   </div>
-  <p id="finished" class="notice" role="status" hidden>Setup is complete. {{if .Admin}}Put people on the scale on the <a href="/admin/scales">Scales page</a>.{{else}}The scale is listed on the <a href="{{.Back}}">page of your household</a>.{{end}}</p>
+  <p id="finished" class="notice" role="status" hidden>{{if .Sleep}}Setup is complete. {{if .Admin}}Manage it on the <a href="/admin/sleep">Sleep devices page</a>.{{else}}The Sleep mat is listed under <a href="{{.Back}}#sleep">Sleep mats on your household page</a>.{{end}}{{else}}Setup is complete. {{if .Admin}}Put people on the scale on the <a href="/admin/scales">Scales page</a>.{{else}}The scale is listed on the <a href="{{.Back}}">page of your household</a>.{{end}}{{end}}</p>
   <form id="enroll-form" method="post" class="stack">
     <label>Name <input type="text" id="enroll-label" maxlength="64" autocomplete="off"></label>
     <label>Time zone <input type="text" id="enroll-zone" value="{{.TimeZone}}" maxlength="64" placeholder="Europe/Amsterdam" autocomplete="off" spellcheck="false"></label>
@@ -150,7 +169,7 @@
       <div class="form-actions"><button type="submit" id="set-time" class="secondary">Set the clock</button></div>
     </form>
     <div class="form-actions">
-      <button type="button" id="add-only" class="secondary">Add the scale only</button>
+      <button type="button" id="add-only" class="secondary">Add the {{if .Sleep}}Sleep mat{{else}}scale{{end}} only</button>
       <button type="button" id="complete" class="secondary">Complete setup only</button>
     </div>
   </div></details>

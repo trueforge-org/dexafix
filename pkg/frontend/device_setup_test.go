@@ -120,12 +120,17 @@ func TestTheWizardScriptRunsTheStepsInOrder(t *testing.T) {
 	admin.followed(admin.post("/admin/yow", v("yow_enabled", "1", "yow_public_origin", "https://yow.example.com")))
 	admin.followed(admin.post("/admin/wsm02", v("wsm02_enabled", "1", "wsm02_host", "mat.example")))
 	adminPage := admin.get("/admin/scales/setup")
+	admin.followed(admin.post("/u/1/households", v("name", "Home")))
+	sleepAdminPage := admin.get("/admin/scales/setup?kind=sleep&household=1")
 	// The same server answers as an owner's household would.
 	admin.fail(answering(200, ownedHouseholdJSON), "GET", "/users/1/households/7")
 	admin.withOrigin("https://yow.example.com")
+	ownerPage := admin.get(setupPage)
+	admin.fail(answering(200, `{"enabled":true,"origin":"https://yow.example.com","wsm02Enabled":true,"wsm02Host":"mat.example"}`), "GET", "/bridge/status")
+	sleepOwnerPage := admin.get(setupPage + "?kind=sleep")
 	dir := t.TempDir()
 	args := []string{"testdata/device_setup_harness.js", "static/device-setup.js"}
-	for name, res := range map[string]result{"admin.html": adminPage, "owner.html": admin.get(setupPage)} {
+	for name, res := range map[string]result{"admin.html": adminPage, "owner.html": ownerPage, "sleep-admin.html": sleepAdminPage, "sleep-owner.html": sleepOwnerPage} {
 		if res.code != http.StatusOK {
 			t.Fatalf("%s: %d %s", name, res.code, res.body)
 		}
@@ -133,7 +138,8 @@ func TestTheWizardScriptRunsTheStepsInOrder(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	args = append(args, filepath.Join(dir, "admin.html"), filepath.Join(dir, "owner.html"))
+	args = append(args, filepath.Join(dir, "admin.html"), filepath.Join(dir, "owner.html"),
+		filepath.Join(dir, "sleep-admin.html"), filepath.Join(dir, "sleep-owner.html"))
 	out, err := exec.Command(node, args...).CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "all checks passed") {
 		t.Fatalf("%v\n%s", err, out)

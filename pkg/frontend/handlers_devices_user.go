@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
@@ -90,7 +91,11 @@ func (s *Frontend) devicesDone(w http.ResponseWriter, r *http.Request, to string
 		msg = msg[:maxFlashLen]
 	}
 	if msg != "" {
-		to += "?" + apiclient.FlashQuery(msg)
+		sep := "?"
+		if strings.Contains(to, "?") {
+			sep = "&"
+		}
+		to += sep + apiclient.FlashQuery(msg)
 	}
 	http.Redirect(w, r, to, http.StatusSeeOther)
 }
