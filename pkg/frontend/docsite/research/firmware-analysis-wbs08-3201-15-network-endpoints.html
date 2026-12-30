@@ -170,7 +170,11 @@ function. &quot;WBS13&quot; marks whether the same action/path exists in WBS13
 recorded signal (the <code>signaltype</code>, <code>metafreq</code>, <code>metaformat</code>,
 <code>metaresolution</code>, <code>metachannel</code>, <code>metagain</code>, <code>metaduration</code> fields fit
 the ECG/cardio recording the <a href="/docs/research/firmware-analysis-wbs08-3201-10-measurement-ecg-bia">measurement</a>
-page documents). WBS13 1311 has no <code>v2/signal</code>.</li>
+page documents). WBS13 1311 has no <code>v2/signal</code>. The exact query
+fields, the raw binary body layout, the paired <code>/measure action=store</code>
+result request, and what happens to the recording on every outcome of
+either request (including a <code>503</code>) are traced in full in <a href="/docs/research/firmware-analysis-wbs08-3201-17-ecg-signal-protocol">the ECG and
+signal protocol page</a>.</li>
 <li><strong>WBS13 has endpoints WBS08 does not</strong>: <code>v2/screen</code>
 (<code>action=getbydeviceid</code> / <code>getcontentbydeviceid</code>) and a
 <code>maint?action=store</code> path. The screen-sync endpoints fit the WBS13

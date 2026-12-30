@@ -11327,6 +11327,82 @@
           ]
         },
         {
+          "slug": "firmware-analysis-wbs08-3201-17-ecg-signal-protocol",
+          "title": "The ECG result and signal upload, traced",
+          "toc": [
+            {
+              "id": "where-an-ecg-is-produced-fun-00025688",
+              "title": "Where an ECG is produced: FUN_00025688",
+              "level": 2
+            },
+            {
+              "id": "two-algorithm-versions",
+              "title": "Two algorithm versions",
+              "level": 3
+            },
+            {
+              "id": "result-codes-type-130",
+              "title": "Result codes (type 130)",
+              "level": 3
+            },
+            {
+              "id": "heart-rate-and-intervals",
+              "title": "Heart rate and intervals",
+              "level": 3
+            },
+            {
+              "id": "request-1-the-result-measure-actionstore",
+              "title": "Request 1: the result (/measure action=store)",
+              "level": 2
+            },
+            {
+              "id": "the-required-reply-high-confidence-both-passes",
+              "title": "The required reply (high confidence, both passes)",
+              "level": 3
+            },
+            {
+              "id": "what-happens-to-the-recording-high-confidence-both-passes",
+              "title": "What happens to the recording (high confidence, both passes)",
+              "level": 3
+            },
+            {
+              "id": "request-2-the-signal-v2signal-actionstore",
+              "title": "Request 2: the signal (/v2/signal action=store)",
+              "level": 2
+            },
+            {
+              "id": "body-layout-high-confidence-both-passes",
+              "title": "Body layout (high confidence, both passes)",
+              "level": 3
+            },
+            {
+              "id": "which-two-physical-signals-are-in-the-four-channels",
+              "title": "Which two physical signals are in the four channels",
+              "level": 3
+            },
+            {
+              "id": "acquisition-and-storage-for-context",
+              "title": "Acquisition and storage, for context",
+              "level": 3
+            },
+            {
+              "id": "what-happens-on-any-outcome-high-confidence-both-passes",
+              "title": "What happens on any outcome (high confidence, both passes)",
+              "level": 3
+            },
+            {
+              "id": "summary-table",
+              "title": "Summary table",
+              "level": 2
+            },
+            {
+              "id": "what-this-means-for-dexafix",
+              "title": "What this means for DexaFix",
+              "level": 2
+            }
+          ]
+        },
+        {
           "slug": "firmware-analysis-wbs08-3201-readme",
           "title": "WBS08 3201 — Body Scan",
           "toc": [

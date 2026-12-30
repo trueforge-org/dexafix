@@ -130,8 +130,13 @@ Every written function's SHA-256 matches its decompilation journal. See
     WBS13 parity.
 16. [`16-ota-firmware-update.md`](16-ota-firmware-update.md) — the OTA
     and firmware-URL-fetch flow, with WBS13 parity and DexaFix reuse.
-17. [`functions.md`](functions.md) — function inventory and coverage.
-18. [`strings.md`](strings.md) — notable strings with offsets.
+17. [`17-ecg-signal-protocol.md`](17-ecg-signal-protocol.md) — a
+    function-level trace of the ECG result (`/measure action=store`)
+    and signal (`/v2/signal`) requests: exact reply shape, deletion
+    behaviour on every outcome including a `503`, the signal's wire
+    layout, and where two independent passes still disagree.
+18. [`functions.md`](functions.md) — function inventory and coverage.
+19. [`strings.md`](strings.md) — notable strings with offsets.
 
 ## Open questions
 
@@ -150,6 +155,12 @@ Every written function's SHA-256 matches its decompilation journal. See
   validity dates.
 - Whether the 123 byte-identical function bodies with WBS13 share
   behavior on the WBS08; raw identity alone does not prove it.
+- Which two of the four uploaded ECG channels, if any, are clinical
+  leads II and III: two independent traces of the same functions read
+  this differently ([ECG/signal protocol](17-ecg-signal-protocol.md)).
+- The electrode polarity and gain-to-millivolt conversion of the ECG
+  front end; `621` (the only observed gain constant) is unconfirmed as
+  counts per millivolt.
 
 ## Scope and reproducibility
 

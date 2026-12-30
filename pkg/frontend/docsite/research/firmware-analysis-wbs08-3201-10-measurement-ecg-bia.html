@@ -103,12 +103,21 @@ presence or identical algorithms across Withings models.</p>
 <p><code>FUN_00012678</code> runs a bioimpedance measurement (<code>BIA_START</code>,
 <code>BIA VERIF STOP</code>, <code>BIA_STOP</code>), and <code>FUN_000128B8</code> is a
 measurement/recognition dispatcher (<code>MEAS_SUDO</code>, <code>MEAS_CARDIO</code>,
-<code>MEAS UNKNOWN</code>, <code>No users in dblib.</code>). Results are uploaded with the
-standard Withings <code>batchstore</code> request: <code>FUN_0004E160</code> appends each
-<code>{&quot;value&quot;:%d,&quot;type&quot;:%d,&quot;unit&quot;:%d,&quot;position&quot;:%d}</code> entry (<code>0x4E18C</code>) into
-the <code>{&quot;measuregrps&quot;:[{&quot;meastime&quot;:…,&quot;algo&quot;:…,&quot;measures&quot;:[…]}]}</code> body built
-around the pointer table at <code>0x4E430</code>. The numeric type codes are set by
-the measurement modules at runtime, so the exact set this model emits is
-not enumerable from the static image. See the <a href="/docs/research/firmware-analysis-wbs08-3201-14-function-map">function
+<code>MEAS UNKNOWN</code>, <code>No users in dblib.</code>). Weigh-in results are uploaded
+with the standard Withings <code>batchstore</code> request: <code>FUN_0004E160</code> appends
+each <code>{&quot;value&quot;:%d,&quot;type&quot;:%d,&quot;unit&quot;:%d,&quot;position&quot;:%d}</code> entry (<code>0x4E18C</code>)
+into the <code>{&quot;measuregrps&quot;:[{&quot;meastime&quot;:…,&quot;algo&quot;:…,&quot;measures&quot;:[…]}]}</code> body
+built around the pointer table at <code>0x4E430</code>. The numeric type codes are
+set by the measurement modules at runtime, so the exact set this model
+emits is not enumerable from the static image. See the <a href="/docs/research/firmware-analysis-wbs08-3201-14-function-map">function
 map</a> for the WBS13 pairing (the emitter sits inside
 WBS13's <code>FUN_0801361C</code>).</p>
+<p><strong>ECG results and signals go over two different requests, not
+<code>batchstore</code>.</strong> <code>FUN_00025688</code> is the combined ECG/PWV acquisition and
+classification routine; its result reaches the cloud through
+<code>/measure action=store</code>, and its raw signal through
+<code>/v2/signal action=store</code>. Both requests, their exact field layouts,
+the required reply shapes, and what makes a recording survive or be
+deleted after an upload attempt (including a <code>503</code>) are traced in full,
+with addresses, in <a href="/docs/research/firmware-analysis-wbs08-3201-17-ecg-signal-protocol">the ECG and signal protocol
+page</a>.</p>

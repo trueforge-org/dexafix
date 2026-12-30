@@ -163,6 +163,11 @@ path and action it connects to, the HTTP transport framing, and the
 WBS13 parity.</li>
 <li><a href="/docs/research/firmware-analysis-wbs08-3201-16-ota-firmware-update"><code>16-ota-firmware-update.md</code></a> — the OTA
 and firmware-URL-fetch flow, with WBS13 parity and DexaFix reuse.</li>
+<li><a href="/docs/research/firmware-analysis-wbs08-3201-17-ecg-signal-protocol"><code>17-ecg-signal-protocol.md</code></a> — a
+function-level trace of the ECG result (<code>/measure action=store</code>)
+and signal (<code>/v2/signal</code>) requests: exact reply shape, deletion
+behaviour on every outcome including a <code>503</code>, the signal's wire
+layout, and where two independent passes still disagree.</li>
 <li><a href="/docs/research/firmware-analysis-wbs08-3201-functions"><code>functions.md</code></a> — function inventory and coverage.</li>
 <li><a href="/docs/research/firmware-analysis-wbs08-3201-strings"><code>strings.md</code></a> — notable strings with offsets.</li>
 </ol>
@@ -183,6 +188,12 @@ the MCU function that hands the radio blobs to the combo chip.</li>
 validity dates.</li>
 <li>Whether the 123 byte-identical function bodies with WBS13 share
 behavior on the WBS08; raw identity alone does not prove it.</li>
+<li>Which two of the four uploaded ECG channels, if any, are clinical
+leads II and III: two independent traces of the same functions read
+this differently (<a href="/docs/research/firmware-analysis-wbs08-3201-17-ecg-signal-protocol">ECG/signal protocol</a>).</li>
+<li>The electrode polarity and gain-to-millivolt conversion of the ECG
+front end; <code>621</code> (the only observed gain constant) is unconfirmed as
+counts per millivolt.</li>
 </ul>
 <h2 id="scope-and-reproducibility">Scope and reproducibility</h2>
 <p>The container map accounts for every byte; the section slices were
