@@ -1,5 +1,5 @@
 {{define "content"}}
-<div class="page-head"><h1>Scales and mats</h1></div>
+<div class="page-head"><h1>Scales and mats</h1>{{if and .YOWScales (not .YOWScales.One) .YOWScales.Available}}<span class="row-side"><a class="button secondary" href="/admin/scales/setup?kind=sleep">Add a Sleep mat</a><a class="button" href="/admin/scales/setup?kind=scale">Add a scale</a></span>{{end}}</div>
 {{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
 {{with .YOWScales}}
 {{if .One}}
