@@ -92,6 +92,45 @@ mechanism — server-named URL, same-transport download, SHA-1 check,
 stage to the inactive bank, bootloader hand-off with gold fallback — is
 the same, so one updater model covers both.
 
+## Comparison with the WSM02 OTA server (`matoa`)
+
+DexaFix already has a working server side of this exact mechanism for
+the Sleep mat: `pkg/withings/wsm02/ota` (package `matoa`), with its wire
+contract in
+[38-wsm02-extras-protocol.md](../../../../developer/38-wsm02-extras-protocol.md).
+It is the counterpart to the WBS08 client fetch above, and the two match
+closely — which is good evidence the WBS08 reading is right and that one
+server model can drive both.
+
+What matoa does, beside each WBS08 observation:
+
+| Element | WSM02 `matoa` (server, implemented) | WBS08 (client firmware, observed) |
+| --- | --- | --- |
+| Offer channel | the `syp` object of the `/session new` reply | the session reply names the URL (`FW UPDATE URL`) |
+| URL field | `syp.blc` = `https://host:port/fw/<token>?v=1`, 16-hex token | `blc`-style URL logged as `FW update needed at <%s>` |
+| Integrity field | `syp.sha1` = SHA-1 of the image (matoa pins its catalog image by SHA-256 internally) | on-device **SHA-1** compare |
+| Image route | `/fw/<token>`: HEAD, GET, byte ranges, keep-alive | `mhd_download_firmware` HEAD/GET, chunked, keep-alive |
+| Result signal | next `currentfw` → Applied / RolledBack / Retry / Exhausted | reports `currentfw` in the next login |
+| Safety gate | offer only with the bed empty; `503 Retry-After` otherwise | battery gate (`Battery too low for update`) |
+| Offer cap / expiry | `MaxOffers` 3; 2 h stage with 10 min grace | offered per `currentfw`; family offers until applied |
+| Signature | none (bootloader checks only its own checksums) | none observed (bootloader CRC + gold, [04](04-boot-and-firmware-update.md)) |
+| Build policy | patched builds only; stock is never a target | any URL the reply names; a patched build in practice |
+
+The only substantive adaptations for a WBS08 OTA server are the **safety
+gate** (a mat uses bed-empty; a scale would use a battery/idle
+predicate, which the firmware already enforces on its side) and
+supplying the **SHA-1** the scale checks (matoa already carries `sha1`
+in its `Offer`, separate from its SHA-256 catalog pin). The offer
+cadence, the `/fw/<token>` serving with ranges, and the `currentfw`
+outcome machine carry over directly. matoa takes its clock, host and
+"safe to offer" predicate from the caller and does no I/O, so factoring
+it (or a sibling) to serve scales is reasonable.
+
+**Not confirmed for WBS08:** whether it issues ranged GETs (matoa
+supports them; the mat's real request shape is also unconfirmed), and
+whether it uses a status-code nudge to reopen a session the way WSM02
+sends `status 2555`.
+
 ## DexaFix reuse
 
 For a DexaFix that hosts WBS08 and WBS13 from one codebase:
