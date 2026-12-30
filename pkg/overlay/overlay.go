@@ -144,6 +144,9 @@ func Resolve(image []byte, recipe RecipeRef, registry map[string]Adapter, select
 		if o.Plan.Recipe != recipe {
 			return Result{}, fmt.Errorf("overlay %q belongs to another recipe", o.Plan.ID)
 		}
+		if len(o.Content.Data) == 0 {
+			return Result{}, fmt.Errorf("overlay %q has no content", o.Plan.ID)
+		}
 		adapter, ok := registry[o.Plan.Adapter]
 		if !ok {
 			return Result{}, fmt.Errorf("overlay %q has unknown adapter %q", o.Plan.ID, o.Plan.Adapter)
