@@ -729,13 +729,8 @@ the scale.</p>
 </tr>
 <tr>
 <td>Ask Withings what it offers a scale</td>
-<td>a registered scale, or MAC address, secret, model code, reported version and manufacturer id</td>
+<td>a model whose lookup settings (MAC address and secret, and its client certificate where the model needs one) are saved</td>
 <td>the SHA-1 that Withings sends</td>
-</tr>
-<tr>
-<td>A firmware address</td>
-<td>a model name and an <code>https://cdnfw.withings.net/</code> address</td>
-<td>none</td>
 </tr>
 </tbody>
 </table></div>
@@ -750,23 +745,22 @@ the scale.</p>
 <li>The days setting applies to these images too. Set it to <code>0</code> to keep them.</li>
 <li>The scale images are about 1 MB each. The Aura dock and Home camera images are 21–34 MB, so a few of them fill much of the store's 120 MiB; keep only the ones you need.</li>
 </ul>
-<h4 id="asking-withings-for-a-scale">Asking Withings for a scale</h4>
-<p>The second way logs in at Withings as a real scale, so it needs the MAC address and secret of a scale of that type. There is no list of models or versions.</p>
+<h4 id="yow-firmware-lookup">Asking Withings for a scale</h4>
+<p>The second way logs in at Withings as a real scale, so it needs the MAC address and secret of a scale of that type, saved in the model's <strong>lookup settings</strong> (below). There is no list of models or versions: the page offers a dropdown of the models whose lookup settings are complete — the MAC address and secret, and the client certificate where the model needs one — and one press asks Withings for that model's firmware.</p>
 <ul>
 <li>Withings may offer nothing, for example when the reported version is current. Whether a lower reported version always gives an offer is not known.</li>
-<li>A WBS13 needs a client certificate from inside the scale, and newer models may too. <strong>Models with a recipe</strong> marks a model that needs one; add it there, or use the address way instead.</li>
+<li>A WBS13 needs a client certificate from inside the scale, and newer models may too. <strong>Models with a recipe</strong> marks a model that needs one; save it in the model's lookup settings.</li>
 <li>A WBS05S cannot be looked up: Withings' form takes model codes of 2 to 4 letters and 2 digits.</li>
 <li>An image of a model without a recipe can be stored and downloaded, not flashed.</li>
 </ul>
-<p>A secret that you type is kept sealed with the queued download, cleared when the download ends, and not shown again. <strong>Jobs</strong> lists the latest downloads, patches and checks with their state and the reason of a failure; reload the page to see a new state.</p>
-<h4 id="yow-firmware-client-cert">Client certificate for a lookup</h4>
-<p>Some models (the WBS13 for certain, possibly others) ask for a TLS client certificate during the handshake, the way a server asks a browser for one. DexaFix does not have this for any scale: the certificate and private key belong to one physical device and are kept in its own secure storage, never in a firmware image. <strong>DexaFix ships none, for any model.</strong></p>
-<p>A lookup of such a model fails with a message naming the certificate until you add one:</p>
+<p>The MAC address, secret and certificate are kept sealed with the server and are used only for a lookup of that model; the secret is never shown again. <strong>Jobs</strong> lists the latest downloads, patches and checks with their state and the reason of a failure; reload the page to see a new state.</p>
+<h4 id="yow-firmware-client-cert">Lookup settings and client certificate</h4>
+<p>The lookup settings of a model are what Withings needs to treat the request as a real scale of that model: the scale's MAC address and secret, and for some models (the WBS13 for certain, possibly others) a TLS client certificate it asks for during the handshake. The certificate and private key belong to one physical device and are kept in its own secure storage, never in a firmware image. <strong>DexaFix ships none, for any model.</strong></p>
+<p>On <strong>Firmware recipes</strong>, each model row has <strong>Add lookup settings</strong> (or <strong>Change lookup settings</strong> when something is saved):</p>
 <ul>
-<li><strong>Models with a recipe</strong> marks a model as needing a client certificate, and shows whether one is stored (never the key itself).</li>
-<li>Open the model's row and paste the certificate and private key, both as PEM (<code>-----BEGIN CERTIFICATE-----</code> ... and <code>-----BEGIN PRIVATE KEY-----</code> ...). DexaFix refuses a certificate that has no matching key, and a certificate authority (such as the trust anchors a scale uses to verify Withings' server), because neither can stand in for the scale's own client identity.</li>
-<li><strong>Remove</strong> clears the stored pair; <strong>Replace</strong> overwrites it. Saving or clearing is written to the audit log, never the key.</li>
-<li>Without a certificate, use the address way (<a href="#yow-firmware-known">Known firmware</a>) or ask the scale's manufacturer-side records for the image instead.</li>
+<li>Upload the certificate and private key as files (the certificate as PEM or DER; the key as PEM, PKCS#8 DER, or the 32-byte Ed25519 seed of a scale's DBLIB item <code>0x12C</code>), or paste them as PEM (<code>-----BEGIN CERTIFICATE-----</code> ... and <code>-----BEGIN PRIVATE KEY-----</code> ...). DexaFix refuses a certificate that has no matching key, and a certificate authority (such as the trust anchors a scale uses to verify Withings' server), because neither can stand in for the scale's own client identity.</li>
+<li>Give the scale's MAC address and its secret. The MAC address and secret can be saved without the certificate files; a model that needs a certificate still needs it before a lookup is offered.</li>
+<li>What is left empty keeps what is saved. <strong>Remove lookup settings</strong> clears both the certificate and the scale's MAC address and secret. Saving or clearing is written to the audit log, never the key or the secret.</li>
 </ul>
 <p>Obtaining a real scale's client certificate and key is not something this server can derive; it takes access to the scale's own hardware. <a href="/docs/research/firmware-analysis-wbs13-1311-12-client-identity-extraction">Extracting the WBS13 client identity from DBLIB</a> records where the firmware keeps the two items and how to turn them into the PEM pair.</p>
 <p><code>dexafix serve</code> starts the worker. A split deployment runs <code>serve worker --providers yow-firmware</code> (in the Compose file the <code>worker-yow-firmware</code> service, started by the <code>yow</code> profile). Storing, sending, fetching, downloading and deleting an image are written to the audit log, and so are patching and checking.</p>

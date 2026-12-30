@@ -2,6 +2,8 @@
 
 The certificate and private key with which one device identifies itself to Withings' server (TLS client authentication). They are different for each unit and are written to the device's own storage (DBLIB), so they are not in a firmware image.
 
+The files under `wbs08/` are a per-device credential and are **kept locally, not in git** (see the root [`.gitignore`](../../.gitignore)); this README stays tracked as the record of what they are.
+
 ## Inventory
 
 All files belong to one Body Scan (WBS08).
@@ -16,7 +18,7 @@ All files belong to one Body Scan (WBS08).
 | Certificate | Value |
 | --- | --- |
 | Subject | `CN=a4:7e:fa:43:d8:2c` (the MAC address of the scale) |
-| Issuer | `CN=WBS08`, the [model CA](../model-ca/README.md) |
+| Issuer | `CN=WBS08`, the WBS08 model CA embedded in the stock firmware (its file was removed from the repository; see [`certificates/README.md`](../README.md)) |
 | Key | Ed25519, `CA:FALSE` |
 | Valid (UTC) | 2025-03-21 .. 2121-02-15 |
 

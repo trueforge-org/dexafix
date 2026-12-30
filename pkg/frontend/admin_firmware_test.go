@@ -1,8 +1,10 @@
 package frontend
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
@@ -11,6 +13,7 @@ import (
 	"encoding/pem"
 	"html"
 	"math/big"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"os/exec"
@@ -22,6 +25,33 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/must"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 )
+
+// upload posts a multipart form to the page of the signed-in administrator.
+func (fs *faultStack) upload(path string, fields map[string]string, files map[string][]byte) result {
+	fs.t.Helper()
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	for k, val := range fields {
+		if err := mw.WriteField(k, val); err != nil {
+			fs.t.Fatal(err)
+		}
+	}
+	for k, data := range files {
+		part, err := mw.CreateFormFile(k, k+".bin")
+		if err != nil {
+			fs.t.Fatal(err)
+		}
+		if _, err := part.Write(data); err != nil {
+			fs.t.Fatal(err)
+		}
+	}
+	if err := mw.Close(); err != nil {
+		fs.t.Fatal(err)
+	}
+	req, _ := http.NewRequest("POST", fs.web.URL+path, &buf)
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	return fs.do(req)
+}
 
 // storeImage puts an image in the store of a stack with YOW tables and returns its hash.
 func (f *faultStack) storeImage(data string) string {
@@ -48,9 +78,9 @@ func TestAnAdministratorKeepsTheFirmwareStore(t *testing.T) {
 	contains(t, page.body, "The firmware settings were saved.")
 	page = fs.get("/admin/firmware")
 	contains(t, page.body, "No image is stored", "No job was asked for", "Body Smart (WBS13)", "not possible",
-		"Type in a scale that is not registered")
-	if strings.Contains(page.body, "Ask for this scale") {
-		t.Error("there is no scale to ask for")
+		"No model has a scale's MAC address and secret saved yet")
+	if strings.Contains(page.body, "Model on file") {
+		t.Error("a lookup is offered with no scale on file")
 	}
 
 	page = fs.followed(fs.post("/admin/firmware/settings", v("days", "30")))
@@ -63,7 +93,7 @@ func TestAnAdministratorKeepsTheFirmwareStore(t *testing.T) {
 	fs.followed(fs.post("/admin/scales/enroll", enrolForm(strings.Replace(scaleRecord, "%d", itoa(nowUnix()-5), 1))))
 	page = fs.get("/admin/firmware")
 	contains(t, page.body, "WBS06", "1181", "Not verified</span>", "1 KiB", sha[:8], "https://cdnfw.withings.net/a.bin", "root",
-		`href="/admin/firmware/`+sha+`"`, "Ask for this scale", "Bathroom (Body Smart (WBS13), 020000000021)")
+		`href="/admin/firmware/`+sha+`"`)
 
 	res := fs.get("/admin/firmware/" + sha)
 	if res.code != http.StatusOK || res.body != "an image" || res.header.Get("Content-Type") != "application/octet-stream" ||
@@ -106,21 +136,88 @@ func TestAnAdministratorKeepsTheFirmwareStore(t *testing.T) {
 	}
 }
 
-func TestAnAdministratorKeepsAScalesClientCertificate(t *testing.T) {
+func TestAnAdministratorKeepsAScalesLookupSettings(t *testing.T) {
 	fs := newScalesStack(t)
 	key := must.Value(ecdsa.GenerateKey(elliptic.P256(), rand.Reader))
 	tpl := &x509.Certificate{SerialNumber: big.NewInt(1), NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
 	certPEM := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: must.Value(x509.CreateCertificate(rand.Reader, tpl, tpl, key.Public(), key))}))
 	keyPEM := string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: must.Value(x509.MarshalECPrivateKey(key))}))
 
-	contains(t, fs.get("/admin/firmware").body, "needs a client certificate", "Add certificate")
+	contains(t, fs.get("/admin/firmware").body, "needs a client certificate", "Add lookup settings",
+		"No model has a scale's MAC address and secret saved yet")
+	// Pasting the PEM pair still works, in the old form post and in the page's multipart form.
 	page := fs.followed(fs.post("/admin/firmware/client-cert", v("model", "WBS13", "cert_pem", certPEM, "key_pem", keyPEM)))
-	contains(t, page.body, "The client certificate was saved.", "Replace certificate", "Remove certificate")
+	contains(t, page.body, "The lookup settings were saved.", "Change lookup settings", "Remove lookup settings")
 	if strings.Contains(page.body, "PRIVATE KEY-----\nM") {
 		t.Error("the page holds the key")
 	}
+	page = fs.followed(fs.upload("/admin/firmware/client-cert", map[string]string{"model": "WBS13", "cert_pem": certPEM, "key_pem": keyPEM}, nil))
+	contains(t, page.body, "The lookup settings were saved.")
+
+	// A certificate as DER and a key as the 32-byte Ed25519 seed of DBLIB item 0x12C.
+	pub, priv := must.Value2(ed25519.GenerateKey(rand.Reader))
+	edTpl := &x509.Certificate{SerialNumber: big.NewInt(2), NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}}
+	edDER := must.Value(x509.CreateCertificate(rand.Reader, edTpl, edTpl, pub, priv))
+	edKey := must.Value(x509.MarshalPKCS8PrivateKey(priv))
+	edPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: edDER})
+	edKeyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: edKey})
+	for _, files := range []map[string][]byte{
+		{"cert_file": edDER, "key_file": priv.Seed()},
+		{"cert_file": edPEM, "key_file": edKeyPEM},
+		{"cert_file": edDER, "key_file": edKey},
+	} {
+		page = fs.followed(fs.upload("/admin/firmware/client-cert", map[string]string{"model": "WBS13"}, files))
+		contains(t, page.body, "The lookup settings were saved.")
+	}
+
+	// A model that needs no certificate: the MAC address and secret alone, and it is offered for a lookup.
+	page = fs.followed(fs.upload("/admin/firmware/client-cert", map[string]string{"model": "WBS06", "mac": "02:00:00:00:00:02", "secret": "0123456789abcdef"}, nil))
+	contains(t, page.body, "The lookup settings were saved.", "scale 020000000002 saved", "Model on file", `<option value="WBS06">`)
+	if strings.Contains(page.body, "0123456789abcdef") {
+		t.Error("the secret is on the page")
+	}
+
+	caKey := must.Value(ecdsa.GenerateKey(elliptic.P256(), rand.Reader))
+	caTpl := &x509.Certificate{SerialNumber: big.NewInt(3), NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign}
+	caDER := must.Value(x509.CreateCertificate(rand.Reader, caTpl, caTpl, caKey.Public(), caKey))
+	caKeyPEM := pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: must.Value(x509.MarshalECPrivateKey(caKey))})
+	for _, c := range []struct {
+		name   string
+		fields map[string]string
+		files  map[string][]byte
+		want   string
+	}{
+		{"not a certificate", map[string]string{"model": "WBS13"}, map[string][]byte{"cert_file": []byte("nonsense")}, "That file is not a PEM or DER certificate."},
+		{"a key as the certificate", map[string]string{"model": "WBS13"}, map[string][]byte{"cert_file": edKeyPEM}, "That file is not a PEM or DER certificate."},
+		{"not a key", map[string]string{"model": "WBS13"}, map[string][]byte{"cert_file": edDER, "key_file": []byte("nonsense")}, "That file is not a PEM or DER private key"},
+		{"a certificate as the key", map[string]string{"model": "WBS13"}, map[string][]byte{"cert_file": edDER, "key_file": edPEM}, "That file is not a PEM or DER private key"},
+		{"too large", map[string]string{"model": "WBS13"}, map[string][]byte{"cert_file": bytes.Repeat([]byte("a"), 65<<10)}, "A file of the lookup settings is too large."},
+		{"missing key", map[string]string{"model": "WBS13"}, map[string][]byte{"cert_file": edDER}, "not a valid client certificate"},
+		{"a CA", map[string]string{"model": "WBS13"}, map[string][]byte{"cert_file": caDER, "key_file": caKeyPEM}, "certificate authority"},
+		{"one of MAC and secret", map[string]string{"model": "WBS13", "mac": "02:00:00:00:00:05"}, nil, "Give both the scale"},
+		{"bad MAC", map[string]string{"model": "WBS13", "mac": "nope", "secret": "0123456789abcdef"}, nil, "Give a MAC address and a secret of 16 hexadecimal characters."},
+		{"nothing", map[string]string{"model": "WBS05"}, nil, "Give the client certificate and its key"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			contains(t, fs.followed(fs.upload("/admin/firmware/client-cert", c.fields, c.files)).body, c.want)
+		})
+	}
+	for _, body := range []string{
+		"--b\r\nbroken",
+		"--b\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nWBS13",
+	} {
+		req, _ := http.NewRequest("POST", fs.web.URL+"/admin/firmware/client-cert", strings.NewReader(body))
+		req.Header.Set("Content-Type", "multipart/form-data; boundary=b")
+		contains(t, fs.followed(fs.do(req)).body, "The lookup settings could not be read.")
+	}
+	req, _ := http.NewRequest("POST", fs.web.URL+"/admin/firmware/client-cert", strings.NewReader("x"))
+	req.Header.Set("Content-Type", "multipart/form-data")
+	contains(t, fs.followed(fs.do(req)).body, "The lookup settings could not be read.")
+
 	page = fs.followed(fs.post("/admin/firmware/client-cert/WBS13/delete", nil))
-	contains(t, page.body, "The client certificate was removed.", "Add certificate")
+	contains(t, page.body, "The lookup settings were removed.", "Add lookup settings")
 }
 
 func TestTheFirmwareFormsSendWhatWasTypedAndShowTheJobs(t *testing.T) {
@@ -133,6 +230,7 @@ func TestTheFirmwareFormsSendWhatWasTypedAndShowTheJobs(t *testing.T) {
 	}{
 		{v("mode", "pinned", "model", "WBS06"), `{"mode":"pinned","model":"WBS06"}`},
 		{v("mode", "url", "model", "New", "url", "https://cdnfw.withings.net/x"), `{"mode":"url","model":"New","url":"https://cdnfw.withings.net/x"}`},
+		{v("mode", "lookup", "model", "WBS13"), `{"mode":"lookup","model":"WBS13"}`},
 		{v("mode", "lookup", "scale", "3", "version", "7", "manufacturer", "9"), `{"mode":"lookup","scaleId":3,"currentFirmware":7,"manufacturerId":9}`},
 		{v("mode", "lookup", "mac", " aa ", "secret", " bb ", "model_code", " cc "), `{"mode":"lookup","mac":"aa","secret":"bb","modelCode":"cc"}`},
 	} {
@@ -198,11 +296,6 @@ func TestEveryFirmwareCallReportsABrokenBackend(t *testing.T) {
 		if res.code != http.StatusServiceUnavailable && res.code != http.StatusInternalServerError {
 			t.Errorf("%d %s", res.code, res.body)
 		}
-	}
-	fs.heal()
-	fs.fail(serverError, "GET", "/admin/yow/scales")
-	if res := fs.get("/admin/firmware"); res.code == http.StatusOK {
-		t.Error("the page hid a failure")
 	}
 	fs.heal()
 	fs.fail(answering(403, `{"code":"step_up_required","error":"enter a verification code first"}`), "GET", "/admin/yow/firmware/"+sha)

@@ -1666,11 +1666,11 @@ See [How YOW patches firmware](22-yow-firmware-patching.md) and [Finding what to
 
 **What the lookup can and cannot do.** It follows `lookupWithingsFirmware` (`YOW:server/ts/withings_protocol.ts`): log in at `scalews.withings.net` as the scale and read `syp.blc` (URL) and `syp.sha1` from the session reply.
 
-- It needs the MAC and secret of a **real scale of that type**. There is no list of models or versions.
-- Withings may answer without an offer, for example when the reported version is current. The page lets the administrator change the reported version; whether a lower one always gives an offer is **not known**.
-- WBS13 needs a client certificate from inside the scale, according to YOW's notes, and newer models may too. The page reports this and suggests the URL mode.
+- It needs the MAC and secret of a **real scale of that type**. There is no list of models or versions. An administrator saves them per model, with the scale's client certificate where the model needs one, as that model's lookup settings (the frontend accepts the certificate and key as uploaded files and converts them to PEM); the page offers a dropdown of the models whose settings are complete. A lookup that names only the model uses the saved MAC and secret.
+- Withings may answer without an offer, for example when the reported version is current. A lookup may name a reported version; whether a lower one always gives an offer is **not known**.
+- WBS13 needs a client certificate from inside the scale, according to YOW's notes, and newer models may too. The page reports this and refuses a lookup of a model that needs one until the certificate is saved.
 - YOW's form accepts model codes of 2 to 4 letters and 2 digits, so WBS05S cannot be looked up.
-- Images of a type without a recipe can be stored and downloaded, not flashed.
+- Images of a type without a recipe can be stored and downloaded, not flashed. The `url` mode, a firmware address on `cdnfw.withings.net`, remains in the internal API; the admin page fetches through the known list and the lookup dropdown only.
 
 **Audit.** Store, download, send to a bridge, fetch and delete are audited with hash, model and version, and so are a built image (`yow.firmware.patch`) and a request to patch or check (`yow.firmware.patch_asked`, `yow.firmware.verify`). The store has no public or owner download.
 

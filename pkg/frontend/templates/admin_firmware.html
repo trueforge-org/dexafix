@@ -49,17 +49,22 @@
   <div class="scroll" tabindex="0" role="region" aria-label="Firmware recipes"><table>
     <thead><tr><th scope="col">Recipe</th><th scope="col">Reference</th><th scope="col">Patched version</th><th scope="col">Status</th><th scope="col">Stock</th><th scope="col">Image</th></tr></thead>
     <tbody>{{range .RecipeGroups}}<tr>
-      <th colspan="6" scope="rowgroup">{{.Label}} ({{.Model}}) &middot; {{if .Lookup}}Lookup: possible{{if .RequiresClientCert}} (needs a client certificate {{help "yow-firmware-client-cert"}}{{if .ClientCertSet}}: saved{{end}}){{end}}{{else}}Lookup: not possible{{end}}
-        {{if .RequiresClientCert}}<details><summary>{{if .ClientCertSet}}Replace certificate{{else}}Add certificate{{end}}</summary>
-          <form method="post" action="/admin/firmware/client-cert" class="stack">
+      <th colspan="6" scope="rowgroup">{{.Label}} ({{.Model}}) &middot; {{if .Lookup}}Lookup: possible{{if .RequiresClientCert}} (needs a client certificate {{help "yow-firmware-client-cert"}}{{if .ClientCertSet}}: saved{{end}}){{end}}{{if .DeviceSet}} &middot; scale {{.MAC}} saved{{end}}{{else}}Lookup: not possible{{end}}
+        {{if .Lookup}}<details><summary>{{if or .ClientCertSet .DeviceSet}}Change lookup settings{{else}}Add lookup settings{{end}}</summary>
+          <form method="post" action="/admin/firmware/client-cert" enctype="multipart/form-data" class="stack">
             <input type="hidden" name="model" value="{{.Model}}">
-            <label>Certificate (PEM) <textarea name="cert_pem" rows="4" required></textarea></label>
-            <label>Private key (PEM) <textarea name="key_pem" rows="4" required></textarea></label>
-            <div class="form-actions"><button type="submit">Save certificate</button></div>
+            <label>Client certificate file (PEM or DER) <input type="file" name="cert_file" accept=".pem,.der,.crt,.cer"></label>
+            <label>Private key file (PEM, DER, or the 32-byte Ed25519 seed) <input type="file" name="key_file" accept=".pem,.der,.key"></label>
+            <label>Certificate (PEM), to paste instead <textarea name="cert_pem" rows="4"></textarea></label>
+            <label>Private key (PEM), to paste instead <textarea name="key_pem" rows="4"></textarea></label>
+            <label>Scale MAC address <input type="text" name="mac" maxlength="17" autocomplete="off" value="{{.MAC}}" placeholder="02:00:00:00:00:00"></label>
+            <label>Scale secret <input type="password" name="secret" maxlength="16" autocomplete="new-password"></label>
+            <p class="help">The MAC address and secret can be saved without a certificate. What is left empty keeps what is saved; the secret is never shown again.</p>
+            <div class="form-actions"><button type="submit">Save lookup settings</button></div>
           </form>
-        </details>{{if .ClientCertSet}}
-        <form method="post" action="/admin/firmware/client-cert/{{.Model}}/delete" class="stack" data-confirm="Remove the stored client certificate of {{.Label}}?">
-          <div class="form-actions"><button class="link" type="submit">Remove certificate</button></div>
+        </details>{{if or .ClientCertSet .DeviceSet}}
+        <form method="post" action="/admin/firmware/client-cert/{{.Model}}/delete" class="stack" data-confirm="Remove the lookup settings of {{.Label}}?">
+          <div class="form-actions"><button class="link" type="submit">Remove lookup settings</button></div>
         </form>{{end}}{{end}}</th>
     </tr>
     {{range .Stocks}}<tr><th colspan="6" scope="rowgroup">Stock {{.Version}}: {{if .StockStored}}stored{{else}}not stored{{end}}</th></tr>
@@ -133,45 +138,12 @@
 
   <div class="section">
     <h3>Ask Withings what it offers a scale</h3>
-    <p class="help">The worker logs in at Withings as a real scale and takes the firmware address from the reply. You need the MAC address and secret of a real scale of that type; there is no list of models or versions. Withings may offer nothing, for example when the reported version is current. A lower reported version may help, but that is not known.</p>
-    <p class="help">A WBS13 needs a certificate from inside the scale, and newer models may too: the download then says so, and the address form below is the way. A WBS05S cannot be looked up, because Withings' form takes model codes of 2 to 4 letters and 2 digits. An image of a model without a recipe can be stored and downloaded, not flashed.</p>
-    {{if .Scales}}<form method="post" action="/admin/firmware/fetch" class="stack">
+    <p class="help">The worker logs in at Withings as a real scale whose MAC address and secret are saved in the lookup settings above (with its client certificate, for a model that needs one) and takes the firmware address from the reply. Withings may offer nothing, for example when the reported version is current.</p>
+    {{if .LookupModels}}<form method="post" action="/admin/firmware/fetch" class="stack">
       <input type="hidden" name="mode" value="lookup">
-      <div class="form-row">
-        <label>Registered scale <select name="scale" required><option value="">Choose a scale</option>{{range .Scales}}<option value="{{.ID}}">{{.Label}} ({{.ModelLabel}}, {{.MAC}})</option>{{end}}</select></label>
-        <label>Reported version <input type="number" name="version" min="0" max="65535" class="narrow" placeholder="its own"></label>
-        <label>Manufacturer id <input type="number" name="manufacturer" min="0" class="narrow" placeholder="0"></label>
-      </div>
-      <div class="form-actions"><button type="submit">Ask for this scale</button></div>
-    </form>{{end}}
-    <details>
-      <summary>Type in a scale that is not registered</summary>
-      <form method="post" action="/admin/firmware/fetch" class="stack">
-        <input type="hidden" name="mode" value="lookup">
-        <div class="form-row">
-          <label>MAC address <input type="text" name="mac" maxlength="17" autocomplete="off" required></label>
-          <label>Secret <input type="password" name="secret" maxlength="16" autocomplete="new-password" required></label>
-          <label>Model code <input type="text" name="model_code" maxlength="6" placeholder="WBS06" autocomplete="off" required></label>
-          <label>Reported version <input type="number" name="version" min="0" max="65535" class="narrow" required></label>
-          <label>Manufacturer id <input type="number" name="manufacturer" min="0" class="narrow" placeholder="0"></label>
-        </div>
-        <p class="help">The secret is kept sealed with the download and cleared when it ends. It is not shown again.</p>
-        <div class="form-actions"><button type="submit">Ask Withings</button></div>
-      </form>
-    </details>
-  </div>
-
-  <div class="section">
-    <h3>A firmware address</h3>
-    <p class="help">An <code>https://cdnfw.withings.net/</code> address. Nothing checks the bytes: the image is shown as not verified.</p>
-    <form method="post" action="/admin/firmware/fetch" class="stack">
-      <input type="hidden" name="mode" value="url">
-      <div class="form-row">
-        <label>Model name <input type="text" name="model" maxlength="24" required></label>
-        <label>Address <input type="url" name="url" maxlength="1024" placeholder="https://cdnfw.withings.net/..." autocomplete="off" required></label>
-      </div>
-      <div class="form-actions"><button type="submit">Fetch from address</button></div>
-    </form>
+      <label>Model on file <select name="model" required>{{range .LookupModels}}<option value="{{.Model}}">{{.Label}} ({{.MAC}})</option>{{end}}</select></label>
+      <div class="form-actions"><button type="submit">Ask Withings</button></div>
+    </form>{{else}}<p class="help">No model has a scale's MAC address and secret saved yet: add them in the lookup settings under Firmware recipes above.</p>{{end}}
   </div>
 </section>
 

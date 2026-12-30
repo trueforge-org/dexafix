@@ -133,10 +133,11 @@ A `known` job holds the device and version only. The api fills in the address, s
 
 A model with `yowprofile.Profile.RequiresClientCert` (today the WBS13) is asked for a TLS client certificate by `scalews.withings.net`. The repository ships none.
 
-- An administrator gives a certificate and key per model. `bridgeapi.ValidClientIdentity` refuses a pair that does not match and a certificate authority. They are kept in the setting `yow_firmware_client_certs`, encrypted like every setting when the server has an encryption key.
-- Without one, the api refuses to queue a lookup of such a model.
+- An administrator gives per model a certificate and key, the MAC address and secret of a real scale of that model, or both. `bridgeapi.ValidClientIdentity` refuses a pair that does not match and a certificate authority. Everything is kept in the setting `yow_firmware_client_certs`, encrypted like every setting when the server has an encryption key; what is not given on a save keeps what is stored.
+- Without a certificate, the api refuses to queue a lookup of a model that needs one. A lookup that names only the model uses the stored MAC address and secret.
 - The lease of a `lookup` job carries `client_cert_pem` and `client_key_pem`, as it carries the scale's secret. They are not in the job's stored payload.
 - The worker clones its transport for that job, adds the certificate and keeps no connection open. A TLS certificate alert then means "not accepted"; without a certificate it means "asks for one".
+- The admin page uploads the certificate and key as files (PEM or DER, and the raw 32-byte Ed25519 seed) and converts them to PEM in the frontend; pasting PEM still works.
 
 The identity comes from the scale's DBLIB items `0x12B` and `0x12C`; [extracting the WBS13 client identity](../research/firmware-analysis/wbs13/1311/12-client-identity-extraction.md) has the item format and the conversion. It has been run against test servers only, not against Withings.
 

@@ -87,6 +87,10 @@ type YOWFirmwareModel struct {
 	// lookup; ClientCertSet says whether an administrator has supplied one (never the key itself).
 	RequiresClientCert bool `json:"requiresClientCert,omitempty"`
 	ClientCertSet      bool `json:"clientCertSet,omitempty"`
+	// DeviceSet says an administrator saved the MAC address and secret of a scale of this model for
+	// its lookup; MAC is that address (never the secret).
+	DeviceSet bool   `json:"deviceSet,omitempty"`
+	MAC       string `json:"mac,omitempty"`
 }
 
 // YOWFirmwareSleep is a sleep mat: its stock image and the pinned builds of Patcher's patch, the
@@ -184,13 +188,16 @@ type YOWFirmwareFetched struct {
 	JobID   string `json:"jobId"`
 }
 
-// YOWFirmwareClientCert sets the TLS client certificate and private key (PEM) an administrator
-// supplies for a model's firmware lookup (see YOWFirmwareModel.RequiresClientCert). No real scale's
-// client identity ships with the server.
+// YOWFirmwareClientCert sets the lookup settings an administrator supplies for one model's firmware
+// lookup (see YOWFirmwareModel.RequiresClientCert): the TLS client certificate and private key (PEM),
+// the MAC address and secret of a scale of that model, or both. The MAC and secret may be given
+// without the certificate. No real scale's client identity ships with the server.
 type YOWFirmwareClientCert struct {
 	Model   string `json:"model"`
-	CertPEM string `json:"certPem"`
-	KeyPEM  string `json:"keyPem"`
+	CertPEM string `json:"certPem,omitempty"`
+	KeyPEM  string `json:"keyPem,omitempty"`
+	MAC     string `json:"mac,omitempty"`
+	Secret  string `json:"secret,omitempty"`
 }
 
 // AdminYOWFirmware lists the stored images, the models and the latest downloads.

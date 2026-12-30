@@ -113,9 +113,10 @@ below against this image's decompiled code.
 
 ## Extracted certificates
 
-What was recovered from this image is in the repository's
-[`certificates/`](../../../../../certificates/README.md) folder:
+What was recovered from this image is described in its research pages. The
+public certificates are no longer kept in the repository; see
+[`certificates/README.md`](../../../../../certificates/README.md) for what is.
 
-- [server certificates](../../../../../certificates/server/README.md)
-- [public CAs](../../../../../certificates/public-ca/README.md)
+- server certificates (not kept)
+- public CAs (not kept)
 - [signing keys](../../../../../certificates/signing-keys/README.md)

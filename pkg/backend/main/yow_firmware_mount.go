@@ -66,7 +66,7 @@ func init() {
 	auditLabels[auditYowFirmwareFetch] = "YOW firmware download asked"
 	auditLabels[auditYowFirmwareDownload] = "YOW firmware downloaded"
 	auditLabels[auditYowFirmwareDelete] = "YOW firmware deleted"
-	auditLabels[auditYowFirmwareClientCert] = "YOW firmware client certificate changed"
+	auditLabels[auditYowFirmwareClientCert] = "YOW firmware lookup settings changed"
 }
 
 // yowFirmwarePins are the pinned images; tests pin images of their own.
@@ -169,14 +169,18 @@ func firmwareJobOf(j models.Job) (firmwareJob, error) {
 	return p, err
 }
 
-// clientIdentity is an administrator-supplied TLS client certificate and private key (PEM), kept for
-// one model under settingFirmwareClientCerts, encrypted like every setting. It is presented to
-// Withings only for the firmware lookup of that model (yowprofile.Profile.RequiresClientCert). No
-// real scale's client identity ships with the server: it is not in any public firmware image.
+// clientIdentity is the administrator-supplied lookup settings of one model, kept under
+// settingFirmwareClientCerts, encrypted like every setting: the TLS client certificate and private
+// key (PEM) Withings asks a model for (yowprofile.Profile.RequiresClientCert), and the MAC address
+// and secret of a real scale of that model. Either part may be empty; the MAC and secret go
+// together. They are presented to Withings only for the firmware lookup of that model. No real
+// scale's client identity ships with the server: it is not in any public firmware image.
 type clientIdentity struct {
 	Model   string `json:"model"`
-	CertPEM string `json:"cert_pem"`
-	KeyPEM  string `json:"key_pem"`
+	CertPEM string `json:"cert_pem,omitempty"`
+	KeyPEM  string `json:"key_pem,omitempty"`
+	MAC     string `json:"mac,omitempty"`
+	Secret  string `json:"secret,omitempty"`
 }
 
 // decodeFirmwareClientCerts parses the stored setting, keyed by model name. An empty value is no
@@ -214,7 +218,7 @@ func (s *Backend) firmwareCertRefusal(model string) string {
 	if !ok || !p.RequiresClientCert {
 		return ""
 	}
-	if _, ok := s.cfg().yow.firmwareClientCerts[p.Name]; ok {
+	if id, ok := s.cfg().yow.firmwareClientCerts[p.Name]; ok && id.CertPEM != "" && id.KeyPEM != "" {
 		return ""
 	}
 	return "Withings asks this model for a certificate that only the scale has. Add the scale's client certificate on the firmware page, or give the firmware address instead."
@@ -269,7 +273,10 @@ func scaleIdentity(sc yowstore.Scale, p firmwareJob) *bridgeapi.FirmwareIdentity
 		CurrentFirmware: current, ManufacturerID: p.ManufacturerID}
 }
 
-var firmwareHashRE = regexp.MustCompile(`^[0-9a-f]{64}$`)
+var (
+	firmwareHashRE   = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	firmwareSecretRE = regexp.MustCompile(`^[0-9a-fA-F]{16}$`)
+)
 
 // applyYowFirmware checks what a worker downloaded and stores it. The job keeps the hash and the size.
 func applyYowFirmware(ctx context.Context, s *Backend, j models.Job, result json.RawMessage) (string, error) {
@@ -565,11 +572,12 @@ func (s *Backend) yowFirmwareList(w http.ResponseWriter, r *http.Request, _ mode
 		if r, err := set.Default(f.Model); err == nil {
 			status = r.ReleaseStatus
 		}
-		_, certSet := y.firmwareClientCerts[p.Name]
+		id := y.firmwareClientCerts[p.Name]
 		out.Models = append(out.Models, apiclient.YOWFirmwareModel{ReleaseStatus: status, Model: p.Name, Label: p.Label, Code: p.YOWKey, Lookup: lookup,
 			StockVersion: f.Stock.Version, PatchedVersion: f.Patched.Version,
 			StockStored: stored[f.Stock.SHA256], PatchedStored: stored[f.Patched.SHA256],
-			RequiresClientCert: p.RequiresClientCert, ClientCertSet: certSet})
+			RequiresClientCert: p.RequiresClientCert, ClientCertSet: id.CertPEM != "" && id.KeyPEM != "",
+			DeviceSet: id.MAC != "", MAC: id.MAC})
 	}
 	out.Recipes = allRecipes(set, stored)
 	out.Sleep = sleepModels(set, stored)
@@ -627,9 +635,10 @@ func (s *Backend) yowFirmwareDelete(w http.ResponseWriter, r *http.Request, _ mo
 	adminMsg(w, "The firmware image was deleted.")
 }
 
-// yowFirmwareSetClientCert stores an administrator-supplied TLS client certificate and key for one
-// model's firmware lookup. No real scale's client identity ships with the server: an administrator
-// must obtain and paste one themselves. The key is never put in the audit detail or an error.
+// yowFirmwareSetClientCert stores the lookup settings an administrator supplies for one model: a
+// TLS client certificate and key, the MAC address and secret of a real scale of that model, or
+// both. No real scale's client identity ships with the server: an administrator must obtain it
+// themselves. The key and the secret are never put in the audit detail, an error or a reply.
 func (s *Backend) yowFirmwareSetClientCert(w http.ResponseWriter, r *http.Request, _ models.User) {
 	var in apiclient.YOWFirmwareClientCert
 	if !internalDecode(w, r, &in) {
@@ -640,19 +649,50 @@ func (s *Backend) yowFirmwareSetClientCert(w http.ResponseWriter, r *http.Reques
 		adminMsg(w, "Choose a model.")
 		return
 	}
-	if err := bridgeapi.ValidClientIdentity(in.CertPEM, in.KeyPEM); err != nil {
-		adminMsg(w, "This is not a valid client certificate and key: "+err.Error()+".")
+	// What is not given keeps what is saved: the form sends only what the administrator filled in.
+	id := s.cfg().yow.firmwareClientCerts[p.Name]
+	id.Model = p.Name
+	mac, secret := strings.TrimSpace(in.MAC), strings.TrimSpace(in.Secret)
+	if (mac == "") != (secret == "") {
+		adminMsg(w, "Give both the scale's MAC address and its secret, or neither.")
 		return
 	}
-	if err := s.saveFirmwareClientCert(r, p.Name, &clientIdentity{Model: p.Name, CertPEM: in.CertPEM, KeyPEM: in.KeyPEM}); err != nil {
+	if mac != "" {
+		canonical, ok := yowprofile.CanonicalMAC(mac)
+		if !ok || !firmwareSecretRE.MatchString(secret) {
+			adminMsg(w, "Give a MAC address and a secret of 16 hexadecimal characters.")
+			return
+		}
+		id.MAC, id.Secret = canonical, secret
+	}
+	if in.CertPEM != "" || in.KeyPEM != "" {
+		if err := bridgeapi.ValidClientIdentity(in.CertPEM, in.KeyPEM); err != nil {
+			adminMsg(w, "This is not a valid client certificate and key: "+err.Error()+".")
+			return
+		}
+		id.CertPEM, id.KeyPEM = in.CertPEM, in.KeyPEM
+	}
+	if id.CertPEM == "" && id.MAC == "" {
+		adminMsg(w, "Give the client certificate and its key, or the scale's MAC address and secret.")
+		return
+	}
+	if err := s.saveFirmwareClientCert(r, p.Name, &id); err != nil {
 		internalError(w, err)
 		return
 	}
-	s.audit(r, 0, auditYowFirmwareClientCert, "model="+strconv.Quote(p.Name)+" action=set")
-	adminMsg(w, "The client certificate was saved.")
+	detail := "model=" + strconv.Quote(p.Name) + " action=set"
+	if id.CertPEM != "" {
+		detail += " cert=true"
+	}
+	if id.MAC != "" {
+		detail += " device=" + id.MAC
+	}
+	s.audit(r, 0, auditYowFirmwareClientCert, detail)
+	adminMsg(w, "The lookup settings were saved.")
 }
 
-// yowFirmwareClearClientCert removes a model's stored client certificate and key.
+// yowFirmwareClearClientCert removes a model's stored lookup settings (the certificate and key, and
+// the scale's MAC address and secret).
 func (s *Backend) yowFirmwareClearClientCert(w http.ResponseWriter, r *http.Request, _ models.User) {
 	p, ok := yowprofile.Lookup(r.PathValue("model"))
 	if !ok {
@@ -664,11 +704,11 @@ func (s *Backend) yowFirmwareClearClientCert(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	s.audit(r, 0, auditYowFirmwareClientCert, "model="+strconv.Quote(p.Name)+" action=clear")
-	adminMsg(w, "The client certificate was removed.")
+	adminMsg(w, "The lookup settings were removed.")
 }
 
-// saveFirmwareClientCert sets or, when id is nil, clears one model's stored identity and reloads the
-// settings in force.
+// saveFirmwareClientCert sets or, when id is nil, clears one model's stored lookup settings and
+// reloads the settings in force.
 func (s *Backend) saveFirmwareClientCert(r *http.Request, model string, id *clientIdentity) error {
 	ctx := r.Context()
 	certs := map[string]clientIdentity{}
@@ -763,11 +803,27 @@ func (s *Backend) firmwareLookupRequest(ctx context.Context, in apiclient.YOWFir
 		job.ScaleID, job.CurrentFirmware, job.Model = sc.DeviceID, in.CurrentFirmware, sc.Model
 		id = scaleIdentity(sc, job)
 	} else {
-		mac, _ := yowprofile.CanonicalMAC(in.MAC) // one that is none is empty, which Valid refuses
-		id = &bridgeapi.FirmwareIdentity{MAC: mac, Secret: strings.TrimSpace(in.Secret), ModelCode: strings.ToUpper(strings.TrimSpace(in.ModelCode)),
+		mac, secret := strings.TrimSpace(in.MAC), strings.TrimSpace(in.Secret)
+		code := strings.ToUpper(strings.TrimSpace(in.ModelCode))
+		p, known := yowprofile.Lookup(code)
+		if !known {
+			p, known = yowprofile.Lookup(strings.TrimSpace(in.Model))
+			if known {
+				code = p.YOWKey
+			}
+		}
+		// With no scale typed in, a lookup of the model uses the MAC address and secret an
+		// administrator saved for it, when there are any.
+		if mac == "" && secret == "" && known {
+			if saved, ok := s.cfg().yow.firmwareClientCerts[p.Name]; ok && saved.MAC != "" && saved.Secret != "" {
+				mac, secret = saved.MAC, saved.Secret
+			}
+		}
+		cmac, _ := yowprofile.CanonicalMAC(mac) // one that is none is empty, which Valid refuses
+		id = &bridgeapi.FirmwareIdentity{MAC: cmac, Secret: secret, ModelCode: code,
 			CurrentFirmware: in.CurrentFirmware, ManufacturerID: in.ManufacturerID}
 		job.Identity, job.Model = id, id.ModelCode
-		if p, ok := yowprofile.Lookup(id.ModelCode); ok {
+		if known {
 			job.Model = p.Name
 		}
 	}

@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/must"
 	"github.com/trueforge-org/dexafix/pkg/store"
@@ -95,16 +96,32 @@ func TestAClientCertificateIsStoredSealedAndLeasedToItsModelOnly(t *testing.T) {
 	}
 
 	for in, say := range map[apiclient.YOWFirmwareClientCert]string{
-		{Model: "nothing", CertPEM: certPEM, KeyPEM: keyPEM}: "Choose a model.",
-		{Model: "WBS13", CertPEM: certPEM}:                   "not a valid client certificate",
+		{Model: "nothing", CertPEM: certPEM, KeyPEM: keyPEM}:        "Choose a model.",
+		{Model: "WBS13", CertPEM: certPEM}:                          "not a valid client certificate",
+		{Model: "WBS13", MAC: "02:00:00:00:00:02"}:                  "Give both the scale's MAC address and its secret, or neither.",
+		{Model: "WBS13", Secret: flowSecret}:                        "Give both the scale's MAC address and its secret, or neither.",
+		{Model: "WBS13", MAC: "not a mac", Secret: flowSecret}:      "Give a MAC address and a secret of 16 hexadecimal characters.",
+		{Model: "WBS13", MAC: "02:00:00:00:00:02", Secret: "short"}: "Give a MAC address and a secret of 16 hexadecimal characters.",
+		{Model: "WBS13"}: "Give the client certificate and its key, or the scale's MAC address and secret.",
 	} {
 		if res, err := r.api.AdminYOWFirmwareSetClientCert(r.ctx(), in); err != nil || !strings.Contains(res.Message, say) {
 			t.Errorf("%q: %+v %v", say, res, err)
 		}
 	}
+	if m := wbs13(); m.ClientCertSet || m.DeviceSet || m.MAC != "" {
+		t.Errorf("a refused save changed the page: %+v", m)
+	}
 	res, err := r.api.AdminYOWFirmwareSetClientCert(r.ctx(), apiclient.YOWFirmwareClientCert{Model: "WBS13", CertPEM: certPEM, KeyPEM: keyPEM})
-	if err != nil || res.Message != "The client certificate was saved." || !wbs13().ClientCertSet {
+	if err != nil || res.Message != "The lookup settings were saved." || !wbs13().ClientCertSet || wbs13().DeviceSet {
 		t.Fatal(res, err)
+	}
+	// Saving only a scale's MAC address and secret keeps the certificate that is already stored.
+	res, err = r.api.AdminYOWFirmwareSetClientCert(r.ctx(), apiclient.YOWFirmwareClientCert{Model: "WBS13", MAC: "02:00:00:00:00:02", Secret: flowSecret})
+	if err != nil || res.Message != "The lookup settings were saved." {
+		t.Fatal(res, err)
+	}
+	if m := wbs13(); !m.ClientCertSet || !m.DeviceSet || m.MAC != "020000000002" {
+		t.Fatalf("%+v", m)
 	}
 	// A second model's certificate is stored beside the first.
 	if _, err := r.api.AdminYOWFirmwareSetClientCert(r.ctx(), apiclient.YOWFirmwareClientCert{Model: "WBS05", CertPEM: certPEM, KeyPEM: keyPEM}); err != nil || len(r.b.cfg().yow.firmwareClientCerts) != 2 {
@@ -121,7 +138,7 @@ func TestAClientCertificateIsStoredSealedAndLeasedToItsModelOnly(t *testing.T) {
 	}
 
 	res, err = r.api.AdminYOWFirmwareClearClientCert(r.ctx(), "WBS13")
-	if err != nil || res.Message != "The client certificate was removed." || wbs13().ClientCertSet {
+	if err != nil || res.Message != "The lookup settings were removed." || wbs13().ClientCertSet || wbs13().DeviceSet {
 		t.Fatal(res, err)
 	}
 	if _, err := r.api.AdminYOWFirmwareClearClientCert(r.ctx(), "nothing"); !apiclient.IsCode(err, apiclient.CodeNotFound) {
@@ -146,6 +163,82 @@ func TestAClientCertificateIsStoredSealedAndLeasedToItsModelOnly(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode == http.StatusOK {
 		t.Error("garbage was accepted")
+	}
+}
+
+func TestTheSavedScaleIdentityIsUsedForItsModelsLookup(t *testing.T) {
+	r := newAdminRig(t)
+	ctx := context.Background()
+	storeOn(t, r.b, "90")
+	if err := r.st.TouchWorker(ctx, "w", []string{bridgeapi.KindFirmware}, "", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	certPEM, keyPEM := scaleClientCert(t)
+	// A model that needs no certificate: the MAC address and secret alone.
+	if res, err := r.api.AdminYOWFirmwareSetClientCert(r.ctx(), apiclient.YOWFirmwareClientCert{Model: "WBS06", MAC: "02:00:00:00:00:02", Secret: flowSecret}); err != nil || res.Message != "The lookup settings were saved." {
+		t.Fatal(res, err)
+	}
+	// A model that needs one is still refused until the certificate is there too.
+	if _, err := r.api.AdminYOWFirmwareSetClientCert(r.ctx(), apiclient.YOWFirmwareClientCert{Model: "WBS13", MAC: "02:00:00:00:00:03", Secret: flowSecret}); err != nil {
+		t.Fatal(err)
+	}
+	var refused *apiclient.Error
+	if _, err := r.api.AdminYOWFirmwareFetch(r.ctx(), apiclient.YOWFirmwareFetch{Mode: "lookup", Model: "WBS13"}); !errors.As(err, &refused) || !strings.Contains(refused.Message, "certificate that only the scale has") {
+		t.Fatalf("a lookup without a certificate: %v", err)
+	}
+	if _, err := r.api.AdminYOWFirmwareSetClientCert(r.ctx(), apiclient.YOWFirmwareClientCert{Model: "WBS13", CertPEM: certPEM, KeyPEM: keyPEM}); err != nil {
+		t.Fatal(err)
+	}
+	// Naming only the model uses the saved scale.
+	if _, err := r.api.AdminYOWFirmwareFetch(r.ctx(), apiclient.YOWFirmwareFetch{Mode: "lookup", Model: "WBS13", CurrentFirmware: 123}); err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := r.st.ListJobs(ctx, models.JobFilter{Kinds: []string{bridgeapi.KindFirmware}})
+	if err != nil || len(jobs) != 1 {
+		t.Fatalf("%v %v", jobs, err)
+	}
+	full, err := r.st.GetJob(ctx, jobs[0].PublicID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job, err := firmwareJobOf(full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if job.Identity == nil || job.Identity.MAC != "020000000003" || job.Identity.Secret != flowSecret || job.Identity.ModelCode != "WBS13" ||
+		job.Identity.CurrentFirmware != 123 || job.Model != "WBS13" {
+		t.Fatalf("%+v", job)
+	}
+	out, err := leaseYowFirmware(ctx, r.b, full)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := out.(bridgeapi.FirmwarePayload); p.ClientCertPEM != certPEM || p.ClientKeyPEM != keyPEM {
+		t.Error("the lease has no certificate")
+	}
+	// A scale typed in is used as given, over the saved one.
+	if _, err := r.api.AdminYOWFirmwareFetch(r.ctx(), apiclient.YOWFirmwareFetch{Mode: "lookup", MAC: "02:00:00:00:00:04", Secret: flowSecret, ModelCode: "WBS06"}); err != nil {
+		t.Fatal(err)
+	}
+	jobs, err = r.st.ListJobs(ctx, models.JobFilter{Kinds: []string{bridgeapi.KindFirmware}})
+	if err != nil || len(jobs) != 2 {
+		t.Fatalf("%v %v", jobs, err)
+	}
+	typed := ""
+	for _, j := range jobs {
+		full, err := r.st.GetJob(ctx, j.PublicID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p, _ := firmwareJobOf(full); p.Identity != nil && p.Identity.MAC == "020000000004" {
+			typed = p.Identity.MAC
+		}
+	}
+	if typed == "" {
+		t.Error("the typed-in scale was not used")
+	}
+	if log := auditText(t, r.b); strings.Contains(log, flowSecret) {
+		t.Errorf("the secret is in the audit log: %s", log)
 	}
 }
 
