@@ -240,7 +240,7 @@ func TestEachMetricSharedAloneShowsThatMetricOnly(t *testing.T) {
 				"recording sample": {"424242", false},
 				"recording weight": {"800001", false},
 				"heart day":        {`"v":191`, m.Key == models.ShareDailyHeart},
-				"sleep":            {"63.1", m.Key == models.ShareSleepNights},
+				"sleep":            {"63.1", false}, // the heart rate of a night is not part of the nights
 			} {
 				if strings.Contains(body, c.number) != c.shared {
 					t.Errorf("%s: shared %v\n%.2000s", name, c.shared, body)
@@ -258,6 +258,10 @@ func TestEachMetricSharedAloneShowsThatMetricOnly(t *testing.T) {
 			case models.ShareSleepNights:
 				if len(d.Nights) != 1 || d.Nights[0].DeviceRef != "" || d.Nights[0].Source != "Sleep mat" {
 					t.Errorf("nights %+v", d.Nights)
+				}
+				if n := d.Nights[0]; n.HR != nil || n.RR != nil || n.RMSSD != nil || n.SDNN != nil || n.Movement != nil || n.AHI != nil || n.Breathing != nil ||
+					n.SnoringMinutes != nil || n.AFib != nil || n.SleepScore.Components != nil || n.RecoveryScore.Components != nil {
+					t.Errorf("a night says more than its times and scores: %+v", n)
 				}
 			}
 

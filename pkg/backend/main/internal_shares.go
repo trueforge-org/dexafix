@@ -66,7 +66,7 @@ func (s *Backend) internalShareCreate(w http.ResponseWriter, r *http.Request, u 
 	if !s.recentCode(w, r, u) {
 		return
 	}
-	base, canShare := s.shareSender()
+	from, canShare := s.shareSender()
 	if !canShare {
 		shareCannotMail(w, shareNoMailMsg)
 		return
@@ -90,7 +90,7 @@ func (s *Backend) internalShareCreate(w http.ResponseWriter, r *http.Request, u 
 		}
 		return
 	}
-	if err := s.sendShareMail(r, u, email, token, base); err != nil {
+	if err := s.sendShareMail(r, u, email, token, from); err != nil {
 		if derr := s.store.DeleteShare(r.Context(), u.ID, sh.ID); derr != nil {
 			log.Error().Err(derr).Msg("could not remove a share whose e-mail was not sent")
 		}
@@ -190,7 +190,7 @@ func (s *Backend) internalShareResend(w http.ResponseWriter, r *http.Request, u 
 			return
 		}
 	}
-	base, canShare := s.shareSender()
+	from, canShare := s.shareSender()
 	if !canShare {
 		shareCannotMail(w, shareNoMailMsg)
 		return
@@ -200,7 +200,7 @@ func (s *Backend) internalShareResend(w http.ResponseWriter, r *http.Request, u 
 		return
 	}
 	token := randomHex(32)
-	if err := s.sendShareMail(r, u, sh.Email, token, base); err != nil {
+	if err := s.sendShareMail(r, u, sh.Email, token, from); err != nil {
 		s.unreserve(r.Context(), reservation)
 		shareMailFail(w, err)
 		return

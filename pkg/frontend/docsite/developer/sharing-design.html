@@ -69,6 +69,7 @@
 <li><strong>While verification is on</strong>, accepting also needs a confirmed address, because an address can be changed during a session. While it is off, somebody who registered with another person's address can accept a share meant for that person. This is a known limitation.</li>
 <li><strong>Opening the link</strong> while signed in to the account with that address confirms the address.</li>
 <li><strong>Every read checks the share again</strong> and then asks the body service with a read token for the owner. The main backend filters before it answers, so the web process never receives a value that is not shared.</li>
+<li><strong>What is derived from older data:</strong> an estimate on or after the start date is calculated from everything the owner has, also from before it. The nights of a Sleep mat hold times, durations and the two scores, not the heart, breathing or atrial fibrillation values.</li>
 <li><strong>Never shared:</strong> raw scale readings, notes, sleep audio clips, Withings details, impedance and phase, birth date, height and sex.</li>
 <li>The answer to a new share does not say whether the address has an account.</li>
 <li>A guest or child profile neither shares nor receives.</li>
@@ -105,9 +106,12 @@
 </tr>
 </tbody>
 </table></div>
+<p>The daily limits are kept as events of the audit log (<code>share.mail</code>, with a keyed hash of the address).</p>
+<h2 id="the-link-of-a-signed-out-visitor">The link of a signed-out visitor</h2>
+<p>Opening a link signed out sets a sealed cookie for one hour. It lets <code>signupAllowed</code> open an account for the invited address while accounts are closed, if the administrator allows that, and <code>arriveFromShare</code> in <code>completeSignIn</code> leads the person to Friends and confirms the address. The cookie is <code>SameSite=Lax</code>, so the cross-site form of Sign in with Apple does not bring it.</p>
 <h2 id="the-e-mail">The e-mail</h2>
 <p>It names the sender and holds the link, built from the configured base URL only. It has no metric, no value and no free text of the sender. Without SMTP and a base URL no new share can be made; the existing ones keep working.</p>
 <h2 id="e-mail-verification">E-mail verification</h2>
-<p>The check is in <code>signInTarget</code>, before a session is made, so it covers passwords, providers, passkeys and password resets. Basic credentials on the public API are refused too. Sessions and access tokens that exist go on. An address that a sign-in provider verified counts as confirmed. An account without an address has nothing to confirm. An administrator can confirm an address by hand, and the setting can only be switched on while e-mail works.</p>
+<p>The check is in <code>completeSignIn</code>, before a session is made, so it covers passwords, providers, passkeys and password resets. Basic credentials and ID tokens of a provider on the public API are refused too. Sessions and access tokens that exist go on. An address that a sign-in provider verified counts as confirmed. An account without an address has nothing to confirm. An administrator can confirm an address by hand, and the setting can only be switched on while e-mail works.</p>
 <h2 id="not-included">Not included</h2>
 <p>The public API (<code>/api/v1</code>) has no routes for shares.</p>

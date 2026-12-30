@@ -193,9 +193,17 @@
     <p class="help">When closed, nobody can create their own account, with a password or through a provider. You can still add people on the <a href="/admin/users">Users page</a>, and existing accounts keep working.</p>
     <form method="post" action="/admin/signup"><input type="hidden" name="enabled" value="{{if .SignupOpen}}0{{else}}1{{end}}"><div class="form-actions"><button type="submit" class="secondary">{{if .SignupOpen}}Close new accounts{{else}}Open new accounts{{end}}</button></div></form>
   </div>
+  <div class="section" id="share-signup">
+    <div class="card-head">
+      <h3>Let share invitations open an account {{help "admin-share-signup"}}</h3>
+      {{template "admin-onoff" .ShareSignup}}
+    </div>
+    <p class="help">People can share health data with an address that has no account. When on, that person can make one through the invitation while new accounts are closed, for the invited address only. Any user can then bring in new people.</p>
+    <form method="post" action="/admin/share-signup"><input type="hidden" name="enabled" value="{{if .ShareSignup}}0{{else}}1{{end}}"><div class="form-actions"><button type="submit" class="secondary">{{if .ShareSignup}}Stop invitations from opening accounts{{else}}Let invitations open accounts{{end}}</button></div></form>
+  </div>
   <div class="section" id="verify-email">
     <div class="card-head">
-      <h3>Require confirmed e-mail addresses</h3>
+      <h3>Require confirmed e-mail addresses {{help "admin-verify-email"}}</h3>
       {{if .VerifyEmail}}<span class="status on">Required</span>{{else}}<span class="status">Off</span>{{end}}
     </div>
     <p class="help">When on, people confirm their address with a link in an e-mail before they can sign in. Existing accounts must confirm at their next sign-in; administrators are exempt. Without it somebody can register with another person's e-mail address and accept shares meant for them. It needs e-mail and the base URL.</p>

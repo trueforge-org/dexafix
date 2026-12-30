@@ -3,7 +3,7 @@
 <div class="login-stack">
 {{if eq .Mode "waiting"}}
   <form method="post" action="/email/confirm/resend" class="card fields">
-    <h1>Confirm your e-mail</h1>
+    <h1>Confirm your e-mail {{help "confirm-email"}}</h1>
     {{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
     {{if .Error}}<p class="notice error" role="alert">{{.Error}}</p>{{end}}
     <p>Before you can sign in, open the link in the e-mail we sent to your address. It works once, for 24 hours. Nothing arrived after a few minutes? Check your spam folder, send it again, or ask your administrator.</p>

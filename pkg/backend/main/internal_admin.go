@@ -46,6 +46,7 @@ func (s *Backend) internalAdminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+p+"/users/{id}/reset-link", s.internalAdmin(s.internalAdminResetLink))
 	mux.HandleFunc("POST "+p+"/password-login", s.internalAdmin(s.internalAdminPasswordLogin))
 	mux.HandleFunc("POST "+p+"/signup", s.internalAdmin(s.internalAdminSignup))
+	mux.HandleFunc("POST "+p+"/share-signup", s.internalAdmin(s.internalAdminShareSignup))
 	mux.HandleFunc("POST "+p+"/two-factor", s.internalAdmin(s.internalAdminTwoFactorPolicy))
 	mux.HandleFunc("POST "+p+"/providers", s.internalAdmin(s.internalAdminSaveProvider))
 	mux.HandleFunc("DELETE "+p+"/providers/{slug}", s.internalAdmin(s.internalAdminDeleteProvider))
@@ -155,6 +156,12 @@ func (s *Backend) internalAdminPage(w http.ResponseWriter, r *http.Request, u mo
 		internalError(w, err)
 		return
 	}
+	shareSignup, err := s.settingOrEmpty(ctx, settingShareSignup)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	view.ShareSignup = shareSignup == valueEnabled
 	if view.VerifyEmail, err = s.emailVerificationRequired(ctx); err != nil {
 		internalError(w, err)
 		return
@@ -285,6 +292,27 @@ func (s *Backend) internalAdminSignup(w http.ResponseWriter, r *http.Request, _ 
 	}
 	s.audit(r, 0, auditSettingChanged, "signup=closed")
 	adminMsg(w, "New accounts are closed. Add people from the Users list.")
+}
+
+func (s *Backend) internalAdminShareSignup(w http.ResponseWriter, r *http.Request, _ models.User) {
+	var in struct{ Enabled bool }
+	if !internalDecode(w, r, &in) {
+		return
+	}
+	var err error
+	detail, msg := "share_signup=on", "Share invitations can now open an account."
+	if in.Enabled {
+		err = s.store.PutSetting(r.Context(), settingShareSignup, valueEnabled)
+	} else {
+		detail, msg = "share_signup=off", "Share invitations no longer open an account."
+		err = s.store.DeleteSetting(r.Context(), settingShareSignup)
+	}
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	s.audit(r, 0, auditSettingChanged, detail)
+	adminMsg(w, msg)
 }
 
 func (s *Backend) internalAdminSetRole(w http.ResponseWriter, r *http.Request, _ models.User) {

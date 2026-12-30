@@ -8,8 +8,7 @@ import (
 )
 
 // internalAttention counts what waits for the person, for the badge on every page. It counts what the
-// Households, Scales and Friends pages
-// show, from the main store only: the body service is not asked.
+// Households, Scales and Friends pages show, from the main store only: the body service is not asked.
 func (s *Backend) internalAttention(w http.ResponseWriter, r *http.Request, u models.User) {
 	ctx := r.Context()
 	var out apiclient.Attention

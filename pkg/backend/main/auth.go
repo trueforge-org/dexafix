@@ -478,6 +478,7 @@ func (s *Backend) signInTarget(w http.ResponseWriter, r *http.Request, u models.
 
 // completeSignIn starts the session and records the sign-in.
 func (s *Backend) completeSignIn(w http.ResponseWriter, r *http.Request, u models.User, method string) (string, error) {
+	fromShare := s.arriveFromShare(w, r, &u)
 	// Before anything that makes a session: every way of signing in ends here.
 	if wait, err := s.emailBlocks(r.Context(), u); err != nil {
 		return "", err
@@ -488,6 +489,9 @@ func (s *Backend) completeSignIn(w http.ResponseWriter, r *http.Request, u model
 		return "", err
 	}
 	s.auditAs(r, u.ID, u.ID, auditLogin, method)
+	if fromShare {
+		return userPath(u.ID, "friends"), nil
+	}
 	if u.Email == "" {
 		return settingsPath(u.ID, "Please add your e-mail address: it is how you sign in from now on."), nil
 	}

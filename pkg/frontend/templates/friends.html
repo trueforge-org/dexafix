@@ -1,6 +1,6 @@
 {{define "content"}}
 {{$uid := .User.ID}}
-<div class="page-head"><h1>Friends</h1></div>
+<div class="page-head"><h1>Friends {{help "friends"}}</h1></div>
 {{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
 {{with .Friends}}
 {{if .Unverified}}<p class="notice" role="status">Your e-mail address must be confirmed before you can accept a share.</p>{{end}}

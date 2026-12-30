@@ -337,6 +337,21 @@ func (s *Backend) friendHeartDay(ctx context.Context, owner models.User, win fri
 	return out, nil
 }
 
+// friendNight keeps the times, the durations and the two scores. The heart, breathing and atrial
+// fibrillation values of a night, and what a score is made of, are not what was ticked.
+func friendNight(n apiclient.SleepNightSummary) apiclient.SleepNightSummary {
+	score := func(x apiclient.SleepScore) apiclient.SleepScore {
+		return apiclient.SleepScore{Value: x.Value, Reason: x.Reason}
+	}
+	return apiclient.SleepNightSummary{
+		Start: n.Start, End: n.End, Kind: n.Kind, Source: n.Source,
+		InBedMinutes: n.InBedMinutes, AsleepMinutes: n.AsleepMinutes, AwakeMinutes: n.AwakeMinutes,
+		OutOfBedMinutes: n.OutOfBedMinutes, UnknownMinutes: n.UnknownMinutes,
+		LightMinutes: n.LightMinutes, DeepMinutes: n.DeepMinutes, REMMinutes: n.REMMinutes,
+		SleepScore: score(n.SleepScore), RecoveryScore: score(n.RecoveryScore),
+	}
+}
+
 // friendNights are the nights of the last days (at most friendNightDays), without the name of the
 // mat, which may name a household.
 func (s *Backend) friendNights(ctx context.Context, owner models.User, win friendWindow, days int, now time.Time) ([]apiclient.SleepNightSummary, error) {
@@ -357,7 +372,7 @@ func (s *Backend) friendNights(ctx context.Context, owner models.User, win frien
 	for _, rows := range sleepMinutesByMat(minutes) {
 		for _, sess := range sleepnight.Sessions(toSleepnightMinutes(rows)) {
 			if sess.Kind != sleepnight.KindRest {
-				out = append(out, sleepNightSummary(sess, "Sleep mat"))
+				out = append(out, friendNight(sleepNightSummary(sess, "Sleep mat")))
 			}
 		}
 	}

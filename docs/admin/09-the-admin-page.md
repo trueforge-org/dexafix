@@ -56,13 +56,13 @@ Default: closed. Only the very first account on an empty server can be created w
 
 ### Invitations of shares {#admin-share-signup}
 
-Default: off. A user can [share health data](../user/08-sharing.md) with an address that has no account. While new accounts are closed, that person cannot join by themselves, and the e-mail tells them to ask you. Switch on **Let share invitations open an account** to let them make one with the link of the invitation. It works only for the invited address, only while the share waits for an answer, and with a password or with a provider that may create accounts and vouches for that address. Any user of the server can then bring in new people, at most 10 invitations a day each.
+Default: off. A user can [share health data](../user/08-sharing.md) with an address that has no account. While new accounts are closed, that person cannot join by themselves, and the e-mail tells them to ask you. Switch on **Let share invitations open an account** to let them make one with the link of the invitation. It works only for the invited address, only while the share waits for an answer, and with a password or with a provider that may create accounts and vouches for that address (not with Sign in with Apple, whose answer does not carry the invitation). Any user of the server can then bring in new people, at most 10 invitations a day each.
 
 ## Confirmed e-mail addresses {#admin-verify-email}
 
 Default: off. DexaFix then takes the address that somebody types when they sign up as it is. Switch on **Require confirmed e-mail addresses** to make everybody prove that the address is theirs:
 
-- Signing in stops until the person has opened the link in an e-mail. Accounts that exist are asked at their next sign-in. Sessions and access tokens that exist go on; Basic credentials on the API are refused.
+- Signing in stops until the person has opened the link in an e-mail. Accounts that exist are asked at their next sign-in. Sessions and access tokens that exist go on; Basic credentials and provider tokens on the API are refused.
 - Administrators are exempt, so that a broken mail server cannot lock you out. An account without an address has nothing to confirm.
 - An address that a sign-in provider vouches for counts as confirmed, and so does one that opened the link of a share.
 - You can switch it on only while [e-mail](#admin-email) and the base URL are set up. If e-mail breaks later, the rule stays: confirm an address by hand on the user's page (**Users**), or switch the rule off.

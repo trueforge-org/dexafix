@@ -89,6 +89,7 @@ var callsThatNeedTheBackend = []pageCall{
 	{"setting a user's priority", "POST", "/admin/users/2/priority", v("priority", "5")},
 	{"switching password sign-in", "POST", "/admin/password-login", v("enabled", "1")},
 	{"switching sign-up", "POST", "/admin/signup", v("enabled", "1")},
+	{"switching sign-up through shares", "POST", "/admin/share-signup", v("enabled", "1")},
 	{"requiring confirmed addresses", "POST", "/admin/verify-email", v("enabled", "1")},
 	{"confirming a user's address", "POST", "/admin/users/2/email-confirm", nil},
 	{"the page that waits for the address", "GET", "/email/confirm", nil},

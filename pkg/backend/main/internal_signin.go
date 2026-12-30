@@ -48,6 +48,13 @@ func (s *Backend) internalLoginPage(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
+	if sh, ok := s.rememberedShare(r); ok {
+		view.InviteEmail = sh.Email
+		if view.SignupOpen, err = s.shareSignupOpen(ctx); err != nil {
+			internalError(w, err)
+			return
+		}
+	}
 	internalJSON(w, http.StatusOK, view)
 }
 
@@ -106,14 +113,14 @@ func (s *Backend) internalSignup(w http.ResponseWriter, r *http.Request) {
 		signInFail(w, "Creating an account with a password is turned off.", http.StatusForbidden)
 		return
 	}
-	if open, err := s.signupOpen(r.Context()); err != nil {
+	email, ok := parseEmail(in.Email)
+	if open, err := s.signupAllowed(r, email); err != nil {
 		internalError(w, err)
 		return
 	} else if !open {
 		signInFail(w, "New accounts are closed. Ask your administrator for one.", http.StatusForbidden)
 		return
 	}
-	email, ok := parseEmail(in.Email)
 	if !ok {
 		signInFail(w, "Please enter a valid e-mail address.", http.StatusUnprocessableEntity)
 		return

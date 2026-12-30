@@ -10,6 +10,7 @@ type LoginPage struct {
 	PasswordEnabled bool
 	SignupOpen      bool
 	FirstUser       bool
+	InviteEmail     string // the address of the share whose link the visitor opened
 	Providers       []LoginProvider
 	CanReset        bool // people can ask for a reset e-mail
 	Passkeys        bool // the browser can use passkeys here

@@ -13,6 +13,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/trueforge-org/dexafix/pkg/mailer"
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/must"
@@ -96,15 +97,57 @@ func (s *Backend) auditShare(ctx context.Context, actor, owner int64, action str
 	}
 }
 
+// settingShareSignup lets the invitation of a share open an account while new accounts are closed.
+const settingShareSignup = "auth.share_signup"
+
 // shareSignupOpen says whether the recipient of a share can make an account now.
 func (s *Backend) shareSignupOpen(ctx context.Context) (bool, error) {
-	return s.signupOpen(ctx)
+	if open, err := s.signupOpen(ctx); err != nil || open {
+		return open, err
+	}
+	v, err := s.settingOrEmpty(ctx, settingShareSignup)
+	return v == valueEnabled, err
 }
 
-// shareNeedsProof says whether accepting a share needs a confirmed e-mail address. E-mail
-// verification extends it; until that setting exists, nothing is asked.
-func (s *Backend) shareNeedsProof(context.Context) (bool, error) {
-	return false, nil
+// signupAllowed says whether an account can be made for the address now: accounts are open, or the
+// visitor opened the link of a share for exactly this address and the administrator lets those in.
+func (s *Backend) signupAllowed(r *http.Request, email string) (bool, error) {
+	ctx := r.Context()
+	if open, err := s.signupOpen(ctx); err != nil || open {
+		return open, err
+	}
+	sh, ok := s.rememberedShare(r)
+	if !ok || email == "" || models.NormalizeEmail(email) != sh.Email {
+		return false, nil
+	}
+	return s.shareSignupOpen(ctx)
+}
+
+// arriveFromShare ends the memory of a link at a sign-in. When the account has the address the link
+// was sent to, the address is theirs, and the answer is true: they go on to the share.
+func (s *Backend) arriveFromShare(w http.ResponseWriter, r *http.Request, u *models.User) bool {
+	if _, err := r.Cookie(shareCookie); err != nil {
+		return false
+	}
+	sh, ok := s.rememberedShare(r)
+	clearRememberedShare(w, r)
+	if !ok || models.NormalizeEmail(u.Email) != sh.Email {
+		return false
+	}
+	if u.EmailVerifiedAt == nil {
+		if err := s.store.SetEmailVerified(r.Context(), u.ID, sh.Email); err != nil {
+			log.Warn().Err(err).Int64("user", u.ID).Msg("could not record a confirmed address")
+			return true
+		}
+		now := time.Now()
+		u.EmailVerifiedAt = &now
+	}
+	return true
+}
+
+// shareNeedsProof says whether accepting a share needs a confirmed e-mail address.
+func (s *Backend) shareNeedsProof(ctx context.Context) (bool, error) {
+	return s.emailVerificationRequired(ctx)
 }
 
 // ---- the e-mail ----
@@ -154,9 +197,8 @@ func shareMail(sender, link string, hasAccount, canSignUp bool) (subject, body s
 			"The invitation lapses in 30 days. If you do not want it, ignore this e-mail or open the link and decline.\n"
 }
 
-// sendShareMail hands the mail of a share to the mailer. base is the configured base URL: the link
-// is never built from what the request says.
-func (s *Backend) sendShareMail(r *http.Request, u models.User, email, token string, base *url.URL) error {
+// sendShareMail hands the mail of a share to the mailer.
+func (s *Backend) sendShareMail(r *http.Request, u models.User, email, token string, from shareFrom) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), shareMailWait)
 	defer cancel()
 	// Which text is used depends on the address. A failure to find out must not show: the answer
@@ -170,15 +212,22 @@ func (s *Backend) sendShareMail(r *http.Request, u models.User, email, token str
 	if err != nil {
 		log.Warn().Err(err).Msg("could not see whether sign-up is open")
 	}
-	subject, body := shareMail(shareSenderName(u), base.Scheme+"://"+base.Host+sharePagePath+"?t="+url.QueryEscape(token), hasAccount, canSignUp)
-	// The mailer is read with the base URL; a nil one was refused before.
-	return s.cfg().mailer.Send(ctx, email, subject, body)
+	subject, body := shareMail(shareSenderName(u), from.base.Scheme+"://"+from.base.Host+sharePagePath+"?t="+url.QueryEscape(token), hasAccount, canSignUp)
+	return from.mailer.Send(ctx, email, subject, body)
 }
 
-// shareSender returns the base URL of the links when mail can be sent.
-func (s *Backend) shareSender() (*url.URL, bool) {
+// shareFrom is what an invitation is sent with, read at once so that a change of the settings
+// halfway cannot take it away. base is the configured base URL: the link is never built from what
+// the request says.
+type shareFrom struct {
+	base   *url.URL
+	mailer mailer.Sender
+}
+
+// shareSender returns what invitations are sent with, and false when mail cannot be sent.
+func (s *Backend) shareSender() (shareFrom, bool) {
 	c := s.cfg()
-	return c.baseURL, c.mailer != nil && c.baseURL != nil
+	return shareFrom{base: c.baseURL, mailer: c.mailer}, c.mailer != nil && c.baseURL != nil
 }
 
 // shareCannotMail says that nothing can be sent. The status is not a 5xx, so that the message

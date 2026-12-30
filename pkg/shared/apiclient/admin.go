@@ -146,6 +146,7 @@ type AdminPage struct {
 	PasswordEnabled bool
 	PasswordForced  bool
 	SignupOpen      bool
+	ShareSignup     bool // the invitation of a share opens an account while SignupOpen is off
 	VerifyEmail     bool // confirmed e-mail addresses are required
 	Providers       []AdminProvider
 	Form            AdminProvider // the add or edit form
@@ -319,6 +320,11 @@ func (c *Client) AdminPasswordLogin(ctx context.Context, on bool) (AdminResult, 
 
 func (c *Client) AdminSignup(ctx context.Context, open bool) (AdminResult, error) {
 	return c.adminDo(ctx, http.MethodPost, "/admin/signup", map[string]bool{"enabled": open})
+}
+
+// AdminShareSignup lets the invitation of a share open an account while new accounts are closed.
+func (c *Client) AdminShareSignup(ctx context.Context, on bool) (AdminResult, error) {
+	return c.adminDo(ctx, http.MethodPost, "/admin/share-signup", map[string]bool{"enabled": on})
 }
 
 // AdminTwoFactorPolicy sets who must use two-step verification: off, admins or everyone.

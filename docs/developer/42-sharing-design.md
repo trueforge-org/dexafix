@@ -29,6 +29,7 @@ There is one share per owner and address.
 - **While verification is on**, accepting also needs a confirmed address, because an address can be changed during a session. While it is off, somebody who registered with another person's address can accept a share meant for that person. This is a known limitation.
 - **Opening the link** while signed in to the account with that address confirms the address.
 - **Every read checks the share again** and then asks the body service with a read token for the owner. The main backend filters before it answers, so the web process never receives a value that is not shared.
+- **What is derived from older data:** an estimate on or after the start date is calculated from everything the owner has, also from before it. The nights of a Sleep mat hold times, durations and the two scores, not the heart, breathing or atrial fibrillation values.
 - **Never shared:** raw scale readings, notes, sleep audio clips, Withings details, impedance and phase, birth date, height and sex.
 - The answer to a new share does not say whether the address has an account.
 - A guest or child profile neither shares nor receives.
@@ -52,13 +53,19 @@ The list of metrics that can be shared is `pkg/models/sharemetrics.go`.
 | Pending shares | 20 per owner |
 | Mails to one address | 3 per day, over all owners |
 
+The daily limits are kept as events of the audit log (`share.mail`, with a keyed hash of the address).
+
+## The link of a signed-out visitor
+
+Opening a link signed out sets a sealed cookie for one hour. It lets `signupAllowed` open an account for the invited address while accounts are closed, if the administrator allows that, and `arriveFromShare` in `completeSignIn` leads the person to Friends and confirms the address. The cookie is `SameSite=Lax`, so the cross-site form of Sign in with Apple does not bring it.
+
 ## The e-mail
 
 It names the sender and holds the link, built from the configured base URL only. It has no metric, no value and no free text of the sender. Without SMTP and a base URL no new share can be made; the existing ones keep working.
 
 ## E-mail verification
 
-The check is in `signInTarget`, before a session is made, so it covers passwords, providers, passkeys and password resets. Basic credentials on the public API are refused too. Sessions and access tokens that exist go on. An address that a sign-in provider verified counts as confirmed. An account without an address has nothing to confirm. An administrator can confirm an address by hand, and the setting can only be switched on while e-mail works.
+The check is in `completeSignIn`, before a session is made, so it covers passwords, providers, passkeys and password resets. Basic credentials and ID tokens of a provider on the public API are refused too. Sessions and access tokens that exist go on. An address that a sign-in provider verified counts as confirmed. An account without an address has nothing to confirm. An administrator can confirm an address by hand, and the setting can only be switched on while e-mail works.
 
 ## Not included
 

@@ -240,7 +240,7 @@
 {{$uid := .User.ID}}
 {{with .Shares}}
 <section class="card" id="share-new">
-  <h2>Share your health data</h2>
+  <h2>Share your health data {{help "sharing"}}</h2>
   <p class="help">The person gets an e-mail with a link. Without an account they get an invitation to make one. While the share is active they also see new data as it arrives.</p>
   <p class="help">Some values give away others: for example fat mass and body fat % together give the weight.</p>
   {{if .CanShare}}{{template "shareform" .New}}

@@ -479,7 +479,7 @@ func (s *Backend) internalProviderCallback(w http.ResponseWriter, r *http.Reques
 		s.internalSignIn(w, r, u, slug)
 		return
 	}
-	open, err := s.signupOpen(ctx)
+	open, err := s.signupAllowed(r, verifiedEmail(claims))
 	if err != nil {
 		internalError(w, err)
 		return
