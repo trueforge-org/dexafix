@@ -44,8 +44,9 @@ func TestEveryModelPlaysItsCallOrder(t *testing.T) {
 			} else if first.HashMethod != "sha256" || rg.client.Dials != 1 {
 				t.Fatalf("SHA-256 models keep the connection: %q, %d dials", first.HashMethod, rg.client.Dials)
 			}
-			if m == WBS13 {
-				if q := first.Query; q.Get("appname") != "WBS13" || q.Get("appliver") != "1311" || q.Get("apppfm") != "device" {
+			if m == WBS13 || m == WBS08 {
+				stock := map[Model]string{WBS13: "1311", WBS08: "3201"}[m]
+				if q := first.Query; q.Get("appname") != string(m) || q.Get("appliver") != stock || q.Get("apppfm") != "device" {
 					t.Fatalf("query %v", q)
 				}
 			} else if len(first.Query) != 0 {
@@ -74,6 +75,49 @@ func uploadTypes(t *testing.T, form url.Values) []int {
 		out = append(out, m.Type)
 	}
 	return out
+}
+
+func TestWBS08SendsSyntheticSegmentedWeighInAndResendsIt(t *testing.T) {
+	rg := newRig(t, WBS08, ClientOptions{})
+	sc := Scenario{Steps: []Step{{Kind: StepLogin}, {Kind: StepUpload, User: 17}, {Kind: StepResend}}}
+	res, err := rg.scale.Run(context.Background(), rg.client, sc)
+	if err != nil || res.Err() != nil {
+		t.Fatalf("%v / %v", err, res.Err())
+	}
+	if len(rg.fake.uploads) != 2 || rg.fake.uploads[0].Get("measuregrps") != rg.fake.uploads[1].Get("measuregrps") {
+		t.Fatal("resend did not preserve the synthetic group")
+	}
+	var doc struct {
+		Groups []struct {
+			Measures []struct {
+				Type     int  `json:"type"`
+				Position *int `json:"position"`
+			} `json:"measures"`
+		} `json:"measuregrps"`
+	}
+	if err := json.Unmarshal([]byte(rg.fake.uploads[0].Get("measuregrps")), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Groups) != 1 || len(doc.Groups[0].Measures) != 83 {
+		t.Fatalf("unexpected groups: %+v", doc.Groups)
+	}
+	positions := map[int]bool{}
+	for _, m := range doc.Groups[0].Measures {
+		if m.Type == 177 && m.Position != nil {
+			positions[*m.Position] = true
+		}
+	}
+	if len(positions) != 7 || !res.Uploads[1].Resend {
+		t.Fatalf("segments %v, uploads %+v", positions, res.Uploads)
+	}
+	login, _ := url.ParseQuery(rg.fake.reqs[1].RawBody)
+	if login.Get("redir") != "1" || login.Get("currentfw") != "3201" {
+		t.Fatalf("login fields %v", login)
+	}
+	q := rg.fake.reqs[1].Query
+	if q.Get("appname") != "WBS08" || q.Get("appliver") != "3201" || q.Get("apppfm") != "device" {
+		t.Fatalf("query %v", q)
+	}
 }
 
 func TestScriptedWeighIns(t *testing.T) {
