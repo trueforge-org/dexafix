@@ -18,6 +18,34 @@ func TestEverySectionKeyIsAKnownKey(t *testing.T) {
 	}
 }
 
+func TestImpedanceSectionsIncludeWholeBodyAndNamedPositionsWithoutHidingOtherMeasurements(t *testing.T) {
+	for _, c := range []struct {
+		section string
+		keys    []string
+	}{
+		{"impedance", []string{"impedance_50k_ohm", "impedance_50k_left_arm_ohm", "impedance_type176_right_leg_ohm"}},
+		{"phase", []string{"phase_6k_mrad", "phase_250k_right_leg_mrad", "phase_type200_left_foot_mrad"}},
+	} {
+		keys := MeasurementSections[c.section]
+		if len(keys) != 60 {
+			t.Errorf("%s has %d keys, want 60", c.section, len(keys))
+		}
+		for _, key := range c.keys {
+			if !HasAnyKey(map[string]float64{key: 1}, keys) {
+				t.Errorf("%s lacks %s", c.section, key)
+			}
+			if OnlyKeys(map[string]float64{key: 1}, SectionKeys()) {
+				t.Errorf("%s is hidden from other measurements", key)
+			}
+		}
+	}
+	for _, key := range []string{"nerve_response_score_left_foot", "nerve_response_score_right_foot"} {
+		if !HasAnyKey(map[string]float64{key: 1}, MeasurementSections["nerve-health"]) || OnlyKeys(map[string]float64{key: 1}, SectionKeys()) {
+			t.Errorf("%s should be in nerve health and remain in other measurements", key)
+		}
+	}
+}
+
 func TestHasAnyKey(t *testing.T) {
 	v := map[string]float64{"a": 1, "b": 2}
 	if !HasAnyKey(v, []string{"x", "b"}) {

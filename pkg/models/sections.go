@@ -1,6 +1,9 @@
 package models
 
-import "sort"
+import (
+	"slices"
+	"sort"
+)
 
 // MeasurementSections are the sections of the Heart, Sleep and Wellbeing pages. A section lists every
 // measurement that has at least one of its values, whatever the kind of the measurement is: pulse
@@ -19,8 +22,25 @@ var MeasurementSections = map[string][]string{
 	"fitness":          {"vo2_max_ml_min_kg"},
 	"temperature":      {"temperature_c", "body_temperature_c", "skin_temperature_c"},
 	"nerve-health": {"nerve_health_score_left_foot", "nerve_health_score_right_foot", "nerve_health_score_feet",
-		"nerve_response_score", "electrochemical_skin_conductance"},
+		"nerve_response_score", "nerve_response_score_left_foot", "nerve_response_score_right_foot", "electrochemical_skin_conductance"},
 	"breathing": {"sleep_rr_average", "sleep_rr_min", "sleep_rr_max"},
+	"impedance": impedanceSectionKeys([]int{176, 177, 178, 189}),
+	"phase":     impedanceSectionKeys([]int{200, 201, 202, 203}),
+}
+
+// impedanceSectionKeys includes whole-body values and all named positions. Unknown positions on
+// existing whole-body keys remain visible through their value metadata.
+func impedanceSectionKeys(codes []int) []string {
+	var keys []string
+	for _, t := range measureTypes {
+		if slices.Contains(codes, t.Code) {
+			keys = append(keys, t.Key)
+			for _, p := range segmentPositions {
+				keys = append(keys, segmentName(t, p))
+			}
+		}
+	}
+	return keys
 }
 
 // SectionWithoutKinds are the kinds of measurement a section leaves out although they have one of its
@@ -45,8 +65,16 @@ func HasAnyKey(values map[string]float64, keys []string) bool {
 // Wellbeing pages show.
 func SectionKeys() []string {
 	var keys []string
-	for _, ks := range MeasurementSections {
-		keys = append(keys, ks...)
+	for name, ks := range MeasurementSections {
+		// These values were already accessible on Other measurements; keep that access.
+		if name == "impedance" || name == "phase" {
+			continue
+		}
+		for _, key := range ks {
+			if key != "nerve_response_score_left_foot" && key != "nerve_response_score_right_foot" {
+				keys = append(keys, key)
+			}
+		}
 	}
 	sort.Strings(keys)
 	return keys

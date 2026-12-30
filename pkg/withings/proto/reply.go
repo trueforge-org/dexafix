@@ -224,6 +224,53 @@ func MeasureReply(m devicemodel.Model, now int64) Reply {
 	return withBody(m, []update{{now, []int{}}})
 }
 
+// StoreReply is the reply of /measure action=store: a persisted, nonzero group id, in the one-group
+// shape the device checks ("measuregrps"). A reply with a zero or missing grpid is tolerated once,
+// then the device deletes the recording on a second one in a row: StoreReply is never called with
+// one.
+func StoreReply(m devicemodel.Model, grpid int64) Reply {
+	type group struct {
+		GrpID int64 `json:"grpid"`
+	}
+	return withBody(m, struct {
+		Groups []group `json:"measuregrps"`
+	}{[]group{{grpid}}})
+}
+
+// FeatureReply returns the configured features of each person. This mapping is a best reading of
+// the research and has not been verified on hardware.
+func FeatureReply(m devicemodel.Model, users []RosterUser) Reply {
+	type feature struct {
+		ID     int  `json:"id"`
+		Active bool `json:"active"`
+	}
+	type userFeatures struct {
+		UserID     int64     `json:"userid"`
+		FeatureIDs []feature `json:"featureids"`
+	}
+	list := make([]userFeatures, 0, len(users))
+	if m.Features {
+		for _, u := range users {
+			ids, _ := ScreenIDs(u.CS)
+			fs := []feature{}
+			add := func(id int, enabled bool) {
+				if enabled {
+					fs = append(fs, feature{id, true})
+				}
+			}
+			add(devicemodel.FeatureECG, has(ids, devicemodel.ScreenECG))
+			add(devicemodel.FeaturePacemaker, u.Pacemaker)
+			add(devicemodel.FeatureAthlete, u.BodyType == BodyAthlete)
+			add(30, has(ids, 19) || has(ids, 23))
+			list = append(list, userFeatures{u.ID, fs})
+		}
+	}
+	return withBody(m, struct {
+		DeviceFeatures []int          `json:"device_features"`
+		UserFeatures   []userFeatures `json:"user_features"`
+	}{[]int{}, list})
+}
+
 // EventReply is the reply of /v2/event action=fire (and of any other call that only needs "ok").
 func EventReply(m devicemodel.Model) Reply { return ok(m) }
 
@@ -297,7 +344,7 @@ func WeatherReply(m devicemodel.Model) Reply {
 // /v2/feature getbydevice and /v2/screen getcontentbydeviceid. The session was already checked. Any
 // other model gets 403 (invalid session), a wrong action 400.
 func QueryReply(m devicemodel.Model, endpoint string, f Form) Reply {
-	if m.Name != "WBS13" {
+	if !m.Queries {
 		return ErrorReply(m, 403, TextInvalidSession)
 	}
 	action := f.Get("action")

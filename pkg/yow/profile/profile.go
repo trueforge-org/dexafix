@@ -41,6 +41,10 @@ type Profile struct {
 	// DetectionOnly marks a model known to the bridge but not served: it is detected and identified,
 	// with no firmware, recipes or server protocol.
 	DetectionOnly bool
+	// Served marks a detection-only model whose readings the server nevertheless accepts (the WBS08):
+	// it can be enrolled from a pasted record and speaks the scale protocol, but the bridge refuses to
+	// set it up and there is no firmware for it.
+	Served bool
 	// RequiresClientCert marks a model whose firmware lookup (logging in to Withings as the scale to
 	// read its firmware offer) needs a TLS client certificate: Withings asks the scale for one during
 	// the handshake. The per-device certificate and key are not in any public firmware image, so an
@@ -84,8 +88,8 @@ var profiles = []Profile{
 	},
 	{
 		Name: "WBS08", YOWKey: "WBS08", Label: "Body Scan (WBS08)", Transport: BLE, HostnameLimit: 48,
-		Bootloader: 0, EnrolledFirmware: nil, OwnerFirmware: nil,
-		ExportFormat: bleExport, NamePattern: "^Body Scan$", DetectionOnly: true,
+		Bootloader: 12, EnrolledFirmware: []int{3201}, OwnerFirmware: nil,
+		ExportFormat: bleExport, NamePattern: "^Body Scan$", DetectionOnly: true, Served: true,
 	},
 	{
 		Name: "WBS12", YOWKey: "WBS12", Label: "Body Comp (WBS12)", Transport: BLE, HostnameLimit: 48,

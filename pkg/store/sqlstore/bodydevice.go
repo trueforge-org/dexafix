@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -91,13 +92,16 @@ func (s *BodyStore) insertUnattributedTx(ctx context.Context, tx bun.Tx, scaleRe
 	return row.ID, err
 }
 
-// groupExternalID is the source's id of a group: the reading's, or of its first measurement.
+// groupExternalID is the source's id of a group: the reading's, or its first measurement's or series'.
 func groupExternalID(g models.UnattributedGroup) string {
 	if g.Reading != nil && g.Reading.ExternalID != nil {
 		return *g.Reading.ExternalID
 	}
 	if len(g.Measurements) > 0 {
 		return g.Measurements[0].ExternalID
+	}
+	if len(g.Series) > 0 {
+		return g.Series[0].ExternalID
 	}
 	return ""
 }
@@ -180,21 +184,26 @@ func (s *BodyStore) PurgeUnattributed(ctx context.Context, cutoff time.Time) (in
 	return int(n), nil
 }
 
-// onDevice reports whether a group names deviceID as the device of its reading, or, for a group
-// without a weight, of any of its measurements.
+// onDevice requires every item to name the device; a matching item cannot authorize another.
 func onDevice(g models.UnattributedGroup, deviceID string) bool {
-	if deviceID == "" {
+	if deviceID == "" || (g.Reading == nil && len(g.Measurements) == 0 && len(g.Series) == 0) {
 		return false
 	}
-	if g.Reading != nil {
-		return g.Reading.Device != nil && g.Reading.Device.ID == deviceID
+	matches := func(d *models.DeviceRef) bool { return d != nil && d.ID == deviceID }
+	if g.Reading != nil && !matches(g.Reading.Device) {
+		return false
 	}
 	for _, m := range g.Measurements {
-		if m.Device != nil && m.Device.ID == deviceID {
-			return true
+		if !matches(m.Device) {
+			return false
 		}
 	}
-	return false
+	for _, x := range g.Series {
+		if !matches(x.Device) {
+			return false
+		}
+	}
+	return true
 }
 
 // ClaimUnattributed moves a group into a user's readings in one transaction (see store.BodyStore).
@@ -258,6 +267,15 @@ func (s *BodyStore) ClaimUnattributed(ctx context.Context, scaleRef string, id i
 				return err
 			}
 		}
+		if len(g.Series) > 0 {
+			srows, err := seriesRows(toUserID, g.Series)
+			if err != nil {
+				return err
+			}
+			if err := s.upsertSeriesTx(ctx, tx, srows); err != nil {
+				return err
+			}
+		}
 		if err := deleteOne(ctx, tx, (*unattributedRow)(nil), id); err != nil {
 			return err
 		}
@@ -308,9 +326,39 @@ func (s *BodyStore) UnassignScaleReading(ctx context.Context, deviceRef, deviceI
 			if err != nil {
 				return err
 			}
+			if m.Device == nil || m.Device.ID != deviceID {
+				continue
+			}
 			m.ID, m.UserID = 0, 0
 			g.Measurements = append(g.Measurements, m)
 			if err := deleteOne(ctx, tx, (*measurementRow)(nil), rows[i].ID); err != nil {
+				return err
+			}
+		}
+		// The numbered ECG channels go back with the reading; also find a channel-zero recording.
+		exts := make([]string, 0, models.MaxSeriesChannels+1)
+		for n := 0; n <= models.MaxSeriesChannels; n++ {
+			exts = append(exts, *old.ExternalID+strconv.Itoa(n))
+		}
+		var srows []seriesRow
+		if err := tx.NewSelect().Model(&srows).Where("user_id = ?", userID).Where("source = ?", old.Source).
+			Where("kind = ?", models.SeriesECG).Where("external_id IN (?)", bun.In(exts)).Scan(ctx); err != nil {
+			return err
+		}
+		for i := range srows {
+			x, err := s.seriesModel(&srows[i], true)
+			if err != nil {
+				return err
+			}
+			if x.Device == nil || x.Device.ID != deviceID || (x.ExternalID == *old.ExternalID+"0" && x.Channel != 0) {
+				continue
+			}
+			if len(g.Series) == models.MaxSeriesChannels {
+				return fmt.Errorf("%w: too many series for an unattributed group", store.ErrInvalid)
+			}
+			x.ID, x.UserID, x.CreatedAt = 0, 0, time.Time{}
+			g.Series = append(g.Series, x)
+			if err := deleteOne(ctx, tx, (*seriesRow)(nil), srows[i].ID); err != nil {
 				return err
 			}
 		}

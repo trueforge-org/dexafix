@@ -15,7 +15,9 @@ type DeviceReading struct {
 type UnattributedGroup struct {
 	Reading      *ScaleReading `json:"reading,omitempty"`
 	Measurements []Measurement `json:"measurements,omitempty"`
-	Reason       string        `json:"reason,omitempty"`
+	// Series are the signals recorded with the measurements (the channels of an ECG).
+	Series []Series `json:"series,omitempty"`
+	Reason string   `json:"reason,omitempty"`
 }
 
 // UnattributedReading is a stored UnattributedGroup. ScaleRef is the device reference, never a

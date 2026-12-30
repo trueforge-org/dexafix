@@ -73,7 +73,7 @@ func scale(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	var (
 		rawURL     = fs.String("url", "", "base URL of the server, http or https (required)")
-		model      = fs.String("model", "WBS13", "scale model: WBS13, WBS05, WBS05S, WBS04, WBS06, WS30 or WS50")
+		model      = fs.String("model", "WBS13", "scale model: WBS08 (synthetic), WBS13, WBS05, WBS05S, WBS04, WBS06, WS30 or WS50")
 		mac        = fs.String("mac", "24:E4:2F:12:34:56", "MAC address of the scale")
 		secretFile = fs.String("secret-file", "", "file with the scale secret (else the environment variable YOWSIM_SECRET)")
 		scenario   = fs.String("scenario", "", "scenario JSON file (default: login and one weigh-in)")

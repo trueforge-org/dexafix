@@ -226,6 +226,7 @@ const maxSlotRows = 16
 func parseSlots(r *http.Request) ([]apiclient.YOWSlot, string) {
 	users, ids, shorts, screens, weights := r.PostForm["slot_user"], r.PostForm["slot_id"], r.PostForm["slot_short"], r.PostForm["slot_screens"], r.PostForm["slot_weight"]
 	bodies := r.PostForm["slot_body_type"] // only on a scale that uses body types
+	pacemakers := r.PostForm["slot_pacemaker"]
 	var pounds []string
 	if parseUnits(r) == units.Stone {
 		weights, pounds = r.PostForm["slot_weight_st"], r.PostForm["slot_weight_lb"]
@@ -252,7 +253,7 @@ func parseSlots(r *http.Request) ([]apiclient.YOWSlot, string) {
 		if msg != "" {
 			return nil, msg
 		}
-		out = append(out, apiclient.YOWSlot{YOWUserID: n, Username: at(users, i), ShortName: at(shorts, i), Screens: at(screens, i), BodyType: at(bodies, i), ReferenceKg: kg})
+		out = append(out, apiclient.YOWSlot{YOWUserID: n, Username: at(users, i), ShortName: at(shorts, i), Screens: at(screens, i), BodyType: at(bodies, i), Pacemaker: at(pacemakers, i) == "1", ReferenceKg: kg})
 	}
 	return out, ""
 }

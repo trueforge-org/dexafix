@@ -320,6 +320,33 @@ func TestTheBodyTypeShowsWhereTheScaleUsesIt(t *testing.T) {
 	contains(t, fs.get("/u/1/scales").body, "body type: athlete")
 }
 
+func TestPacemakerControlsAreModelSpecificAndPostEachRow(t *testing.T) {
+	owner := newFaultStack(t)
+	const own = "/users/1/devices/scales/1"
+	owner.fail(answering(200, ownerScaleJSON), "GET", own)
+	if res := owner.get("/u/1/scales/1"); strings.Contains(res.body, `name="pacemaker"`) {
+		t.Fatal(res.body)
+	}
+	owner.heal()
+	owner.fail(answering(200, strings.Replace(ownerScaleJSON, `"members":[{"user_id":1,`, `"can_pacemaker":true,"members":[{"pacemaker":true,"user_id":1,`, 1)), "GET", own)
+	contains(t, owner.get("/u/1/scales/1").body, `name="pacemaker"`, `aria-label="Pacemaker setting of root" checked`, `unverified`)
+	var ownerSent []string
+	owner.fail(recording(&ownerSent, 200, `{"message":"Done it."}`), "POST", own+"/slots")
+	owner.post("/u/1/scales/1/slots", url.Values{"member": {"1"}, "short_name": {"RT"}, "pacemaker": {"1"}})
+	if len(ownerSent) != 1 || !strings.Contains(ownerSent[0], `"pacemaker":true`) {
+		t.Fatal(ownerSent)
+	}
+	fs := newScalesStack(t)
+	fs.fail(answering(200, `[{"id":1,"label":"Bathroom","household_id":3,"can_pacemaker":true,"slots":[{"user_id":1,"username":"root","short_name":"RT","pacemaker":true},{"user_id":2,"username":"sam","short_name":"SA"}]}]`), "GET", "/admin/yow/scales")
+	contains(t, fs.get("/admin/scales/1").body, `Pacemaker setting`, `<option value="1" selected>On</option>`, `unverified`)
+	var sent []string
+	fs.fail(recording(&sent, 200, `{"message":"Done it."}`), "POST", "/admin/yow/scales/1/slots")
+	fs.post("/admin/scales/1/slots", url.Values{"slot_user": {"root", "sam"}, "slot_short": {"RT", "SA"}, "slot_pacemaker": {"0", "1"}})
+	if len(sent) != 1 || !strings.Contains(sent[0], `"username":"sam","short_name":"SA","pacemaker":true`) {
+		t.Fatal(sent)
+	}
+}
+
 // The slot editor of an administrator offers it too, and sends what was chosen.
 func TestTheAdminSlotEditorOffersTheBodyType(t *testing.T) {
 	fs := newScalesStack(t)

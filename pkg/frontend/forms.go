@@ -23,6 +23,7 @@ type row struct {
 	ID      int64
 	When    string
 	Cells   []string
+	Values  []detailValue
 	Source  string
 	Method  string // label of the measurement method (scale readings)
 	Athlete bool

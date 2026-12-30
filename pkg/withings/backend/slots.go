@@ -17,7 +17,8 @@ type SlotInput struct {
 	ShortName string
 	Screens   string
 	// BodyType is scaleproto.BodyStandard, BodyAthlete or empty.
-	BodyType string
+	BodyType  string
+	Pacemaker bool
 	// ReferenceKg is the weight to recognise the person by until a reading of theirs replaces it;
 	// 0 leaves it to their latest weight.
 	ReferenceKg float64
@@ -87,7 +88,10 @@ func CheckSlots(m devicemodel.Model, deviceID int64, in []SlotInput, reserved ..
 				return nil, errors.New("The body type is standard or athlete.")
 			}
 		}
-		slot := yowstore.Slot{DeviceID: deviceID, YOWUserID: id, UserID: s.UserID, ShortName: short, Screens: screens, BodyType: s.BodyType}
+		if s.Pacemaker && !m.Features {
+			return nil, errors.New(m.Label + " has no pacemaker feature.")
+		}
+		slot := yowstore.Slot{DeviceID: deviceID, YOWUserID: id, UserID: s.UserID, ShortName: short, Screens: screens, BodyType: s.BodyType, Pacemaker: s.Pacemaker}
 		if s.ReferenceKg != 0 {
 			if !(s.ReferenceKg >= 2 && s.ReferenceKg <= 500) {
 				return nil, errors.New("A reference weight is between 2 and 500 kg.")

@@ -887,6 +887,18 @@ bridge ─wss──────────────┤                   │
 <td><code>{&quot;status&quot;:0,&quot;body&quot;:{&quot;device_features&quot;:[],&quot;user_features&quot;:[]}}</code></td>
 </tr>
 <tr>
+<td><code>/measure</code></td>
+<td><code>store</code> (WBS08)</td>
+<td><code>sessionid</code>, <code>userid</code>, <code>meastime</code>, <code>devtype=1</code>, <code>category=1</code>, <code>attribstatus</code>, <code>measures</code> (JSON)</td>
+<td><code>{&quot;status&quot;:0,&quot;body&quot;:{&quot;measuregrps&quot;:[{&quot;grpid&quot;:&lt;id&gt;}]}}</code> (6.6)</td>
+</tr>
+<tr>
+<td><code>/v2/signal</code></td>
+<td><code>store</code> (WBS08)</td>
+<td>query fields plus a raw binary body (6.6)</td>
+<td><code>{&quot;status&quot;:0}</code></td>
+</tr>
+<tr>
 <td><code>/maint</code> and anything else</td>
 <td>—</td>
 <td>—</td>
@@ -1124,6 +1136,16 @@ bridge ─wss──────────────┤                   │
 <li><strong>Undo.</strong> The previous owner of a moved reading is stored with it (<code>moved_from</code>, in the body service), so an owner can move it back. The affected user can always <strong>reject</strong> a reading that was moved to them, which sends it back to the scale's unassigned list.</li>
 <li><strong>Recognition.</strong> After a move, the reference weight <code>wt</code> of both users is recomputed for the next session, as in <code>refreshRecognitionWeight</code> (<code>YOW:server/ts/recognition.ts</code>).</li>
 </ul>
+<h3 id="66-body-scan-wbs08-ecg-results-and-signals-features-segmental-values">6.6 Body Scan (WBS08): ECG results and signals, features, segmental values</h3>
+<p>WBS08 is served by the server while the bridge still refuses to set it up and no firmware recipe exists; it is enrolled from a pasted record only. The wire facts below are traced statically in <a href="/docs/research/firmware-analysis-wbs08-3201-17-ecg-signal-protocol">17-ecg-signal-protocol.md</a> and have not been verified on real hardware. Full request rules are in <a href="/docs/developer/yow-protocol#yow-ecg">the protocol reference</a>.</p>
+<ul>
+<li><strong>Weigh-in.</strong> A group may carry up to 96 measures (32 on other models). The impedance and phase types 176, 177, 178, 189 and 200 to 203 are stored per body segment when a <code>position</code> is sent (<code>models.SegmentMeasureKey</code>): a named position gives a key that names it (<code>impedance_50k_left_arm_ohm</code>), an unnamed one appends <code>_p&lt;n&gt;</code>; no position keeps the whole-body key. Types 156, 157, 168, 169, 196 to 198 are named in <code>pkg/models/measuretypes.go</code>.</li>
+<li><strong>ECG result</strong> (<code>/measure action=store</code>). Classes 130, heart rate 11 and intervals 135 to 138 only. The server stores the result in a new sealed table, <code>yow_ecg_results</code> (YOW migration <code>00009</code>), keyed on (device, claimed <code>userid</code> as sent, <code>meastime</code>): its database id is the <code>grpid</code> returned in <code>{&quot;body&quot;:{&quot;measuregrps&quot;:[{&quot;grpid&quot;:&lt;id&gt;}]}}</code>, the shape the firmware reads. Attribution is decided once, the first time a tuple is accepted, is frozen in the row and never recomputed; a retry returns the same id, reaches the same person or unassigned group, and is idempotent. At most 64 results are kept per scale (oldest first out), a result counts one group against the daily quota once, and deleting a scale deletes its rows.</li>
+<li><strong>ECG signal</strong> (<code>/v2/signal action=store</code>). The body is raw binary (never form-decoded) of at most 120000 bytes: 8-byte frames of four signed 16-bit little-endian samples. The metadata must be <code>signaltype=8</code>, <code>metaformat=0</code>, <code>metasize=2</code>, <code>metaresolution=16</code>, <code>metachannel=4</code>, <code>metafreq</code> 1 to 10000 (the device sends 500), and <code>metatotalsize</code> must match the body when sent. The recording becomes four <code>models.Series</code> rows (kind <code>ecg</code>, channel 1 to 4, raw integer counts, no unit, lead or diagnosis), attributed from the frozen result row and never from the current roster. The reply is <code>{&quot;status&quot;:0}</code> after storage, because the firmware deletes its recording after the first attempt whatever the reply's HTTP status.</li>
+<li><strong>Features</strong> (<code>/v2/feature</code>). For WBS08 the reply lists, per slot with a person, the active feature ids derived from their choices: 4 when screen 20 is on, 50 when the slot's pacemaker option is on, 67 when the body type is athlete, and 30 when screen 19 or 23 is on. This mapping is a best reading of the research, unverified on hardware.</li>
+<li><strong>Enrolment and capture.</strong> WBS08 has no captured settings and needs none (local roster, like the WBS13). The <code>Served</code> flag separates it from other detection-only models: the bridge's own model table leaves its bootloader and firmware versions empty.</li>
+</ul>
+<p>What remains: no decoding, unit conversion, lead labelling or diagnosis of the signal; the Heart page shows each stored channel as its own recording. Real hardware has not been tried. The Cloud-with-Withings import of segmental impedance now uses the same segment keys (<code>pkg/workers/withings/map.go</code>), fixing a pre-existing collapse of segments onto one key.</p>
 <h2 id="7-bridge-contract-yow-contractsbridgev1">7. Bridge contract (YOW <code>contracts/bridge/v1</code>)</h2>
 <p>Goal 18 removed YOW's bridge and its routes; the contract's messages and our door stay. Sections 7.1 to 7.5 describe it as first built.</p>
 <p>Sources:</p>
@@ -3684,6 +3706,11 @@ bridge ─wss──────────────┤                   │
 <td>Sleep discovery</td>
 <td><strong>addition</strong>: BLE discovery recognizes Sleep names and the model-specific <code>003f</code> service. The other WPP pair is shared with WBS12. A shared pair requires a Body Comp identity for WBS12 detection. A Sleep reply or authentication challenge stops the scale session. The <a href="/docs/research/firmware-analysis-wsm02-6201-11-bridge-research">local diagnostic CLI</a> can also list unfiltered candidates, inspect GATT layout and probe identity. No WSM02 setup or firmware support.</td>
 <td></td>
+</tr>
+<tr>
+<td>WBS08 (Body Scan) on the server</td>
+<td><strong>addition</strong></td>
+<td>The server accepts WBS08 (served, enrolled from a pasted record only) with long weigh-ins, segmental impedance/phase keys, ECG result and signal endpoints, feature replies and a per-slot pacemaker option (6.6). The bridge still refuses to set it up and there is no firmware recipe. The signal is stored raw; nothing is labelled or diagnosed. Not tried on hardware</td>
 </tr>
 <tr>
 <td>Unsupported models in DexaFix's bridge</td>

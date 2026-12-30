@@ -27,7 +27,7 @@ type Step struct {
 	RosterUser bool    `json:"rosterUser,omitempty"`
 	WeightKg   float64 `json:"weightKg,omitempty"` // default 73.25
 	// Impedance adds the impedance types 177, 178 and 189, the phases 201 to 203 and the status 207
-	// to the weigh-in (WBS13 only).
+	// to the weigh-in (WBS13); WBS08 always sends its synthetic 83-value fixture.
 	Impedance bool `json:"impedance,omitempty"`
 	// Expect is the HTTP status the server should answer (default 200); it is also the status
 	// field of the reply.

@@ -446,8 +446,8 @@ func TestClaimingAGroupStoresItForTheUserInOneStep(t *testing.T) {
 
 	// A group with a measurement only, and a reading without a method.
 	mid, _ := b.InsertUnattributed(ctx, devRef, models.UnattributedGroup{Measurements: []models.Measurement{devMeasurement("c2", t0, devMAC)}}, t0, false)
-	if _, err := b.ClaimUnattributed(ctx, devRef, mid, devMAC, 5, false); err != nil {
-		t.Fatal(err)
+	if claimedID, err := b.ClaimUnattributed(ctx, devRef, mid, devMAC, 5, false); err != nil || claimedID != 0 {
+		t.Fatalf("measurement-only claim id: %d, %v", claimedID, err)
 	}
 	g := devGroup("c3", devMAC)
 	g.Reading.Method = ""
@@ -458,6 +458,244 @@ func TestClaimingAGroupStoresItForTheUserInOneStep(t *testing.T) {
 	}
 	if rs, _ := b.ListScaleReadings(ctx, 5); len(rs) != 2 || rs[0].Method != models.MethodScale {
 		t.Errorf("method default: %+v", rs)
+	}
+}
+
+func TestClaimAndUnassignMoveECGChannelsInOneTransaction(t *testing.T) {
+	ctx := context.Background()
+	b := devBody(t)
+	ext := "v1:device:100:e"
+	group := devGroup(ext, devMAC)
+	for n := 1; n <= models.MaxSeriesChannels; n++ {
+		x := ecgSeries(fmt.Sprint(ext, n), t0, float64(n), 42)
+		x.Source, x.Channel, x.Device = "yow", n, &models.DeviceRef{ID: devMAC, Model: "WBS08"}
+		group.Series = append(group.Series, x)
+	}
+	// The claimant's existing series is replaced, not duplicated.
+	if _, err := b.UpsertSeries(ctx, 5, []models.Series{group.Series[0]}); err != nil {
+		t.Fatal(err)
+	}
+	group.Series[0].Samples[0] = 99
+	id, err := b.InsertUnattributed(ctx, devRef, group, t0, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readingID, err := b.ClaimUnattributed(ctx, devRef, id, devMAC, 5, false)
+	if err != nil || readingID == 0 {
+		t.Fatalf("claim: %d %v", readingID, err)
+	}
+	list, _, err := b.ListSeriesPage(ctx, 5, "", store.ListFilter{})
+	if err != nil || len(list) != 4 {
+		t.Fatalf("series: %+v %v", list, err)
+	}
+	for _, x := range list {
+		got, err := b.GetSeries(ctx, 5, x.ID)
+		if err != nil || got.Device == nil || got.Device.ID != devMAC || len(got.Samples) != 2 || (got.Channel == 1 && got.Samples[0] != 99) {
+			t.Fatalf("series: %+v %v", got, err)
+		}
+	}
+	// Similar IDs belonging to another source, user or kind must not be moved.
+	other := ecgSeries(ext+"1", t0, 7)
+	if _, err := b.UpsertSeries(ctx, 5, []models.Series{other}); err != nil {
+		t.Fatal(err)
+	}
+	other.Source = "yow"
+	if _, err := b.UpsertSeries(ctx, 6, []models.Series{other}); err != nil {
+		t.Fatal(err)
+	}
+	other.Kind, other.Samples, other.Points = models.SeriesHRIntraday, nil, []models.SeriesPoint{{T: t0.Unix(), V: 60}}
+	if _, err := b.UpsertSeries(ctx, 5, []models.Series{other}); err != nil {
+		t.Fatal(err)
+	}
+	gid, _, err := b.UnassignScaleReading(ctx, devRef, devMAC, 5, readingID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := b.GetUnattributed(ctx, devRef, gid)
+	if err != nil || len(g.Group.Series) != 4 {
+		t.Fatalf("unassigned: %+v %v", g, err)
+	}
+	for _, x := range g.Group.Series {
+		if x.ID != 0 || x.UserID != 0 || !x.CreatedAt.IsZero() || len(x.Samples) != 2 || x.Device == nil || x.Device.Model != "WBS08" {
+			t.Fatalf("unassigned series: %+v", x)
+		}
+	}
+	if ids, err := b.SeriesExternalIDs(ctx, 5, "yow", models.SeriesECG); err != nil || len(ids) != 0 {
+		t.Fatalf("original: %v %v", ids, err)
+	}
+	for _, q := range []struct {
+		user         int64
+		source, kind string
+	}{{5, "withings", models.SeriesECG}, {6, "yow", models.SeriesECG}, {5, "yow", models.SeriesHRIntraday}} {
+		if ids, err := b.SeriesExternalIDs(ctx, q.user, q.source, q.kind); err != nil || len(ids) != 1 {
+			t.Fatalf("unrelated: %v %v", ids, err)
+		}
+	}
+}
+
+func TestClaimRejectsEachItemWithoutTheRequestedDevice(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name   string
+		change func(*models.UnattributedGroup)
+	}{
+		{"reading wrong", func(g *models.UnattributedGroup) { g.Reading.Device = &models.DeviceRef{ID: "other"} }},
+		{"measurement wrong", func(g *models.UnattributedGroup) { g.Measurements[0].Device = &models.DeviceRef{ID: "other"} }},
+		{"measurement missing", func(g *models.UnattributedGroup) { g.Measurements[0].Device = nil }},
+		{"series wrong", func(g *models.UnattributedGroup) { g.Series[0].Device = &models.DeviceRef{ID: "other"} }},
+		{"series missing", func(g *models.UnattributedGroup) { g.Series[0].Device = nil }},
+		{"series-only mixed", func(g *models.UnattributedGroup) {
+			g.Reading = nil
+			g.Measurements = nil
+			x := g.Series[0]
+			x.Device = &models.DeviceRef{ID: "other"}
+			g.Series = append(g.Series, x)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b := devBody(t)
+			g := devGroup("v1:device:100:e", devMAC)
+			x := ecgSeries("v1:device:100:e1", t0, 3)
+			x.Source, x.Device = "yow", &models.DeviceRef{ID: devMAC}
+			g.Series = []models.Series{x}
+			tc.change(&g)
+			id, err := b.InsertUnattributed(ctx, devRef, g, t0, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := b.ClaimUnattributed(ctx, devRef, id, devMAC, 5, false); !errors.Is(err, store.ErrNotFound) {
+				t.Fatalf("claim: %v", err)
+			}
+			if _, err := b.GetUnattributed(ctx, devRef, id); err != nil {
+				t.Fatalf("group missing: %v", err)
+			}
+			if ids, err := b.SeriesExternalIDs(ctx, 5, "yow", models.SeriesECG); err != nil || len(ids) != 0 {
+				t.Fatalf("series: %v %v", ids, err)
+			}
+		})
+	}
+}
+
+func TestUnassignOnlyMovesSeriesOfTheRequestedDevice(t *testing.T) {
+	ctx := context.Background()
+	b := devBody(t)
+	ext := "v1:device:100:e"
+	if _, err := b.UpsertScaleReadingsOnDevice(ctx, 5, devRef, []models.ScaleReading{devReading(ext, t0, devMAC)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.UpsertMeasurementsOnDevice(ctx, 5, devRef, []models.Measurement{devMeasurement(ext, t0, "other")}); err != nil {
+		t.Fatal(err)
+	}
+	var input []models.Series
+	for n := 0; n < 3; n++ {
+		x := ecgSeries(fmt.Sprint(ext, n), t0, float64(n))
+		x.Source, x.Channel = "yow", n
+		if n == 0 {
+			x.Device = &models.DeviceRef{ID: devMAC}
+		}
+		if n == 1 {
+			x.Device = &models.DeviceRef{ID: "other"}
+		}
+		input = append(input, x)
+	}
+	if _, err := b.UpsertSeries(ctx, 5, input); err != nil {
+		t.Fatal(err)
+	}
+	readings, _, err := b.ListDeviceReadings(ctx, devRef, store.ListFilter{})
+	if err != nil || len(readings) != 1 {
+		t.Fatalf("readings: %+v %v", readings, err)
+	}
+	gid, _, err := b.UnassignScaleReading(ctx, devRef, devMAC, 5, readings[0].ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := b.GetUnattributed(ctx, devRef, gid)
+	if err != nil || len(g.Group.Series) != 1 || g.Group.Series[0].Channel != 0 || g.Group.Series[0].ExternalID != ext+"0" {
+		t.Fatalf("group: %+v %v", g, err)
+	}
+	ids, err := b.SeriesExternalIDs(ctx, 5, "yow", models.SeriesECG)
+	if err != nil || len(ids) != 2 || ids[0] != ext+"1" || ids[1] != ext+"2" {
+		t.Fatalf("remaining: %v %v", ids, err)
+	}
+	if ms, err := b.ListMeasurements(ctx, 5); err != nil || len(ms) != 1 || ms[0].Device.ID != "other" || len(g.Group.Measurements) != 0 {
+		t.Fatalf("measurements: %+v %v", ms, err)
+	}
+}
+
+func TestUnassignRejectsMoreSeriesThanAGroupCanHold(t *testing.T) {
+	ctx := context.Background()
+	b := devBody(t)
+	ext := "v1:device:100:e"
+	if _, err := b.UpsertScaleReadingsOnDevice(ctx, 5, devRef, []models.ScaleReading{devReading(ext, t0, devMAC)}); err != nil {
+		t.Fatal(err)
+	}
+	var input []models.Series
+	for n := 0; n <= models.MaxSeriesChannels; n++ {
+		x := ecgSeries(fmt.Sprint(ext, n), t0, float64(n))
+		x.Source, x.Channel, x.Device = "yow", n, &models.DeviceRef{ID: devMAC}
+		input = append(input, x)
+	}
+	if _, err := b.UpsertSeries(ctx, 5, input); err != nil {
+		t.Fatal(err)
+	}
+	readings, _, err := b.ListDeviceReadings(ctx, devRef, store.ListFilter{})
+	if err != nil || len(readings) != 1 {
+		t.Fatalf("readings: %+v %v", readings, err)
+	}
+	if _, _, err := b.UnassignScaleReading(ctx, devRef, devMAC, 5, readings[0].ID); !errors.Is(err, store.ErrInvalid) {
+		t.Fatalf("unassign: %v", err)
+	}
+	ids, err := b.SeriesExternalIDs(ctx, 5, "yow", models.SeriesECG)
+	if err != nil || len(ids) != len(input) {
+		t.Fatalf("series: %v %v", ids, err)
+	}
+	if readings, err := b.ListScaleReadings(ctx, 5); err != nil || len(readings) != 1 {
+		t.Fatalf("reading: %+v %v", readings, err)
+	}
+}
+
+func TestSeriesFailuresRollBackClaimAndUnassign(t *testing.T) {
+	ctx := context.Background()
+	for _, operation := range []string{"claim", "unassign"} {
+		t.Run(operation, func(t *testing.T) {
+			b := devBody(t)
+			ext := "v1:device:100:e"
+			g := devGroup(ext, devMAC)
+			x := ecgSeries(ext+"1", t0, 5)
+			x.Source, x.Device = "yow", &models.DeviceRef{ID: devMAC}
+			g.Series = []models.Series{x}
+			id, err := b.InsertUnattributed(ctx, devRef, g, t0, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if operation == "claim" {
+				failOn(t, b, "INSERT", "series")
+				if _, err := b.ClaimUnattributed(ctx, devRef, id, devMAC, 5, false); err == nil {
+					t.Fatal("claim succeeded")
+				}
+				if _, err := b.GetUnattributed(ctx, devRef, id); err != nil {
+					t.Fatal(err)
+				}
+				if readings, err := b.ListScaleReadings(ctx, 5); err != nil || len(readings) != 0 {
+					t.Fatalf("readings: %+v %v", readings, err)
+				}
+			} else {
+				rid, err := b.ClaimUnattributed(ctx, devRef, id, devMAC, 5, false)
+				if err != nil {
+					t.Fatal(err)
+				}
+				failOn(t, b, "DELETE", "series")
+				if _, _, err := b.UnassignScaleReading(ctx, devRef, devMAC, 5, rid); err == nil {
+					t.Fatal("unassign succeeded")
+				}
+				if readings, err := b.ListScaleReadings(ctx, 5); err != nil || len(readings) != 1 {
+					t.Fatalf("readings: %+v %v", readings, err)
+				}
+				if ids, err := b.SeriesExternalIDs(ctx, 5, "yow", models.SeriesECG); err != nil || len(ids) != 1 {
+					t.Fatalf("series: %v %v", ids, err)
+				}
+			}
+		})
 	}
 }
 

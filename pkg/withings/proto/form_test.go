@@ -71,7 +71,7 @@ func TestRouteOnlyAcceptsPostToScalePaths(t *testing.T) {
 		"/once": EndpointOnce, "/cgi-bin/once": EndpointOnce, "/session": EndpointSession, "/cgi-bin/session": EndpointSession,
 		"/measure": EndpointMeasure, "/cgi-bin/measure": EndpointMeasure, "/v2/screen": EndpointScreen,
 		"/v2/summary": EndpointSummary, "/v2/weather": EndpointWeather, "/v2/event": EndpointEvent,
-		"/v2/measure": EndpointUpdate, "/v2/feature": EndpointFeature,
+		"/v2/measure": EndpointUpdate, "/v2/feature": EndpointFeature, "/v2/signal": EndpointSignal,
 	} {
 		if got, ok := Route("POST", path); !ok || got != want {
 			t.Errorf("%s: %q %v", path, got, ok)
@@ -100,6 +100,7 @@ func TestDispatchFollowsTheActionTable(t *testing.T) {
 		{EndpointSummary, "getforscale", CallSummary, true}, {EndpointSummary, "", "", false},
 		{EndpointWeather, "getforecast", CallWeather, true}, {EndpointWeather, "", "", false},
 		{EndpointEvent, "fire", CallEvent, true}, {EndpointEvent, "", "", false},
+		{EndpointSignal, "store", CallSignalStore, true}, {EndpointSignal, "", "", false},
 		{EndpointUpdate, "whatever", CallQuery, true}, {EndpointFeature, "", CallQuery, true},
 	}
 	for _, c := range cases {

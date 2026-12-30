@@ -54,6 +54,51 @@ func TestAdminAndOwnerSetTheBodyTypeOfASlot(t *testing.T) {
 	}
 }
 
+func TestPacemakerChoicesRoundTripAndOtherSlotsArePreserved(t *testing.T) {
+	admin := newAdminRig(t)
+	r := &devRig{adminRig: admin, scale: admin.enroll("WBS08", devScaleMAC, "Bathroom").ID}
+	alex, sam, _ := r.household()
+	res, err := r.api.AdminYOWSaveSlots(r.ctx(), r.scale, []apiclient.YOWSlot{{UserID: alex.ID, ShortName: "AL", Pacemaker: true}, {UserID: sam.ID, ShortName: "SA", Pacemaker: true}})
+	if err != nil || res.Scale == nil || !res.Scale.CanPacemaker || !res.Scale.Slots[0].Pacemaker || !res.Scale.Slots[1].Pacemaker {
+		t.Fatal(res, err)
+	}
+	done, err := r.api.DeviceSlot(alex.ctx, alex.ID, r.scale, apiclient.DeviceSlotForm{UserID: sam.ID, ShortName: "SA"})
+	want(t, "owner clears one choice", done, err, 0, false)
+	if !r.slotOf(alex).Pacemaker || r.slotOf(sam).Pacemaker {
+		t.Fatal("owner change did not preserve the other slot")
+	}
+	view, err := r.api.OwnerDevice(alex.ctx, alex.ID, r.scale, "", "")
+	if err != nil || !view.CanPacemaker {
+		t.Fatal(view, err)
+	}
+	found := false
+	for _, member := range view.Members {
+		if member.UserID == alex.ID {
+			found = member.Pacemaker
+		}
+	}
+	if !found {
+		t.Fatal(view)
+	}
+	if can, err := (yowDevices{r.b}).Pacemakers(context.Background(), 9999); err != nil || can {
+		t.Fatal(can, err)
+	}
+}
+
+func TestUnsupportedScaleRefusesPacemakerSetting(t *testing.T) {
+	r := newDevRig(t)
+	alex, sam, _ := r.household()
+	done, err := r.api.DeviceSlot(alex.ctx, alex.ID, r.scale, apiclient.DeviceSlotForm{UserID: sam.ID, ShortName: "SA", Pacemaker: true})
+	want(t, "unsupported owner setting", done, err, 0, true)
+	if !strings.Contains(done.Message, "no pacemaker feature") {
+		t.Fatal(done.Message)
+	}
+	res, err := r.api.AdminYOWSaveSlots(r.ctx(), r.scale, []apiclient.YOWSlot{{UserID: sam.ID, ShortName: "SA", Pacemaker: true}})
+	if err != nil || !strings.Contains(res.Message, "no pacemaker feature") {
+		t.Fatal(res, err)
+	}
+}
+
 func TestAModelWithoutBodyTypesRefusesOne(t *testing.T) {
 	r := newDevRig(t) // a WBS13
 	alex, sam, _ := r.household()

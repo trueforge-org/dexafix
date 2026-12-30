@@ -390,9 +390,13 @@ func (r *run) sessionFields() []pair {
 	if r.s.Transport == "https" {
 		link = "2"
 	}
-	return []pair{{"hashmethod", "sha256"}, {"mfgid", strconv.Itoa(r.sp.mfgid)}, {"currentfw", strconv.Itoa(r.s.Firmware)},
+	f := []pair{{"hashmethod", "sha256"}, {"mfgid", strconv.Itoa(r.sp.mfgid)}, {"currentfw", strconv.Itoa(r.s.Firmware)},
 		{"batterylvl", battery}, {"duration", "600"}, {"wstarget", "1"}, {"enrich", "t"}, {"trademark", "1"},
 		{"network", "1"}, {"httpslink", link}, {"trigger", "weather,ds"}, {"withaccids", "1"}, {"feature_mask", "7"}}
+	if r.s.Model == WBS08 {
+		f = append(f, pair{"redir", "1"})
+	}
+	return f
 }
 
 // session reads and checks the reply of /session new.
@@ -507,12 +511,32 @@ func (r *run) impedance() []measure {
 	return append(ms, measure{typ: 207, position: 6})
 }
 
+// syntheticWBS08Measures adds 82 values to the weight. Neither the chosen types and
+// positions nor their values are a captured WBS08 weigh-in or a claim about its output.
+func syntheticWBS08Measures() []measure {
+	var ms []measure
+	for _, typ := range []int{176, 177, 178, 189, 200, 201, 202, 203} {
+		for _, position := range []int{2, 3, 6, 8, 10, 11, 12} {
+			ms = append(ms, measure{typ: typ, value: 1, position: position})
+		}
+	}
+	for _, typ := range []int{173, 174, 175} {
+		for _, position := range []int{2, 3, 10, 11, 12} {
+			ms = append(ms, measure{typ: typ, value: 1, position: position})
+		}
+	}
+	for _, typ := range []int{5, 6, 8, 11, 76, 77, 88, 158, 159, 168, 169} {
+		ms = append(ms, measure{typ: typ, value: 1})
+	}
+	return ms
+}
+
 func (r *run) upload(st Step, badClock bool) {
 	if !r.open {
 		r.err = errors.New("upload before a successful login")
 		return
 	}
-	if st.Impedance && r.s.Model != WBS13 {
+	if st.Impedance && r.s.Model != WBS13 && r.s.Model != WBS08 {
 		r.err = fmt.Errorf("%s sends no impedance", r.s.Model)
 		return
 	}
@@ -536,7 +560,9 @@ func (r *run) upload(st Step, badClock bool) {
 		meastime = 946684800 - 86400
 	}
 	ms := []measure{{typ: 1, value: int(math.Round(kg * 1000)), unit: -3}}
-	if st.Impedance {
+	if r.s.Model == WBS08 {
+		ms = append(ms, syntheticWBS08Measures()...)
+	} else if st.Impedance {
 		ms = append(ms, r.impedance()...)
 	}
 	f := []pair{{"action", "batchstore"}, {"sessionid", r.sid}, {"macaddress", r.s.MAC}}

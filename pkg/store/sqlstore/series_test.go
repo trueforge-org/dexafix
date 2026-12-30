@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -125,6 +126,51 @@ func TestSeriesWithoutWhatTheStoreNeedsAreRefused(t *testing.T) {
 	// a sample JSON cannot hold fails to seal, and nothing is stored
 	if _, err := s.UpsertSeries(ctx, u.ID, []models.Series{ecgSeries("n", at, math.NaN())}); err == nil {
 		t.Error("a NaN sample was stored")
+	}
+}
+
+func TestSeriesChannelAndDeviceAreValidatedAndStored(t *testing.T) {
+	ctx := context.Background()
+	b := devBody(t)
+	base := ecgSeries("channel", t0, 1, 2)
+	ptr := func(n int) *int { return &n }
+	for name, change := range map[string]func(*models.Series){
+		"negative channel":  func(x *models.Series) { x.Channel = -1 },
+		"large channel":     func(x *models.Series) { x.Channel = models.MaxSeriesChannels + 1 },
+		"long id":           func(x *models.Series) { x.Device = &models.DeviceRef{ID: strings.Repeat("a", 129)} },
+		"long model":        func(x *models.Series) { x.Device = &models.DeviceRef{Model: strings.Repeat("a", 129)} },
+		"negative model id": func(x *models.Series) { x.Device = &models.DeviceRef{ModelID: ptr(-1)} },
+		"large model id":    func(x *models.Series) { x.Device = &models.DeviceRef{ModelID: ptr(1<<32 + 1)} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			x := base
+			change(&x)
+			if _, err := b.UpsertSeries(ctx, 1, []models.Series{x}); !errors.Is(err, store.ErrInvalid) {
+				t.Fatalf("got %v", err)
+			}
+		})
+	}
+	base.Channel = models.MaxSeriesChannels
+	base.Device = &models.DeviceRef{ID: devMAC, Model: "WBS08", ModelID: ptr(1 << 32)}
+	if _, err := b.UpsertSeries(ctx, 1, []models.Series{base, ecgSeries("legacy", t0, 3)}); err != nil {
+		t.Fatal(err)
+	}
+	list, _, err := b.ListSeriesPage(ctx, 1, "", store.ListFilter{})
+	if err != nil || len(list) != 2 {
+		t.Fatalf("list: %+v %v", list, err)
+	}
+	for _, x := range list {
+		got, err := b.GetSeries(ctx, 1, x.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if x.ExternalID == "channel" {
+			if x.Channel != 4 || x.Device == nil || got.Device == nil || got.Device.ID != devMAC || got.Channel != 4 || len(got.Samples) != 2 {
+				t.Fatalf("channel: %+v %+v", x, got)
+			}
+		} else if got.Channel != 0 || got.Device != nil {
+			t.Fatalf("legacy: %+v", got)
+		}
 	}
 }
 

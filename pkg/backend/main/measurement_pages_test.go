@@ -122,6 +122,34 @@ func TestTheHeartAndWellbeingPagesListAndDeleteTheirOwnersMeasurements(t *testin
 	}
 }
 
+func TestWellbeingShowsSegmentedImpedancePhaseAndNerveResponses(t *testing.T) {
+	ts, alice, st := newServerAndStore(t, builtin.Options{})
+	signup(t, ts, alice, "alice")
+	at := time.Date(2026, 3, 1, 8, 30, 0, 0, time.UTC)
+	unknown := 7
+	m := mAt("segments", at, models.KindScale, map[string]float64{
+		"weight_kg": 70, "impedance_50k_left_arm_ohm": 321.5,
+		"impedance_6k_ohm": 450, "phase_250k_right_leg_mrad": -25,
+		"nerve_response_score_left_foot": 12, "nerve_response_score_right_foot": 13,
+	})
+	m.Source = "yow"
+	m.Meta = map[string]models.ValueMeta{"impedance_6k_ohm": {Position: &unknown}}
+	seedMeasurements(t, st, 1, m)
+
+	code, page := body(t, alice, ts.URL+"/u/1/wellbeing")
+	if code != http.StatusOK {
+		t.Fatalf("wellbeing status %d", code)
+	}
+	for _, want := range []string{"Impedance at 50 kHz · left arm", "321.5", "Ω", "Impedance at 6.25 kHz", "position 7", "450", "Phase at 250 kHz · right leg", "-25", "mrad", "Nerve response, left foot", "Nerve response, right foot", ">12<", ">13<"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("wellbeing lacks %q", want)
+		}
+	}
+	if strings.Contains(page, `<div class="chart">`) {
+		t.Error("segmented measurements produced a chart")
+	}
+}
+
 func TestDeletingOnTheSleepAndWellbeingPagesLandsOnThem(t *testing.T) {
 	ts, alice, st := newServerAndStore(t, builtin.Options{})
 	signup(t, ts, alice, "alice")

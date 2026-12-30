@@ -50,14 +50,15 @@
   <form method="post" action="/admin/scales/{{.ID}}/slots" class="stack">
     <input type="hidden" name="units" value="{{weightUnit $.User}}">
     <div class="scroll" tabindex="0" role="region" aria-label="People on {{.Label}}"><table>
-      <thead><tr><th scope="col">User name</th><th scope="col">Slot</th><th scope="col">Short name</th><th scope="col">Screens</th>{{if .CanBodyType}}<th scope="col">Body type</th>{{end}}<th scope="col">Weight ({{if eq (weightUnit $.User) "st"}}st, lb{{else}}{{weightUnit $.User}}{{end}})</th></tr></thead>
+      <thead><tr><th scope="col">User name</th><th scope="col">Slot</th><th scope="col">Short name</th><th scope="col">Screens</th>{{if .CanBodyType}}<th scope="col">Body type</th>{{end}}{{if .CanPacemaker}}<th scope="col">Pacemaker setting</th>{{end}}<th scope="col">Weight ({{if eq (weightUnit $.User) "st"}}st, lb{{else}}{{weightUnit $.User}}{{end}})</th></tr></thead>
       <tbody>
-      {{$bodies := .CanBodyType}}{{range .Slots}}<tr>
+      {{$bodies := .CanBodyType}}{{$pacemakers := .CanPacemaker}}{{range .Slots}}<tr>
         <td><input type="text" name="slot_user" value="{{.Username}}" aria-label="User name" maxlength="64"></td>
         <td><input type="number" name="slot_id" value="{{.YOWUserID}}" min="1" aria-label="Slot number" class="narrow"></td>
         <td><input type="text" name="slot_short" value="{{.ShortName}}" maxlength="3" aria-label="Short name" class="narrow"></td>
         <td><input type="text" name="slot_screens" value="{{.Screens}}" aria-label="Screens" maxlength="64"></td>
         {{if $bodies}}<td><select name="slot_body_type" aria-label="Body type"><option value="">Not set</option><option value="standard"{{if eq .BodyType "standard"}} selected{{end}}>Standard</option><option value="athlete"{{if eq .BodyType "athlete"}} selected{{end}}>Athlete</option></select></td>{{end}}
+        {{if $pacemakers}}<td><select name="slot_pacemaker" aria-label="Pacemaker setting"><option value="0">Off</option><option value="1"{{if .Pacemaker}} selected{{end}}>On</option></select></td>{{end}}
         <td>{{template "slotweight" $.User}}</td>
       </tr>{{end}}
       <tr>
@@ -66,6 +67,7 @@
         <td><input type="text" name="slot_short" maxlength="3" aria-label="Short name" class="narrow"></td>
         <td><input type="text" name="slot_screens" aria-label="Screens" maxlength="64"></td>
         {{if .CanBodyType}}<td><select name="slot_body_type" aria-label="Body type"><option value="">Not set</option><option value="standard">Standard</option><option value="athlete">Athlete</option></select></td>{{end}}
+        {{if .CanPacemaker}}<td><select name="slot_pacemaker" aria-label="Pacemaker setting of a new person"><option value="0">Off</option><option value="1">On</option></select></td>{{end}}
         <td>{{template "slotweight" $.User}}</td>
       </tr>
       </tbody>
@@ -75,6 +77,7 @@
     <p class="help">The scale recognises people by their weight. It starts from their latest reading; enter a weight only to set another one, or for someone without readings (their next reading replaces it).</p>
     {{if .CanBodyType}}<p class="help">The body type picks the formula the scale calculates body fat with: standard, or athlete. The scale gets it at its next weigh-in and uses it from the one after. Not set keeps the value copied from Withings, or standard. A weigh-in records the formula the scale had, and that sets the athlete mode of its reading.</p>{{end}}
     </details>
+    {{if .CanPacemaker}}<p class="help">The effect of the pacemaker setting on the scale is unverified. It does not establish medical safety.</p>{{end}}
     <p class="help">To take someone off the scale, empty their user name. At most 8 people.</p>
     <div class="form-actions"><button type="submit">Save people</button></div>
   </form>

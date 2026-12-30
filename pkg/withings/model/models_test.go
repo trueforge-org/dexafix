@@ -7,19 +7,17 @@ import (
 	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
 )
 
-func TestRegistryHasTheSevenModelsOfTheDesign(t *testing.T) {
+func TestRegistryHasTheModelsOfTheDesign(t *testing.T) {
 	var names []string
 	for _, m := range Models() {
 		names = append(names, m.Name)
 	}
-	want := []string{"WBS13", "WBS05", "WBS05S", "WBS04", "WBS06", "WS30", "WS50"}
+	want := []string{"WBS13", "WBS05", "WBS05S", "WBS04", "WBS06", "WBS08", "WS30", "WS50"}
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("%v", names)
 	}
-	for _, name := range []string{"WBS08", "WBS12"} {
-		if _, ok := Lookup(name); ok {
-			t.Errorf("detection-only model %s is served", name)
-		}
+	if _, ok := Lookup("WBS12"); ok {
+		t.Error("a detection-only model is served")
 	}
 }
 
@@ -48,6 +46,7 @@ func TestModelsMatchYOWsRegistry(t *testing.T) {
 		"WBS05S": {SHA256, 64, true, yowprofile.BLE, 48, true, false, false, false, false, false, IndFull, 3, 8, []int{171, 100}, true},
 		"WBS04":  {SHA256, 64, true, yowprofile.BLE, 48, false, false, false, true, true, false, IndFull, 131, 12, []int{2231, 100, 101, 102}, true},
 		"WBS06":  {SHA256, 64, true, yowprofile.BLE, 48, false, false, false, true, false, true, IndFull, 3, 4, []int{1181, 123, 124, 125, 126, 127}, true},
+		"WBS08":  {SHA256, 64, true, yowprofile.BLE, 48, true, false, false, false, false, false, IndShort, 3, 12, []int{3201}, true},
 		"WS30":   {MD5, 32, false, yowprofile.Classic, 59, false, false, true, false, false, false, IndNone, 3, 15, []int{921, 100, 101, 102}, false},
 		"WS50":   {MD5, 32, false, yowprofile.Classic, 59, false, true, true, false, false, false, IndNone, 3, 12, []int{1721, 1023}, false},
 	}
@@ -72,7 +71,7 @@ func TestEveryProfileHasTraitsAndEveryTraitAProfile(t *testing.T) {
 	}
 	supported := 0
 	for _, p := range yowprofile.Profiles() {
-		if !p.DetectionOnly {
+		if !p.DetectionOnly || p.Served {
 			supported++
 		}
 	}
@@ -153,5 +152,20 @@ func TestSameHex(t *testing.T) {
 	}
 	if !SameHex("", "") {
 		t.Error("two empty strings are equal")
+	}
+}
+
+func TestOnlyABodyScanHasTheBodyScanTraits(t *testing.T) {
+	for _, m := range Models() {
+		scan := m.Name == "WBS08"
+		if m.ECG != scan || m.Features != scan || m.SegmentalImpedance != scan {
+			t.Errorf("%s: %+v", m.Name, m)
+		}
+		if want := map[bool]int{true: 96, false: 32}[scan]; m.MaxMeasures != want {
+			t.Errorf("%s: a group may hold %d measures, want %d", m.Name, m.MaxMeasures, want)
+		}
+		if m.Queries != (scan || m.Name == "WBS13") {
+			t.Errorf("%s: queries %v", m.Name, m.Queries)
+		}
 	}
 }

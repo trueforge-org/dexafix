@@ -101,7 +101,10 @@ measure records with `value`, `type` and `unit` at `0xB9AE7`. The signal
 formats are separate evidence: `ipg_bcg` at `0xB97E6` and a
 `v2/signal?action=store` prefix at `0xBA4ED`. See
 [measurement, ECG and BIA](10-measurement-ecg-bia.md) for the sensor
-strings; their presence does not identify which signals a given sync
+strings and [the ECG and signal protocol
+page](17-ecg-signal-protocol.md) for the traced request and reply
+fields of both the `/measure action=store` result and `/v2/signal`;
+their presence here does not identify which signals a given sync
 uploads.
 
 ## Firmware-offer fields

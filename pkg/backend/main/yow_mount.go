@@ -451,7 +451,7 @@ func (y yowDevices) Slots(ctx context.Context, deviceID int64) (map[int64]device
 	slots, err := y.s.yow.stores.ListSlots(ctx, deviceID)
 	out := make(map[int64]deviceSlot, len(slots))
 	for _, sl := range slots {
-		out[sl.UserID] = deviceSlot{ShortName: sl.ShortName, Screens: sl.Screens, BodyType: sl.BodyType}
+		out[sl.UserID] = deviceSlot{ShortName: sl.ShortName, Screens: sl.Screens, BodyType: sl.BodyType, Pacemaker: sl.Pacemaker}
 	}
 	return out, err
 }
@@ -463,6 +463,15 @@ func (y yowDevices) BodyTypes(ctx context.Context, deviceID int64) (bool, error)
 		err = nil
 	}
 	return m.BodyTypes, err
+}
+
+func (y yowDevices) Pacemakers(ctx context.Context, deviceID int64) (bool, error) {
+	sc, err := y.s.yow.stores.ScaleByDevice(ctx, deviceID)
+	m, _ := devicemodel.Lookup(sc.Model)
+	if errors.Is(err, yowstore.ErrNotFound) {
+		err = nil
+	}
+	return m.Features, err
 }
 
 // shortName makes up a free short name from a person's name: up to three letters or digits.
@@ -629,10 +638,10 @@ func (y yowDevices) SetSlot(ctx context.Context, deviceID int64, u models.User, 
 			sl.Reference = reference
 			slots, i = append(slots, sl), len(slots)
 		}
-		slots[i].ShortName, slots[i].Screens, slots[i].BodyType = in.ShortName, in.Screens, in.BodyType
+		slots[i].ShortName, slots[i].Screens, slots[i].BodyType, slots[i].Pacemaker = in.ShortName, in.Screens, in.BodyType, in.Pacemaker
 		all := make([]scalebackend.SlotInput, len(slots))
 		for k, sl := range slots {
-			all[k] = scalebackend.SlotInput{YOWUserID: sl.YOWUserID, UserID: sl.UserID, ShortName: sl.ShortName, Screens: sl.Screens, BodyType: sl.BodyType}
+			all[k] = scalebackend.SlotInput{YOWUserID: sl.YOWUserID, UserID: sl.UserID, ShortName: sl.ShortName, Screens: sl.Screens, BodyType: sl.BodyType, Pacemaker: sl.Pacemaker}
 		}
 		checked, err := scalebackend.CheckSlots(model, deviceID, all)
 		if err != nil {
@@ -641,6 +650,7 @@ func (y yowDevices) SetSlot(ctx context.Context, deviceID int64, u models.User, 
 		}
 		for k := range checked {
 			checked[k].Reference = slots[k].Reference
+			checked[k].FMSent = slots[k].FMSent
 		}
 		return checked, nil
 	})

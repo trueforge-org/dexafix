@@ -241,11 +241,11 @@ type BodyStore interface {
 	GetUnattributed(ctx context.Context, scaleRef string, id int64) (models.UnattributedReading, error)
 	// DeleteUnattributed removes one group of the device, or returns ErrNotFound.
 	DeleteUnattributed(ctx context.Context, scaleRef string, id int64) error
-	// ClaimUnattributed moves a group into a user's readings in one transaction: the reading and the
-	// measurements are stored for the user with the device reference scaleRef and the group is
-	// deleted. The group must name deviceID as its device in its opened data, or it is ErrNotFound; a
-	// reading the user already has under the same external id is ErrExists and nothing changes.
-	// athleteMode is the athlete mode the stored reading gets. The user's body version grows.
+	// ClaimUnattributed moves a group into a user's data in one transaction and deletes the group.
+	// Every reading, measurement and series must name deviceID, or it is ErrNotFound; a reading the
+	// user already has under the same external id is ErrExists and nothing changes. It returns the
+	// reading id, or zero when there is no reading. athleteMode is the stored reading's athlete mode.
+	// The user's body version grows.
 	ClaimUnattributed(ctx context.Context, scaleRef string, id int64, deviceID string, toUserID int64, athleteMode bool) (int64, error)
 	// UnassignScaleReading is the reverse: one reading of a user taken on the device, with its
 	// measurement group, becomes a group of the device that nobody owns, in one transaction. It returns

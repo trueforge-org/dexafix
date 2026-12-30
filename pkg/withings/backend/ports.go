@@ -28,6 +28,19 @@ type Store interface {
 	CreateSession(ctx context.Context, s yowstore.Session, now time.Time) error
 	Session(ctx context.Context, tokenHash string, now time.Time) (yowstore.Session, error)
 	DeleteSession(ctx context.Context, tokenHash string) error
+	// StageECGResult inserts a frozen accept of /measure action=store, or finds the one already
+	// staged for the same (device, claimed user, measurement time): the attribution is decided once
+	// and never recomputed from a roster that changed since. created reports whether this call made
+	// the row.
+	StageECGResult(ctx context.Context, in yowstore.ECGResult) (out yowstore.ECGResult, created bool, err error)
+	// ECGResultByGrpID finds a staged result by its id (the scale's grpid), scoped to the device:
+	// yowstore.ErrNotFound for another device's id or one that does not exist.
+	ECGResultByGrpID(ctx context.Context, deviceID, grpid int64) (yowstore.ECGResult, error)
+	// MarkECGSignalReceived records that /v2/signal flushed the raw recording of a staged result.
+	MarkECGSignalReceived(ctx context.Context, deviceID, id int64, at time.Time) error
+	// DeleteECGResult removes a staged result refused right after it was made (a quota refusal): the
+	// next /measure of the same tuple then starts over, including the quota.
+	DeleteECGResult(ctx context.Context, deviceID, id int64) error
 }
 
 // Device is the generic shared device a scale is.

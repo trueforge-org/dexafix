@@ -18,6 +18,24 @@ import (
 // seriesChunk is how many series one INSERT carries: an ECG is up to a few hundred kilobytes.
 const seriesChunk = 50
 
+// Limits of the device reference of a series, the same as the body service checks.
+const (
+	maxSeriesDeviceText = 128
+	maxSeriesModelID    = 1 << 32
+)
+
+// seriesDeviceOK checks the device reference of a series: nil is acceptable, text fields are short
+// and model_id, when present, is in range.
+func seriesDeviceOK(d *models.DeviceRef) bool {
+	if d == nil {
+		return true
+	}
+	if len(d.ID) > maxSeriesDeviceText || len(d.Model) > maxSeriesDeviceText {
+		return false
+	}
+	return d.ModelID == nil || (*d.ModelID >= 0 && *d.ModelID <= maxSeriesModelID)
+}
+
 func (s *BodyStore) sealSeries(r *seriesRow) error {
 	r.RowUID = newRowUID()
 	raw, err := json.Marshal(r.Vals)
@@ -43,33 +61,36 @@ func (s *BodyStore) seriesModel(r *seriesRow, withSamples bool) (models.Series, 
 	if err := json.Unmarshal([]byte(plain), &v); err != nil {
 		return models.Series{}, fmt.Errorf("series %d: %w", r.ID, err)
 	}
-	out.SamplingHz, out.WearPosition, out.Values = v.SamplingHz, v.WearPosition, v.Values
+	out.SamplingHz, out.WearPosition, out.Channel, out.Device, out.Values = v.SamplingHz, v.WearPosition, v.Channel, v.Device, v.Values
 	if withSamples {
 		out.Samples, out.Points = v.Samples, v.Points
 	}
 	return out, nil
 }
 
-// UpsertSeries inserts series and replaces the ones whose (user, source, kind, external_id) exists.
-// When one key comes twice in a call, the last wins. The body version does not move: no estimate
-// uses a series.
-func (s *BodyStore) UpsertSeries(ctx context.Context, userID int64, ss []models.Series) (int, error) {
+// seriesRows checks series and builds their rows. When one key comes twice in a call, the last
+// wins.
+func seriesRows(userID int64, ss []models.Series) ([]seriesRow, error) {
 	last := map[[3]string]int{}
 	rows := make([]seriesRow, 0, len(ss))
 	for i := range ss {
 		x := &ss[i]
 		switch {
 		case x.MeasuredAt.IsZero():
-			return 0, fmt.Errorf("%w: measured_at is required", store.ErrInvalid)
+			return nil, fmt.Errorf("%w: measured_at is required", store.ErrInvalid)
 		case x.Source == "" || x.ExternalID == "":
-			return 0, fmt.Errorf("%w: source and external_id are required", store.ErrInvalid)
+			return nil, fmt.Errorf("%w: source and external_id are required", store.ErrInvalid)
 		case !models.ValidSeriesKind(x.Kind):
-			return 0, fmt.Errorf("%w: unknown kind %q", store.ErrInvalid, x.Kind)
+			return nil, fmt.Errorf("%w: unknown kind %q", store.ErrInvalid, x.Kind)
+		case x.Channel < 0 || x.Channel > models.MaxSeriesChannels:
+			return nil, fmt.Errorf("%w: channel must be between 0 and %d", store.ErrInvalid, models.MaxSeriesChannels)
+		case !seriesDeviceOK(x.Device):
+			return nil, fmt.Errorf("%w: the device is out of range", store.ErrInvalid)
 		}
 		row := seriesRow{
 			UserID: userID, Source: x.Source, Kind: x.Kind, ExternalID: x.ExternalID, MeasuredAt: x.MeasuredAt.UTC(),
 			N: x.SeriesSamples(), CreatedAt: now(),
-			Vals: seriesValues{SamplingHz: x.SamplingHz, WearPosition: x.WearPosition, Values: x.Values, Samples: x.Samples, Points: x.Points},
+			Vals: seriesValues{SamplingHz: x.SamplingHz, WearPosition: x.WearPosition, Channel: x.Channel, Device: x.Device, Values: x.Values, Samples: x.Samples, Points: x.Points},
 		}
 		k := [3]string{x.Source, x.Kind, x.ExternalID}
 		if at, ok := last[k]; ok {
@@ -79,27 +100,44 @@ func (s *BodyStore) UpsertSeries(ctx context.Context, userID int64, ss []models.
 		last[k] = len(rows)
 		rows = append(rows, row)
 	}
+	return rows, nil
+}
+
+// upsertSeriesTx seals series rows and inserts them in a transaction, replacing the ones whose
+// (user, source, kind, external_id) exists.
+func (s *BodyStore) upsertSeriesTx(ctx context.Context, tx bun.Tx, rows []seriesRow) error {
+	for i := range rows {
+		if err := s.sealSeries(&rows[i]); err != nil {
+			return err
+		}
+	}
+	for start := 0; start < len(rows); start += seriesChunk {
+		chunk := rows[start:min(start+seriesChunk, len(rows))]
+		if _, err := tx.NewInsert().Model(&chunk).Returning("NULL").
+			On("CONFLICT (user_id, source, kind, external_id) DO UPDATE").
+			Set("measured_at = EXCLUDED.measured_at").
+			Set("n = EXCLUDED.n").
+			Set("row_uid = EXCLUDED.row_uid").
+			Set("data = EXCLUDED.data").Exec(ctx); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// UpsertSeries inserts series and replaces the ones whose (user, source, kind, external_id) exists.
+// When one key comes twice in a call, the last wins. The body version does not move: no estimate
+// uses a series.
+func (s *BodyStore) UpsertSeries(ctx context.Context, userID int64, ss []models.Series) (int, error) {
+	rows, err := seriesRows(userID, ss)
+	if err != nil {
+		return 0, err
+	}
 	if len(rows) == 0 {
 		return 0, nil
 	}
-	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		for i := range rows {
-			if err := s.sealSeries(&rows[i]); err != nil {
-				return err
-			}
-		}
-		for start := 0; start < len(rows); start += seriesChunk {
-			chunk := rows[start:min(start+seriesChunk, len(rows))]
-			if _, err := tx.NewInsert().Model(&chunk).Returning("NULL").
-				On("CONFLICT (user_id, source, kind, external_id) DO UPDATE").
-				Set("measured_at = EXCLUDED.measured_at").
-				Set("n = EXCLUDED.n").
-				Set("row_uid = EXCLUDED.row_uid").
-				Set("data = EXCLUDED.data").Exec(ctx); err != nil {
-				return err
-			}
-		}
-		return nil
+	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		return s.upsertSeriesTx(ctx, tx, rows)
 	})
 	if err != nil {
 		return 0, err

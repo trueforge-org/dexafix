@@ -14,6 +14,7 @@ const (
 const (
 	MaxECGSamples      = 20000
 	MaxIntradayPoints  = 2000
+	MaxSeriesChannels  = 4
 	maxSeriesSampleAbs = 1e7
 )
 
@@ -40,6 +41,11 @@ type Series struct {
 	// (Withings' code) when it is known.
 	SamplingHz   float64 `json:"sampling_hz,omitempty"`
 	WearPosition *int    `json:"wear_position,omitempty"`
+	// Channel numbers the signals of one recording from 1, when a device records several at once (a
+	// Body Scan: four). Which lead a channel is has not been confirmed. 0: the only signal.
+	Channel int `json:"channel,omitempty"`
+	// Device is the device that recorded it, when the source is a device of ours.
+	Device *DeviceRef `json:"device,omitempty"`
 	// Values are what the source says about the whole recording (an ECG: the classification and the
 	// heart rate, under the keys ecg_afib_class and ecg_heart_rate_bpm), so that a recording can be
 	// shown without its measurement.

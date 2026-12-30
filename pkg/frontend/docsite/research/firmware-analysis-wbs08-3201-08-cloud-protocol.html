@@ -174,7 +174,10 @@ measure records with <code>value</code>, <code>type</code> and <code>unit</code>
 formats are separate evidence: <code>ipg_bcg</code> at <code>0xB97E6</code> and a
 <code>v2/signal?action=store</code> prefix at <code>0xBA4ED</code>. See
 <a href="/docs/research/firmware-analysis-wbs08-3201-10-measurement-ecg-bia">measurement, ECG and BIA</a> for the sensor
-strings; their presence does not identify which signals a given sync
+strings and <a href="/docs/research/firmware-analysis-wbs08-3201-17-ecg-signal-protocol">the ECG and signal protocol
+page</a> for the traced request and reply
+fields of both the <code>/measure action=store</code> result and <code>/v2/signal</code>;
+their presence here does not identify which signals a given sync
 uploads.</p>
 <h2 id="firmware-offer-fields">Firmware-offer fields</h2>
 <p>The login advertises <code>currentfw</code> and <code>httpslink=2</code>. The cloud string

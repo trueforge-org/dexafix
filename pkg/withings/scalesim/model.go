@@ -1,5 +1,6 @@
-// Package scalesim simulates a YOW scale (a Withings WBS13, WBS05, WBS05S, WBS04, WBS06, WS-30 or
-// WS-50 running YOW firmware) for tests: it plays the model's call order against a server,
+// Package scalesim simulates a scale (a Withings WBS08, WBS13, WBS05, WBS05S, WBS04, WBS06, WS-30 or
+// WS-50) for tests. WBS08 is synthetic and does not imply a way to connect stock firmware; the
+// other models simulate YOW firmware. It plays a call order against a server,
 // uploads scripted weigh-ins, checks the replies, and behaves like the firmware's HTTP and TLS
 // client (design sections 22 and 23).
 //
@@ -21,6 +22,7 @@ type Model string
 
 // The supported models (design section 2).
 const (
+	WBS08  Model = "WBS08"
 	WBS13  Model = "WBS13"
 	WBS05  Model = "WBS05"
 	WBS05S Model = "WBS05S"
@@ -30,7 +32,7 @@ const (
 	WS50   Model = "WS50"
 )
 
-// Models lists every model.
+// Models lists models with simulated YOW bridge setup. WBS08 is server-only.
 func Models() []Model {
 	return []Model{WBS13, WBS05, WBS05S, WBS04, WBS06, WS30, WS50}
 }
@@ -51,6 +53,8 @@ type spec struct {
 }
 
 var specs = map[Model]spec{
+	// The transport limits and YOW-style server calls are synthetic assumptions, not a hardware trace.
+	WBS08:  {sha256: true, stock: 3201, fw: 3201, mfgid: 262153, hostMax: 48, query: true, full: true, content: true},
 	WBS13:  {sha256: true, stock: 1311, fw: 103, mfgid: 262153, hostMax: 48, query: true, event: true, content: true, full: true},
 	WBS05:  {sha256: true, stock: 1651, fw: 100, mfgid: 262153, hostMax: 48, full: true},
 	WBS05S: {sha256: true, stock: 171, fw: 100, mfgid: 262153, hostMax: 48, full: true},

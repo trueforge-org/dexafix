@@ -73,6 +73,7 @@ func yowScaleView(sc yowstore.Scale, dev models.SharedDevice, household string, 
 		v.ModelLabel, v.Transport = m.Label, string(m.Transport)
 		v.NeedsCapture, v.CanChoose = scalebackend.NeedsCapture(m), len(m.Screens) > 0
 		v.CanBodyType = m.BodyTypes
+		v.CanPacemaker = m.Features
 		v.CanCapture = !m.LocalRoster
 	}
 	if dev.LastSeenAt != nil {
@@ -92,7 +93,7 @@ func yowScaleView(sc yowstore.Scale, dev models.SharedDevice, household string, 
 		u := names[sl.UserID]
 		v.Slots = append(v.Slots, apiclient.YOWSlot{
 			YOWUserID: sl.YOWUserID, UserID: sl.UserID, Username: u.Username, Name: userDisplayName(u), ShortName: sl.ShortName, Screens: sl.Screens,
-			BodyType: sl.BodyType,
+			BodyType: sl.BodyType, Pacemaker: sl.Pacemaker,
 		})
 	}
 	return v
@@ -345,7 +346,7 @@ func (s *Backend) yowResolveUsers(ctx context.Context, in []apiclient.YOWSlot) (
 		} else if _, ok := names[uid]; !ok {
 			return nil, "There is no user with id " + strconv.FormatInt(uid, 10) + ".", nil
 		}
-		out = append(out, scalebackend.SlotInput{YOWUserID: sl.YOWUserID, UserID: uid, ShortName: sl.ShortName, Screens: sl.Screens, BodyType: sl.BodyType,
+		out = append(out, scalebackend.SlotInput{YOWUserID: sl.YOWUserID, UserID: uid, ShortName: sl.ShortName, Screens: sl.Screens, BodyType: sl.BodyType, Pacemaker: sl.Pacemaker,
 			ReferenceKg: sl.ReferenceKg})
 	}
 	return out, "", nil
@@ -418,8 +419,11 @@ func (s *Backend) yowAdminSlots(w http.ResponseWriter, r *http.Request, _ models
 	}
 	for i := range slots {
 		for _, o := range old { // keep the recognition weight of a person who stays in their slot
-			if slots[i].Reference == "" && o.UserID == slots[i].UserID && o.YOWUserID == slots[i].YOWUserID {
-				slots[i].Reference = o.Reference
+			if o.UserID == slots[i].UserID && o.YOWUserID == slots[i].YOWUserID {
+				if slots[i].Reference == "" {
+					slots[i].Reference = o.Reference
+				}
+				slots[i].FMSent = o.FMSent
 			}
 		}
 	}
