@@ -115,7 +115,7 @@ func (s *SQL) StageECGResult(ctx context.Context, in ECGResult) (ECGResult, bool
 			// fewer, as InsertUnattributed does for a device's groups.
 			_, err := tx.ExecContext(ctx, `DELETE FROM yow_ecg_results WHERE device_id = ? AND id <= (
 				SELECT id FROM yow_ecg_results WHERE device_id = ? ORDER BY id DESC LIMIT 1 OFFSET ?)`,
-				in.DeviceID, in.DeviceID, MaxECGResultsPerScale-1)
+				in.DeviceID, in.DeviceID, MaxECGResultsPerScale)
 			return err
 		}
 		return tx.NewSelect().Model(&row).Where("device_id = ?", in.DeviceID).

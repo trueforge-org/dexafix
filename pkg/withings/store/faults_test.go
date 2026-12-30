@@ -234,8 +234,15 @@ func TestWritesFailInsideTransactions(t *testing.T) {
 	})
 	t.Run("stage ecg trim", func(t *testing.T) {
 		s, y := open(t)
+		// The trim only deletes once the scale holds its cap of staged results.
+		for i := 0; i < MaxECGResultsPerScale; i++ {
+			if _, _, err := y.StageECGResult(ctx, ECGResult{DeviceID: 1, ClaimedUserID: 17, MeasTime: t0.Unix() + int64(i),
+				Values: map[string]float64{}, Raw: []byte(`{}`)}); err != nil {
+				t.Fatal(err)
+			}
+		}
 		refuse(t, s, "DELETE", "yow_ecg_results")
-		if _, _, err := y.StageECGResult(ctx, ECGResult{DeviceID: 1, ClaimedUserID: 17, MeasTime: t0.Unix(),
+		if _, _, err := y.StageECGResult(ctx, ECGResult{DeviceID: 1, ClaimedUserID: 17, MeasTime: t0.Unix() + MaxECGResultsPerScale,
 			Values: map[string]float64{}, Raw: []byte(`{}`)}); err == nil {
 			t.Fatal("no error")
 		}
