@@ -161,6 +161,7 @@ const (
 	CallNewSession    Call = "session-new"
 	CallDeleteSession Call = "session-delete"
 	CallMeasure       Call = "measure"
+	CallStore         Call = "store"
 	CallScreen        Call = "screen"
 	CallSummary       Call = "summary"
 	CallWeather       Call = "weather"
@@ -187,6 +188,9 @@ func Dispatch(endpoint string, f Form) (call Call, ok bool) {
 		}
 		return want("new", CallNewSession)
 	case EndpointMeasure:
+		if action == "store" {
+			return CallStore, true
+		}
 		return want("batchstore", CallMeasure)
 	case EndpointScreen:
 		if action == "getcontentbydeviceid" {

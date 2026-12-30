@@ -52,6 +52,9 @@ func convert(sc *sessionCtx, g scaleproto.Group) (out groupOut, ok bool, err err
 			return groupOut{}, false, err
 		}
 		key, _ := models.MeasureKey(m.Type, m.Position) // a type of 1 to 65535 always has a key
+		if sc.model.SegmentalImpedance {
+			key, _ = models.SegmentMeasureKey(m.Type, m.Position)
+		}
 		if !models.ValidMeasureValue(key, v) || (m.Type == 1 && v < minWeightKg) {
 			dropped = true
 			continue
@@ -153,7 +156,7 @@ func (c *call) measure(sc *sessionCtx, f scaleproto.Form) scaleapi.ScaleCallResp
 	s := c.s
 	ctx := c.ctx
 	m := sc.model
-	batch, err := scaleproto.ParseMeasure(f, c.now)
+	batch, err := scaleproto.ParseMeasureLimit(f, c.now, m.MaxMeasures)
 	if err != nil {
 		log.Debug().Int64("device", sc.dev.ID).Str("reason", scaleproto.Reason(err)).Msg("a scale upload was refused")
 		return fail(m, 400, scaleproto.TextInvalidMeasure)

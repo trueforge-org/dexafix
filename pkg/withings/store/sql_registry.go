@@ -50,6 +50,7 @@ type slotRow struct {
 	ShortName string `bun:"short_name"`
 	Screens   string `bun:"screens"`
 	BodyType  string `bun:"body_type"`
+	Pacemaker bool   `bun:"pacemaker"`
 	Reference string `bun:"reference"`
 	FMSent    string `bun:"fm_sent"`
 }
@@ -269,7 +270,7 @@ func (s *SQL) slotRows(deviceID int64, slots []Slot) ([]slotRow, error) {
 		}
 		seen[sl.YOWUserID] = true
 		rows[i] = slotRow{DeviceID: deviceID, YOWUserID: sl.YOWUserID, UserID: sl.UserID, ShortName: sl.ShortName,
-			Screens: sl.Screens, BodyType: sl.BodyType, FMSent: sl.FMSent, Reference: s.seal(referenceContext(deviceID, sl.YOWUserID), sl.Reference)}
+			Screens: sl.Screens, BodyType: sl.BodyType, Pacemaker: sl.Pacemaker, FMSent: sl.FMSent, Reference: s.seal(referenceContext(deviceID, sl.YOWUserID), sl.Reference)}
 	}
 	return rows, nil
 }
@@ -308,7 +309,7 @@ func (s *SQL) slots(ctx context.Context, db bun.IDB, col string, v any) ([]Slot,
 		if err != nil {
 			return nil, err
 		}
-		out[i] = Slot{DeviceID: r.DeviceID, YOWUserID: r.YOWUserID, UserID: r.UserID, ShortName: r.ShortName, Screens: r.Screens, BodyType: r.BodyType, Reference: ref, FMSent: r.FMSent}
+		out[i] = Slot{DeviceID: r.DeviceID, YOWUserID: r.YOWUserID, UserID: r.UserID, ShortName: r.ShortName, Screens: r.Screens, BodyType: r.BodyType, Pacemaker: r.Pacemaker, Reference: ref, FMSent: r.FMSent}
 	}
 	return out, nil
 }

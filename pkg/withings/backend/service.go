@@ -192,6 +192,11 @@ func (s *Service) Handle(ctx context.Context, req scaleapi.ScaleCallRequest) sca
 		return answer(sc.model, scaleproto.DeleteReply(sc.model))
 	case scaleproto.CallMeasure:
 		return c.measure(sc, form)
+	case scaleproto.CallStore:
+		if !sc.model.ECG {
+			return fail(sc.model, 400, scaleproto.TextUnsupportedAct)
+		}
+		return c.storeResult(sc, form)
 	case scaleproto.CallScreen:
 		users, err := s.rosterEntries(ctx, sc, c.now)
 		if err != nil {
@@ -209,6 +214,13 @@ func (s *Service) Handle(ctx context.Context, req scaleapi.ScaleCallRequest) sca
 		}
 		log.Debug().Int64("device", sc.dev.ID).Int64("type", ev.Type).Msg("a scale fired an event")
 		return answer(sc.model, scaleproto.EventReply(sc.model))
+	}
+	if endpoint == scaleproto.EndpointFeature && form.Get("action") == "getbydevice" && sc.model.Queries && sc.model.Features {
+		roster, err := s.rosterUsers(ctx, sc.dev, c.now)
+		if err != nil {
+			return c.unavail(err, sc.model)
+		}
+		return answer(sc.model, scaleproto.FeatureReply(sc.model, roster.users))
 	}
 	out := answer(sc.model, scaleproto.QueryReply(sc.model, endpoint, form))
 	if out.Status == 400 { // QueryReply's only 400 is an action it does not implement

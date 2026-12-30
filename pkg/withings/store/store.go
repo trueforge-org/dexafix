@@ -173,6 +173,7 @@ type Slot struct {
 	ShortName, Screens string
 	// BodyType is the person's body type on the scale ("standard", "athlete"), or empty.
 	BodyType  string
+	Pacemaker bool
 	Reference string // sealed JSON in the database
 	// FMSent is the history of the "fm" numbers the scale was sent for the person (JSON, oldest
 	// first). Only UpdateFMSent changes it: writing the slots keeps it for a person who stays in

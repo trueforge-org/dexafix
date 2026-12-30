@@ -58,6 +58,8 @@ type RosterUser struct {
 	CS string
 	// BodyType is BodyStandard, BodyAthlete or empty (no choice); only a model with BodyTypes uses it.
 	BodyType string
+	// Pacemaker is the person's pacemaker feature setting.
+	Pacemaker bool
 }
 
 // Missing names what the profile lacks for a scale to be told about the person ("height, birth date
@@ -207,6 +209,9 @@ func NewRosterEntry(m devicemodel.Model, u RosterUser, now time.Time) (RosterEnt
 			e.CS = "2,1"
 		default:
 			e.CS = "2,1,3"
+		}
+		if m.Features && u.CS != "" {
+			e.CS = ShownScreens(e.CS, &u.CS, m.Screens)
 		}
 	} else if e.CS == "" {
 		e.CS = "2"

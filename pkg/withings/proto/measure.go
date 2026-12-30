@@ -150,6 +150,11 @@ func safeInt(v any, lo, hi float64) bool {
 //
 // yow:mirror server/ts/scale_api.ts#parseGroups
 func ParseMeasure(f Form, now time.Time) (Batch, error) {
+	return ParseMeasureLimit(f, now, MaxMeasures)
+}
+
+// ParseMeasureLimit parses an upload with the model's per-group measure limit.
+func ParseMeasureLimit(f Form, now time.Time, maxMeasures int) (Batch, error) {
 	var b Batch
 	mac, ok := yowprofile.CanonicalMAC(f.Get("macaddress"))
 	if !ok {
@@ -201,7 +206,7 @@ func ParseMeasure(f Form, now time.Time) (Batch, error) {
 		return b, refuse("invalid measure groups")
 	}
 	for i, g := range source {
-		group, err := parseGroup(i, g, now)
+		group, err := parseGroup(i, g, now, maxMeasures)
 		if err != nil {
 			return b, err
 		}
@@ -213,7 +218,7 @@ func ParseMeasure(f Form, now time.Time) (Batch, error) {
 	return b, nil
 }
 
-func parseGroup(index int, v any, now time.Time) (Group, error) {
+func parseGroup(index int, v any, now time.Time, maxMeasures int) (Group, error) {
 	raw, ok := v.(map[string]any)
 	if !ok {
 		return Group{}, valueError()
@@ -226,7 +231,7 @@ func parseGroup(index int, v any, now time.Time) (Group, error) {
 		return Group{}, refuse("invalid timestamp")
 	}
 	list, ok := raw["measures"].([]any)
-	if !ok || len(list) < 1 || len(list) > MaxMeasures {
+	if !ok || len(list) < 1 || len(list) > maxMeasures {
 		return Group{}, refuse("invalid measures")
 	}
 	g := Group{Index: index, MeasTime: meastime}
