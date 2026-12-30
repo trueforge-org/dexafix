@@ -353,7 +353,7 @@ func TestTheRecipesRouteListsEveryRecipeWithItsStorage(t *testing.T) {
 func TestAnOwnerMayInstallAnyShippedRecipe(t *testing.T) {
 	def, newer := imagesim.New("WBS13"), imagesim.NewVersions("WBS13", imagesim.StockVersion, 101)
 	own := imagesim.NewVersions("WBS13", imagesim.StockVersion, 102)
-	own.Recipe.Format, own.Recipe.ID, own.Recipe.Label, own.Recipe.Description = recipe.FormatImage, "mine", "Mine", "Our own image"
+	own.Recipe.Format, own.Recipe.ID, own.Recipe.Label, own.Recipe.Description = recipe.FormatRecipeV2, "mine", "Mine", "Our own image"
 	set := loadRecipes(t, imagesim.Tree(def, newer, own), []yowprofile.Firmware{def.Pin()})
 	useRecipes(t, set, []yowprofile.Firmware{def.Pin()})
 	install := func(sha, word string) string {

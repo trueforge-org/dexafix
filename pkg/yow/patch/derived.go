@@ -8,41 +8,41 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/yow/recipe"
 )
 
-// ApplyCustom builds the image of a sealed add-on from the stock image: the stock image itself or the
-// image of the checker's recipe, then the recipe's writes into the application, then the checksums. It gives the
-// recipe's output only.
-func (c Checker) ApplyCustom(stock []byte, own recipe.Custom) ([]byte, error) {
-	out, _, err := c.buildCustom(stock, own, false)
+// ApplyDerived builds the image of a sealed derived recipe from the stock image: the stock image
+// itself or the image of the checker's recipe, then the recipe's writes into the application, then
+// the checksums. It gives the recipe's output only.
+func (c Checker) ApplyDerived(stock []byte, derived recipe.Recipe) ([]byte, error) {
+	out, _, err := c.buildDerived(stock, derived, false)
 	if err != nil {
 		return nil, err
 	}
-	if len(out) != own.OutputSize || digest(out) != own.OutputSHA256 {
+	if len(out) != derived.OutputSize || digest(out) != derived.OutputSHA256 {
 		return nil, errors.New("Generated image differs from the recipe")
 	}
 	return out, nil
 }
 
-// Seal returns the recipe with its missing before-hashes, its output size and its output hash filled
-// in. A before-hash that is there must still hold.
-func (c Checker) Seal(stock []byte, own recipe.Custom) (recipe.Custom, error) {
-	out, writes, err := c.buildCustom(stock, own, true)
+// Seal returns the derived recipe with its missing before-hashes, its output size and its output
+// hash filled in. A before-hash that is there must still hold.
+func (c Checker) Seal(stock []byte, derived recipe.Recipe) (recipe.Recipe, error) {
+	out, writes, err := c.buildDerived(stock, derived, true)
 	if err != nil {
-		return recipe.Custom{}, err
+		return recipe.Recipe{}, err
 	}
-	own.Writes, own.OutputSize, own.OutputSHA256 = writes, len(out), digest(out)
-	return own, nil
+	derived.Writes, derived.OutputSize, derived.OutputSHA256 = writes, len(out), digest(out)
+	return derived, nil
 }
 
-func (c Checker) buildCustom(stock []byte, own recipe.Custom, seal bool) ([]byte, []recipe.Write, error) {
+func (c Checker) buildDerived(stock []byte, derived recipe.Recipe, seal bool) ([]byte, []recipe.Write, error) {
 	m, err := modelOf(c.Recipe.Model)
 	if err != nil {
 		return nil, nil, err
 	}
-	if own.Model != m.name && own.Model != m.key {
+	if derived.Model != m.name && derived.Model != m.key {
 		return nil, nil, errors.New("Recipe is for another model")
 	}
 	var base []byte
-	switch own.Base {
+	switch derived.Base {
 	case recipe.BaseStock:
 		if len(stock) != c.Recipe.SourceSize || digest(stock) != c.Recipe.SourceSHA256 {
 			return nil, nil, errors.New("Stock image hash/length mismatch")
@@ -69,7 +69,7 @@ func (c Checker) buildCustom(stock []byte, own recipe.Custom, seal bool) ([]byte
 		runtime = c.Recipe.RuntimeVersionOffset
 	}
 	out := slices.Clone(base)
-	writes := slices.Clone(own.Writes)
+	writes := slices.Clone(derived.Writes)
 	end := appStart
 	for i, w := range writes {
 		value, err := hex.DecodeString(w.Hex)
@@ -98,7 +98,7 @@ func (c Checker) buildCustom(stock []byte, own recipe.Custom, seal bool) ([]byte
 		return nil, nil, err
 	}
 	if report.Class != Custom {
-		return nil, nil, errors.New("Recipe gives a known image, not one of its own")
+		return nil, nil, errors.New("Derived recipe gives a known image")
 	}
 	return out, writes, nil
 }

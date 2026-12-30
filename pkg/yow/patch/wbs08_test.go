@@ -210,7 +210,7 @@ func syntheticWBS08Recipe() (recipe.Recipe, []byte, []byte) {
 		})
 	}
 	return recipe.Recipe{
-		Format: recipe.FormatImage, Model: "WBS08", ID: "df1", Label: "t", Description: "t",
+		Format: recipe.FormatRecipeV2, Model: "WBS08", ID: "df1", Label: "t", Description: "t",
 		Version: 3201, StockVersion: 3201, Bootloader: 12,
 		SourceSize: len(stock), OutputSize: len(patched),
 		SourceSHA256: digest(stock), OutputSHA256: digest(patched),

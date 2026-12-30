@@ -446,7 +446,7 @@ The wizard shows one step at a time, with a progress line, **Back** and **Next**
 1. **Bridge.** Choose the household the scales are for (or none), choose **Make invitation**, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The status says **Bridge connected** when it worked. Each household has its own pairing: a new one ends your own earlier one for that household, and nothing else. Choosing another household shows that household's pairing. A pairing lasts 7 days; **End the pairing** ends it at once. You can make 10 invitations a day.
 2. **Find.** Put the scale in setup mode, choose the kind (Bluetooth LE for most models; the Classic models, WS-30 and WS-50, are under **Advanced**), **Scan**, then **Connect** on the scale in the list. The page connects and probes it. **Advanced** also has **Probe**.
 3. **Firmware.** The page shows the model, address and firmware. A scale that already runs YOW firmware can go on with **Continue**. Otherwise choose **Install firmware** to let the [server make the firmware](#yow-bridge-program-firmware). **Advanced** has the firmware recipes for the scale's model, with the default (the one DexaFix pins) preselected (hidden when the model has only one), and **Or use your own image** with **Send image** (at most 2 MiB; this needs DexaFix over HTTPS in your browser). Type the confirmation and choose **Confirm and install**.
-   - `FLASH` is asked for an image the bridge knows: a YOW release or stock firmware, including our own recipes and non-default YOW releases. A recipe marked custom or candidate shows a warning: not yet tested on hardware.
+   - `FLASH` is asked for an image the bridge knows: a YOW release or stock firmware, including DexaFix recipes and non-default YOW releases. A recipe marked custom or candidate shows a warning: not yet tested on hardware.
    - `FLASH UNKNOWN` is asked for any other image, including your own upload. Its application has not been verified and could leave the scale unable to start.
    - The update is sent once. The page never repeats it, and waits up to 30 minutes for the answer. It continues on the bridge when you close the page.
    - After it, the page scans, connects and probes again by itself.
@@ -703,7 +703,7 @@ A check does not say that an image boots on a scale.
 
 #### DexaFix recipes and your own image {#yow-firmware-own}
 
-DexaFix can ship recipes of its own, changed only by pull request; the Firmware page lists every recipe of every model, grouped by model and stock version, with its stock and patched image state and **Patch**. A recipe marked custom shows a warning. **None ships today.**
+DexaFix can ship its own recipes, complete or derived, changed only by pull request; the Firmware page lists every recipe of every model, grouped by model and stock version, with its stock and patched image state and **Patch**. A derived recipe shows its base recipe. A recipe marked custom shows a warning. A candidate recipe shows a warning too (the Body Scan's TLS bypass recipe is one).
 
 To put an image built from such a recipe on a scale, choose it in step 4 (**Firmware**) of the [set-up](#yow-setup): the model's recipes are listed there, default preselected, and the bridge asks you to type `FLASH`. An image of a recipe marked custom or candidate shows a warning first.
 

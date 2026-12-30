@@ -49,11 +49,11 @@ type YOWFirmwareCheck struct {
 	ReleaseStatus  string `json:"releaseStatus,omitempty"`
 }
 
-// YOWFirmwareRecipe is one recipe, YOW's release or DexaFix's own. Reference names it within its
-// model ("<stock version>/<id>"). Base is what it starts from: "stock" or the id of a complete
-// recipe of the folder. ReleaseStatus is "released", "candidate" or "custom". Default says that it
-// is the model's default, the recipe of its pinned release. StockStored and Stored say whether its
-// stock image and its patched image are in the store.
+// YOWFirmwareRecipe is one recipe, written by YOW, OpenThings or DexaFix, complete or derived.
+// Reference names it within its model ("<stock version>/<id>"). Base is what it is built on:
+// "stock" or the id of another recipe of the folder. ReleaseStatus is "released", "candidate" or
+// "custom". Default says that it is the model's default, the recipe of its pinned release.
+// StockStored and Stored say whether its stock image and its patched image are in the store.
 type YOWFirmwareRecipe struct {
 	Model         string `json:"model"`
 	ModelLabel    string `json:"modelLabel,omitempty"`
@@ -127,7 +127,7 @@ type YOWFirmwareKnown struct {
 
 // YOWFirmwareJob is a download, a patch or a check, queued, running or ended. What is the model
 // ("pinned"), the MAC address ("lookup"), a short hash of the address ("url"), the device and version
-// ("known"), the model and for an own recipe its id ("patch") or the image's hash ("inspect").
+// ("known"), the model and for a DexaFix recipe its id ("patch") or the image's hash ("inspect").
 type YOWFirmwareJob struct {
 	ID        string `json:"id"`
 	Mode      string `json:"mode"`

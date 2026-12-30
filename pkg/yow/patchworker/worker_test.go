@@ -18,13 +18,13 @@ import (
 func testSet(t *testing.T) (imagesim.Image, recipe.Set) {
 	t.Helper()
 	img := imagesim.New("WBS06")
-	own, err := patch.Seal(img.Stock, img.Recipe, recipe.Custom{Format: recipe.FormatCustom, ID: "mine", Label: "Mine", Model: "WBS06",
+	own, err := patch.Seal(img.Stock, img.Recipe, recipe.Recipe{Format: recipe.FormatRecipeV2, ID: "mine", Label: "Mine", Model: "WBS06",
 		Base: recipe.BaseStock, Writes: []recipe.Write{{Offset: 0x84 + 40, Length: 4, Hex: "deadbeef"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	tree := imagesim.Tree(img)
-	path, data := img.AddOn(own)
+	path, data := img.Derived(own)
 	tree[path] = &fstest.MapFile{Data: data}
 	set, err := recipe.Load(tree, []yowprofile.Firmware{img.Pin()})
 	if err != nil {

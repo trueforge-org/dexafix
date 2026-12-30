@@ -18,16 +18,16 @@ const (
 	ones   = "1111111111111111111111111111111111111111111111111111111111111111"
 )
 
-// addOn is a sealed add-on as far as the loader looks; it never applies it.
-func addOn(id, base, output string) recipe.Custom {
-	return recipe.Custom{Format: recipe.FormatCustom, ID: id, Label: "L " + id, Description: "D", Model: "WBS06", Base: base,
+// derivedRecipe is a sealed derived recipe as far as the loader looks; it never applies it.
+func derivedRecipe(id, base, output string) recipe.Recipe {
+	return recipe.Recipe{Format: recipe.FormatRecipeV2, ID: id, Label: "L " + id, Description: "D", Model: "WBS06", Base: base,
 		Writes: []recipe.Write{{Offset: 1, Length: 1, Hex: "00", BeforeSHA256: zeroes}}, OutputSize: 10, OutputSHA256: output}
 }
 
-// ours is a complete recipe of our own on the stock version of the others.
+// ours is a complete DexaFix recipe on the stock version of the others.
 func ours(id string, release uint32) imagesim.Image {
 	i := imagesim.NewVersions("WBS06", imagesim.StockVersion, release)
-	i.Recipe.Format, i.Recipe.ID, i.Recipe.Label, i.Recipe.Description = recipe.FormatImage, id, "Ours", "Our own image"
+	i.Recipe.Format, i.Recipe.ID, i.Recipe.Label, i.Recipe.Description = recipe.FormatRecipeV2, id, "Ours", "Our own image"
 	return i
 }
 
@@ -36,8 +36,8 @@ func put(tree fstest.MapFS, path string, data []byte) fstest.MapFS {
 	return tree
 }
 
-func with(tree fstest.MapFS, i imagesim.Image, c recipe.Custom) fstest.MapFS {
-	path, data := i.AddOn(c)
+func with(tree fstest.MapFS, i imagesim.Image, r recipe.Recipe) fstest.MapFS {
+	path, data := i.Derived(r)
 	return put(tree, path, data)
 }
 
@@ -60,7 +60,7 @@ func TestEveryEmbeddedRecipeLoadsAndItsDefaultIsThePin(t *testing.T) {
 			t.Fatal(pin.Model, err)
 		}
 		r := e.Recipe
-		if !e.Default || e.AddOn != nil || e.SourceSHA256 != pin.Stock.SHA256 || e.SourceSize != pin.Stock.Size ||
+		if !e.Default || e.Recipe.Derived() || e.Provenance != recipe.ProvenanceYOW || e.SourceSHA256 != pin.Stock.SHA256 || e.SourceSize != pin.Stock.Size ||
 			e.StockVersion != uint32(pin.Stock.Version) || e.SHA256 != pin.Patched.SHA256 || e.Size != pin.Patched.Size ||
 			e.Version != uint32(pin.Patched.Version) || e.URL != pin.StockURL || r.Model == "" || e.ID != r.ID {
 			t.Errorf("%s differs from the pins: %+v", pin.Model, e)
@@ -73,6 +73,9 @@ func TestEveryEmbeddedRecipeLoadsAndItsDefaultIsThePin(t *testing.T) {
 		if err != nil || out != (recipe.Output{Model: pin.Model, Ref: e.Ref, Size: e.Size, SHA256: e.SHA256, ReleaseStatus: want}) {
 			t.Errorf("%s: %+v %v", pin.Model, out, err)
 		}
+	}
+	if e, ok := set.ByOutput(set.List("WSM02")[0].SHA256); !ok || e.Provenance != recipe.ProvenanceOpenThings {
+		t.Errorf("the sleep mat's recipe: %+v %v", e, ok)
 	}
 }
 
@@ -100,8 +103,8 @@ func TestEveryEmbeddedRecipeCanBeInstalledByTheBridge(t *testing.T) {
 		if !slices.Contains(p.EnrolledFirmware, stock) && !slices.Contains(p.UpdatableStock, stock) && pin.Stock.Version != stock {
 			t.Errorf("%s %s: the profile cannot update from %d", e.Model, e.Ref, stock)
 		}
-		addOnOnStock := e.AddOn != nil && e.AddOn.Base == recipe.BaseStock
-		if !addOnOnStock && !slices.Contains(p.OwnerFirmware, int(e.Version)) {
+		derivedOnStock := e.Recipe.Derived() && e.Recipe.Base == recipe.BaseStock
+		if !derivedOnStock && !slices.Contains(p.OwnerFirmware, int(e.Version)) {
 			t.Errorf("%s %s: %d is not an owner version of the profile", e.Model, e.Ref, e.Version)
 		}
 	}
@@ -111,8 +114,8 @@ func TestATreeWithSeveralRecipesOfAModel(t *testing.T) {
 	release, newer, mine := imagesim.New("WBS06"), imagesim.NewVersions("WBS06", imagesim.StockVersion, 101), ours("mine", 102)
 	other := imagesim.NewVersions("WBS06", 999, 103)
 	tree := imagesim.Tree(release, newer, mine, other, imagesim.New("WBS13"))
-	with(tree, release, addOn("on-stock", "stock", zeroes))
-	with(tree, release, addOn("on-newer", "yow101", ones))
+	with(tree, release, derivedRecipe("on-stock", "stock", zeroes))
+	with(tree, release, derivedRecipe("on-newer", "yow101", ones))
 	put(tree, "README.md", nil)
 	put(tree, "WBS06/README.md", nil)
 	put(tree, "WBS06/1000/README.md", nil)
@@ -135,18 +138,20 @@ func TestATreeWithSeveralRecipesOfAModel(t *testing.T) {
 		t.Fatal(again, err)
 	}
 	e, err := set.Get("WBS06", "1000/mine")
-	if err != nil || e.Label != "Ours" || e.Description != "Our own image" || e.ReleaseStatus != recipe.StatusReleased || e.Version != 102 || e.Default {
+	if err != nil || e.Label != "Ours" || e.Description != "Our own image" || e.ReleaseStatus != recipe.StatusReleased || e.Version != 102 || e.Default ||
+		e.Recipe.Derived() || e.Provenance != recipe.ProvenanceDexaFix {
 		t.Fatal(e, err)
 	}
-	// An add-on on the stock image keeps its version and is checked with the default; one on a recipe
-	// has that recipe's version.
+	// A derived recipe on the stock image keeps its version and is checked with the default; one on
+	// a recipe has that recipe's version.
 	e, err = set.Get("WBS06", "1000/on-stock")
-	if err != nil || e.Version != imagesim.StockVersion || e.Recipe.ID != "yow101" || e.AddOn == nil || e.AddOn.StockVersion != imagesim.StockVersion ||
-		e.ReleaseStatus != recipe.StatusCustom || e.Label != "L on-stock" || e.SourceSize != len(release.Stock) {
+	if err != nil || e.Version != imagesim.StockVersion || e.Recipe.ID != "on-stock" || e.Base == nil || e.Base.ID != "yow101" ||
+		e.Recipe.StockVersion != imagesim.StockVersion || e.ReleaseStatus != recipe.StatusCustom || e.Label != "L on-stock" ||
+		e.SourceSize != len(release.Stock) || e.Provenance != recipe.ProvenanceDexaFix {
 		t.Fatal(e, err)
 	}
 	e, err = set.Get("WBS06", "1000/on-newer")
-	if err != nil || e.Version != 101 || e.Recipe.ID != "yow101" || e.Size != 10 {
+	if err != nil || e.Version != 101 || e.Recipe.ID != "on-newer" || e.Base == nil || e.Base.ID != "yow101" || e.Size != 10 {
 		t.Fatal(e, err)
 	}
 	if got, ok := set.ByOutput(ones); !ok || got.Ref != "1000/on-newer" {
@@ -163,12 +168,13 @@ func TestATreeWithSeveralRecipesOfAModel(t *testing.T) {
 			t.Error(q, err)
 		}
 	}
-	// Without a pin, an add-on on the stock image is checked with the first complete recipe by name.
+	// Without a pin, a derived recipe on the stock image is checked with the first complete recipe
+	// by name.
 	set, err = recipe.Load(tree, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e, err := set.Get("WBS06", "1000/on-stock"); err != nil || e.Recipe.ID != "mine" {
+	if e, err := set.Get("WBS06", "1000/on-stock"); err != nil || e.Base == nil || e.Base.ID != "mine" {
 		t.Fatal(e, err)
 	}
 }
@@ -231,22 +237,23 @@ func TestATreeThatCannotBeLoaded(t *testing.T) {
 		"a file that is not JSON":     {put(good(), "WBS06/1000/notes.txt", nil), "not a recipe file"},
 		"a folder of recipes":         {put(good(), "WBS06/1000/x.json/y", nil), "not a recipe file"},
 		"a recipe that is not JSON":   {put(good(), "WBS06/1000/x.json", []byte("[")), "Invalid recipe"},
-		"a bad add-on":                {put(good(), "WBS06/1000/x.json", []byte(`{"format":"DexaFix-recipe-v1"}`)), "Invalid recipe"},
+		"a bad derived recipe":        {put(good(), "WBS06/1000/x.json", []byte(`{"format":"DexaFix-recipe-v1"}`)), "Invalid recipe"},
+		"a bad canonical derived":     {put(good(), "WBS06/1000/x.json", []byte(`{"format":"DexaFix-recipe-v2","base":"stock"}`)), "Invalid recipe"},
 		"another model":               {put(good(), "WBS13/1000/yow100.json", data), "another model"},
-		"an add-on of another model": {put(imagesim.Tree(imagesim.New("WBS13")), "WBS13/1000/x.json",
-			second(im.AddOn(addOn("x", "stock", zeroes)))), "another model"},
-		"an add-on named otherwise": {put(good(), "WBS06/1000/y.json", second(im.AddOn(addOn("x", "stock", zeroes)))), "named after"},
-		"another stock version":     {put(fstest.MapFS{}, "WBS06/1001/yow100.json", data), "another stock version"},
-		"a file named otherwise":    {put(good(), "WBS06/1000/yow101.json", data), "named after"},
-		"two stock images":          {put(good(), "WBS06/1000/two.json", otherStockData), "one stock image"},
-		"two stock sizes":           {put(good(), "WBS06/1000/two.json", otherSizeData), "one stock image"},
-		"two recipes of one image":  {put(good(), "WBS06/1000/two.json", sameData), "the same image"},
-		"a missing base":            {with(good(), im, addOn("x", "yow5", zeroes)), "no complete recipe"},
-		"an add-on as a base": {with(with(good(), im, addOn("x", "stock", zeroes)), im, addOn("y", "x", ones)),
+		"a derived recipe of another model": {put(imagesim.Tree(imagesim.New("WBS13")), "WBS13/1000/x.json",
+			second(im.Derived(derivedRecipe("x", "stock", zeroes)))), "another model"},
+		"a derived recipe named otherwise": {put(good(), "WBS06/1000/y.json", second(im.Derived(derivedRecipe("x", "stock", zeroes)))), "named after"},
+		"another stock version":            {put(fstest.MapFS{}, "WBS06/1001/yow100.json", data), "another stock version"},
+		"a file named otherwise":           {put(good(), "WBS06/1000/yow101.json", data), "named after"},
+		"two stock images":                 {put(good(), "WBS06/1000/two.json", otherStockData), "one stock image"},
+		"two stock sizes":                  {put(good(), "WBS06/1000/two.json", otherSizeData), "one stock image"},
+		"two recipes of one image":         {put(good(), "WBS06/1000/two.json", sameData), "the same image"},
+		"a missing base":                   {with(good(), im, derivedRecipe("x", "yow5", zeroes)), "no complete recipe"},
+		"a derived recipe as a base": {with(with(good(), im, derivedRecipe("x", "stock", zeroes)), im, derivedRecipe("y", "x", ones)),
 			"no complete recipe"},
-		"an add-on alone":     {with(fstest.MapFS{}, im, addOn("x", "stock", zeroes)), "no complete recipe"},
-		"no default":          {imagesim.Tree(imagesim.NewVersions("WBS06", imagesim.StockVersion, 101)), "pinned image of WBS06"},
-		"no recipe for a pin": {imagesim.Tree(imagesim.New("WBS13")), "pinned image of WBS06"},
+		"a derived recipe alone": {with(fstest.MapFS{}, im, derivedRecipe("x", "stock", zeroes)), "no complete recipe"},
+		"no default":             {imagesim.Tree(imagesim.NewVersions("WBS06", imagesim.StockVersion, 101)), "pinned image of WBS06"},
+		"no recipe for a pin":    {imagesim.Tree(imagesim.New("WBS13")), "pinned image of WBS06"},
 		"a complete recipe that is wrong": {put(fstest.MapFS{}, path, changed(func(x *imagesim.Image) { x.Recipe.MaxSize = 0 })),
 			"sizes"},
 	} {
@@ -261,9 +268,12 @@ func TestATreeThatCannotBeLoaded(t *testing.T) {
 
 func second(_ string, b []byte) []byte { return b }
 
-func TestTheBaseOfAnAddOnIsReadFromItsFolder(t *testing.T) {
+func TestTheBaseOfADerivedRecipeIsReadFromItsFolder(t *testing.T) {
 	release, newer := imagesim.New("WBS06"), ours("mine", 101)
-	folder, err := fs.Sub(put(imagesim.Tree(release, newer), "WBS06/1000/draft.json", []byte(`{"format":"DexaFix-recipe-v1"}`)), "WBS06/1000")
+	tree := imagesim.Tree(release, newer)
+	put(tree, "WBS06/1000/draft.json", []byte(`{"format":"DexaFix-recipe-v1"}`))
+	put(tree, "WBS06/1000/canonical.json", []byte(`{"format":"DexaFix-recipe-v2","base":"stock"}`))
+	folder, err := fs.Sub(tree, "WBS06/1000")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,6 +290,6 @@ func TestTheBaseOfAnAddOnIsReadFromItsFolder(t *testing.T) {
 		t.Error("another stock version")
 	}
 	if _, err := recipe.Base(folder, "WBS06", imagesim.StockVersion, "draft"); err == nil {
-		t.Error("an add-on as a base")
+		t.Error("a derived recipe as a base")
 	}
 }

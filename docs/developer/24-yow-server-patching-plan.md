@@ -16,7 +16,7 @@ was agreed; [the differences](#yow-patching-differences) are listed below. How i
 
 Since commit `bad7d7dd` ("feat: choose a firmware recipe per model and stock version") a model may have
 several recipes, each starting from one stock image, and each stock version folder can hold YOW's
-`yow<version>.json` next to DexaFix add-on recipes. A recipe names itself `<stock version>/<id>`; an
+`yow<version>.json` next to DexaFix recipes, complete or derived. A recipe names itself `<stock version>/<id>`; an
 empty id is the model's default (the pinned release). What this page calls "the recipe of a model" is
 therefore that default; **patch** and **verify** act on one named recipe, and **Patch all** builds every
 missing output of every stored pinned stock image. The historical prose below is kept as it was agreed;
@@ -90,7 +90,7 @@ As given by the maintainer, in their words or closely:
 
 ### What this overturns
 
-"The server does not patch images itself" ([design, Current goals](12-yow-design.md#current-goals-2026-12-23), [24.1](12-yow-design.md#241-decisions)). The [bridge-alternatives plan](16-bridge-alternatives-plan.md#server-side-go-patcher) already proposes a Go patcher, run inside the api. This plan builds it, runs it in a worker instead, and adds own recipes.
+"The server does not patch images itself" ([design, Current goals](12-yow-design.md#current-goals-2026-12-23), [24.1](12-yow-design.md#241-decisions)). The [bridge-alternatives plan](16-bridge-alternatives-plan.md#server-side-go-patcher) already proposes a Go patcher, run inside the api. This plan builds it, runs it in a worker instead, and adds DexaFix recipes.
 
 **Unchanged.** The api makes no outgoing connection, the Python bridge needs no change, no database migration (`origin` is free text).
 
@@ -233,7 +233,7 @@ Feature by feature, the comparison stays in [the parity page](17-yow-feature-par
 
 | File | Change |
 | --- | --- |
-| `pkg/recipes/<model>/<stock version>/<id>.json` (moved from `pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/*.json`) | byte-for-byte copies of YOW's recipes, plus DexaFix's own add-on recipes |
+| `pkg/recipes/<model>/<stock version>/<id>.json` (moved from `pkg/yow/upstream/data/bridge/src/yow_bridge/firmware/recipes/*.json`) | byte-for-byte copies of YOW's recipes, plus DexaFix's recipes, complete or derived |
 | [`upstream.go`](../../pkg/yow/upstream/upstream.go) | `//go:embed` them; `Recipe(key)` returns a copy |
 | [`mirror.go`](../../pkg/yow/upstream/mirror.go) | add `.../firmware/__init__.py` to `Files` |
 | [`UPSTREAM.md`](../../pkg/yow/upstream/UPSTREAM.md) | recipes move to "copied unchanged"; drop "the patch data is not copied" |
@@ -241,10 +241,11 @@ Feature by feature, the comparison stays in [the parity page](17-yow-feature-par
 | [`firmware_test.go`](../../pkg/yow/profile/firmware_test.go) | compare the pins with the embedded recipes; delete `testdata/firmware-pins.json` |
 
 Each stock version folder holds the complete recipes of one stock image: YOW's `yow<version>.json`
-(`YOW-recipe-v1`, copied unchanged) and any number of DexaFix complete or add-on recipes
-(`DexaFix-image-v1` / `DexaFix-recipe-v1`). A complete recipe starts from the stock image of its
-folder; an add-on (`"base"` set to another recipe's id of the same folder, or to `stock`) builds on
-the pinned complete recipe or on the stock image. A recipe names itself `<stock version>/<id>`; the
+(`YOW-recipe-v1`, copied unchanged) and any number of DexaFix recipes in the canonical
+`DexaFix-recipe-v2` format (older `DexaFix-image-v1` and `DexaFix-recipe-v1` files are still read).
+A complete recipe starts from the stock image of its folder; a derived recipe (`"base"` set to
+`stock` or another complete recipe's id of the same folder) builds on the stock image or on that
+recipe. A recipe names itself `<stock version>/<id>`; the
 default of a model is the recipe whose output is pinned in `pkg/yow/profile/firmware.go` (the empty
 id in a reference). `pkg/yow/recipe` loads the whole tree and indexes recipes by model and reference.
 
@@ -289,18 +290,18 @@ The split keeps image parsing out of the api, and a test holds it.
 
 Images are untrusted (the `url` mode stores anything from Withings' host). Every offset is bounds-checked before slicing: Python slices forgive what Go panics on. Fuzz tests cover it.
 
-### Our own recipes
+### DexaFix recipes
 
-`pkg/recipes/<model>/<stock version>/<id>.json` (own recipes; the old `pkg/yow/recipe/custom/<id>.json` is gone), embedded, changed only by pull request:
+`pkg/recipes/<model>/<stock version>/<id>.json` (DexaFix recipes, complete or derived; the old `pkg/yow/recipe/custom/<id>.json` is gone), embedded, changed only by pull request:
 
 ```json
-{"format": "DexaFix-recipe-v1", "id": "wbs06-example", "label": "Example", "description": "…",
- "model": "WBS06", "base": "yow",
+{"format": "DexaFix-recipe-v2", "id": "wbs06-example", "label": "Example", "description": "…",
+ "model": "WBS06", "base": "yow127",
  "writes": [{"offset": 0, "length": 4, "hex": "00000000", "beforeSha256": "…"}],
  "outputSize": 905364, "outputSha256": "…"}
 ```
 
-- `base` is `stock` or `yow` (the YOW release is built first, then ours on top).
+- `base` is `stock` or the id of a complete recipe of the same folder (the base image is built first, then the derived recipe on top).
 - Same-length writes inside the application section only; never a header, another section, a version word or a CRC.
 - No expansion, no version change: enrolment accepts only reviewed versions ([supported models](../admin/12-yow-scales.md#yow-models)).
 - `Repair` updates what [§3.4](23-yow-firmware-discovery.md#34-what-a-patch-may-never-touch) lists:
@@ -309,7 +310,7 @@ Images are untrusted (the `url` mode stores anything from Withings' host). Every
   - WBS05S: application record CRC (at 0x10), header CRC at 0x64; the 64-byte trailer is left alone, as YOW's recipes do.
 - If YOW moves the patched bytes, the before-hash fails in CI.
 
-**No own recipe ships in this change**: no scale is available to try one. Synthetic test recipes prove the mechanism.
+**No DexaFix recipe shipped in that change**: no scale was available to try one. Synthetic test recipes prove the mechanism.
 
 ### `tools/yowfirmware` (not part of the binary; add to `mountFiles`)
 
@@ -318,7 +319,7 @@ Images are untrusted (the `url` mode stores anything from Withings' host). Every
 | `inspect --model M FILE` | prints the report as JSON |
 | `patch --model M [--recipe ID] --stock FILE --out FILE` | writes the image; never overwrites |
 | `check --stock-dir DIR` | every recipe whose stock image (`<sha256>.bin`) is there |
-| `seal RECIPE --stock-dir DIR` | fills the hashes and size of a new own recipe |
+| `seal RECIPE --stock-dir DIR` | fills the hashes and size of a new derived recipe and writes the canonical format |
 
 ## 4. Proof against real images and YOW (before anything is wired)
 
@@ -360,7 +361,7 @@ New mount file `pkg/backend/main/yow_patch_mount.go`, beside [`yow_firmware_moun
 
 - **Lease:** store on, the pinned stock image present, recipe known; else a permanent error with the reason.
 - **Apply:** the api computes size and SHA-256 itself and requires the recipe's (`recipe.Load`). It never parses the image. Then `PutFirmware` and audit `yow.firmware.patch`.
-- **Store:** new origins `patch` (YOW recipe, verified `pinned`) and `custom` (own recipe, verified `none`) in `validFirmware` ([`sql_firmware.go:39`](../../pkg/withings/store/sql_firmware.go#L39)). Limits stay: 64 images, 64 MiB.
+- **Store:** new origins `patch` (YOW recipe, verified `pinned`) and `custom` (DexaFix recipe, verified `none`) in `validFirmware` ([`sql_firmware.go:39`](../../pkg/withings/store/sql_firmware.go#L39)). Limits stay: 64 images, 64 MiB.
 
 | Route | Guard | Request | Reply |
 | --- | --- | --- | --- |
@@ -375,7 +376,7 @@ New mount file `pkg/backend/main/yow_patch_mount.go`, beside [`yow_firmware_moun
 | no `yow-patch` worker, paused, queue full | as `firmwareQueueFailed` (l.663) |
 | already waiting | "already waiting" (dedupe by mode, model, recipe or hash) |
 
-`all` queues one job for every missing output of every stored pinned stock image. `GET …/firmware` also returns release status, own recipes, the patch jobs and each verify report.
+`all` queues one job for every missing output of every stored pinned stock image. `GET …/firmware` also returns release status, DexaFix recipes, the patch jobs and each verify report.
 
 ### Automatic patching (YOW recipes only)
 
@@ -416,7 +417,7 @@ No new script, no inline code ([template rules](../../.github/instructions/front
 | --- | --- |
 | [Design](12-yow-design.md) | Current goals, 3, 9, 15.1, 15.2, 16.1, 24.1, 24.7, 24.9 |
 | New `docs/developer/25-yow-reuse.md` | the reuse inventory (section 1b), updated with the patcher |
-| [22](22-yow-firmware-patching.md) | §7; the Go patcher, its worker and own recipes |
+| [22](22-yow-firmware-patching.md) | §7; the Go patcher, its worker and DexaFix recipes |
 | [23](23-yow-firmware-discovery.md) | the "DexaFix does not patch" statements (intro, §11, §13). **Fix §3.3**: WBS05S offset 0x10 is the application record's 32-bit CRC field itself, not a 16-bit mirror |
 | [16](16-bridge-alternatives-plan.md), [14](14-yow-internals.md#yow-firmware-internals), [13](13-yow-protocol.md) | patcher built; patch flow; admin routes |
 | [admin 12](../admin/12-yow-scales.md#yow-firmware-store), [07](../admin/07-workers.md), [06](../admin/06-split-deployment.md), [02](../admin/02-configuration.md), [03](../admin/03-commands.md), [11](../admin/11-limitations-and-security.md) | buttons, the new provider and secret, own images, limits |
@@ -431,7 +432,7 @@ Then `go generate ./pkg/frontend` and `markdownlint`.
 | A patcher bug bricks a scale | the api stores only the expected hash; CI compares with YOW |
 | A malformed image crashes a parser | parsing only in the worker; bounds checks and fuzzing |
 | A compromised patch worker | no egress, no database; sees only public firmware; its output is checked by hash |
-| A bad own recipe | PR review only (no upload of recipes), application-only writes, administrator plus `FLASH UNKNOWN`, `FLASH` from the set-up flow |
+| A bad DexaFix recipe | PR review only (no upload of recipes), application-only writes, administrator plus `FLASH UNKNOWN`, `FLASH` from the set-up flow |
 
 ## 11. Order of work: draft PR first, then append to it
 
@@ -502,4 +503,4 @@ Each step carries the docs for what it adds; step 8 is the final pass. Steps tha
 3. `tools/yowcheck/run.sh` with Docker.
 4. Compose with the `yow` profile: `worker-yow-patch` is healthy and has no way out. Turn the store on, **Download all missing**, see the 7 patched images appear with the pinned hashes, **Verify** one, download it and compare its SHA-256.
 
-**Not testable here:** flashing a real scale. A server-built release is byte-identical to what the bridge builds; an own recipe has no such guarantee.
+**Not testable here:** flashing a real scale. A server-built release is byte-identical to what the bridge builds; a DexaFix recipe has no such guarantee.

@@ -19,12 +19,14 @@ import (
 // ErrUnknown is returned for a model or a recipe that there is no recipe for.
 var ErrUnknown = errors.New("Unsupported scale model or recipe")
 
-// Entry is one recipe of a set: what it starts from and what it gives. Recipe and AddOn are shared
+// Entry is one recipe of a set: what it starts from and what it gives. Recipe and Base are shared
 // with the set and must not be changed.
 type Entry struct {
 	Model string // our name (WS30, not WBS03)
 	// Ref names the recipe within its model: "<stock version>/<id>".
 	Ref, ID, Label, Description string
+	// Provenance is who wrote the recipe: YOW, OpenThings or DexaFix.
+	Provenance Provenance
 	// The stock image it starts from.
 	StockVersion      uint32
 	SourceSize        int
@@ -36,10 +38,12 @@ type Entry struct {
 	ReleaseStatus string
 	// Default is set for the recipe whose output is the model's pinned release.
 	Default bool
-	// Recipe is the complete recipe that supplies the checks: the recipe itself, or what an add-on is
-	// built with (its base, and for an add-on on the stock image the folder's default or first).
+	// Recipe is the recipe itself: a complete recipe, or a derived recipe with Base set.
 	Recipe Recipe
-	AddOn  *Custom // nil for a complete recipe
+	// Base is the complete recipe a derived recipe is built with and checked against: its base
+	// recipe, or for a derived recipe on the stock image the folder's default or first. It is nil
+	// for a complete recipe.
+	Base *Recipe
 }
 
 // Set is a set of recipes. Embedded gives the one DexaFix ships, Load one of a tree of its own.
@@ -161,15 +165,27 @@ func stockVersions(files fs.FS, key string) ([]uint32, error) {
 	return out, nil
 }
 
-// readFolder reads the recipes of one folder, each in order of the ids; the add-ons only if asked.
-func readFolder(files fs.FS, dir string, p model, stock uint32, withAddOns bool) (complete []Recipe, addOns []Custom, err error) {
+// derivedFile says whether a file in a folder is a derived recipe, without requiring it to be
+// sealed: a draft may be in the folder while it is sealed.
+func derivedFile(data []byte) bool {
+	var head struct {
+		Format string          `json:"format"`
+		Base   json.RawMessage `json:"base"`
+	}
+	_ = json.Unmarshal(data, &head)
+	return head.Format == FormatRecipeV1 || head.Format == FormatRecipeV2 && head.Base != nil
+}
+
+// readFolder reads the recipes of one folder, each in order of the ids; the derived recipes only
+// if asked.
+func readFolder(files fs.FS, dir string, p model, stock uint32, withDerived bool) (complete []Recipe, derived []Recipe, err error) {
 	entries, err := readDir(files, dir)
 	if err != nil {
 		return nil, nil, err
 	}
 	for _, f := range entries {
 		name := path.Join(dir, f.Name())
-		fail := func(why string) ([]Recipe, []Custom, error) {
+		fail := func(why string) ([]Recipe, []Recipe, error) {
 			return nil, nil, fmt.Errorf("%s: Invalid recipe: %s", name, why)
 		}
 		id, isJSON := strings.CutSuffix(f.Name(), ".json")
@@ -180,26 +196,22 @@ func readFolder(files fs.FS, dir string, p model, stock uint32, withAddOns bool)
 		if err != nil {
 			return nil, nil, err
 		}
-		var head struct {
-			Format string `json:"format"`
-		}
-		_ = json.Unmarshal(data, &head) // what cannot be read is refused by Parse
-		if head.Format == FormatCustom {
-			if !withAddOns {
+		if derivedFile(data) {
+			if !withDerived {
 				continue
 			}
-			c, err := ParseCustom(data)
+			r, err := Parse(data)
 			if err != nil {
 				return nil, nil, fmt.Errorf("%s: %w", name, err)
 			}
-			if m, _ := modelOf(c.Model); m != p {
+			if m, _ := modelOf(r.Model); m != p {
 				return fail("it is for another model than its folder")
 			}
-			if c.ID != id {
+			if r.ID != id {
 				return fail("the file is not named after its id")
 			}
-			c.StockVersion = stock
-			addOns = append(addOns, c)
+			r.StockVersion = stock
+			derived = append(derived, r)
 			continue
 		}
 		r, err := Parse(data)
@@ -219,12 +231,12 @@ func readFolder(files fs.FS, dir string, p model, stock uint32, withAddOns bool)
 		complete = append(complete, r)
 	}
 	slices.SortFunc(complete, func(a, b Recipe) int { return cmp.Compare(a.ID, b.ID) })
-	slices.SortFunc(addOns, func(a, b Custom) int { return cmp.Compare(a.ID, b.ID) })
-	return complete, addOns, nil
+	slices.SortFunc(derived, func(a, b Recipe) int { return cmp.Compare(a.ID, b.ID) })
+	return complete, derived, nil
 }
 
-// baseOf finds the complete recipe an add-on with this base is built with; pin is the model's pinned
-// output.
+// baseOf finds the complete recipe a derived recipe with this base is built with; pin is the
+// model's pinned output.
 func baseOf(complete []Recipe, base, pin string) (Recipe, error) {
 	i := slices.IndexFunc(complete, func(r Recipe) bool {
 		if base == BaseStock {
@@ -241,8 +253,9 @@ func baseOf(complete []Recipe, base, pin string) (Recipe, error) {
 	return complete[i], nil
 }
 
-// Base reads from one version folder the complete recipe that an add-on there with this base is built
-// with. The add-ons of the folder are not read, so that one can be sealed there.
+// Base reads from one version folder the complete recipe that a derived recipe there with this
+// base is built with. The derived recipes of the folder are not read, so that one can be sealed
+// there.
 func Base(folder fs.FS, model string, stockVersion uint32, base string) (Recipe, error) {
 	p, ok := modelOf(model)
 	if !ok {
@@ -258,15 +271,16 @@ func Base(folder fs.FS, model string, stockVersion uint32, base string) (Recipe,
 func loadFolder(files fs.FS, p model, stock uint32, pin yowprofile.Firmware) ([]Entry, error) {
 	version := strconv.FormatUint(uint64(stock), 10)
 	dir := path.Join(p.key, version)
-	complete, addOns, err := readFolder(files, dir, p, stock, true)
+	complete, derived, err := readFolder(files, dir, p, stock, true)
 	if err != nil {
 		return nil, err
 	}
 	var out []Entry
-	add := func(e Entry, r Recipe) {
-		e.Model, e.Ref, e.StockVersion, e.Recipe = p.name, version+"/"+e.ID, stock, r
-		e.SourceSize, e.SourceSHA256, e.URL = r.SourceSize, r.SourceSHA256, r.URL
-		if e.URL == "" && r.SourceSHA256 == pin.Stock.SHA256 {
+	add := func(e Entry, source Recipe) {
+		e.Model, e.Ref, e.StockVersion = p.name, version+"/"+e.ID, stock
+		e.Provenance = e.Recipe.Provenance()
+		e.SourceSize, e.SourceSHA256, e.URL = source.SourceSize, source.SourceSHA256, source.URL
+		if e.URL == "" && source.SourceSHA256 == pin.Stock.SHA256 {
 			e.URL = pin.StockURL // OpenThings' recipes do not say where the stock image is
 		}
 		e.Default = e.SHA256 == pin.Patched.SHA256
@@ -274,19 +288,20 @@ func loadFolder(files fs.FS, p model, stock uint32, pin yowprofile.Firmware) ([]
 	}
 	for _, r := range complete {
 		add(Entry{ID: r.ID, Label: r.Label, Description: r.Description, Version: r.Version, Size: r.OutputSize,
-			SHA256: r.OutputSHA256, ReleaseStatus: r.Status()}, r)
+			SHA256: r.OutputSHA256, ReleaseStatus: r.Status(), Recipe: r}, r)
 	}
-	for _, c := range addOns {
-		base, err := baseOf(complete, c.Base, pin.Patched.SHA256)
+	for _, r := range derived {
+		base, err := baseOf(complete, r.Base, pin.Patched.SHA256)
 		if err != nil {
-			return nil, fmt.Errorf("%s/%s.json: %w", dir, c.ID, err)
+			return nil, fmt.Errorf("%s/%s.json: %w", dir, r.ID, err)
 		}
 		output := base.Version
-		if c.Base == BaseStock {
+		if r.Base == BaseStock {
 			output = stock
 		}
-		add(Entry{ID: c.ID, Label: c.Label, Description: c.Description, Version: output, Size: c.OutputSize,
-			SHA256: c.OutputSHA256, ReleaseStatus: StatusCustom, AddOn: &c}, base)
+		b := base
+		add(Entry{ID: r.ID, Label: r.Label, Description: r.Description, Version: output, Size: r.OutputSize,
+			SHA256: r.OutputSHA256, ReleaseStatus: r.Status(), Recipe: r, Base: &b}, base)
 	}
 	slices.SortFunc(out, func(a, b Entry) int { return cmp.Compare(a.ID, b.ID) })
 	return out, nil

@@ -411,7 +411,7 @@ func TestTheFirmwarePageShowsWhatCanBePatchedAndWhatWasChecked(t *testing.T) {
 		"A known YOW release, version 7 (YOW: not yet tested on hardware) (", "Known stock firmware (", "Not a known stock image or YOW release (",
 		"Check failed: a bad checksum (", "Check expired (", `action="/admin/firmware/h/verify"`, "Patch all", "Firmware recipes",
 		"Stock 1181: stored", "Stock 1311: stored", "One (WBS06)", "Two (WBS13)", "Lookup: possible", "needs a client certificate",
-		"Add-on on yow103", "No beeps", "Default", `>YOW: not yet tested on hardware</span>`,
+		"Derived from yow103", "No beeps", "Default", `>YOW: not yet tested on hardware</span>`,
 		`value="1181/yow127"`, `value="1311/r1"`, "image 01234567", "WBS13 r1", "new-kind")
 	if strings.Contains(body, `value="1311/r2"`) {
 		t.Error("a stored image is offered again")

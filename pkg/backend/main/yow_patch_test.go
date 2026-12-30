@@ -51,19 +51,20 @@ func (y faultYow) ListFirmware(ctx context.Context) ([]yowstore.Firmware, error)
 	return y.YOWStore.ListFirmware(ctx)
 }
 
-// patchSet gives the server synthetic images of two models, with an add-on on each base for the
-// WBS13. It is called before the rig, so that the recipes are restored after the servers stopped.
+// patchSet gives the server synthetic images of two models, with a derived recipe on each base for
+// the WBS13. It is called before the rig, so that the recipes are restored after the servers
+// stopped.
 func patchSet(t *testing.T) (wbs13, wbs06 imagesim.Image, set recipe.Set) {
 	t.Helper()
 	wbs13, wbs06 = imagesim.New("WBS13"), imagesim.New("WBS06")
 	tree := imagesim.Tree(wbs13, wbs06)
 	for id, base := range map[string]string{"on-stock": recipe.BaseStock, "on-yow": wbs13.Recipe.ID} {
-		c, err := patch.Seal(wbs13.Stock, wbs13.Recipe, recipe.Custom{Format: recipe.FormatCustom, ID: id, Label: "On " + base,
+		c, err := patch.Seal(wbs13.Stock, wbs13.Recipe, recipe.Recipe{Format: recipe.FormatRecipeV2, ID: id, Label: "On " + base,
 			Model: "WBS13", Base: base, Writes: []recipe.Write{{Offset: 88 + 40, Length: 4, Hex: "deadbeef"}}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		path, data := wbs13.AddOn(c)
+		path, data := wbs13.Derived(c)
 		tree[path] = &fstest.MapFile{Data: data}
 	}
 	pins := []yowprofile.Firmware{wbs13.Pin(), wbs06.Pin()}
@@ -786,7 +787,7 @@ func TestShippedRecipesOfTwoStockVersionsBuildTheirImages(t *testing.T) {
 // DexaFix's own complete recipe gives an image of its own, not verified against YOW's pins.
 func TestOurOwnCompleteRecipeGivesACustomImage(t *testing.T) {
 	own := imagesim.NewVersions("WBS13", 1000, 103)
-	own.Recipe.Format, own.Recipe.ID, own.Recipe.Label, own.Recipe.Description = recipe.FormatImage, "mine", "Mine", "Our own image"
+	own.Recipe.Format, own.Recipe.ID, own.Recipe.Label, own.Recipe.Description = recipe.FormatRecipeV2, "mine", "Mine", "Our own image"
 	set := loadRecipes(t, imagesim.Tree(own), nil)
 	useRecipes(t, set, nil)
 	r := newAdminRig(t)

@@ -70,7 +70,7 @@
     {{range .Stocks}}<tr><th colspan="6" scope="rowgroup">Stock {{.Version}}: {{if .StockStored}}stored{{else}}not stored{{end}}</th></tr>
     {{range .Recipes}}<tr>
       <td>{{.Label}}{{if .Description}}<br><small>{{.Description}}</small>{{end}}</td>
-      <td><code>{{.Reference}}</code>{{if .Default}} <span class="badge">Default</span>{{end}}{{if ne .Base "stock"}}<br><small>Add-on on {{.Base}}</small>{{end}}</td>
+      <td><code>{{.Reference}}</code>{{if .Default}} <span class="badge">Default</span>{{end}}{{if ne .Base "stock"}}<br><small>Derived from {{.Base}}</small>{{end}}</td>
       <td>{{.Version}}</td>
       <td>{{.ReleaseStatus}}{{if eq .ReleaseStatus "candidate"}} <span class="badge">YOW: not yet tested on hardware</span>{{end}}</td>
       <td>{{if .StockStored}}stored{{else}}not stored{{end}}</td>

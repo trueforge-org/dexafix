@@ -1,5 +1,5 @@
 {
-  "format": "DexaFix-image-v1",
+  "format": "DexaFix-recipe-v2",
   "id": "df1",
   "label": "DexaFix TLS bypass (df1)",
   "description": "Points a Body Scan (WBS08) at a DexaFix server over TLS. It clears the stock server-certificate verifier (ctx+0x24) so the scale accepts the DexaFix Ed25519 leaf, as YourOwnWeigh does for the WBS13. One in-place byte plus the repaired container CRCs; nothing else changes. TLS is then encrypted but not authenticated. Unverified on real hardware.",
