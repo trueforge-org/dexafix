@@ -32,6 +32,7 @@ Strength Level e-mail address), and the audit events about the account.</li>
 notes, the user's places in households (<code>household_memberships</code>) and the
 readings that were moved between users on them (<code>device_moves</code>).</li>
 </ul>
+<p>The first file also lists the <a href="/docs/user/sharing">shares</a> you gave and received.</p>
 <p>Credentials are never included: the files say whether a password, token or
 integration exists, not what it is. The same files are available to scripts at
 <code>/api/v1/users/{id}/export/profile</code> and <code>/api/v1/users/{id}/export/data</code>.
@@ -45,6 +46,21 @@ administrator adds people under <strong>Users</strong> in Admin, or opens
 <strong>New accounts</strong> (see <a href="/docs/admin/the-admin-page#admin-signup">New accounts</a>).
 The sign-up form on the home page only appears when sign-up is open and
 password sign-in is on.</p>
+<p>The administrator can also let the invitation of a
+<a href="/docs/user/sharing#sharing-invite">share</a> open an account while sign-up is closed. It
+works for the invited address only.</p>
+<h2 id="confirm-email">Confirming your e-mail address</h2>
+<p>An administrator can <a href="/docs/admin/the-admin-page#admin-verify-email">require confirmed addresses</a>.
+Signing in then stops at <strong>Confirm your e-mail address</strong> until you open the link
+that was sent to you and press the button there. After that you sign in as usual.</p>
+<ul>
+<li>The link works once, for 24 hours. <strong>Send again</strong> on that page sends a new one.</li>
+<li>Accounts that existed before are asked at their next sign-in. A browser that is
+signed in stays signed in, and access tokens keep working.</li>
+<li>When you change your address, you confirm the new one the same way.</li>
+<li>If no e-mail arrives, look in the spam folder, then ask the administrator. They
+can confirm the address for you.</li>
+</ul>
 <h2 id="linked-accounts">Sign-in providers and linked accounts</h2>
 <p>Administrators add external providers (OpenID Connect, Sign in with Apple, or
 plain OAuth 2.0; see <a href="/docs/admin/the-admin-page#providers">Sign-in providers</a>).

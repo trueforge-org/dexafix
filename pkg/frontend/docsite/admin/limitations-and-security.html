@@ -34,6 +34,13 @@ sign-in method or an administrator. See <a href="/docs/user/accounts-and-sign-in
 or a reset link shown on the Admin page, can set a new password. Use STARTTLS
 or TLS for the SMTP server; the <code>none</code> option is only for a server on
 localhost. See <a href="/docs/user/accounts-and-sign-in#password-reset">Password reset</a>.</li>
+<li><strong>E-mail addresses are not checked by default.</strong> Somebody can sign up with
+another person's address and accept a <a href="/docs/user/sharing">share</a> meant for
+that person. Switch on
+<a href="/docs/admin/the-admin-page#admin-verify-email">Require confirmed e-mail addresses</a>
+when people you do not know can make an account.</li>
+<li><strong>What somebody saw cannot be taken back.</strong> Stopping a share works on the next
+request, but the other person may have copied the data.</li>
 <li><strong>The Withings model fit sends the body service a user's birth date, sex and
 height</strong> (and the user's id), for each user who switched on the Withings
 details, so that it can work out the age on the day of each reading. The body

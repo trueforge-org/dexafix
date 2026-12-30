@@ -81,6 +81,15 @@ set: a person who is on a scale and has readings, but **can never sign in** and 
 means accounts or profiles** (`foundUser`, `models.User.IsProfile`). The rules are in section 24 of
 [`12-yow-design.md`](docs/developer/12-yow-design.md).
 
+## Shares
+
+An account can let another one read chosen metrics (`data_shares`, `pkg/backend/main/shares*.go`,
+[`42-sharing-design.md`](docs/developer/42-sharing-design.md)). Besides an owner of a household and its
+profiles, this is **the only way one person reads another's data**. The api checks the share on every
+request and copies the shared keys into the DTOs of `pkg/shared/apiclient/shares.go`; never pass a struct of
+the body service on. A new metric that may be shared goes in `pkg/models/sharemetrics.go`, with the test that
+shares it alone and looks for everything else in the answer.
+
 ## Body composition: measurements and algorithms
 
 Three different things are easily mixed up. They have different code, different pages and different
@@ -129,7 +138,7 @@ except to fix a link.
 
 1. **Keep changes minimal.** Stay within the requested area. Do not reformat, reorder or "clean up" unrelated files.
 2. **Only the backend touches the database or a key; only workers touch the outside.** The frontend and the workers have no database access. Anything that reads or writes data, checks a password, seals or opens a cookie, or decides who may do something belongs in the backend, behind an internal API endpoint. **The backend makes no outgoing connection**: sending mail and talking to a provider or a sign-in provider (OIDC discovery, keys, code exchange) are jobs for a worker (`pkg/workers/oidc`, `pkg/workers/mail`), and the backend verifies what comes back (an ID token against the keys a worker stored). A boundary test keeps `net/smtp` out of the backend. The compiler and the boundary tests enforce this; do not work around them.
-3. **The backend trusts nothing from the frontend.** It authorises every request again (own data only, admin role, step-up proof), validates every value again, and never takes ownership or roles from a request body.
+3. **The backend trusts nothing from the frontend.** It authorises every request again (own data only or a share that is active now, admin role, step-up proof), validates every value again, and never takes ownership or roles from a request body.
 4. **State that must agree across processes lives in the database, or in Valkey when one is configured.** The job queue (queued, running and finished jobs, leases, schedules, worker liveness) is in tables always. Single-use nonces, failed-attempt counters and sessions are in tables (`used_nonces`, `auth_failures`, `sessions`) or, with `--valkey-url` on `serve api`, in Valkey (`pkg/store/valkeystate`), so that a flood of wrong passwords or of signed-in visitors costs the database nothing; the two are never mixed, and Valkey runs with `maxmemory-policy noeviction`. Memory is for caches only (estimate cache, OIDC discovery cache, audit-noise de-duplication). Security checks that cannot reach the database **or Valkey** **fail closed**. Sessions in Valkey are ended on purpose (sign-out, password change or reset, a deleted account), never left to a cache, and the user row (role) is read from the database on every request.
 5. **Settings live in the admin UI, not in flags or environment variables.** Runtime settings (base URL, trusted proxies, PROXY protocol, TLS, SMTP, retention, provider credentials) are stored in the database and applied without a restart. A new flag or variable is only for what must be known before the database is open or before the backend is reachable (listen addresses, database, key and secret files, backend URL, mutual TLS files).
 6. **Secrets never appear on a command line or in a URL.** Flags carry paths to files; values come from files or the environment. Tokens travel in headers. Do not log secrets, keys, tokens, passwords or full cookies.

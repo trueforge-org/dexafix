@@ -17,6 +17,7 @@ DexaFix's server is one Go binary that corrects smart-scale readings with DEXA s
 - `pkg/yow` (YourOwnWeigh: our bridge's protocol with the server, firmware profiles, copied files) and `pkg/withings` (the Withings scale protocol and what serves it): only the mount files, `tools/yowsim`, `tools/yowsync`, `tools/yowfirmware`, `tools/yowbridge` and `bridge/` import them; firmware images are parsed only by the `yow-patch` worker, `tools/yowfirmware` and the bridge's agent (`pkg/yow/patch`), never by the api; `// yow:mirror` marks copies and direct translations of YOW code only.
 
 - Households share devices. A guest or child profile is a row of `users` that **can never sign in**: every query over users must decide whether it means accounts or profiles.
+- A share (`data_shares`) is the only way, besides a household owner and its profiles, that one person reads another's data. The backend checks it on every request and answers with an allow-list of the shared metrics (`docs/developer/42-sharing-design.md`).
 
 ## Body composition: three separate topics
 

@@ -76,7 +76,7 @@ previous, then run `db rekey`. In one transaction (SQLite and Postgres alike) it
   e-mail, integrations, settings (including the cookie key), provider client secrets, two-step
   verification secrets. Values that are already `v2` under the current key are skipped, so the
   command is idempotent and a repeat after a failure picks up where the database stands,
-- recomputes `email_lookup` for every user from the decrypted address under the current lookup key,
+- recomputes `recipient_lookup` of every share, and `email_lookup` for every user from the decrypted address under the current lookup key,
 - writes the new check value.
 
 Any value that no configured key can open fails the whole run and nothing is changed. `--dry-run`

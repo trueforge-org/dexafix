@@ -13,6 +13,7 @@ For people who use the web interface.
 5. [Encryption and privacy](user/05-privacy-and-encryption.md): what is encrypted.
 6. [DEXA scans and scale readings](user/06-scans-and-readings.md): every field of the two forms.
 7. [Shared scales that run YOW firmware](user/07-yow-scales.md): households, invitations, your My devices page, claiming weigh-ins and what an owner can do.
+8. [Sharing your health data](user/08-sharing.md): letting somebody else read chosen metrics, invitations, and the Friends page.
 
 ## Running a server (`admin/`)
 
