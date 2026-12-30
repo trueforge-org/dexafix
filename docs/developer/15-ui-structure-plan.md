@@ -429,6 +429,8 @@ as today and a smaller template shows part of it.
 
 ## Simpler households, devices and Admin (2026-12-30)
 
+**Status: implemented** (tested with simulators only; no real scale, mat or Bluetooth).
+
 The second round, for the three parts that grew the most. It replaces the
 "Household" and "Admin" layouts above where they differ. Permissions, defaults,
 `POST` addresses, the internal API and the store do not change.
@@ -451,7 +453,8 @@ The second round, for the three parts that grew the most. It replaces the
 #### 2. Adding a device
 
 - **One entry:** `GET /u/{id}/devices/add`, linked from Add data, My devices, Home's "add scale readings" step and the household.
-  - owner of one household: straight to the wizard; of several: choose one
+- **One Add device wizard:** first **What** (scale or Sleep mat) and **Where** (household) on that page, then the household's setup page (`?kind=sleep` for a mat) with the five steps below.
+  - owner of one household: it is preselected, **Continue**; of several: choose one
   - none, may create: name it, **Create and continue** (existing create route with a fixed `next=setup` value)
   - none, may not create, or only a member: says who to ask; an open invitation is shown first
 - **Wizard, 5 steps**, one visible at a time, with a progress line, Back and Next, and the sticky activity bar:

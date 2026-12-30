@@ -51,7 +51,7 @@ badges throughout the app link to the matching section of this documentation.</p
 </tbody>
 </table></div>
 <p>On a phone the areas are in a bar at the bottom of the screen, where the last one is called <strong>+ Add</strong>.</p>
-<p>Settings, Households, <a href="/docs/user/yow-scales">My scales</a> and Admin are in a menu under your first name (or your
+<p>Settings, Households, <a href="/docs/user/yow-scales">My devices</a> and Admin are in a menu under your first name (or your
 username, when you have not set one) in the header, which also has <strong>Sign out</strong>. A number on your
 initial there counts what waits for you: invitations to a household, weigh-ins to claim and unread
 notices. With one household and no invitation, <strong>Households</strong> opens that household; <strong>← Households</strong>
@@ -71,13 +71,15 @@ Withings is connected, <strong>Import last 2 days from Withings</strong>.</li>
 <li><code>/u/{id}/scale</code> (<strong>Scale readings</strong>): your readings; delete them here. Times are in your time zone (Settings).</li>
 <li><a href="#add-data">Add data</a>: <code>/u/{id}/add</code>, <code>/u/{id}/add/dexa</code> and <code>/u/{id}/add/reading</code>.</li>
 <li><code>/u/{id}/households</code>: your <a href="/docs/user/yow-scales#households">households</a>, the invitations that wait
-for your answer and, if you may, a form to create one. A household's page has its members and
-scales; its owners manage them there.</li>
+for your answer and, if you may, a form to create one. An owner's household has the tabs Overview,
+People, Devices and Settings; a member sees the Overview.</li>
 <li><code>/u/{id}/heart</code>, <code>/u/{id}/sleep</code> and <code>/u/{id}/wellbeing</code> (<strong>Heart</strong>, <strong>Sleep</strong> and
 <strong>Wellbeing</strong>): what was imported from Withings. See
 <a href="/docs/user/scans-and-readings#heart-page">Scans and readings</a>.</li>
-<li><code>/u/{id}/scales</code> (<strong>My scales</strong>): the shared scales you are on, weigh-ins to claim, readings moved to you and
-notices. An owner opens a scale for its slots and readings.</li>
+<li><code>/u/{id}/scales</code> (<strong>My devices</strong>): the shared scales you are on, weigh-ins to claim, readings moved to you and
+notices. An owner opens a scale for its page. <strong>Add a device</strong> there starts
+<a href="/docs/user/yow-scales#yow-owner-setup">adding a scale or a Sleep mat</a> (<code>/u/{id}/devices/add</code>), as do
+<strong>Add data</strong> and Home.</li>
 <li><code>/u/{id}/settings</code> (<strong>Settings</strong>): four pages, listed beside each other on a
 desktop, with a link to Households. On a phone the list is above the Profile
 page, and the other pages have <strong>Back to Settings</strong>.
@@ -174,7 +176,7 @@ administrator enabled it for you, the
 The Withings card says so when the Withings credentials are missing on the
 Integrations page of Admin.</li>
 <li><strong>Scales that send by themselves</strong>: the shared scales you are on, if any,
-with a link to <a href="/docs/user/yow-scales">My scales</a>.</li>
+with a link to <a href="/docs/user/yow-scales">My devices</a>.</li>
 <li><strong>Scripts</strong>: a link to your access tokens for the
 <a href="/docs/developer/json-api">JSON API</a>.</li>
 </ul>

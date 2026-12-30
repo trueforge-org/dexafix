@@ -650,6 +650,7 @@ list.</li>
 <li>The wizard template is shared by admins and owners; change its layout once.</li>
 </ol>
 <h2 id="simpler-households-devices-and-admin-2026-12-30">Simpler households, devices and Admin (2026-12-30)</h2>
+<p><strong>Status: implemented</strong> (tested with simulators only; no real scale, mat or Bluetooth).</p>
 <p>The second round, for the three parts that grew the most. It replaces the
 &quot;Household&quot; and &quot;Admin&quot; layouts above where they differ. Permissions, defaults,
 <code>POST</code> addresses, the internal API and the store do not change.</p>
@@ -694,9 +695,10 @@ list.</li>
 </ul>
 <h4 id="2-adding-a-device">2. Adding a device</h4>
 <ul>
-<li><strong>One entry:</strong> <code>GET /u/{id}/devices/add</code>, linked from Add data, My devices, Home's &quot;add scale readings&quot; step and the household.
+<li><strong>One entry:</strong> <code>GET /u/{id}/devices/add</code>, linked from Add data, My devices, Home's &quot;add scale readings&quot; step and the household.</li>
+<li><strong>One Add device wizard:</strong> first <strong>What</strong> (scale or Sleep mat) and <strong>Where</strong> (household) on that page, then the household's setup page (<code>?kind=sleep</code> for a mat) with the five steps below.
 <ul>
-<li>owner of one household: straight to the wizard; of several: choose one</li>
+<li>owner of one household: it is preselected, <strong>Continue</strong>; of several: choose one</li>
 <li>none, may create: name it, <strong>Create and continue</strong> (existing create route with a fixed <code>next=setup</code> value)</li>
 <li>none, may not create, or only a member: says who to ask; an open invitation is shown first</li>
 </ul>

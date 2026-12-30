@@ -18,8 +18,8 @@ medical diagnosis.
 | Login, sessions, failed-login limits, Host check and request limits | Built; SQLite tested, the PostgreSQL run is still owed |
 | Storage in the body service, encrypted hour chunks and records | Built; SQLite tested, the PostgreSQL run is still owed |
 | Firmware pins and server-built patched images | Built; the Firmware page has a **Sleep mats** card |
-| Bridge Sleep commands, simulated mat and server enrolment | Built and tested with a simulated mat only; **no browser set-up wizard page for mats yet** |
-| Sleep dashboard, night detail, shared-bed view, Admin Sleep devices, per-mat settings, diagnostics, sleeper mapping, unassigned nights | Built; tested with synthetic nights only, not tried on a real mat |
+| Bridge Sleep commands, simulated mat and server enrolment | Built, with the [browser set-up](#wsm02-setup); tested with a simulated mat only |
+| Sleep dashboard, night detail, shared-bed view, mat pages under Admin and the household, per-mat settings, diagnostics, sleeper mapping, unassigned nights | Built; tested with synthetic nights only, not tried on a real mat |
 | Live UDP listener, decoder, arming and ephemeral forwarding | Server side built; **no live view page and no stored history** |
 | Firmware updates over Wi-Fi (`/fw/<token>`, `syp.blc`, `syp.sha1`) | Built and wired (optional, off by default, selected pinned builds only); **not tried on a real mat** |
 | OpenThings' behavioural extras (sleep-state push, commands, Wi-Fi change, key rotation, clips, calibration, ...) | Push state, commands, Wi-Fi offers and key rotation are stored and wired; clips and calibration are stored; **none verified on a real mat** |
@@ -71,7 +71,7 @@ OpenThings. No hardware capture from a mat has been made by DexaFix yet.
    Then write the owner target (`0x0170`) with `wsm02_host` and `https`, join
    Wi-Fi, install a server-generated account secret (`0x0134`), complete set-up
    (`0x0113`) and reboot (`0x0151`). The bridge commands exist and are tested
-   with a simulated mat; there is no browser wizard page for mats yet.
+   with a simulated mat. The [browser set-up](#wsm02-setup) runs them.
 3. **Wi-Fi join checks the server.** From build 116 the mat saves the network
    only after it reached `/once` on the server it was given. The reverse proxy,
    its certificate and the gateway must work before a mat is set up.
@@ -104,6 +104,24 @@ store, and keeps the mat **pending** until its first verified login. A mat of
 the same household set up again rotates its secrets; a MAC bound to another
 household is refused without touching its secret. A removed mat's nights stay
 with their owners.
+
+## Setting up a mat in the browser {#wsm02-setup}
+
+An owner adds a mat with **Add a device** (`/u/{id}/devices/add`), choosing **Sleep mat** and the
+household. An administrator uses **Add a Sleep mat** on **Scales and mats**, or
+`/admin/scales/setup?kind=sleep`, and chooses a household in the wizard: enrolment needs a household
+the person owns, also for an administrator. The [set-up wizard](12-yow-scales.md#yow-setup) is the
+one for scales, in a Sleep mat mode (`kind=sleep`), with no clock step.
+
+The bridge is paired and used differently from the mat's nightly traffic, so the two have
+different prerequisites:
+
+| For | What must be configured |
+| --- | --- |
+| Set-up through the bridge | **YOW scales** on with a **Public origin** ([YOW scales card](12-yow-scales.md#yow-settings)), because the current bridge needs both to pair; a **Base URL** for the invitation ([the two addresses](12-yow-scales.md#yow-bridge-addresses)); **Accept Sleep mat traffic** with a **WSM02 hostname** ([below](#wsm02-hostname)); and a current DexaFix bridge, which supports Sleep mats |
+| The mat's nightly traffic | **Accept Sleep mat traffic**, the **WSM02 hostname**, and the [reverse proxy](#wsm02-reverse-proxy). YOW scale traffic can be off |
+
+The browser set-up has not been tried with a real mat or Bluetooth hardware.
 
 ## Hostname and Admin settings {#wsm02-hostname}
 
@@ -195,7 +213,7 @@ reach it; that is not verified here.
 
 A household owner of a Sleep mat or an administrator has a **Calibration**
 page (`/u/{id}/households/{hid}/sleep/{device}/calibration` or
-`/admin/sleep/{id}/calibration`) that guides an empty-bed phase and a one-person
+`/admin/sleep/{id}/calibration`, linked from the mat's page) that guides an empty-bed phase and a one-person
 phase over the live stream, computes bounded presence thresholds and queues them
 for the mat. The page is unavailable when Sleep mat support, traffic, the live
 target, enrolment or firmware build 104 or newer is missing. The analysis is a
@@ -206,8 +224,8 @@ simple documented model (fixed exit ticks of 15, partner limits off) and is
 ## Remote Wi-Fi, Bluetooth key and commands {#wsm02-remote}
 
 A household owner of a mat or an administrator sees a **Remote Wi-Fi and
-Bluetooth** section on the mat's card in **Sleep devices** (the owner's
-household page and Admin → Sleep devices). It can:
+Bluetooth** section on the mat's page (the household's **Devices** tab, or
+**Admin → Scales and mats**, then **Open**). It can:
 
 - queue a new Wi-Fi network for a mat on build 119 or newer (SSID 1 to 32 bytes,
   password empty or 8 to 64 bytes), when the mat is active, enabled, has
@@ -268,7 +286,7 @@ Encryption and privacy:
   nights with their owners.
 - Snoring clips are bedroom audio and can contain speech. A mat records and this
   server stores clips only after **Record snoring clips** is turned on for that
-  mat (on the Admin Sleep devices page or the owner's household page), its
+  mat (on the mat's page), its
   microphone setting is not muted, and an active sleeper mapping consents now.
   The mat is sent `clips_on` in that state and `clips_off` otherwise; a clip
   uploaded while recording is not opted in is acknowledged and dropped. A clip
@@ -316,7 +334,7 @@ server, but **not verified on a real mat**:
   stay ending and the rest), with their hardware tests.
 
 UDP Bluetooth wake (control operation 6 on the already known address) is still
-pending; `ble` is queued on the next TLS check-in. Also pending: a browser set-up wizard for Sleep mats; device actions to change
+pending; `ble` is queued on the next TLS check-in. Also pending: dedicated device actions to change
 Wi-Fi or re-flash firmware over Bluetooth; per-mat sleep settings (microphone,
 apnea, high-frequency sync, locale) as an admin form; a diagnostics summary; and
 the full OpenThings-style sleep dashboard. History import from Withings is not
@@ -333,5 +351,5 @@ None of this has been tried on a real mat; check these first:
 | A TLS handshake from the mat fails | The proxy must offer TLS 1.3; the exact accepted suites have not been checked on a real mat. |
 | A `413` answer | The request body is over the cap (128 KiB, or 512 KiB on `/maint`); raise the proxy's body limit too. |
 | No login from a factory-reset mat | Check that the mat is not still linked to Withings (it would answer `0x0128`), and that the mat has firmware that points at this host name. |
-| No nights on the Sleep page | The mat must log in and upload; a sleeper mapping must cover the night for it to show under a person, otherwise it is an unassigned night on the household or **Sleep devices** page. |
+| No nights on the Sleep page | The mat must log in and upload; a sleeper mapping must cover the night for it to show under a person, otherwise it is an unassigned night on the mat's page. |
 | No live data | Start the gateway with `--yow-live-listen`, publish UDP 8446 directly, set `wsm02_live_target` to an IPv4 address the mat can reach, and remember that there is no live view page yet. |

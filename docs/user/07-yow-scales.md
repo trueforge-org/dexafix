@@ -2,7 +2,7 @@
 
 A scale that runs [YourOwnWeigh](https://github.com/tomanthony/YourOwnWeigh) (YOW) firmware sends its weigh-ins straight to DexaFix, not to Withings. The people of a household share it. An owner of the household, or your administrator, [sets the scale up](#yow-owner-setup); to use it you only need to be a member of the household. The DEXA correction of its readings works as for your other scale readings.
 
-Both pages are under your name in the header: **Households** for the members and the scales, and **My scales** for your slots, weigh-ins and notices.
+Both are under your name in the header: **Households** for the members and the devices, and **My devices** for your slots, weigh-ins and notices.
 
 ## Households {#households}
 
@@ -10,7 +10,16 @@ A **household** is a group of users who share scales. It has owners and members,
 
 Who may create a household is up to your administrator: by default only administrators, otherwise any user, who can then own at most 3. **Create a household** on the Households page shows only when you may. You become its owner.
 
-A household's page lists its members and scales. A member sees the owners and themselves, and the label, time zone, last sync and state of each scale.
+An owner's household has four tabs:
+
+| Tab | What is on it |
+| --- | --- |
+| **Overview** | Weigh-ins to assign, problems (a failed capture, a person with missing profile data), short lists of devices and people, and **Add a device** |
+| **People** | One row per person, with a folded **Manage**; invitations; guest and child profiles |
+| **Devices** | One row per scale or Sleep mat, each with **Open** for its own page; the YourOwnWeigh history import |
+| **Settings** | Rename, leave or delete the household |
+
+A member who is not an owner sees one page: the owners and themselves, the label, time zone, last sync and state of each scale, and **Leave household**.
 
 ## Invitations and consent {#yow-invitations}
 
@@ -42,19 +51,19 @@ Only an owner of the household sees the weight of such a weigh-in. They are dele
 
 An owner can give you a reading that the scale assigned to the wrong person. It is listed under **Readings moved to you** for 90 days. **Not me** sends it back to the weigh-ins without an owner.
 
-The **Notices** list on your **My scales** page tells you about such changes, invitations and role changes. Mark them read one by one or all at once.
+The **Notices** list on your **My devices** page tells you about such changes, invitations and role changes. Mark them read one by one or all at once.
 
 ## Household owners {#yow-scale-owners}
 
 ### Members and roles {#household-roles}
 
-On the household's page, an owner can:
+On the household's **People** tab, an owner can:
 
 - invite someone by user name or e-mail address. The answer is the same whether or not the account exists. Every owner is told when someone accepts. You can send at most 10 invitations a day;
 - withdraw an invitation that was not answered, by typing the same user name or e-mail address. The answer is again the same whatever was there. A person who declined cannot be invited again for 30 days;
 - remove a member;
 - make a member an owner, or take the role away;
-- rename or delete the household. Deleting it removes its scales. The readings stay with their people.
+- rename or delete the household, on the **Settings** tab. Deleting it removes its scales. The readings stay with their people.
 
 Changing who is an owner, removing an owner, deleting the household and removing a scale do not ask for your password again. With two-step verification on, they ask for a code. Enter it, then make the change again.
 
@@ -65,7 +74,7 @@ The last owner cannot leave while other members remain. Make someone else an own
 A weigh-in that a scale could not give to one person waits for an owner of the household. Every owner can deal with it.
 
 - The **Households** page shows how many wait in each household you own, as **3 to assign**.
-- The household's page lists them for all its scales together, newest first, with the scale, the time, the weight and why it has no owner: the scale could not tell who it was, its clock was wrong, that day already has a reading from another source, or somebody sent it back.
+- The household's **Overview** lists them for all its scales together, newest first, with the scale, the time, the weight and why it has no owner: the scale could not tell who it was, its clock was wrong, that day already has a reading from another source, or somebody sent it back.
 - Choose a member under **Assign to** and then **Assign**. The member is told and can send it back.
 - **Delete** removes a weigh-in that nobody should keep, such as a guest's, without waiting for it to expire. The page asks first. A deleted weigh-in cannot be brought back.
 
@@ -73,7 +82,7 @@ The list holds the weigh-ins of the last 90 days that are still kept (see [Weigh
 
 ### Guest and child profiles {#household-profiles}
 
-A profile is a person of the household who cannot sign in, such as a child or a regular guest. An owner adds one under **Guest and child profiles** on the household's page, with a name and, for the scales, a height, birth date and sex. A birth date must give an age of at least 1 (your own account needs 5).
+A profile is a person of the household who cannot sign in, such as a child or a regular guest. An owner adds one under **Guest and child profiles** on the **People** tab, with a name and, for the scales, a height, birth date and sex. A birth date must give an age of at least 1 (your own account needs 5).
 
 - A profile counts among the household's 8 members and gets a slot on its scales, under the same rules as anybody: **a scale is told about it only when it has a height, birth date, sex and weight.** The weight comes from a weigh-in, so let the person step on the scale once and assign that [weigh-in](#household-weigh-ins) to them.
 - Owners assign and move weigh-ins to a profile as to a member.
@@ -81,16 +90,20 @@ A profile is a person of the household who cannot sign in, such as a child or a 
 - A profile has no password, passkey, e-mail address or API access. It cannot be invited, made an owner or moved to another household. It is not part of an owner's data export.
 - **Remove** deletes the profile and all its readings for good, after you confirm. Deleting the household does the same. So does deleting the account of the last person in the household who can sign in.
 
-### The household's scales
+### The page of a device
 
-On the same page, an owner changes a scale's label and time zone, switches its syncing on or off, asks for its settings to be captured from Withings again (not every model has this), or removes it. **Add a scale** leads to the page for [setting one up](#yow-owner-setup).
+Each scale and each Sleep mat has a page of its own. Open it from the household's **Devices** tab or **Overview**; a scale you own also opens from **My devices**.
 
-The name of a scale you own, on your **My scales** page, opens its page, also reached by **Slots and readings** on the household's page. There an owner can:
+On a scale's page an owner can:
 
 - see the members, and the readings taken on this scale in the last 90 days by current members (weight and fat percentage only). The member's account activity shows, at most once a day, that an owner looked;
 - change a member's short name, screens or body type;
 - assign a weigh-in without an owner, of the last 90 days, to a member, or delete it;
-- move readings between members.
+- move readings between members;
+- under **Name and sync**, change the label and time zone, switch syncing on or off, or ask for the settings to be captured from Withings again (not every model has this);
+- **Remove this scale**.
+
+A Sleep mat's page has its own name, sync and settings, the sleeper mappings and the unassigned nights.
 
 An owner cannot see other readings, DEXA scans, estimates or other households.
 
@@ -102,29 +115,43 @@ An owner cannot see other readings, DEXA scans, estimates or other households.
 
 At most 50 readings at a time and 200 a day. Both people are told. A reading that was moved shows **Moved from** and a **Move back** button, which needs the password too. With two-step verification on, moving also asks for a code; enter it and move the readings again.
 
-## Set up a scale {#yow-owner-setup}
+## Add a device {#yow-owner-setup}
 
-An owner can set up a scale for their household: **Add a scale** on the household's page. The page drives the **DexaFix bridge**, a small program that runs on a computer with Bluetooth near the scale ([download and use](#yow-owner-bridge-program)).
+An owner of a household can add a scale or a Sleep mat to it. Choose **Add a device** on **My devices**, the household, **Add data** or Home. The page drives the **DexaFix bridge**, a small program that runs on a computer with Bluetooth near the device ([download and use](#yow-owner-bridge-program)).
 
-Your administrator must have turned YOW scales on. The server also needs a public `https` address.
+First you choose:
 
-**Not tried against a real scale or Bluetooth hardware yet.** Flashing replaces the scale's firmware. It can leave a scale unusable, and DexaFix cannot undo it. Read [YOW's documentation](https://github.com/tomanthony/YourOwnWeigh) first, use fresh batteries and do not interrupt an update.
+1. **What:** a scale or a Sleep mat.
+2. **Where:** the household. With one household, it is already selected. If you may, you can create one here (**Create and continue**). If you own none and may not create one, the page says whom to ask, and shows an invitation that waits for your answer.
 
-The steps, in the order of the page:
+For a scale, your administrator must have turned YOW scales on and set their public address. A Sleep mat needs more, see [Sleep mats](#yow-owner-sleep).
 
-1. **Pair the bridge.** Choose **Make invitation**, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The bridge is yours alone and belongs to this household. You can keep one paired for each household you own, all at once: make an invitation on each household's page, and run a separate copy of the bridge for each, with its own `--state-dir` (not tried yet). The page also names the other households you have a bridge paired for. A pairing lasts 7 days; **End the pairing** ends it at once. Changing or resetting your password ends all your pairings and open invitations too, so make a new invitation afterwards. **Forget pairing** in the DexaFix bridge only removes it from that computer, so also choose **End the pairing** here.
-2. **Find and connect** the scale. Put it in setup mode, choose its kind, **Scan**, then **Connect**.
-3. **Check the scale.** The page shows its model, address and firmware.
-4. **Firmware.** Skip this when the scale already runs YOW firmware. Choose **Generate firmware** to let the server build the patched image from one of the model's firmware recipes (the default is preselected; the list is hidden when there is only one), type `FLASH` and choose **Install firmware**. You can install a YOW release DexaFix knows, including a non-default one; a recipe marked custom or candidate shows a warning: not yet tested on hardware. The server sends the bridge the patched image: it may first have to download and patch it, which the page shows. If it says the image is not there yet, try again later or ask your administrator.
-5. **Server.** The address is the public address of your DexaFix server; you cannot change it.
-6. **Wi-Fi.** A 2.4 GHz WPA2 network. Its password goes through the server to the bridge and is not kept.
-7. **Clock.** Give the time zone.
-8. **Add the scale.** Label and time zone. The scale joins this household.
-9. **Finish.** **Complete setup**, then **Disconnect**.
+**Not tried against a real scale, Sleep mat or Bluetooth hardware yet.** Flashing replaces the device's firmware. It can leave it unusable, and DexaFix cannot undo it. Read [YOW's documentation](https://github.com/tomanthony/YourOwnWeigh) first, use fresh batteries and do not interrupt an update.
+
+Then the wizard shows one step at a time, with **Back** and **Next** and a bar that shows what is happening, the errors, **Cancel** and, when a step can be retried, **Try again**. The less common controls are folded under **Advanced** in each step.
+
+1. **Bridge.** Choose **Make invitation**, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The bridge is yours alone and belongs to this household. You can keep one paired for each household you own, all at once: add a device to each household, and run a separate copy of the bridge for each, with its own `--state-dir` (not tried yet). The page also names the other households you have a bridge paired for. A pairing lasts 7 days; **End the pairing** ends it at once. Changing or resetting your password ends all your pairings and open invitations too, so make a new invitation afterwards. **Forget pairing** in the DexaFix bridge only removes it from that computer, so also choose **End the pairing** here.
+2. **Find.** Put the device in setup mode, **Scan**, then **Connect**. The page checks it. Bluetooth Classic models (WS-30, WS-50, a Body on firmware 551) are under **Advanced**.
+3. **Firmware.** When the device already runs YOW firmware, the page says so: choose **Continue**. Otherwise choose **Install firmware** to let the server prepare the image, type `FLASH` and choose **Confirm and install**. After the install, the page finds, connects and checks the device again by itself. **Advanced** has the recipe choice (the default is preselected; hidden when there is only one). You can install a YOW release DexaFix knows, including a non-default one; a recipe marked custom or candidate shows a warning: not yet tested on hardware. The server may first have to download and patch the image, which the page shows. If it says the image is not there yet, try again later or ask your administrator.
+4. **Wi-Fi.** A 2.4 GHz WPA2 network. **Connect the scale to Wi-Fi** first sets the server (your DexaFix server's public address, which you cannot change) and then joins the network. The password goes through the server to the bridge and is not kept.
+5. **Name.** Name and time zone (filled in), then **Add and finish**. This sets the clock (not on a Sleep mat), adds the device to the household and completes the set-up. Then choose **Disconnect**.
+
+A step that fails stops and says which part failed; **Try again** goes on at that part. An install, and adding a device whose outcome is unknown, are never sent again. After a reload or the two-step code page, the wizard opens at the step it can tell is next.
 
 The WS-30 and WS-50 speak only plain HTTP. When your server's address is HTTPS, you cannot set them up: ask your administrator. An administrator is also the one to install an image of their own or one DexaFix does not know.
 
 With two-step verification on, the page asks for a code when a step needs one. Enter it, then do the step again. The other owners of the household are told when you pair a bridge, install firmware or set the server.
+
+### Sleep mats {#yow-owner-sleep}
+
+Choose **Sleep mat** under **What**. The wizard lists what must be in place before it works:
+
+- your administrator has turned YOW scales on and set their public address (today's bridge needs both to pair), and set the server's base URL;
+- your administrator has turned Sleep mat traffic on and set a Sleep mat host name;
+- you own the household the mat goes into;
+- your DexaFix bridge is the current version, which supports Sleep mats.
+
+The mat must be new or factory-reset: see [Withings Sleep mats](../admin/13-wsm02-sleep-mats.md#wsm02-firmware). This has been tested with a simulated mat only.
 
 ### The DexaFix bridge {#yow-owner-bridge-program}
 
@@ -142,7 +169,7 @@ It works with Bluetooth LE scales and, on Linux, Windows and macOS, with Bluetoo
 
 ## Import your YourOwnWeigh history {#yow-import}
 
-An owner of a household can bring over the readings of a YourOwnWeigh server. In YourOwnWeigh, export a household backup (a `.json` file). On the household's page, choose **Import its history**.
+An owner of a household can bring over the readings of a YourOwnWeigh server. In YourOwnWeigh, export a household backup (a `.json` file). On the household's **Devices** tab, choose **Import its history**.
 
 1. Choose the file and **Preview**. Nothing is stored yet. The page lists each person in the file, how many weigh-ins and other measurements they have, the dates, and how many are left out.
 2. Under **Import into**, choose a member of the household for each person, or **Skip**. Choose each member once. A [guest or child profile](#household-profiles) can be chosen too: add it first.

@@ -598,12 +598,12 @@ func sleepDevicesViewOf(page apiclient.SleepDevicesPage, base string, admin bool
 			})
 		}
 		if admin {
-			row.SetupURL = "/admin/scales/setup"
+			row.SetupURL = "/admin/scales/setup?kind=sleep"
 			if d.HouseholdID > 0 {
-				row.SetupURL += "?household=" + strconv.FormatInt(d.HouseholdID, 10)
+				row.SetupURL += "&household=" + strconv.FormatInt(d.HouseholdID, 10)
 			}
 		} else {
-			row.SetupURL = householdPath(u.ID, d.HouseholdID) + "/setup"
+			row.SetupURL = householdPath(u.ID, d.HouseholdID) + "/setup?kind=sleep"
 		}
 		row.HasUnassigned = len(row.Unassigned) > 0
 		v.Devices = append(v.Devices, row)

@@ -4,39 +4,46 @@ The Admin pages are at `/admin` and are for administrators only (**Admin** in th
 
 ## The pages {#admin-pages}
 
-A list beside every Admin page leads to the others. On a phone the list is above the overview, and the other pages have a **Back to Admin** link.
+A list beside every Admin page leads to the others, under the headings below. On a phone the list is above the overview, and the other pages have a **Back to Admin** link.
 
-| Page | Address | What is on it |
-| --- | --- | --- |
-| Overview | `/admin` | [Server status](#admin-status) and what needs attention |
-| Users | `/admin/users` | [Users](#admin-users), their permissions and reset links |
-| Sign-in | `/admin/sign-in` | [New accounts](#admin-signup), [two-step](#admin-two-step), [password sign-in](#admin-password-login) and [providers](#providers) |
-| Server | `/admin/server` | [Network and retention](#admin-network), [e-mail](#admin-email) and [HTTPS](#admin-tls) |
-| Integrations | `/admin/integrations` | [Withings application](#withings-app), [Withings Sleep mats settings](13-wsm02-sleep-mats.md#wsm02-hostname), [Sleep mat update settings](#admin-wsm02-updates) and [YOW settings](#admin-yow) |
-| Site | `/admin/site` | [Analytics and ads](#admin-analytics) |
-| Workers | `/admin/workers` | [Workers](#admin-workers) |
-| Scales | `/admin/scales` | [Scales that run YOW firmware](12-yow-scales.md), with **Households**, **Firmware**, **Setup wizard**, **Scale observations** and **Scale unsupported calls** below it |
-| Sleep devices | `/admin/sleep` | [Withings Sleep mats](#admin-sleep): label, time zone, sync, firmware, transport/secure, last check-in, update availability, sleep settings, diagnostics, sleeper mappings and unassigned nights |
-| Withings model | `/admin/withings-model` | [The Withings model](#withings-model-page) |
-| Audit log | `/admin/audit` | [Audit log](#audit-log) |
-| Status | `/admin/status` | The state of every part, with the workers |
+| Group | Entry | Address | What is on it |
+| --- | --- | --- | --- |
+| | Overview | `/admin` | What [needs attention](#admin-status) and the server status |
+| People | Users | `/admin/users` | [Users](#admin-users); each opens `/admin/users/{id}` with their permissions and reset link |
+| People | Households | `/admin/households` | [Households](12-yow-scales.md#yow-households); each opens `/admin/households/{hid}` |
+| People | Sign-in | `/admin/sign-in` | [New accounts](#admin-signup), [two-step](#admin-two-step), [password sign-in](#admin-password-login) and [providers](#providers) |
+| Devices | Scales and mats | `/admin/scales` | [Scales](12-yow-scales.md) and [Sleep mats](#admin-sleep); each opens its own page (`/admin/scales/{id}`, `/admin/sleep/{id}`) |
+| Devices | Set-up | `/admin/scales/setup` | [Setting up a scale](12-yow-scales.md#yow-setup) or a Sleep mat |
+| Devices | Firmware | `/admin/firmware` | [The firmware store](12-yow-scales.md#yow-firmware-store) |
+| Devices | Diagnostics | `/admin/scale-observations` | Two tabs: **Scales seen** ([observations](12-yow-scales.md#yow-scale-observations)) and **Unsupported calls** ([`/admin/scale-unsupported-calls`](12-yow-scales.md#yow-scale-unsupported-calls)) |
+| Server | Network | `/admin/server` | [Network and retention](#admin-network) |
+| Server | E-mail | `/admin/email` | [E-mail](#admin-email) |
+| Server | HTTPS | `/admin/https` | [HTTPS](#admin-tls) |
+| Server | Integrations | `/admin/integrations` | [Withings application](#withings-app), [Withings Sleep mats settings](13-wsm02-sleep-mats.md#wsm02-hostname), [Sleep mat update settings](#admin-wsm02-updates) and [YOW settings](#admin-yow) |
+| Server | Analytics | `/admin/site` | [Analytics and ads](#admin-analytics) |
+| System | Workers | `/admin/workers` | [Workers](#admin-workers) |
+| System | Withings model | `/admin/withings-model` | [The Withings model](#withings-model-page) |
+| System | Audit log | `/admin/audit` | [Audit log](#audit-log) |
+| System | Status | `/admin/status` | The state of every part, with the workers |
 
-A form answers on the page it is on. The old address `/admin?edit=...` of a provider leads to the Sign-in page.
+A form answers on the page it is on. The old address `/admin?edit=...` of a provider leads to the Sign-in page, and the old list of Sleep mats (`/admin/sleep`) leads to **Scales and mats**.
 
 ## Server status {#admin-status}
 
-Version, Go version, database driver and schema version, whether encryption is on, counts of users, scans, readings, active sessions and access tokens, and whether Withings is configured. The overview also says when the encryption key is due for rotation or HTTPS could not start.
+Version, Go version, database driver and schema version, whether encryption is on, counts of users, scans, readings, active sessions and access tokens, and whether Withings is configured.
+
+Above it, **Needs attention** appears when there is something to do, with links: HTTPS could not start, the encryption key is due for rotation or the database still uses a previous key, a household has no owner, or a scale is in no household. It also says when households or scales could not be checked.
 
 ## Users {#admin-users}
 
-The table has one row per user. **Manage** opens the buttons of that user; on a narrow screen it also shows the name, e-mail, sign-in methods, two-step state and creation date.
+The list has one row per user, with the name, e-mail, sign-in methods, two-step state, creation date and role. **Open** leads to that user's page, which has the job priority and the permissions as labelled on/off rows under **Sign-in**, **Withings** and **Strength Level**, each with its button. **Add a user** is folded below the list.
 
 - **Add user:** name, e-mail and password. Works even when sign-up is closed.
 - **Make admin / Remove admin:** the last administrator cannot be removed.
 - **Set password:** sets a new password for a user (8 to 72 bytes). The user is signed out everywhere and their access tokens are revoked.
-- **Reset link:** makes a one-time password reset link, valid for 24 hours and shown once on the Users page (see [Password reset](../user/02-accounts-and-sign-in.md#password-reset)). *E-mail it* sends it instead, when e-mail is set up.
+- **Reset link:** makes a one-time password reset link, valid for 24 hours and shown once on the user's page (see [Password reset](../user/02-accounts-and-sign-in.md#password-reset)). *E-mail it* sends it instead, when e-mail is set up.
 - **Remove two-step:** turns off a user's two-step verification and deletes their recovery codes. Use it for a user who lost their device and their recovery codes.
-- **Delete:** deletes the user with all their data, immediately and without undo. You cannot delete yourself.
+- **Delete this user** (folded, at the bottom of the user's page): deletes the user with all their data, immediately and without undo. You cannot delete yourself.
 
 ### Strength Level permissions {#strengthlevel-permissions}
 
@@ -155,7 +162,7 @@ Default off. When on (and sign-up is open), an unknown person who signs in with 
    Withings application card of the Integrations page. They are stored encrypted in
    the database. The redirect URL defaults to this server's own callback
    address, so set it explicitly only if the address Withings must use differs
-   (for example behind a proxy without a base URL on the Server page). Connecting is possible
+   (for example behind a proxy without a base URL on the Network page). Connecting is possible
    only when all three are set; until then the Add data page shows Withings as
    not set up. Withings is configured only on the Integrations page: the old
    `DEXAFIX_WITHINGS_*` variables and flags no longer exist and are ignored with
@@ -180,7 +187,7 @@ worker for the `withings` provider (in a split deployment, `serve worker
 administrator sets limits, retries and time limits per kind of job on the
 Workers page of Admin.
 
-**Allow Withings details** under **Manage** on the Users page lets one user switch on the
+**Allow Withings details** on a user's page under **Users** lets one user switch on the
 [Withings details](../user/04-withings-and-strength-level.md#withings-details)
 page: every value and the raw data of each Withings measurement. It stays off
 until the user switches it on under Add data. **Disallow** also switches it off.
@@ -196,7 +203,7 @@ database. Versions are never compared across models of device. See
 
 ### The Withings model {#withings-model-page}
 
-The **Withings model** page (its own entry in the Admin list) guesses how a Withings scale turns what
+The **Withings model** page (its own entry under **System** in the Admin list) guesses how a Withings scale turns what
 it measures into body composition, month by month, from the values the scale reported. It is about
 the scale's own numbers: DEXA scans play no part in it. See
 [Withings model design](../developer/07-withings-model-design.md) for the method.
@@ -262,17 +269,18 @@ What to expect, from the [backtest](../developer/08-calibration-ideas.md#calibra
 
 **Both together.** The two work on different things: the time-of-day correction changes the readings before the smoother, and Forbes' rule changes how the smoother predicts between days. In the backtest the gains mostly added up, and on the one real export both together were better than the plain smoother in all four error measures (a shift of the estimates equal to the sum of the two). Two things to know. When a person's water wanders a lot, the strength found for Forbes' rule falls and its gain shrinks. And in simulations where the hydration follows the lean mass closely, the time-of-day correction alone made the estimates a little worse while the lean mass rose and fell; with Forbes' rule on, most of that went away. Details and numbers: [the covariates and the Forbes prior together](../developer/11-kalman-smoother.md#kalman-additions-together).
 
-## Sleep devices {#admin-sleep}
+## Sleep mats {#admin-sleep}
 
-Administrators manage Withings Sleep mats (WSM02) on **Sleep devices** (`/admin/sleep`); the host
-name and traffic switch are on **Integrations**, described in [Withings Sleep mats](13-wsm02-sleep-mats.md).
-Each mat shows its label, household, firmware and bootloader, setup state, whether the last login was over
+Administrators manage Withings Sleep mats (WSM02) on **Scales and mats** (`/admin/scales`), which lists
+them below the scales. **Open** leads to a mat's page (`/admin/sleep/{id}`). The host name and traffic
+switch are on **Integrations**, described in [Withings Sleep mats](13-wsm02-sleep-mats.md). **Add a Sleep mat**
+opens the [set-up wizard](13-wsm02-sleep-mats.md#wsm02-setup). Each mat shows its label, household, firmware and bootloader, setup state, whether the last login was over
 TLS, the last check-in, update availability and its last upload. You can
 change its label, time zone and whether it may sync, edit the sleep settings
 sent in its next session reply (microphone, presence, apnea eligibility,
 high-frequency sync and locale), and remove it; uploaded nights stay with their
 owners. A diagnostics summary shows the same versions and connection facts
-without secrets. The setup wizard link is how Wi-Fi changes and Bluetooth
+without secrets. The setup wizard is how Wi-Fi changes and Bluetooth
 re-flashing are reached; dedicated Sleep mat actions are still pending. No
 secret is shown.
 
@@ -306,7 +314,7 @@ decided only when the mat checks in. See
 
 ## YOW scales {#admin-yow}
 
-Off by default; the card appears when the deployment includes the YOW feature. Switch on to let `dexafix serve yow` pass scale requests to the api. Fields: the host name, the public origin, binding of codes and sessions to the address, the toggle **Use the default self-signed certificate** (there when `init` issued [one](05-reverse-proxy.md#default-certificate), and on until you save your own), and your own certificate and key for the gateway, used while the toggle is off (ECDSA P-256 only; a certificate whose TLS handshake record would exceed 4096 bytes is refused, as scales cannot take it). Saving is audited as a `yow` settings change and the gateway picks it up within 30 seconds. The key is never shown again; **Clear certificate** removes both. The scales themselves, the people on them and the paired bridges are managed on **Scales** (`/admin/scales`), the groups that share scales on **Households** (`/admin/households`), and stored firmware on **Firmware** (`/admin/firmware`); all are described in [Scales that run YOW firmware](12-yow-scales.md). **Scale setup** (`/admin/scales/setup`) flashes and sets up a scale through the DexaFix bridge; see [Setting up a scale](12-yow-scales.md#yow-setup).
+Off by default; the card appears when the deployment includes the YOW feature. Switch on to let `dexafix serve yow` pass scale requests to the api. Fields: the host name, the public origin, binding of codes and sessions to the address, the toggle **Use the default self-signed certificate** (there when `init` issued [one](05-reverse-proxy.md#default-certificate), and on until you save your own), and your own certificate and key for the gateway, used while the toggle is off (ECDSA P-256 only; a certificate whose TLS handshake record would exceed 4096 bytes is refused, as scales cannot take it). Saving is audited as a `yow` settings change and the gateway picks it up within 30 seconds. The key is never shown again; **Clear certificate** removes both. The scales themselves, the people on them and the paired bridges are managed on **Scales and mats** (`/admin/scales`), the groups that share scales on **Households** (`/admin/households`), and stored firmware on **Firmware** (`/admin/firmware`); all are described in [Scales that run YOW firmware](12-yow-scales.md). **Set-up** (`/admin/scales/setup`) flashes and sets up a scale through the DexaFix bridge; see [Setting up a scale](12-yow-scales.md#yow-setup).
 
 ## Analytics and ads {#admin-analytics}
 
@@ -329,7 +337,7 @@ Imports and syncs with Withings and Strength Level, the connections to sign-in p
 - the priority of new accounts and how long finished jobs are kept
 - the list of running workers and the queue
 
-An administrator sets each account's job priority on the Users page. The worker flags, the secrets and the providers are described in [Workers](07-workers.md).
+An administrator sets each account's job priority on the user's page under **Users**. The worker flags, the secrets and the providers are described in [Workers](07-workers.md).
 
 ## Audit log {#audit-log}
 
@@ -349,7 +357,7 @@ there, because a session cookie is not enough for the Admin functions). Everyone
 **Settings → Security**, and at `GET /api/v1/users/{id}/audit`.
 
 Events are deleted after the **Keep the audit log for N days** setting on the
-Server page (365 by default; `0` keeps them forever). When a user
+Network page (365 by default; `0` keeps them forever). When a user
 is deleted, the IP addresses in the events about them are cleared and the
 events no longer refer to them. Recording an event never fails the request
 that caused it; a failed write is logged.

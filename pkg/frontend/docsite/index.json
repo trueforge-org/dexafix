@@ -389,8 +389,8 @@
               "level": 3
             },
             {
-              "id": "the-households-scales",
-              "title": "The household's scales",
+              "id": "the-page-of-a-device",
+              "title": "The page of a device",
               "level": 3
             },
             {
@@ -400,8 +400,13 @@
             },
             {
               "id": "yow-owner-setup",
-              "title": "Set up a scale",
+              "title": "Add a device",
               "level": 2
+            },
+            {
+              "id": "yow-owner-sleep",
+              "title": "Sleep mats",
+              "level": 3
             },
             {
               "id": "yow-owner-bridge-program",
@@ -936,7 +941,7 @@
             },
             {
               "id": "admin-sleep",
-              "title": "Sleep devices",
+              "title": "Sleep mats",
               "level": 2
             },
             {
@@ -1179,6 +1184,11 @@
             {
               "id": "wsm02-flow",
               "title": "Protocol flow",
+              "level": 2
+            },
+            {
+              "id": "wsm02-setup",
+              "title": "Setting up a mat in the browser",
               "level": 2
             },
             {
@@ -15784,6 +15794,7 @@
     "wsm02-proxy-udp": "admin/reverse-proxy",
     "wsm02-remote": "admin/wsm02-sleep-mats",
     "wsm02-reverse-proxy": "admin/wsm02-sleep-mats",
+    "wsm02-setup": "admin/wsm02-sleep-mats",
     "wsm02-sleep-mats": "admin/wsm02-sleep-mats",
     "wsm02-status": "admin/wsm02-sleep-mats",
     "wsm02-troubleshooting": "admin/wsm02-sleep-mats",
@@ -15842,6 +15853,7 @@
     "yow-owner-bridge-program": "user/yow-scales",
     "yow-owner-bridges": "admin/yow-scales",
     "yow-owner-setup": "user/yow-scales",
+    "yow-owner-sleep": "user/yow-scales",
     "yow-patch-internals": "developer/yow-internals",
     "yow-patching-added": "developer/yow-server-patching-plan",
     "yow-patching-current": "developer/yow-server-patching-plan",

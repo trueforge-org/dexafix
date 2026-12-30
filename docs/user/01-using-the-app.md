@@ -38,7 +38,7 @@ The pages are grouped in areas. The header names them, and each shows its pages 
 
 On a phone the areas are in a bar at the bottom of the screen, where the last one is called **+ Add**.
 
-Settings, Households, [My scales](07-yow-scales.md) and Admin are in a menu under your first name (or your
+Settings, Households, [My devices](07-yow-scales.md) and Admin are in a menu under your first name (or your
 username, when you have not set one) in the header, which also has **Sign out**. A number on your
 initial there counts what waits for you: invitations to a household, weigh-ins to claim and unread
 notices. With one household and no invitation, **Households** opens that household; **&larr; Households**
@@ -58,13 +58,15 @@ on it leads to the list.
 - `/u/{id}/scale` (**Scale readings**): your readings; delete them here. Times are in your time zone (Settings).
 - [Add data](#add-data): `/u/{id}/add`, `/u/{id}/add/dexa` and `/u/{id}/add/reading`.
 - `/u/{id}/households`: your [households](07-yow-scales.md#households), the invitations that wait
-  for your answer and, if you may, a form to create one. A household's page has its members and
-  scales; its owners manage them there.
+  for your answer and, if you may, a form to create one. An owner's household has the tabs Overview,
+  People, Devices and Settings; a member sees the Overview.
 - `/u/{id}/heart`, `/u/{id}/sleep` and `/u/{id}/wellbeing` (**Heart**, **Sleep** and
   **Wellbeing**): what was imported from Withings. See
   [Scans and readings](06-scans-and-readings.md#heart-page).
-- `/u/{id}/scales` (**My scales**): the shared scales you are on, weigh-ins to claim, readings moved to you and
-  notices. An owner opens a scale for its slots and readings.
+- `/u/{id}/scales` (**My devices**): the shared scales you are on, weigh-ins to claim, readings moved to you and
+  notices. An owner opens a scale for its page. **Add a device** there starts
+  [adding a scale or a Sleep mat](07-yow-scales.md#yow-owner-setup) (`/u/{id}/devices/add`), as do
+  **Add data** and Home.
 - `/u/{id}/settings` (**Settings**): four pages, listed beside each other on a
   desktop, with a link to Households. On a phone the list is above the Profile
   page, and the other pages have **Back to Settings**.
@@ -160,7 +162,7 @@ Everything that brings data in, or sends it out, is under **+ Add data**.
     The Withings card says so when the Withings credentials are missing on the
     Integrations page of Admin.
   - **Scales that send by themselves**: the shared scales you are on, if any,
-    with a link to [My scales](07-yow-scales.md).
+    with a link to [My devices](07-yow-scales.md).
   - **Scripts**: a link to your access tokens for the
     [JSON API](../developer/02-json-api.md).
 - **DEXA scan** (`/u/{id}/add/dexa`): the form for a scan. A scan needs a date

@@ -204,7 +204,7 @@ permission `user.activity` for all but the ECG:
 
 Global settings: the **priority of new accounts** (1 to 100) and how many days
 finished jobs are kept. An administrator can set the priority of each account
-on the Users page. The Workers page also lists the running workers, with the version
+on the user's page under **Users**. The Workers page also lists the running workers, with the version
 and the time each last asked for work, and the queue, with the state, tries and
 detail of each job.
 

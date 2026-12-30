@@ -259,7 +259,7 @@ off and let the proxy terminate TLS. Plain HTTP stays on the `--listen` port,
 with HTTP/1.1 and cleartext HTTP/2 (h2c, with prior knowledge) for proxies that
 speak it to the backend.
 
-Set it on the Admin page, under **HTTPS, HTTP/2 and HTTP/3**:
+Set it on the Admin **HTTPS** page (`/admin/https`):
 
 - **Use the default self-signed certificate**: turns HTTPS on with a certificate
   DexaFix makes and renews. See [The default certificate](#default-certificate).
