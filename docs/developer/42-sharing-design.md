@@ -36,7 +36,7 @@ There is one share per owner and address.
 
 ## Data
 
-Migration `00017_shares.sql` of the main store:
+Migration `00018_shares.sql` of the main store:
 
 - `data_shares`: `id` (random), `owner_id`, `recipient_id` (set when accepted), `recipient_email` (sealed), `recipient_lookup` (the keyed hash of `users.email_lookup`), `state`, `metrics`, `since`, `ends_at`, `token_hash`, `created_at`, `expires_at`, `answered_at`, `viewed_at`. Unique on (`owner_id`, `recipient_lookup`).
 - `users.email_verified_at`, cleared by the statement that changes the address.

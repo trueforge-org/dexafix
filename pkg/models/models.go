@@ -221,8 +221,10 @@ type User struct {
 	// Email signs the user in and identifies them, unique per user. It is empty for accounts that
 	// only sign in through a provider that did not vouch for an address. External providers never
 	// match accounts by it.
-	Email    string   `json:"email"`
-	HeightCm *float64 `json:"height_cm,omitempty"`
+	Email string `json:"email"`
+	// EmailVerifiedAt is when the person proved that Email is theirs, nil when they did not.
+	EmailVerifiedAt *time.Time `json:"-"`
+	HeightCm        *float64   `json:"height_cm,omitempty"`
 	// BirthDate is the day the user was born (midnight UTC), nil when not entered. The age at a
 	// reading follows from it. It is personal data and is encrypted in the database.
 	BirthDate *time.Time `json:"birth_date,omitempty"`

@@ -631,6 +631,9 @@ func (s *Store) encryptExisting(ctx context.Context) error {
 		if err := s.rekeyDomains(ctx, tx, false, seal, &RekeyStats{}); err != nil {
 			return err
 		}
+		if err := s.rekeyShares(ctx, tx, false, seal, &RekeyStats{}); err != nil {
+			return err
+		}
 		return s.backfillEmails(ctx, tx)
 	})
 }

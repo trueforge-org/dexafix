@@ -75,7 +75,7 @@
 <li>Creating a share, or adding metrics or history to one, asks for a recent second-factor code from an account that has one.</li>
 </ul>
 <h2 id="data">Data</h2>
-<p>Migration <code>00017_shares.sql</code> of the main store:</p>
+<p>Migration <code>00018_shares.sql</code> of the main store:</p>
 <ul>
 <li><code>data_shares</code>: <code>id</code> (random), <code>owner_id</code>, <code>recipient_id</code> (set when accepted), <code>recipient_email</code> (sealed), <code>recipient_lookup</code> (the keyed hash of <code>users.email_lookup</code>), <code>state</code>, <code>metrics</code>, <code>since</code>, <code>ends_at</code>, <code>token_hash</code>, <code>created_at</code>, <code>expires_at</code>, <code>answered_at</code>, <code>viewed_at</code>. Unique on (<code>owner_id</code>, <code>recipient_lookup</code>).</li>
 <li><code>users.email_verified_at</code>, cleared by the statement that changes the address.</li>

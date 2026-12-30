@@ -14,7 +14,7 @@ import (
 // RekeyStats counts what Rekey changed (or, in a dry run, would change). Current counts values
 // that were already sealed with the current key and are left alone.
 type RekeyStats struct {
-	Emails       int // user e-mail addresses re-encrypted
+	Emails       int // e-mail addresses of users and shares re-encrypted
 	BirthDates   int // user birth dates re-encrypted
 	Sexes        int // user sexes re-encrypted
 	Integrations int
@@ -50,7 +50,7 @@ func (s *Store) Rekey(ctx context.Context, dryRun bool) (RekeyStats, error) {
 		// the tables are locked against writers (reads go on) for the whole run; on every database
 		// each update also checks that the row still holds the value that was read.
 		if !dryRun {
-			if err := lockForRekey(ctx, tx, s.driver, append([]string{"users", "user_integrations", "app_settings", "auth_providers", "user_totp", "worker_jobs", "unattributed_refs", "relay_messages"}, s.domainRekeyTables()...)...); err != nil {
+			if err := lockForRekey(ctx, tx, s.driver, append([]string{"users", "user_integrations", "app_settings", "auth_providers", "user_totp", "worker_jobs", "unattributed_refs", "relay_messages", "data_shares"}, s.domainRekeyTables()...)...); err != nil {
 				return err
 			}
 		}
@@ -243,6 +243,10 @@ func (s *Store) Rekey(ctx context.Context, dryRun bool) (RekeyStats, error) {
 			if err := exactlyOne(ctx, q, fmt.Sprintf("user %d", r.ID)); err != nil {
 				return err
 			}
+		}
+
+		if err := s.rekeyShares(ctx, tx, dryRun, reseal, &stats); err != nil {
+			return err
 		}
 
 		for _, r := range users {
