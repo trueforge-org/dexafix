@@ -1,0 +1,383 @@
+[
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "artifact.begin",
+    "parameters": {
+      "model": "WBS13",
+      "size": 100,
+      "sha256": "7117f9a540bb641872d362d2cf67481fc022a6d63283b88593e87b38e374d384",
+      "filename": "custom.bin"
+    },
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "artifact.chunk",
+    "parameters": {
+      "transferId": "t1",
+      "offset": 0,
+      "dataBase64": "WlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWlpaWg=="
+    },
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "artifact.finish",
+    "parameters": {
+      "transferId": "t1"
+    },
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "device.complete_setup",
+    "parameters": {},
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "device.connect",
+    "parameters": {},
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "device.connect",
+    "parameters": {},
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": null
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "device.connect_wifi",
+    "parameters": {
+      "ssid": "Home",
+      "password": "again"
+    },
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "device.connect_wifi",
+    "parameters": {
+      "ssid": "Home",
+      "password": "secret-password"
+    },
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "device.disconnect",
+    "parameters": {},
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "device.enroll",
+    "parameters": {
+      "approved": true,
+      "label": "Body Smart 0:01",
+      "timeZone": "UTC"
+    },
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "device.probe",
+    "parameters": {},
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "device.read_configuration",
+    "parameters": {},
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "device.scan.start",
+    "parameters": {
+      "model": "WBS06",
+      "durationSeconds": 15
+    },
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "device.scan.start",
+    "parameters": {
+      "model": "WBS06",
+      "durationSeconds": 15
+    },
+    "replyTo": "c1",
+    "deviceId": null,
+    "connectionGeneration": null
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "device.scan.stop",
+    "parameters": {},
+    "replyTo": "c1",
+    "deviceId": null,
+    "connectionGeneration": null
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "device.set_server",
+    "parameters": {
+      "host": "wbs13.example.com",
+      "transport": "https"
+    },
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "device.set_server",
+    "parameters": {
+      "host": "yow.example.com",
+      "transport": "https"
+    },
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "device.set_time",
+    "parameters": {
+      "timeZone": "UTC"
+    },
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "firmware.generate",
+    "parameters": {
+      "model": "WBS13"
+    },
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "firmware.generate",
+    "parameters": {
+      "model": "WSM02",
+      "recipe": "6201/ot129"
+    },
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "firmware.generate",
+    "parameters": {
+      "model": "WSM02"
+    },
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "firmware.install",
+    "parameters": {
+      "artifactId": "a1",
+      "sha256": "abababababababababababababababababababababababababababababababab",
+      "confirmation": "FLASH"
+    },
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "operation.cancel",
+    "parameters": {
+      "operationId": "33333333333333333333333333333333"
+    },
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "sleep.complete",
+    "parameters": {},
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "sleep.connect",
+    "parameters": {},
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "sleep.connect",
+    "parameters": {},
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": null
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "sleep.disconnect",
+    "parameters": {},
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "sleep.enroll",
+    "parameters": {
+      "approved": true,
+      "label": "Sleep mat 0:02",
+      "timeZone": "UTC"
+    },
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "sleep.install",
+    "parameters": {
+      "artifactId": "a1",
+      "sha256": "610f675c303960472bb55ebfb856723ba08389a0d88cc12446f74831c5a6a45a",
+      "confirmation": "FLASH"
+    },
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "sleep.probe",
+    "parameters": {},
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "sleep.scan.start",
+    "parameters": {
+      "durationSeconds": 15
+    },
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "sleep.scan.start",
+    "parameters": {
+      "durationSeconds": 15
+    },
+    "replyTo": "c1",
+    "deviceId": null,
+    "connectionGeneration": null
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "sleep.scan.stop",
+    "parameters": {},
+    "replyTo": "c1",
+    "deviceId": null,
+    "connectionGeneration": null
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "sleep.set_server",
+    "parameters": {
+      "host": "mat.example",
+      "transport": "https"
+    },
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "sleep.wifi.join",
+    "parameters": {
+      "ssid": "Home",
+      "password": "secret-password"
+    },
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  }
+]
