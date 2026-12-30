@@ -963,6 +963,7 @@ MD5       1be09b3e9a22b39b5243d1005c29ec09
 <p>One server process serves at most 32 bridge sockets (4 kept for administrators), 2 for one pairing and 4 for one person. Each address has a request rate limit (429, <code>Retry-After</code>).</p>
 <h3 id="yow-dexafix-door"><code>firmware.generate</code> and its errors</h3>
 <p><code>firmware.generate</code> is never sent to the bridge: the bridge makes no image. The server answers it: <code>accepted</code>, <code>progress</code> with the stage (<code>Waiting for the server to download the stock firmware</code>, <code>Waiting for the server to patch the firmware</code>, <code>Sending the stored image to the bridge</code>), then the <code>result</code>. It sends the image with <code>artifact.begin</code>, <code>chunk</code> and <code>finish</code>. It waits at most 5 minutes for the image.</p>
+<p>The model may also be <code>WSM02</code>, a Sleep mat, for an owner of the household only (else 403). Its image goes to the bridge with <code>sleep.artifact.begin</code>, which takes no <code>model</code>, instead of <code>artifact.begin</code>; the chunks and the finish are the same. <code>device.disconnect</code> or <code>sleep.disconnect</code> ends the wait.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -1049,7 +1050,7 @@ MD5       1be09b3e9a22b39b5243d1005c29ec09
 </tr>
 <tr>
 <td><code>firmware.generate</code></td>
-<td><code>model</code></td>
+<td><code>model</code> (a scale or <code>WSM02</code>), <code>recipe?</code> (<code>&lt;stock version&gt;/&lt;id&gt;</code>)</td>
 </tr>
 <tr>
 <td><code>firmware.inspect</code></td>

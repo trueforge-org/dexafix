@@ -49,5 +49,6 @@ These rules add to [`AGENTS.md`](../../AGENTS.md). The design is [`12-yow-design
 
 - The simulators (`pkg/withings/scalesim`, `pkg/yow/yowtest/bridgesim`) are built independently of the protocol code: they must not import it. Only tests, each other and `tools/yowsim` import them. A new feature adds its scenario.
 - `tools/yowcheck` walks the wizard with our bridge (`tools/yowbridge`) on `pkg/yow/yowtest/wppsim` and checks what the scale received, what the panel got and what the server holds.
+- A new model or wizard command needs a set-up flow that **starts from stock firmware** (`yow_wsm02_stock_test.go`, `TestAnOwnerSetsAScaleUpThroughTheRoutesOfTheWizard`). `pkg/frontend/testdata/wizard_commands.json` records what the wizard's script sends, and a backend test passes it through the server's real parser: after a change of the script run `DEXAFIX_UPDATE_GOLDEN=1 go test -count=1 -run '^TestTheWizardScriptRunsTheStepsInOrder$' ./pkg/frontend` (needs Node) and review the difference.
 - `bridge/` has its own tests: `go vet ./... && go test ./...` inside it (CI job `bridge`).
 - No real scale or Bluetooth hardware has been tried: do not write that a model works on one.

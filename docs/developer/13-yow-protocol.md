@@ -425,6 +425,8 @@ One server process serves at most 32 bridge sockets (4 kept for administrators),
 
 `firmware.generate` is never sent to the bridge: the bridge makes no image. The server answers it: `accepted`, `progress` with the stage (`Waiting for the server to download the stock firmware`, `Waiting for the server to patch the firmware`, `Sending the stored image to the bridge`), then the `result`. It sends the image with `artifact.begin`, `chunk` and `finish`. It waits at most 5 minutes for the image.
 
+The model may also be `WSM02`, a Sleep mat, for an owner of the household only (else 403). Its image goes to the bridge with `sleep.artifact.begin`, which takes no `model`, instead of `artifact.begin`; the chunks and the finish are the same. `device.disconnect` or `sleep.disconnect` ends the wait.
+
 | Error code | Meaning | Retryable |
 | --- | --- | --- |
 | `FIRMWARE_UNAVAILABLE` | no pinned image for the model | no |
@@ -458,7 +460,7 @@ What a browser gets is filtered by an allow-list: a member the list does not nam
 | `device.set_server` | `host`, `transport` (`http` or `https`) |
 | `device.connect_wifi` | `ssid`, `password` |
 | `device.set_time` | `utcSeconds`, `goff`, `dst`, `ngoff` |
-| `firmware.generate` | `model` |
+| `firmware.generate` | `model` (a scale or `WSM02`), `recipe?` (`<stock version>/<id>`) |
 | `firmware.inspect` | `artifactId` |
 | `firmware.install` | `artifactId`, `sha256`, `confirmation` (`FLASH` or `FLASH UNKNOWN`) |
 | `artifact.begin` | `model`, `size` (100 to 2 MiB), `sha256`, `filename` |
