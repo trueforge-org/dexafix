@@ -52,7 +52,7 @@ func parse(args []string, stderr io.Writer) (options, error) {
 	var o options
 	f := flag.NewFlagSet("yowfirmware", flag.ContinueOnError)
 	f.SetOutput(stderr)
-	f.StringVar(&o.model, "model", "", "the model (WS30, WS50, WBS04, ..., or WSM02)")
+	f.StringVar(&o.model, "model", "", "the model (WS30, WS50, WBS04, ..., WBS08, or WSM02)")
 	f.StringVar(&o.recipe, "recipe", "", "a recipe of the model, <stock version>/<id> (default: its pinned release)")
 	f.StringVar(&o.stock, "stock", "", "the stock image")
 	f.StringVar(&o.out, "out", "", "the file to write; it must not exist")

@@ -204,6 +204,13 @@ func TestWrongArgumentsGiveTheUsageAndMainExitsWithTheCodeOfRun(t *testing.T) {
 	}
 }
 
+func TestInspectReachesWBS08WithoutARecipe(t *testing.T) {
+	r := newRig(t)
+	path := filepath.Join(r.dir, "wbs08.bin")
+	write(t, path, make([]byte, 0x100))
+	r.wants(t, 1, "Invalid WBS08 container header", "inspect", "--model", "WBS08", path)
+}
+
 func TestTheSleepMatIsInspectedPatchedAndChecked(t *testing.T) {
 	r := newRig(t)
 	target, fallback := imagesim.NewSleep(129), imagesim.NewSleep(105)
