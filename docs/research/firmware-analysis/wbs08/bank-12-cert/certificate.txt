@@ -1,0 +1,29 @@
+Certificate:
+    Data:
+        Version: 3 (0x2)
+        Serial Number:
+            67:dd:28:27:8c:17:3c:d0:10:65:df:b6:9c:2b:e0:af
+        Signature Algorithm: ED25519
+        Issuer: CN=WBS08
+        Validity
+            Not Before: Mar 21 00:00:00 2025 GMT
+            Not After : Feb 15 23:59:59 2121 GMT
+        Subject: CN=a4:7e:fa:43:d8:2c
+        Subject Public Key Info:
+            Public Key Algorithm: ED25519
+                ED25519 Public-Key:
+                pub:
+                    8f:f6:ce:0d:85:61:83:14:48:76:15:7e:7c:0c:5b:
+                    33:e4:33:91:4e:fe:b8:31:22:48:36:65:d4:e5:4b:
+                    fa:5d
+        X509v3 extensions:
+            X509v3 Basic Constraints: critical
+                CA:FALSE
+            X509v3 Key Usage: 
+                Digital Signature, Non Repudiation, Key Encipherment
+    Signature Algorithm: ED25519
+    Signature Value:
+        bc:8e:b3:fb:2a:00:1b:1f:0b:dc:61:cd:a6:d1:3d:15:a9:54:
+        55:c0:60:bb:c3:24:aa:45:bd:49:d9:7c:1a:af:79:8e:14:67:
+        1b:2d:72:fa:8e:e2:2b:38:59:6b:17:34:64:41:b0:55:3d:b4:
+        53:91:5c:2a:0f:19:c0:d8:73:01

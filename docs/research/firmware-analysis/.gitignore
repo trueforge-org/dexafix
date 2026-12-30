@@ -7,3 +7,5 @@
 */*/*carved*
 */*btdump.bin
 */*btdump-secrets.md
+*/dump
+*/dblib
