@@ -11,11 +11,18 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	devicemodel "github.com/trueforge-org/dexafix/pkg/withings/model"
 )
+
+// deviceLeaf is the server certificate of one device's folder.
+func deviceLeaf(t *testing.T, host, folder string) *x509.Certificate {
+	t.Helper()
+	return initLeaf(t, filepath.Join(host, dirDevices, folder), fileProxyCert, fileProxyKey)
+}
 
 // deviceFiles reads every file of the devices and their CA keys, by path below the host directory.
 func deviceFiles(t *testing.T, host string) map[string]string {
@@ -48,6 +55,7 @@ func changedFiles(before, after map[string]string) (out []string) {
 func TestSecretsInitMakesACertificateForEveryDevice(t *testing.T) {
 	o, d := testInit(t)
 	o.yowNames = []string{"yow.example.com"}
+	o.wsm02Names = []string{"wsm02.example.com"}
 	if err := o.run(); err != nil {
 		t.Fatal(err)
 	}
@@ -63,6 +71,9 @@ func TestSecretsInitMakesACertificateForEveryDevice(t *testing.T) {
 		pool := x509.NewCertPool()
 		pool.AppendCertsFromPEM([]byte(readFile(t, dir, fileDeviceCA)))
 		name := "yow.example.com"
+		if dev.Device == "WSM02" || dev.Device == "WUP01" {
+			name = "wsm02.example.com" // the Sleep mat models fall back to --wsm02-name
+		}
 		if dev.Kind == devicemodel.CertPinned {
 			name = "" // as the stock one, it names its host in the subject only
 			if leaf.Subject.CommonName != dev.CommonName || string(leaf.Raw) != files[filepath.Join(dirDevices, dev.Folder(), fileDeviceCADER)] {
@@ -142,7 +153,8 @@ func TestSecretsInitMakesACertificateForEveryDevice(t *testing.T) {
 	got := changedFiles(files, deviceFiles(t, d["host"]))
 	issued := 0
 	for _, dev := range devicemodel.DeviceCertificates() {
-		if dev.Kind != devicemodel.CertPinned { // a pinned one is in firmware: names do not renew it
+		// A pinned one is in firmware: names do not renew it. The Sleep mat models do not use --yow-name.
+		if dev.Kind != devicemodel.CertPinned && dev.Device != "WSM02" && dev.Device != "WUP01" {
 			issued++
 		}
 	}
@@ -301,6 +313,165 @@ func TestSecretsInitStopsAtADamagedDeviceCA(t *testing.T) {
 	}
 }
 
+// A model given --device-name gets those names in its certificates instead of the gateway's; the
+// others keep the defaults, and the pinned certificate keeps the name in the firmware.
+func TestSecretsInitGivesADeviceModelItsOwnHostNames(t *testing.T) {
+	o, d := testInit(t)
+	o.yowNames = []string{"yow.example.com"}
+	o.wsm02Names = []string{"mat-fallback.example.com"}
+	o.deviceNames = map[string][]string{
+		"WBS13": {"wbs13.example.com"},
+		"WBS04": {"wbs04.example.com"},
+		"WSM02": {"mat.example.com"},
+		"WSD01": {"clock.example.com"},
+	}
+	if err := o.run(); err != nil {
+		t.Fatal(err)
+	}
+	// wup01 has no name of its own: it falls back to the Sleep mat's names.
+	for _, c := range []struct {
+		folder   string
+		has, not []string
+	}{
+		{"wbs13", []string{"wbs13.example.com"}, []string{"yow.example.com", "wbs04.example.com"}},
+		{"wbs04", []string{"wbs04.example.com"}, []string{"yow.example.com", "wbs13.example.com"}},
+		{"wbs04-rsa", []string{"wbs04.example.com"}, []string{"yow.example.com", "wbs13.example.com"}},
+		{"wbs05", []string{"yow.example.com"}, []string{"wbs13.example.com", "wbs04.example.com"}},
+		{"wsm02", []string{"mat.example.com"}, []string{"mat-fallback.example.com", "yow.example.com"}},
+		{"wup01", []string{"mat-fallback.example.com"}, []string{"mat.example.com", "yow.example.com"}},
+		{"wsd01", []string{"clock.example.com"}, []string{"yow.example.com"}},
+	} {
+		leaf := deviceLeaf(t, d["host"], c.folder)
+		for _, n := range c.has {
+			if !slices.Contains(leaf.DNSNames, n) {
+				t.Errorf("%s: no name %s in %v", c.folder, n, leaf.DNSNames)
+			}
+		}
+		for _, n := range c.not {
+			if slices.Contains(leaf.DNSNames, n) {
+				t.Errorf("%s: has name %s in %v", c.folder, n, leaf.DNSNames)
+			}
+		}
+	}
+	pinned := deviceLeaf(t, d["host"], "wsd01-xmpp")
+	if pinned.Subject.CommonName != "xmpp.withings.net" || len(pinned.DNSNames) != 0 || len(pinned.IPAddresses) != 0 {
+		t.Errorf("wsd01-xmpp: %v %v %v", pinned.Subject, pinned.DNSNames, pinned.IPAddresses)
+	}
+	yow := initLeaf(t, d["api"], fileYowTLSCert, fileYowTLSKey)
+	for _, n := range []string{"yow.example.com", "wbs13.example.com", "wbs04.example.com", "mat.example.com", "clock.example.com"} {
+		if !slices.Contains(yow.DNSNames, n) {
+			t.Errorf("yow_tls_cert: no name %s in %v", n, yow.DNSNames)
+		}
+	}
+}
+
+// A Sleep mat model without --device-name falls back to --wsm02-name, not the gateway's names.
+func TestSecretsInitFallsBackToTheMatNamesForASleepMatWithoutItsOwn(t *testing.T) {
+	o, d := testInit(t)
+	o.yowNames = []string{"yow.example.com"}
+	o.wsm02Names = []string{"mat-fallback.example.com"}
+	if err := o.run(); err != nil {
+		t.Fatal(err)
+	}
+	for _, folder := range []string{"wsm02", "wsm02-rsa", "wup01"} {
+		leaf := deviceLeaf(t, d["host"], folder)
+		if !slices.Contains(leaf.DNSNames, "mat-fallback.example.com") || slices.Contains(leaf.DNSNames, "yow.example.com") {
+			t.Errorf("%s: names %v", folder, leaf.DNSNames)
+		}
+	}
+}
+
+// A new --device-name reissues only that model's server certificate and key, not its CA or any
+// other model's certificate.
+func TestSecretsInitChangingADeviceNameReissuesOnlyThatModelsCertificate(t *testing.T) {
+	o, d := testInit(t)
+	o.yowNames = []string{"yow.example.com"}
+	o.deviceNames = map[string][]string{"WBS13": {"wbs13.example.com"}, "WBS04": {"wbs04.example.com"}}
+	if err := o.run(); err != nil {
+		t.Fatal(err)
+	}
+	before := deviceFiles(t, d["host"])
+	old := deviceLeaf(t, d["host"], "wbs13")
+	o.deviceNames["WBS13"] = []string{"wbs13-new.example.com"}
+	if err := o.run(); err != nil {
+		t.Fatal(err)
+	}
+	got := changedFiles(before, deviceFiles(t, d["host"]))
+	want := []string{filepath.Join(dirDevices, "wbs13", fileProxyCert), filepath.Join(dirDevices, "wbs13", fileProxyKey)}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("changed %v, want %v", got, want)
+	}
+	for _, n := range []string{fileDeviceCA, fileDeviceCADER, fileDeviceCAPub} {
+		b, err := os.ReadFile(filepath.Join(d["host"], dirDevices, "wbs13", n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if before[filepath.Join(dirDevices, "wbs13", n)] != string(b) {
+			t.Errorf("wbs13/%s changed", n)
+		}
+	}
+	leaf := deviceLeaf(t, d["host"], "wbs13")
+	if leaf.SerialNumber.Cmp(old.SerialNumber) == 0 {
+		t.Error("the certificate was not reissued")
+	}
+	if !slices.Contains(leaf.DNSNames, "wbs13-new.example.com") || slices.Contains(leaf.DNSNames, "wbs13.example.com") {
+		t.Errorf("wbs13: names %v", leaf.DNSNames)
+	}
+	yow := initLeaf(t, d["api"], fileYowTLSCert, fileYowTLSKey)
+	if !slices.Contains(yow.DNSNames, "wbs13-new.example.com") || slices.Contains(yow.DNSNames, "wbs13.example.com") {
+		t.Errorf("yow_tls_cert: names %v", yow.DNSNames)
+	}
+}
+
+func TestParseDeviceNames(t *testing.T) {
+	got, err := parseDeviceNames([]string{"WBS13=WBS13.Example.com", "", " ", "WBS13=second.example.com", "WBS04=192.0.2.10"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got["WBS13"], []string{"WBS13.Example.com", "second.example.com"}) || !slices.Equal(got["WBS04"], []string{"192.0.2.10"}) {
+		t.Errorf("parsed %v", got)
+	}
+	if empty, err := parseDeviceNames(nil); err != nil || len(empty) != 0 {
+		t.Errorf("empty: %v %v", empty, err)
+	}
+}
+
+// The command line takes --device-name for each model, and a bad one names the flag.
+func TestSecretsInitCommandTakesDeviceNames(t *testing.T) {
+	root := t.TempDir()
+	dir := func(n string) string { return filepath.Join(root, n) }
+	args := []string{"secrets", "init", "--host-dir", dir("host"), "--api-dir", dir("api"),
+		"--yow-name", "yow.example.com", "--wsm02-name", "mat.example.com",
+		"--device-name", "WBS13=wbs13.example.com,WBS04=wbs04.example.com", "--device-name=", "--mtls-days", "30"}
+	if _, _, err := run(t, args...); err != nil {
+		t.Fatal(err)
+	}
+	for folder, name := range map[string]string{"wbs13": "wbs13.example.com", "wbs04": "wbs04.example.com", "wbs04-rsa": "wbs04.example.com"} {
+		leaf := deviceLeaf(t, dir("host"), folder)
+		if !slices.Contains(leaf.DNSNames, name) || slices.Contains(leaf.DNSNames, "yow.example.com") {
+			t.Errorf("%s: names %v", folder, leaf.DNSNames)
+		}
+	}
+	yow := initLeaf(t, dir("api"), fileYowTLSCert, fileYowTLSKey)
+	if !slices.Contains(yow.DNSNames, "wbs13.example.com") || !slices.Contains(yow.DNSNames, "wbs04.example.com") {
+		t.Errorf("yow_tls_cert: names %v", yow.DNSNames)
+	}
+
+	base := []string{"secrets", "init", "--host-dir", dir("host"), "--api-dir", dir("api"), "--mtls-days", "30"}
+	for _, bad := range []string{
+		"WBS13", "WBS13=", "=wbs13.example.com", "NOPE=wbs13.example.com", "WBP02=wbp02.example.com",
+		"WBS13=https://wbs13.example.com", "WBS13=wbs13.example.com:443", "WBS13=wbs13.example.com/path", "WBS13=-wbs13.example.com",
+	} {
+		t.Run(bad, func(t *testing.T) {
+			if _, _, err := run(t, append(append([]string{}, base...), "--device-name", bad)...); err == nil || !strings.Contains(err.Error(), "--device-name") {
+				t.Errorf("--device-name %q: %v", bad, err)
+			}
+		})
+	}
+}
+
 // A CA that cannot sign compact certificates, put where a model's own belongs.
 func TestSecretsInitStopsAtADeviceCAOfTheWrongKind(t *testing.T) {
 	o, d := testInit(t)
@@ -319,6 +490,12 @@ func TestIssuingDeviceCertificatesFails(t *testing.T) {
 	o.yowNames = []string{"https://yow.example.com"}
 	if err := o.issueDevices(nil, ""); err == nil || !strings.Contains(err.Error(), "--yow-name") {
 		t.Errorf("a name that is none: %v", err)
+	}
+	// A device name that is none fails at the first model that has it, naming the flag.
+	o, _ = testInit(t)
+	o.deviceNames = map[string][]string{"WBS04": {"https://wbs04.example.com"}}
+	if err := o.issueDevices(nil, ""); err == nil || !strings.Contains(err.Error(), "--device-name WBS04") {
+		t.Errorf("a device name that is none: %v", err)
 	}
 	// Our CA's certificate is what the devices that use it get: text that is none stops init.
 	dev := devicemodel.DeviceCertificate{Device: "SCT01", Kind: devicemodel.CertRSA}

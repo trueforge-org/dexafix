@@ -46,14 +46,66 @@ func (o initOptions) deviceDir(d devicemodel.DeviceCertificate) string {
 	return filepath.Join(o.hostDir, dirDevices, d.Folder())
 }
 
-// issueDevices makes what is missing or out of date for every device. The names in the server
-// certificates are those of the YOW gateway, which is where devices reach this server.
-func (o initOptions) issueDevices(ours *mtls.CA, oursPEM string) error {
-	names, err := mtls.ServerNames(o.yowNames)
-	if err != nil {
-		return fmt.Errorf("--yow-name: %w", err)
+// parseDeviceNames reads the MODEL=HOST entries of --device-name. A model may appear more than once,
+// to give its certificate several host names.
+func parseDeviceNames(entries []string) (map[string][]string, error) {
+	models := devicemodel.HostModels()
+	known := map[string]bool{}
+	for _, m := range models {
+		known[m] = true
 	}
+	out := map[string][]string{}
+	for _, e := range entries {
+		if strings.TrimSpace(e) == "" {
+			continue
+		}
+		model, host, ok := strings.Cut(e, "=")
+		model, host = strings.TrimSpace(model), strings.TrimSpace(host)
+		if !ok || model == "" || host == "" {
+			return nil, fmt.Errorf("--device-name %q: write MODEL=HOST, such as WBS13=wbs13.example.com", e)
+		}
+		if !known[model] {
+			return nil, fmt.Errorf("--device-name %q: %q is not a model that can have a host name of its own; use one of %s", e, model, strings.Join(models, ", "))
+		}
+		if _, err := mtls.ServerNames([]string{host}); err != nil {
+			return nil, fmt.Errorf("--device-name %q: %w", e, err)
+		}
+		out[model] = append(out[model], host)
+	}
+	return out, nil
+}
+
+// deviceNamesFor returns the host names the server certificate of a device's model is for, and the
+// flag they come from for an error message. A model with entries of its own gets those; otherwise the
+// Sleep mat models get --wsm02-name and every other model the YOW gateway's names (--yow-name).
+func (o initOptions) deviceNamesFor(model string) (names []string, flag string) {
+	if own := o.deviceNames[model]; len(own) > 0 {
+		return own, "--device-name " + model
+	}
+	if model == "WSM02" || model == "WUP01" {
+		return o.wsm02Names, "--wsm02-name"
+	}
+	return o.yowNames, "--yow-name"
+}
+
+// deviceHostNames lists every host name given with --device-name, in a stable order.
+func (o initOptions) deviceHostNames() (out []string) {
+	for _, m := range devicemodel.HostModels() {
+		out = append(out, o.deviceNames[m]...)
+	}
+	return out
+}
+
+// issueDevices makes what is missing or out of date for every device. The names in a server
+// certificate are the model's own (--device-name) when given, or else those of the YOW gateway,
+// which is where devices reach this server, or the Sleep mat's (--wsm02-name).
+func (o initOptions) issueDevices(ours *mtls.CA, oursPEM string) error {
 	for _, d := range devicemodel.DeviceCertificates() {
+		f, flag := o.deviceNamesFor(d.Device)
+		names, err := mtls.ServerNames(f)
+		if err != nil {
+			return fmt.Errorf("%s: %w", flag, err)
+		}
 		if err := o.issueDevice(d, ours, oursPEM, names); err != nil {
 			return err
 		}
