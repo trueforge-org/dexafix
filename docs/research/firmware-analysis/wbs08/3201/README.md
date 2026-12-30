@@ -122,8 +122,11 @@ Every written function's SHA-256 matches its decompilation journal. See
 13. [`13-wbs13-comparison.md`](13-wbs13-comparison.md) — shared code and
     differences vs WBS13, and what a future DexaFix WBS08 port would
     reuse.
-14. [`functions.md`](functions.md) — function inventory and coverage.
-15. [`strings.md`](strings.md) — notable strings with offsets.
+14. [`14-function-map.md`](14-function-map.md) — the application functions
+    behind each subsystem, the WBS08↔WBS13 pairing and a concrete port
+    plan.
+15. [`functions.md`](functions.md) — function inventory and coverage.
+16. [`strings.md`](strings.md) — notable strings with offsets.
 
 ## Open questions
 

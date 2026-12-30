@@ -84,8 +84,10 @@ the encoded dates, not proof that the firmware enforces them. It is
 a trust anchor, not a per-device client credential. See
 <a href="/docs/research/firmware-analysis-wbs08-3201-12-client-identity-extraction">client identity</a>.</p>
 <h2 id="client-identity">Client identity</h2>
-<p>The dynamic picotls initializer has <code>Client certif available</code>
-(<code>0xAC6F5</code>) and <code>Client certif not provisioned</code> (<code>0xAC71F</code>) messages.
+<p>The dynamic picotls initializer is <code>FUN_0007F83C</code> (<a href="/docs/research/firmware-analysis-wbs08-3201-14-function-map">function
+map</a>); it has <code>Client certif available</code>
+(<code>0xAC6F5</code>), <code>Client certif not provisioned</code> (<code>0xAC71F</code>) and
+<code>Client keys not provisioned</code> messages.
 <code>[emit_certif] %s</code> (<code>0xAC70D</code>) and <code>[sign_certif] %s</code> (<code>0xAC759</code>)
 identify certificate emission and signing diagnostics. The per-device
 client certificate and key are provisioned in DBLIB rather than

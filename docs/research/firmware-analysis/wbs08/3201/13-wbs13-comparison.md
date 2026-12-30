@@ -41,7 +41,11 @@ Two independent comparisons were made against the WBS13 image:
   WBS08)**. Shared strings are shared data, not shared behavior.
 
 So library code and common text are shared widely; a shared device-logic
-function was not identified by the exact-body comparison.
+function was not identified by the exact-body comparison. The two images
+nonetheless implement the same subsystems with the same designs; the
+[function map](14-function-map.md) pairs the WBS08 and WBS13 functions
+behind cloud login, the SHA-256 hash, the request URL, the measure
+upload and the TLS client identity, and lists a concrete port plan.
 
 ## At a glance
 

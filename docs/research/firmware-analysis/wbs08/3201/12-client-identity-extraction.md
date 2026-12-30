@@ -12,7 +12,8 @@ image was inspected statically; no firmware was run.
 ## What the firmware reads
 
 The application names `DBLIB_IE_TLS_CLIENT_KEYS` at `0xb3362`. Its
-picotls initializer identifies itself as
+picotls initializer `FUN_0007F83C` ([function map](14-function-map.md))
+identifies itself as
 `ptls_init_ed25519_client_certificate_dynamic:` at `0xac6ad`:
 
 | Application offset | Observed diagnostic |

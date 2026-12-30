@@ -1,0 +1,167 @@
+<h1 id="function-map-and-wbs13-pairing">Function map and WBS13 pairing</h1>
+<p>This page names the WBS08 application functions behind each subsystem and
+pairs them with their WBS13 1311 counterparts, so a future port can work
+from concrete addresses instead of strings. WBS08 addresses use the
+favored application link base <code>0x4000</code> (see <a href="/docs/research/firmware-analysis-wbs08-3201-02-memory-and-boot">CPU and
+boot</a>); WBS13 addresses are from its own entry and
+use base <code>0x08008000</code>. Functions were located by resolving each
+subsystem's strings to the pointer-pool words that hold them and the
+functions that load those words, then reading the pseudocode. No symbol
+table exists; names are <code>FUN_&lt;addr&gt;</code>. Nothing was executed.</p>
+<h2 id="cloud-login-and-session">Cloud login and session</h2>
+<p><code>FUN_0004F4C0</code> builds and sends the <code>/session action=new</code> request. It
+formats the builder string <code>action=new&amp;auth=%s&amp;hash=%s&amp;…</code> (pointer at
+<code>0x4F670</code> → <code>0xBE039</code>), appends <code>&amp;final=true</code> (<code>0x4F67C</code> → <code>0xBE186</code>),
+and logs <code>[WS] Session error</code>. The login hash is assembled and hashed by
+two helpers it calls:</p>
+<ul>
+<li>The material template is <strong><code>%s:%s:%s</code></strong> (<code>0x4F674</code> → <code>0xBE0B0</code>),
+formatted by <code>FUN_00076240</code> into <code>auth:secret:once</code>.</li>
+<li><code>FUN_0004C518</code> hashes that material and hex-encodes the digest with
+<code>%02x</code>, calling a three-step hash (<code>FUN_00028C4C</code> init, <code>FUN_00028CA4</code>
+update, <code>FUN_00028CC8</code> final). With the <code>hashmethod=sha256</code> field in
+the login string, this is the SHA-256 of <code>auth:secret:once</code> in hex —
+the same construction WBS13 uses.</li>
+</ul>
+<p><code>FUN_0004D278</code> builds the request URL (<code>https://%s/%s</code> or <code>http://%s/%s</code>)
+and appends <code>%cappliver=%d&amp;appname=WBS08&amp;apppfm=device</code>; it calls the
+host builder <code>FUN_0003596C</code>, which formats <code>wbs08-bs%s.withings.net</code>
+(<code>%s.%s</code> and the host template). <code>FUN_0004D474</code> is the shared transport
+send. <code>FUN_0004EB60</code> issues <code>action=getlastupdate&amp;objects=devices</code> on
+<code>v2/measure</code>.</p>
+<h2 id="measurement-upload">Measurement upload</h2>
+<p><code>FUN_0004E160</code> appends one measure entry with the format
+<code>,{&quot;value&quot;:%d,&quot;type&quot;:%d,&quot;unit&quot;:%d,&quot;position&quot;:%d}</code> (<code>0x4E18C</code>). The group
+builder around pointer table <code>0x4E430</code>–<code>0x4E450</code> formats
+<code>action=batchstore&amp;sessionid=%s&amp;macaddress=%s</code>, <code>&amp;devtype=%d</code>,
+<code>&amp;category=1</code>, <code>&amp;measuregrps=</code>, <code>{&quot;measuregrps&quot;:[</code>,
+<code>{&quot;meastime&quot;:%ld,&quot;algo&quot;:%u,&quot;measures&quot;:[</code> and the entry variants with and
+without <code>position</code>. This is the standard Withings scale <code>batchstore</code>
+upload; the measure type codes are supplied at runtime by the
+measurement modules, so the exact set this model emits is not
+enumerable from the static image.</p>
+<h2 id="measurement-and-recognition">Measurement and recognition</h2>
+<ul>
+<li><code>FUN_00012678</code> runs a bioimpedance measurement: <code>BIA_START</code>,
+<code>BIA VERIF STOP</code>, <code>BIA_STOP</code>, and (nearby) <code>Z = %ld dOhm P = %ld centideg</code>. See <a href="/docs/research/firmware-analysis-wbs08-3201-10-measurement-ecg-bia">measurement</a>.</li>
+<li><code>FUN_000128B8</code> is a measurement/recognition dispatcher: <code>MEAS_SUDO</code>,
+<code>MEAS_CARDIO</code>, <code>MEAS UNKNOWN</code>, <code>No users in dblib.</code>, with a leftover
+<code>WBS04SCREEN</code> identifier. It calls <code>FUN_00012678</code> among others.</li>
+</ul>
+<h2 id="tls-client-identity">TLS client identity</h2>
+<p><code>FUN_0007F83C</code> provisions the per-device TLS client certificate and key:
+<code>ptls_init_ed25519_client_certificate_dynamic:</code>, <code>Client certif available</code>, <code>Client certif not provisioned</code>, <code>Client keys not provisioned</code>. See <a href="/docs/research/firmware-analysis-wbs08-3201-09-tls">TLS</a> and <a href="/docs/research/firmware-analysis-wbs08-3201-12-client-identity-extraction">client
+identity</a>. The compiled-in model CA is
+data, not code, at application offset <code>0xC84BA</code>.</p>
+<h2 id="wbs08--wbs13-pairing">WBS08 ↔ WBS13 pairing</h2>
+<p>Pairs are matched by role and by the strings each function carries, not
+by shared bytes (the exact-byte matches are library code, see
+<a href="/docs/research/firmware-analysis-wbs08-3201-13-wbs13-comparison">comparison</a>). An entry is &quot;same design&quot; unless
+noted.</p>
+<!-- raw HTML omitted -->
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Subsystem</th>
+<th>WBS08 (<code>0x4000</code> base)</th>
+<th>WBS13 (<code>0x08008000</code> base)</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Session login builder</td>
+<td><code>FUN_0004F4C0</code></td>
+<td><code>FUN_08047C20</code></td>
+<td>same <code>action=new</code> builder and <code>auth:secret:once</code> hash</td>
+</tr>
+<tr>
+<td>Login hash (SHA-256 + hex)</td>
+<td><code>FUN_0004C518</code> (+ <code>FUN_00028C4C</code>/<code>CA4</code>/<code>CC8</code>)</td>
+<td><code>FUN_08044CEC</code> (+ <code>FUN_08027508</code>/<code>560</code>/<code>584</code>)</td>
+<td>same three-step hash then hex</td>
+</tr>
+<tr>
+<td>Request URL + appname</td>
+<td><code>FUN_0004D278</code></td>
+<td><code>FUN_08045B38</code></td>
+<td><code>https://%s/%s</code>; <code>appname=WBS08</code> vs <code>WBS13</code></td>
+</tr>
+<tr>
+<td>Host string</td>
+<td><code>FUN_0003596C</code></td>
+<td><code>FUN_080459CC</code></td>
+<td>WBS08 formats <code>wbs08-bs%s…</code>; WBS13 reads DBLIB item 2</td>
+</tr>
+<tr>
+<td><code>/once</code></td>
+<td>not separately pinned</td>
+<td><code>FUN_0804746C</code></td>
+<td>WBS08 once handling folded near <code>FUN_0004F4C0</code></td>
+</tr>
+<tr>
+<td>getlastupdate</td>
+<td><code>FUN_0004EB60</code></td>
+<td>—</td>
+<td>WBS08 observed; not paired</td>
+</tr>
+<tr>
+<td>Measure entry emitter</td>
+<td><code>FUN_0004E160</code></td>
+<td>within <code>FUN_0801361C</code></td>
+<td>same <code>{&quot;value&quot;,&quot;type&quot;,&quot;unit&quot;,&quot;position&quot;}</code> JSON</td>
+</tr>
+<tr>
+<td>Bioimpedance</td>
+<td><code>FUN_00012678</code></td>
+<td>WBS13 BIA path (<code>suizei</code>)</td>
+<td>WBS08 adds ECG/PWV, see measurement</td>
+</tr>
+<tr>
+<td>TLS client identity</td>
+<td><code>FUN_0007F83C</code></td>
+<td><code>FUN_08070F1A</code> (getter <code>FUN_080298A0</code>)</td>
+<td>picotls Ed25519 client cert/key from DBLIB</td>
+</tr>
+<tr>
+<td>Model CA (data)</td>
+<td><code>0xC84BA</code></td>
+<td><code>0x080A9BF7</code></td>
+<td>self-signed Ed25519 <code>CN=&lt;model&gt;</code></td>
+</tr>
+</tbody>
+</table></div>
+<!-- raw HTML omitted -->
+<h2 id="what-this-means-for-a-port">What this means for a port</h2>
+<p>The cloud and upload protocol is the same family DexaFix already serves,
+so the reuse is concrete:</p>
+<ol>
+<li><strong>Scale protocol</strong> — <code>pkg/withings/proto</code> already implements the
+SHA-256 <code>auth:secret:once</code> login (<code>login.go</code>), the <code>/once</code>/<code>/session</code>/
+<code>/measure</code> flow, and the <code>measuregrps</code> parse with
+<code>type</code>/<code>value</code>/<code>unit</code>/<code>position</code> (<code>measure.go</code>). WBS08 emits exactly
+this, so no new protocol code is needed, only a model entry.</li>
+<li><strong>Model traits</strong> — <code>pkg/withings/model/models.go</code> has a <code>WBS13</code> entry
+(<code>SHA256</code>, <code>SendsHashMethod</code>, <code>LocalRoster</code>, <code>IndShort</code>); a <code>WBS08</code>
+entry would mirror it. Confirm <code>ind</code>, roster and screen behavior on
+hardware.</li>
+<li><strong>Profile and bridge</strong> — <code>pkg/yow/profile/profile.go</code> already has a
+<code>WBS08</code> profile, but <code>DetectionOnly</code> with no bootloader or firmware
+list; <code>pkg/yow/bridge/scale</code> already carries the WBS08 WPP service
+pair and an identity-only path. These would move from detection to a
+served model once the flow is verified.</li>
+<li><strong>TLS</strong> — a server endpoint that satisfies the WBS13 constraints
+(Ed25519 leaf signed by the model CA within the record-size limit) is
+the design to test; the WBS08 verifier's exact rules (hostname,
+validity) are not established here.</li>
+<li><strong>Firmware container</strong> — <code>pkg/yow/patch</code> would need a new WBS08
+container profile: the 44-byte outer preamble, the whole-file trailer
+CRC and section kind 14, beyond the WBS13 header
+(<a href="/docs/research/firmware-analysis-wbs08-3201-01-container">container</a>).</li>
+<li><strong>Measure types</strong> — the keys WBS08 would need (pulse-wave velocity,
+afib, vascular age, segmental, impedance/phase) already exist in
+<code>pkg/models/measuretypes.go</code>; verify against the codes a real WBS08
+emits.</li>
+</ol>
+<p>Each row is static evidence only; none of the port steps was implemented
+and no device was contacted.</p>

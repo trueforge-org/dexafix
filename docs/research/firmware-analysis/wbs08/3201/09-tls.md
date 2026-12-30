@@ -58,8 +58,10 @@ a trust anchor, not a per-device client credential. See
 
 ## Client identity
 
-The dynamic picotls initializer has `Client certif available`
-(`0xAC6F5`) and `Client certif not provisioned` (`0xAC71F`) messages.
+The dynamic picotls initializer is `FUN_0007F83C` ([function
+map](14-function-map.md)); it has `Client certif available`
+(`0xAC6F5`), `Client certif not provisioned` (`0xAC71F`) and
+`Client keys not provisioned` messages.
 `[emit_certif] %s` (`0xAC70D`) and `[sign_certif] %s` (`0xAC759`)
 identify certificate emission and signing diagnostics. The per-device
 client certificate and key are provisioned in DBLIB rather than

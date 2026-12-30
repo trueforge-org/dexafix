@@ -11057,6 +11057,11 @@
               "id": "pulse-wave-velocity-and-vascular-age",
               "title": "Pulse wave velocity and vascular age",
               "level": 2
+            },
+            {
+              "id": "functions-and-upload",
+              "title": "Functions and upload",
+              "level": 2
             }
           ]
         },
@@ -11154,6 +11159,42 @@
             {
               "id": "summary-for-a-future-port",
               "title": "Summary for a future port",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "firmware-analysis-wbs08-3201-14-function-map",
+          "title": "Function map and WBS13 pairing",
+          "toc": [
+            {
+              "id": "cloud-login-and-session",
+              "title": "Cloud login and session",
+              "level": 2
+            },
+            {
+              "id": "measurement-upload",
+              "title": "Measurement upload",
+              "level": 2
+            },
+            {
+              "id": "measurement-and-recognition",
+              "title": "Measurement and recognition",
+              "level": 2
+            },
+            {
+              "id": "tls-client-identity",
+              "title": "TLS client identity",
+              "level": 2
+            },
+            {
+              "id": "wbs08--wbs13-pairing",
+              "title": "WBS08 ↔ WBS13 pairing",
+              "level": 2
+            },
+            {
+              "id": "what-this-means-for-a-port",
+              "title": "What this means for a port",
               "level": 2
             }
           ]

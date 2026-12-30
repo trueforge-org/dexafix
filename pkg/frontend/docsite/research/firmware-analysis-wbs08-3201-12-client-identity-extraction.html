@@ -8,7 +8,8 @@ lets the scale verify Withings' server chain (<a href="/docs/research/firmware-a
 image was inspected statically; no firmware was run.</p>
 <h2 id="what-the-firmware-reads">What the firmware reads</h2>
 <p>The application names <code>DBLIB_IE_TLS_CLIENT_KEYS</code> at <code>0xb3362</code>. Its
-picotls initializer identifies itself as
+picotls initializer <code>FUN_0007F83C</code> (<a href="/docs/research/firmware-analysis-wbs08-3201-14-function-map">function map</a>)
+identifies itself as
 <code>ptls_init_ed25519_client_certificate_dynamic:</code> at <code>0xac6ad</code>:</p>
 <div class="scroll"><table>
 <thead>

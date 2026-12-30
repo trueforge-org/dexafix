@@ -87,3 +87,18 @@ The image contains strings for segmental impedance, combined cardio
 acquisition, ECG/AFib and PWV/vascular age. BIA body-composition
 paths are also named, but this inventory does not establish hardware
 presence or identical algorithms across Withings models.
+
+## Functions and upload
+
+`FUN_00012678` runs a bioimpedance measurement (`BIA_START`,
+`BIA VERIF STOP`, `BIA_STOP`), and `FUN_000128B8` is a
+measurement/recognition dispatcher (`MEAS_SUDO`, `MEAS_CARDIO`,
+`MEAS UNKNOWN`, `No users in dblib.`). Results are uploaded with the
+standard Withings `batchstore` request: `FUN_0004E160` appends each
+`{"value":%d,"type":%d,"unit":%d,"position":%d}` entry (`0x4E18C`) into
+the `{"measuregrps":[{"meastime":…,"algo":…,"measures":[…]}]}` body built
+around the pointer table at `0x4E430`. The numeric type codes are set by
+the measurement modules at runtime, so the exact set this model emits is
+not enumerable from the static image. See the [function
+map](14-function-map.md) for the WBS13 pairing (the emitter sits inside
+WBS13's `FUN_0801361C`).

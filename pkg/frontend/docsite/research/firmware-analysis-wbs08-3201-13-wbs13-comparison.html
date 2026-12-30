@@ -37,7 +37,11 @@ For runs of 8 or more: 3,549 / 3,948 / <strong>3,057 shared (77.43% of
 WBS08)</strong>. Shared strings are shared data, not shared behavior.</li>
 </ul>
 <p>So library code and common text are shared widely; a shared device-logic
-function was not identified by the exact-body comparison.</p>
+function was not identified by the exact-body comparison. The two images
+nonetheless implement the same subsystems with the same designs; the
+<a href="/docs/research/firmware-analysis-wbs08-3201-14-function-map">function map</a> pairs the WBS08 and WBS13 functions
+behind cloud login, the SHA-256 hash, the request URL, the measure
+upload and the TLS client identity, and lists a concrete port plan.</p>
 <h2 id="at-a-glance">At a glance</h2>
 <div class="scroll"><table>
 <thead>

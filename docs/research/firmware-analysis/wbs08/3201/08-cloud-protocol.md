@@ -8,19 +8,24 @@ not spelled out by a firmware literal.
 
 ## Host template
 
-The host template at `0xB187D` is `wbs08-bs%s.withings.net`. The `-bs`
-suffix is read as Body Scan: the adjacent platform redirect messages
-explicitly distinguish targets that are and are not `BS` (`0xB1923`
-and `0xB18C9`). The template alone does not establish what is substituted
-for `%s` in each environment.
+The host template at `0xB187D` is `wbs08-bs%s.withings.net`, formatted by
+`FUN_0003596C` (which also holds `%s.%s`). The `-bs` suffix is read as
+Body Scan: the adjacent platform redirect messages explicitly
+distinguish targets that are and are not `BS` (`0xB1923` and `0xB18C9`).
+The template alone does not establish what is substituted for `%s` in
+each environment. WBS13 instead reads its host from DBLIB item 2
+(`FUN_080459CC`); WBS08 formats the template in code, a design
+difference noted in the [function map](14-function-map.md).
 
 ## URL builder and transport
 
 The URL formats are `https://%s/%s` at `0xB9481` and `http://%s/%s` at
-`0xB948F`. The device query suffix at `0xB94EB` is
-`%cappliver=%d&appname=WBS08&apppfm=device`. In this format `%c` is the
-separator (derived from its position), and `appname=WBS08` identifies
-the client.
+`0xB948F`, built by `FUN_0004D278`, which also appends the device query
+suffix at `0xB94EB`, `%cappliver=%d&appname=WBS08&apppfm=device`. In this
+format `%c` is the separator (derived from its position), and
+`appname=WBS08` identifies the client. `FUN_0004D474` is the shared
+transport send and `FUN_0004EB60` issues the `getlastupdate` query
+([function map](14-function-map.md)).
 
 | Application offset | Observed HTTP request template or header |
 | --- | --- |
@@ -62,11 +67,15 @@ The longer login template at `0xBA0B9` starts with
 | `trigger=weather,ds&withaccids=1&redir=1` | Trigger list, account IDs and redirect flag. |
 | `feature_mask=%u` | Unsigned feature mask; this template does not name its bits. |
 
-The Withings family login hash is the hex SHA-256 digest of
-`auth:secret:once`. WBS08 has the `%s:%s:%s` format at `0xBA0B0` beside
-`hashmethod=sha256`, consistent with that construction. On WBS08 the
-construction is named from strings, not traced to a single function;
-the exact assembly and hex formatting remain open here.
+The login hash is the hex SHA-256 digest of `auth:secret:once`. This is
+traced on WBS08, not only inferred from the family: `FUN_0004F4C0`
+builds the login request, formats the material template `%s:%s:%s`
+(`0xBA0B0`) into `auth:secret:once` through `FUN_00076240`, and calls
+`FUN_0004C518`, which runs a three-step hash (`FUN_00028C4C` init,
+`FUN_00028CA4` update, `FUN_00028CC8` final) and hex-encodes the digest
+with `%02x`. With `hashmethod=sha256` in the same request, the digest is
+SHA-256. See the [function map](14-function-map.md) for the WBS13
+counterparts (`FUN_08047C20` / `FUN_08044CEC`).
 
 ### Session lifecycle
 

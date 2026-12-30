@@ -5,17 +5,22 @@ statically. Path mappings use
 <a href="/docs/developer/yow-design">the design document</a> §6 where
 not spelled out by a firmware literal.</p>
 <h2 id="host-template">Host template</h2>
-<p>The host template at <code>0xB187D</code> is <code>wbs08-bs%s.withings.net</code>. The <code>-bs</code>
-suffix is read as Body Scan: the adjacent platform redirect messages
-explicitly distinguish targets that are and are not <code>BS</code> (<code>0xB1923</code>
-and <code>0xB18C9</code>). The template alone does not establish what is substituted
-for <code>%s</code> in each environment.</p>
+<p>The host template at <code>0xB187D</code> is <code>wbs08-bs%s.withings.net</code>, formatted by
+<code>FUN_0003596C</code> (which also holds <code>%s.%s</code>). The <code>-bs</code> suffix is read as
+Body Scan: the adjacent platform redirect messages explicitly
+distinguish targets that are and are not <code>BS</code> (<code>0xB1923</code> and <code>0xB18C9</code>).
+The template alone does not establish what is substituted for <code>%s</code> in
+each environment. WBS13 instead reads its host from DBLIB item 2
+(<code>FUN_080459CC</code>); WBS08 formats the template in code, a design
+difference noted in the <a href="/docs/research/firmware-analysis-wbs08-3201-14-function-map">function map</a>.</p>
 <h2 id="url-builder-and-transport">URL builder and transport</h2>
 <p>The URL formats are <code>https://%s/%s</code> at <code>0xB9481</code> and <code>http://%s/%s</code> at
-<code>0xB948F</code>. The device query suffix at <code>0xB94EB</code> is
-<code>%cappliver=%d&amp;appname=WBS08&amp;apppfm=device</code>. In this format <code>%c</code> is the
-separator (derived from its position), and <code>appname=WBS08</code> identifies
-the client.</p>
+<code>0xB948F</code>, built by <code>FUN_0004D278</code>, which also appends the device query
+suffix at <code>0xB94EB</code>, <code>%cappliver=%d&amp;appname=WBS08&amp;apppfm=device</code>. In this
+format <code>%c</code> is the separator (derived from its position), and
+<code>appname=WBS08</code> identifies the client. <code>FUN_0004D474</code> is the shared
+transport send and <code>FUN_0004EB60</code> issues the <code>getlastupdate</code> query
+(<a href="/docs/research/firmware-analysis-wbs08-3201-14-function-map">function map</a>).</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -103,11 +108,15 @@ captured WBS08 exchange.</p>
 </tr>
 </tbody>
 </table></div>
-<p>The Withings family login hash is the hex SHA-256 digest of
-<code>auth:secret:once</code>. WBS08 has the <code>%s:%s:%s</code> format at <code>0xBA0B0</code> beside
-<code>hashmethod=sha256</code>, consistent with that construction. On WBS08 the
-construction is named from strings, not traced to a single function;
-the exact assembly and hex formatting remain open here.</p>
+<p>The login hash is the hex SHA-256 digest of <code>auth:secret:once</code>. This is
+traced on WBS08, not only inferred from the family: <code>FUN_0004F4C0</code>
+builds the login request, formats the material template <code>%s:%s:%s</code>
+(<code>0xBA0B0</code>) into <code>auth:secret:once</code> through <code>FUN_00076240</code>, and calls
+<code>FUN_0004C518</code>, which runs a three-step hash (<code>FUN_00028C4C</code> init,
+<code>FUN_00028CA4</code> update, <code>FUN_00028CC8</code> final) and hex-encodes the digest
+with <code>%02x</code>. With <code>hashmethod=sha256</code> in the same request, the digest is
+SHA-256. See the <a href="/docs/research/firmware-analysis-wbs08-3201-14-function-map">function map</a> for the WBS13
+counterparts (<code>FUN_08047C20</code> / <code>FUN_08044CEC</code>).</p>
 <h3 id="session-lifecycle">Session lifecycle</h3>
 <p>The login result log is <code>[WS] sessionid is &lt;%s&gt;</code> at <code>0xBA1A5</code>.
 The measure requests then carry <code>sessionid</code>. Session teardown is named
