@@ -316,7 +316,7 @@ func yowRecord(t *testing.T, model, mac string, edit func(map[string]any)) json.
 	if !ok {
 		t.Fatal(model)
 	}
-	names := map[string]string{"WBS06": "Body", "WS30": "WS-30", "WS50": "WS-50", "WBS04": "Body Cardio", "WBS05": "Body+", "WBS05S": "Body+", "WBS13": "Body Smart"}
+	names := map[string]string{"WBS06": "Body", "WS30": "WS-30", "WS50": "WS-50", "WBS04": "Body Cardio", "WBS05": "Body+", "WBS05S": "Body+", "WBS13": "Body Smart", "WBS08": "Body Scan"}
 	rec := map[string]any{
 		"format": m.ExportFormat, "model": m.YOWKey, "name": names[m.Name], "mac": mac, "session_secret": "0123456789abcdef",
 		"hardware_version": 0xffffff, "bootloader_version": m.Bootloader, "firmware_version": m.EnrolledFirmware[0],

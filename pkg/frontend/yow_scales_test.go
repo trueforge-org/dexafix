@@ -40,7 +40,7 @@ func (f *faultStack) household(scaleID int64) {
 // newScalesStack is newFaultStack with a backend that has the YOW tables.
 func newScalesStack(t *testing.T) *faultStack {
 	t.Helper()
-	st, err := sqlstore.Open(context.Background(), sqlstore.DriverSQLite, "file:"+t.Name()+"?mode=memory&cache=shared&_pragma=foreign_keys(1)", append(yowstore.Options(), matstore.Options()...)...)
+	st, err := sqlstore.Open(context.Background(), sqlstore.DriverSQLite, "file:scales-"+t.Name()+"?mode=memory&cache=shared&_pragma=foreign_keys(1)", append(yowstore.Options(), matstore.Options()...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
