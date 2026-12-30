@@ -72,6 +72,46 @@ traced. Whether stock checks the server hostname or X.509 validity
 dates remains open. WBS13's traced behaviour does not establish
 those checks for WBS08.
 
+## The verifier installer and the df1 bypass
+
+The verifier callback is installed by `FUN_00029db4` (application VA
+`0x29db4`), the twin of WBS13's installer. Its three instructions load
+the verifier descriptor pointer (`0x1fff5a08`, a RAM slot) and the
+wrapper address (`0x29d41`, `FUN_00029d40 | 1`), then:
+
+| VA | Instruction | Bytes | Effect |
+| --- | --- | --- | --- |
+| `0x29db8` | `str r3,[r0,#0x24]` | `43 62` | `ctx->verify_certificate = descriptor` |
+| `0x29dba` | `strd r2,r1,[r3]` | — | `descriptor = {wrapper, ctx_arg}` |
+
+The wrapper `FUN_00029d40` returns `0x2a` when the certificate count is
+zero and otherwise calls the chain body `FUN_00029c78`; its diagnostics
+are the `[verify_cert] origin CA`/`redir CA` and `[CRTVFY]` strings
+above. The installer's only caller is the HTTPS-init `FUN_0006b524`
+(`0x6b564`), where `r1` is `0` (`0x6b55e: movs r1,#0`) and the next
+instruction is the client-identity initializer (`bl 0x7f83c`).
+
+picotls skips server-certificate verification when the
+`verify_certificate` slot at `ctx+0x24` is null. The **df1** recipe
+clears it with one in-place edit: `str r3,[r0,#0x24]` (`0x6243`) becomes
+`str r1,[r0,#0x24]` (`0x6241`), and `r1` is `0` at the sole call site,
+so `ctx+0x24` is stored as `0`. This is exactly YourOwnWeigh's WBS13
+bypass (`context[0x24/4] = 0` in `tls_http_read.c`). The edit is at
+**file offset `0x25e3c`** (`0x84 + (0x29db8 - 0x4000)`); the recipe then
+repairs the application-section CRC (preamble `0x14` and record `0x3c`),
+the inner-header CRC (`0x80`) and the whole-file trailer CRC. Nothing
+else changes.
+
+The scheme writer and the record-reader cap are left untouched because
+DexaFix presents a single Ed25519 leaf (the model's own certificate from
+`secrets init`, well within the 4096-byte handshake-record budget): the
+Ed25519-only ClientHello negotiates, and with the verifier callback null
+the server's CertificateVerify is not checked, so the compiled-in
+`CN=WBS08` CA no longer has to sign the chain. TLS is then encrypted but
+not authenticated, as on every YourOwnWeigh HTTPS scale. This is the
+[`WBS08/3201/df1`](../../../../developer/31-stock-tls-verification.md)
+recipe; it is unverified on real hardware.
+
 ## The model CA
 
 | Field | Value |

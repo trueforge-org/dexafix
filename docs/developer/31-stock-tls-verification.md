@@ -297,6 +297,58 @@ flags in the mbedTLS verify profile. **Flashing risk:** WBS04 has no UART
 recovery; its dual-slot "lowest version wins" scheme is the only safety net, so
 test on a WBS06 (recoverable) first.
 
+## WBS08 Body Scan (stock 3201)
+
+Application base `0x4000`, file offset `VA - 0x4000 + 0x84`. WBS08 is the
+one HTTPS model where DexaFix **ships a recipe**, and that recipe takes
+YOW's **bypass**, not the CA-replacement this page recommends for the
+five models above.
+
+**Stock verification path.** The verifier installer `FUN_00029db4`
+stores a verifier descriptor pointer into TLS context slot `+0x24` — the
+same `verify_certificate` hook YOW zeroes — with `str r3,[r0,#0x24]` at
+VA `0x29db8`, then fills the descriptor (`strd r2,r1,[r3]`) with the
+wrapper `FUN_00029d40` (`0x29d41`) and a context word. The wrapper
+returns `0x2a` when the certificate count is zero and otherwise calls the
+chain body `FUN_00029c78`; its diagnostics are `[verify_cert] origin
+CA`/`redir CA` and `[CRTVFY] …`. The installer's only caller is the
+HTTPS-init `FUN_0006b524` (`0x6b564`), where `r1` is `0`
+(`0x6b55e: movs r1,#0`) and the next instruction is the client-identity
+initializer (`bl 0x7f83c`). picotls skips server verification when
+`ctx+0x24` is null.
+
+**The model CA.** Compiled in at file `0xC84BA` (app-relative
+`0xC84BA`), 230-byte DER: self-signed `CN=WBS08`, serial 10, Ed25519 key
+and signature, `CA:TRUE` (critical), valid 2021-02-16 .. 2121-02-15.
+SHA-256 `03c1e3947f491418d6c97452c43fd4650dd51c4ef18aa588b9eb04194e7b0ac6`.
+
+**The df1 recipe (bypass).** [`pkg/recipes/WBS08/3201/df1.json`](../../pkg/recipes/WBS08/3201/df1.json)
+clears the verifier with one in-place edit: `str r3,[r0,#0x24]` (`0x6243`)
+becomes `str r1,[r0,#0x24]` (`0x6241`), and `r1` is `0` at the sole call
+site, so `ctx+0x24` is stored as `0` — exactly YOW's WBS13
+`context[0x24/4] = 0`. The edit is at file offset `0x25e3c`; the recipe
+then repairs the application-section CRC (preamble `0x14`, section record
+`0x3c`), the inner-header CRC (`0x80`) and the whole-file trailer CRC
+(`n-4`). The scheme writer and the record-reader cap are **not** touched,
+because DexaFix presents a single Ed25519 leaf (the model's own
+certificate from `secrets init`) within the handshake-record budget: the
+Ed25519-only ClientHello negotiates, and with the verifier null the
+server's CertificateVerify is not checked. TLS is then encrypted but not
+authenticated, as on every YOW HTTPS scale. `releaseStatus` is
+`candidate`; it is unverified on real hardware.
+
+**Deviation from this page's direction.** The five models above are
+analysed for CA-replacement (keep the verifier, swap the embedded CA,
+serve an Ed25519 leaf signed by it). WBS08's shipped recipe deliberately
+takes the bypass instead, to produce a **fixed, install-independent**
+sealed image that fits the recipe format and matches YOW's WBS13 patch.
+CA-replacement stays available as a later alternative: `secrets init`
+already issues a per-model Ed25519 CA and leaf for WBS08, and the CA
+location (`0xC84BA`, 230 bytes) is known, so a second recipe could keep
+verification on. See the
+[WBS08 TLS analysis](../research/firmware-analysis/wbs08/3201/09-tls.md)
+and [function map](../research/firmware-analysis/wbs08/3201/14-function-map.md).
+
 ## What this does not establish
 
 This is static analysis of the stock images, cross-checked against YOW's
