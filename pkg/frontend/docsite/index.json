@@ -2001,6 +2001,11 @@
               "level": 3
             },
             {
+              "id": "66-body-scan-wbs08-ecg-results-and-signals-features-segmental-values",
+              "title": "6.6 Body Scan (WBS08): ECG results and signals, features, segmental values",
+              "level": 3
+            },
+            {
               "id": "7-bridge-contract-yow-contractsbridgev1",
               "title": "7. Bridge contract (YOW contracts/bridge/v1)",
               "level": 2
@@ -2384,6 +2389,26 @@
             {
               "id": "yow-upload-example",
               "title": "A worked example",
+              "level": 3
+            },
+            {
+              "id": "yow-features",
+              "title": "Features",
+              "level": 2
+            },
+            {
+              "id": "yow-ecg",
+              "title": "ECG results and signals (WBS08)",
+              "level": 2
+            },
+            {
+              "id": "yow-ecg-result",
+              "title": "Result: /measure action=store",
+              "level": 3
+            },
+            {
+              "id": "yow-ecg-signal",
+              "title": "Signal: /v2/signal action=store",
               "level": 3
             },
             {
@@ -16550,7 +16575,11 @@
     "yow-commands": "developer/yow-protocol",
     "yow-ctp": "developer/yow-protocol",
     "yow-dexafix-door": "developer/yow-protocol",
+    "yow-ecg": "developer/yow-protocol",
+    "yow-ecg-result": "developer/yow-protocol",
+    "yow-ecg-signal": "developer/yow-protocol",
     "yow-enrol": "admin/yow-scales",
+    "yow-features": "developer/yow-protocol",
     "yow-firmware-client-cert": "admin/yow-scales",
     "yow-firmware-fetch": "admin/yow-scales",
     "yow-firmware-go-port": "developer/yow-firmware-patching",

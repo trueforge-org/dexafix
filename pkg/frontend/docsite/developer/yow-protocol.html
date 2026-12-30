@@ -19,7 +19,7 @@
 <td>one-time code, then a login hash, then a session id</td>
 </tr>
 <tr>
-<td><code>POST /v2/screen</code>, <code>/v2/summary</code>, <code>/v2/weather</code>, <code>/v2/event</code>, <code>/v2/measure</code>, <code>/v2/feature</code></td>
+<td><code>POST /v2/screen</code>, <code>/v2/summary</code>, <code>/v2/weather</code>, <code>/v2/event</code>, <code>/v2/measure</code>, <code>/v2/feature</code>, <code>/v2/signal</code></td>
 <td>scale</td>
 <td>session id</td>
 </tr>
@@ -142,8 +142,17 @@
 <td>captured list</td>
 <td>1721, 1023</td>
 </tr>
+<tr>
+<td>WBS08 (Body Scan)</td>
+<td>WBS08</td>
+<td>SHA-256</td>
+<td><code>stp</code>, <code>fm</code>, <code>ws</code></td>
+<td>our members</td>
+<td>3201</td>
+</tr>
 </tbody>
 </table></div>
+<p>WBS08 is served by the server (enrolled from a pasted record only) while the bridge still refuses to set it up and there is no firmware recipe: other models' login, upload and query rules apply to it with the additions described under <a href="#yow-ecg">ECG results and signals</a> and <a href="#yow-features">Features</a>.</p>
 <h2 id="yow-scale-endpoints">Scale endpoints</h2>
 <p>A call that needs a session takes <code>sessionid</code>. Without a live one it gets 403 <code>invalid session</code>.</p>
 <div class="scroll"><table>
@@ -217,20 +226,32 @@
 <td><code>{&quot;status&quot;:0}</code>; logged at debug level, not stored</td>
 </tr>
 <tr>
+<td><code>/measure</code></td>
+<td><code>store</code> (WBS08)</td>
+<td><code>sessionid</code>, <code>userid</code>, <code>meastime</code>, <code>devtype=1</code>, <code>category=1</code>, <code>attribstatus</code>, <code>measures</code> (JSON)</td>
+<td><code>{&quot;status&quot;:0,&quot;body&quot;:{&quot;measuregrps&quot;:[{&quot;grpid&quot;:&lt;id&gt;}]}}</code>, see <a href="#yow-ecg">ECG results and signals</a></td>
+</tr>
+<tr>
+<td><code>/v2/signal</code></td>
+<td><code>store</code> (WBS08)</td>
+<td>query fields and a raw binary body, see <a href="#yow-ecg">ECG results and signals</a></td>
+<td><code>{&quot;status&quot;:0}</code></td>
+</tr>
+<tr>
 <td><code>/v2/measure</code></td>
 <td><code>getlastupdate</code> with <code>objects=devices</code></td>
 <td><code>sessionid</code></td>
-<td><code>{&quot;status&quot;:0,&quot;body&quot;:{&quot;devices&quot;:[]}}</code> (WBS13)</td>
+<td><code>{&quot;status&quot;:0,&quot;body&quot;:{&quot;devices&quot;:[]}}</code> (WBS13 and WBS08)</td>
 </tr>
 <tr>
 <td><code>/v2/feature</code></td>
 <td><code>getbydevice</code></td>
 <td><code>sessionid</code></td>
-<td><code>{&quot;status&quot;:0,&quot;body&quot;:{&quot;device_features&quot;:[],&quot;user_features&quot;:[]}}</code> (WBS13)</td>
+<td><code>{&quot;status&quot;:0,&quot;body&quot;:{&quot;device_features&quot;:[],&quot;user_features&quot;:[]}}</code> (WBS13); per-person features on WBS08, see <a href="#yow-features">Features</a></td>
 </tr>
 </tbody>
 </table></div>
-<p>The three calls marked WBS13 answer 403 <code>invalid session</code> to any other model.</p>
+<p>The query calls (<code>/v2/measure</code>, <code>/v2/feature</code>, <code>/v2/screen</code> <code>getcontentbydeviceid</code>) answer 403 <code>invalid session</code> to any other model than WBS13 and WBS08.</p>
 <p><code>/v2/screen</code> <code>getbydeviceid</code> builds the lists from the roster on the WBS13, WBS05, WBS05S and WBS04: <code>{&quot;status&quot;:0,&quot;body&quot;:{&quot;device&quot;:[],&quot;user&quot;:[{&quot;userid&quot;:1,&quot;screens&quot;:[{&quot;id&quot;:2,&quot;src&quot;:1,&quot;embid&quot;:2,&quot;rk&quot;:1}]}]}}</code>. The other models replay the captured reply, or get 503 <code>screen fixture not configured</code>. A missing captured summary is 503 <code>summary fixture not configured</code>.</p>
 <p><code>/v2/event</code> needs <code>type</code> (0 to 2^31-1), <code>epoch</code> (2000-01-01 to 2100-01-01) and, if sent, <code>userid</code> (1 to 2^31-1). <code>data</code> is valid JSON of at most 16000 bytes, <code>{}</code> if absent.</p>
 <h3 id="yow-scale-errors">Errors of the scale routes</h3>
@@ -521,7 +542,7 @@ MD5       1be09b3e9a22b39b5243d1005c29ec09
 </tr>
 </tbody>
 </table></div>
-<p><code>measuregrps</code> holds 1 to 32 groups, nested at most 16 levels. A group has <code>meastime</code> (0 to 2^32-1), 1 to 32 <code>measures</code>, and optionally <code>algo</code> (0 to 2^32-1). A measure has <code>type</code> (1 to 65535), <code>value</code> (a 32-bit integer), <code>unit</code> (-12 to 12, a power of ten) and optionally <code>position</code> (0 to 65535). Integers may be sent as strings. A weight must be above 0. A refused upload stores nothing.</p>
+<p><code>measuregrps</code> holds 1 to 32 groups, nested at most 16 levels. A group has <code>meastime</code> (0 to 2^32-1), 1 to 32 <code>measures</code> (96 on WBS08, whose weigh-in is one group of up to 83), and optionally <code>algo</code> (0 to 2^32-1). A measure has <code>type</code> (1 to 65535), <code>value</code> (a 32-bit integer), <code>unit</code> (-12 to 12, a power of ten) and optionally <code>position</code> (0 to 65535). Integers may be sent as strings. A weight must be above 0. A refused upload stores nothing.</p>
 <p>The reply is sent only after the readings are stored. When the body service is down, the scale gets 503 and keeps the reading.</p>
 <h3 id="yow-mapping">What is stored</h3>
 <div class="scroll"><table>
@@ -608,9 +629,29 @@ MD5       1be09b3e9a22b39b5243d1005c29ec09
 <td><code>basal_metabolic_rate</code>, <code>metabolic_age</code></td>
 <td></td>
 </tr>
+<tr>
+<td>168, 169</td>
+<td><code>extracellular_water_kg</code>, <code>intracellular_water_kg</code></td>
+<td></td>
+</tr>
+<tr>
+<td>156, 157</td>
+<td><code>pulse_wave_velocity_status</code>, <code>vascular_age_status</code></td>
+<td></td>
+</tr>
+<tr>
+<td>158, 159, 167</td>
+<td><code>nerve_health_score_left_foot</code>, <code>nerve_health_score_right_foot</code>, <code>nerve_health_score_feet</code></td>
+<td></td>
+</tr>
+<tr>
+<td>196, 197, 198</td>
+<td><code>nerve_response_score</code>, <code>nerve_response_score_left_foot</code>, <code>nerve_response_score_right_foot</code></td>
+<td></td>
+</tr>
 </tbody>
 </table></div>
-<p>Another type is stored under the same key the Withings import would give it.</p>
+<p>Another type is stored under the same key the Withings import would give it. On a WBS08 the impedance and phase types (176, 177, 178, 189 and 200 to 203) are also sent once per body segment: at a position with a name they are stored under a key naming the segment (<code>impedance_50k_left_arm_ohm</code>), at an unnamed position under the type's key with <code>_p&lt;n&gt;</code> appended, and with no position under the whole-body key as above. On other models those types keep the whole-body key whatever the position.</p>
 <ul>
 <li>Every group becomes a <code>models.Measurement</code> with source <code>yow</code>, the values by key, <code>algo</code> and <code>position</code> in the metadata, and the group as sent in <code>Raw</code> (left out if it is too large for the body service).</li>
 <li>A group with type 1 also becomes a <code>models.ScaleReading</code> with source <code>yow</code> and method <code>scale</code>.</li>
@@ -632,6 +673,131 @@ MD5       1be09b3e9a22b39b5243d1005c29ec09
   {&quot;type&quot;:6,&quot;value&quot;:1850,&quot;unit&quot;:-2}]}]}
 </code></pre>
 <p>The reading has <code>WeightKg</code> 73.25 and <code>FatRatioPct</code> 18.5, external id <code>v1:&lt;device id&gt;:1766000000:w</code>, and <code>fm</code> 4 on the reading and on both values, so it is counted as taken in athlete mode. The <code>algo</code> and <code>fm</code> numbers in this example are illustrative.</p>
+<h2 id="yow-features">Features</h2>
+<p><code>/v2/feature</code> <code>action=getbydevice</code> answers WBS13 with an empty list; for WBS08 it answers one entry per person who has a slot on the scale:</p>
+<pre><code class="language-json">{&quot;status&quot;:0,&quot;body&quot;:{&quot;device_features&quot;:[],&quot;user_features&quot;:[
+  {&quot;userid&quot;:17,&quot;featureids&quot;:[{&quot;id&quot;:4,&quot;active&quot;:true},{&quot;id&quot;:67,&quot;active&quot;:true}]}]}}
+</code></pre>
+<p>Only the following ids are ever sent, and only when active:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Id</th>
+<th>Sent when</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>4 (ECG)</td>
+<td>the person's screens include 20 (<code>models.ScreenECG</code>)</td>
+</tr>
+<tr>
+<td>50 (pacemaker)</td>
+<td>the slot's pacemaker option is on</td>
+</tr>
+<tr>
+<td>67 (athlete)</td>
+<td>the person's body type on the scale is athlete</td>
+</tr>
+<tr>
+<td>30 (EDA / nerve response)</td>
+<td>the person's screens include 19 or 23</td>
+</tr>
+</tbody>
+</table></div>
+<p>A person with none of these gets an empty <code>featureids</code>. This mapping is the best reading of the firmware research and has not been verified on hardware (see <a href="/docs/research/firmware-analysis-wbs08-3201-17-ecg-signal-protocol">the WBS08 ECG and signal trace</a>).</p>
+<h2 id="yow-ecg">ECG results and signals (WBS08)</h2>
+<p>A Body Scan sends an ECG as two requests: a classification result at <code>/measure action=store</code>, then its recording at <code>/v2/signal action=store</code>. The wire facts come from static analysis of the firmware (<a href="/docs/research/firmware-analysis-wbs08-3201-17-ecg-signal-protocol">ECG and signal trace</a>) and are not verified on real hardware. A stored recording appears on the Heart page as four separate channel rows, each drawn without a result, heart rate, lead label or millivolt axis.</p>
+<h3 id="yow-ecg-result">Result: <code>/measure</code> <code>action=store</code></h3>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sessionid</code></td>
+<td>the session</td>
+</tr>
+<tr>
+<td><code>userid</code></td>
+<td>one value, 1 to 2^31-1: who the scale thinks the ECG belongs to</td>
+</tr>
+<tr>
+<td><code>meastime</code></td>
+<td>0 to 2^32-1</td>
+</tr>
+<tr>
+<td><code>devtype</code>, <code>category</code></td>
+<td>both must be <code>1</code></td>
+</tr>
+<tr>
+<td><code>attribstatus</code></td>
+<td>a 32-bit integer (optional, default 0)</td>
+</tr>
+<tr>
+<td><code>measures</code></td>
+<td>JSON <code>{&quot;measures&quot;:[...]}</code> with 1 to 32 entries of <code>{value, type, unit, algo?, algo_params?, position?}</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Only the ECG result types <code>11</code> (heart rate), <code>130</code> (classification) and <code>135</code> to <code>138</code> (intervals) are accepted; any other type is refused. The result is kept as a <code>models.Measurement</code> (source <code>yow</code>, method <code>device</code>, external id <code>ecg:&lt;device id&gt;:&lt;grpid&gt;</code>) with the measure values and the JSON as sent in <code>Raw</code>.</p>
+<p>The server assigns the <strong>grpid</strong> as a database-generated id for the tuple (device, <code>userid</code> as sent, <code>meastime</code>), stored sealed in <code>yow_ecg_results</code>. The attribution is decided once, at the first accepted request of that tuple, and frozen: a retry returns the same <code>grpid</code> and reaches the same person (or the same unassigned group) whatever the roster looks like by then. A retry writes the result again idempotently. The daily upload quota counts one group, once.</p>
+<p>Success reply, the <code>measuregrps</code> shape the device reads (a zero or missing <code>grpid</code> is tolerated once and then the device deletes the recording):</p>
+<pre><code class="language-json">{&quot;status&quot;:0,&quot;body&quot;:{&quot;measuregrps&quot;:[{&quot;grpid&quot;:42}]}}
+</code></pre>
+<p>The table is capped at 64 results per scale (the oldest are removed first), and <code>POST /v2/signal</code> for a <code>grpid</code> that is not this device's result is refused.</p>
+<h3 id="yow-ecg-signal">Signal: <code>/v2/signal</code> <code>action=store</code></h3>
+<p>The query carries the session and metadata; the body is the recording as <strong>raw binary</strong>, never passed through the form decoder (the request's <code>Content-Type</code> says form-encoded but the body is not).</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Query field</th>
+<th>Required value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sessionid</code>, <code>action=store</code>, <code>grpid</code></td>
+<td>the session; <code>grpid</code> of an accepted result of this device, 1 or more</td>
+</tr>
+<tr>
+<td><code>signaltype</code></td>
+<td><code>8</code></td>
+</tr>
+<tr>
+<td><code>metafreq</code></td>
+<td>1 to 10000 (the WBS08 sends <code>500</code>)</td>
+</tr>
+<tr>
+<td><code>metaformat</code></td>
+<td><code>0</code></td>
+</tr>
+<tr>
+<td><code>metasize</code></td>
+<td><code>2</code></td>
+</tr>
+<tr>
+<td><code>metaresolution</code></td>
+<td><code>16</code></td>
+</tr>
+<tr>
+<td><code>metachannel</code></td>
+<td><code>4</code></td>
+</tr>
+<tr>
+<td><code>metatotalsize</code></td>
+<td>if sent, must equal the body length</td>
+</tr>
+</tbody>
+</table></div>
+<p>The body is whole 8-byte frames of four interleaved signed 16-bit little-endian samples, at most 120000 bytes (120000 is 30 s at 500 Hz). A body that is empty, not a multiple of 8, too large, or does not match <code>metatotalsize</code> gets 400 <code>invalid measurement payload</code>.</p>
+<p>The recording is stored as four <code>models.Series</code> rows (kind <code>ecg</code>, source <code>yow</code>, channel 1 to 4, external id <code>&lt;device id&gt;:&lt;result id&gt;&lt;channel&gt;</code>), as <strong>raw signed 16-bit integer sample values</strong>; no physical unit, lead label or diagnostic interpretation is applied. The attribution reuses the frozen one from the result: to the result's user, or to its unattributed group together with the classification (because that group's document is replaced as a whole on every write). A repeat for a result whose signal was already stored answers success without writing again.</p>
+<p>Success reply: <code>{&quot;status&quot;:0}</code>.</p>
+<p><strong>The device deletes its recording after the first <code>/v2/signal</code> attempt whatever the outcome</strong>, including 503 and transport errors; there is no retry. The server therefore stores the series before replying, and a failure leaves the reply 503 (the scale has already removed its copy). <code>grpid</code> values the firmware sends after a failed result reply may be stale; the server checks the id belongs to a result of this device.</p>
+<p>The server does not label or clinically interpret the ECG signal: the four channels are unlabelled (two electrode signals each sent raw and filtered; which lead, if any, each is remains open) and the gain is not converted to millivolts. Each channel is drawn on the Heart page by its own row, scaled to the recording, as described above.</p>
 <h2 id="yow-fm">Body type and the <code>fm</code> method</h2>
 <p><code>fm</code> is the number that chooses the body-fat calculation. The low seven bits count: 3 (also 7, 8, 127) is standard, 4 is athlete, 5 is standard plus 5 points, 0, 1, 2 and 6 calculate none. So 131 is 3. See the <a href="/docs/developer/withings-api-notes">Withings API notes</a> for what is confirmed and what is read from firmware.</p>
 <ul>

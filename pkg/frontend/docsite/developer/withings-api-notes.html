@@ -476,38 +476,14 @@ that has no name there is kept under <code>withings_type_&lt;code&gt;</code> wit
 <td>documented</td>
 <td>the documented result is 0 negative, 1 positive, 2 inconclusive. <strong>The export shows other codes</strong>: 9 (165 times), 10 (124), 0 (14), 2 (4), 7 (2), 5 (1) and -2 (2), on the Body Scan (289 groups), the ScanWatch 2 (21) and two groups without a model. So the list is not complete; keep the number</td>
 </tr>
-<tr>
-<td>135 to 138</td>
-<td><code>qrs_interval</code>, <code>pr_interval</code>, <code>qt_interval</code>, <code>qtc_interval</code></td>
-<td>documented</td>
-<td>ECG intervals; Withings does not give the unit (milliseconds is the convention). 16 groups</td>
-</tr>
-<tr>
-<td>91, 155</td>
-<td><code>pulse_wave_velocity_m_s</code>, <code>vascular_age</code></td>
-<td>documented</td>
-<td>arrive as their own group beside the weigh-in on the Body Scan (<code>attrib</code> 8)</td>
-</tr>
-<tr>
-<td>226, 227</td>
-<td><code>basal_metabolic_rate</code>, <code>metabolic_age</code></td>
-<td>documented</td>
-<td>calculated; the BMR has no unit in the API</td>
-</tr>
-<tr>
-<td>168, 169</td>
-<td><code>extracellular_water_kg</code>, <code>intracellular_water_kg</code></td>
-<td>documented</td>
-<td>with the total (77) they are the nearest thing to the impedance the cloud API gives (a WBS13 on YOW firmware sends the impedance itself: 177, 178, 189, the phases 201 to 203 and the status 207)</td>
-</tr>
-<tr>
-<td>123</td>
-<td><code>vo2_max_ml_min_kg</code></td>
-<td>documented</td>
-<td>from the ScanWatch and the phone trackers; 16 groups</td>
-</tr>
 </tbody>
 </table></div>
+<p>A <strong>WBS08 on YOW firmware</strong> sends the result separately, through <code>/measure action=store</code> rather than a <code>measuregrps</code> list, and its codes depend on the algorithm version the person's features select (older <code>0x01060300</code>: 0, 1, 5, 8, -2; newer <code>0x01020401</code>: 6, 7, 9, 10, 11, 12, 2, 5). Keep the number, <code>algo</code> and <code>algo_params</code> as sent; the traced code tables are in <a href="/docs/research/firmware-analysis-wbs08-3201-17-ecg-signal-protocol">the WBS08 ECG trace</a>.
+| 135 to 138 | <code>qrs_interval</code>, <code>pr_interval</code>, <code>qt_interval</code>, <code>qtc_interval</code> | documented | ECG intervals; Withings does not give the unit (milliseconds is the convention). 16 groups |
+| 91, 155 | <code>pulse_wave_velocity_m_s</code>, <code>vascular_age</code> | documented | arrive as their own group beside the weigh-in on the Body Scan (<code>attrib</code> 8) |
+| 226, 227 | <code>basal_metabolic_rate</code>, <code>metabolic_age</code> | documented | calculated; the BMR has no unit in the API |
+| 168, 169 | <code>extracellular_water_kg</code>, <code>intracellular_water_kg</code> | documented | with the total (77) they are the nearest thing to the impedance the cloud API gives (a WBS13 on YOW firmware sends the impedance itself: 177, 178, 189, the phases 201 to 203 and the status 207) |
+| 123 | <code>vo2_max_ml_min_kg</code> | documented | from the ScanWatch and the phone trackers; 16 groups |</p>
 <h2 id="devices">Devices</h2>
 <p><code>getdevice</code> (documented) returns the devices linked to the account now: <code>type</code> (Scale, Activity
 Tracker, Blood Pressure Monitor, ...), <code>model</code> and <code>model_id</code>, <code>battery</code> (high above 75 %, medium above
