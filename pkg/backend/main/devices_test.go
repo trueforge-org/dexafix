@@ -1204,6 +1204,9 @@ func TestWithoutAFeatureThereAreNoDevicesToChange(t *testing.T) {
 	if can, err := h.BodyTypes(ctx, 1); err != nil || can {
 		t.Error(can, err)
 	}
+	if can, err := h.Pacemakers(ctx, 1); err != nil || can {
+		t.Error(can, err)
+	}
 	if left, err := h.LeftOut(ctx, 1); err != nil || len(left) != 0 {
 		t.Error(left, err)
 	}

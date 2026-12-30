@@ -321,9 +321,14 @@ func (s *Backend) internalOwnerDevice(w http.ResponseWriter, r *http.Request, u 
 		internalError(w, err)
 		return
 	}
-	view := apiclient.OwnerDeviceView{DeviceID: d.ID, Label: d.Label, CanBodyType: bodyTypes, Members: []apiclient.DevicePerson{}, Readings: []apiclient.DeviceOwnerReading{}, Unassigned: []apiclient.DeviceWeighIn{}}
+	pacemakers, err := s.devices.Pacemakers(ctx, d.ID)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	view := apiclient.OwnerDeviceView{DeviceID: d.ID, Label: d.Label, CanBodyType: bodyTypes, CanPacemaker: pacemakers, Members: []apiclient.DevicePerson{}, Readings: []apiclient.DeviceOwnerReading{}, Unassigned: []apiclient.DeviceWeighIn{}}
 	for id, m := range members {
-		view.Members = append(view.Members, apiclient.DevicePerson{UserID: id, Name: userDisplayName(names[id]), ShortName: slots[id].ShortName, Screens: slots[id].Screens, BodyType: slots[id].BodyType, Owner: m.Owner, Missing: leftOut[id]})
+		view.Members = append(view.Members, apiclient.DevicePerson{UserID: id, Name: userDisplayName(names[id]), ShortName: slots[id].ShortName, Screens: slots[id].Screens, BodyType: slots[id].BodyType, Pacemaker: slots[id].Pacemaker, Owner: m.Owner, Missing: leftOut[id]})
 		if id == u.ID || names[id].IsProfile() {
 			continue
 		}
@@ -820,7 +825,7 @@ func (s *Backend) internalDeviceSlot(w http.ResponseWriter, r *http.Request, u m
 		internalError(w, err)
 		return
 	}
-	refusal, err := s.devices.SetSlot(ctx, d.ID, target, deviceSlot{ShortName: f.ShortName, Screens: f.Screens, BodyType: f.BodyType})
+	refusal, err := s.devices.SetSlot(ctx, d.ID, target, deviceSlot{ShortName: f.ShortName, Screens: f.Screens, BodyType: f.BodyType, Pacemaker: f.Pacemaker})
 	switch {
 	case err != nil:
 		internalError(w, err)

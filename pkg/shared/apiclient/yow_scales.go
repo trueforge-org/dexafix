@@ -35,7 +35,8 @@ type YOWSlot struct {
 	ShortName string `json:"short_name"`
 	Screens   string `json:"screens,omitempty"`
 	// BodyType is "standard", "athlete" or empty (no choice).
-	BodyType string `json:"body_type,omitempty"`
+	BodyType  string `json:"body_type,omitempty"`
+	Pacemaker bool   `json:"pacemaker,omitempty"`
 	// ReferenceKg (requests only) is the weight to recognise the person by until a reading of theirs
 	// replaces it. It is never returned: it is the person's body data.
 	ReferenceKg float64 `json:"reference_kg,omitempty"`
@@ -63,9 +64,10 @@ type YOWScale struct {
 	Captured   []YOWCaptured `json:"captured,omitempty"`
 	CanChoose  bool          `json:"can_choose_screens"`
 	// CanBodyType: the scale picks its body-fat calculation by each person's body type.
-	CanBodyType bool      `json:"can_body_type,omitempty"`
-	Enabled     bool      `json:"enabled"`
-	Slots       []YOWSlot `json:"slots"`
+	CanBodyType  bool      `json:"can_body_type,omitempty"`
+	CanPacemaker bool      `json:"can_pacemaker,omitempty"`
+	Enabled      bool      `json:"enabled"`
+	Slots        []YOWSlot `json:"slots"`
 	// HouseholdID and Household are the household the scale is bound to; 0 for none.
 	HouseholdID int64  `json:"household_id,omitempty"`
 	Household   string `json:"household,omitempty"`
