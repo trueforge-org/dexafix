@@ -67,9 +67,14 @@ const (
 type Settings struct {
 	// Enabled off makes every request to the default site a 404.
 	Enabled bool
-	// Host, when set, is the only Host header (a port is ignored) that the default site answers;
-	// others get 403. Named sites are matched by Host before this rule applies.
+	// Host, when set, is the only Host header (a port is ignored) that the default site answers,
+	// beside the entries of Hosts; others get 403. Named sites are matched by Host before this rule
+	// applies.
 	Host string
+	// Hosts are other Host headers the default site answers when Host is set, e.g. the per-device
+	// host names. Each is compared like Host (port and case ignored); an empty entry matches nothing.
+	// Ignored when Host is empty. A named site whose Host is one of these is not selected.
+	Hosts []string
 	// Cert is the certificate of the TLS listener. Without one a handshake fails.
 	Cert *tls.Certificate
 	// TrustedProxies and ProxyProtocol are as on the main listeners (package edge).
@@ -78,7 +83,7 @@ type Settings struct {
 	// Sites holds the run-time settings of Options.Sites, by the same index: a missing entry is a
 	// named site with no Host (so it is never selected) and off. Named hosts are matched before
 	// Host above; when sites claim the same host (port and case ignored), the default site keeps
-	// the one in Host, and otherwise the first named site in Options.Sites wins.
+	// the one in Host or Hosts, and otherwise the first named site in Options.Sites wins.
 	Sites []SiteSettings
 }
 
@@ -505,9 +510,9 @@ func size(h http.Header) (n int) {
 
 // selectSite returns the index in g.sites of the site a request's Host belongs to. Named sites are
 // matched by their Host (port and case ignored) before the default site, so a named host never falls
-// through to it. A named site that claims the default site's configured Host is not selected: the
-// default site keeps its Host rule and cannot be hijacked. When two named sites claim the same Host,
-// the first in Options.Sites wins.
+// through to it. A named site that claims one of the default site's Host names (Host or Hosts) is
+// not selected: the default site keeps it and cannot be hijacked. When two named sites claim the
+// same Host, the first in Options.Sites wins.
 func (g *Gateway) selectSite(s *Settings, host string) int {
 	if s == nil || len(g.sites) == 1 {
 		return 0
@@ -518,7 +523,7 @@ func (g *Gateway) selectSite(s *Settings, host string) int {
 	}
 	for i := 1; i < len(g.sites) && i-1 < len(s.Sites); i++ {
 		sh := s.Sites[i-1]
-		if sh.Host == "" || (s.Host != "" && sameHost(s.Host, sh.Host)) {
+		if sh.Host == "" || defaultHost(s, sh.Host) {
 			continue
 		}
 		if hostKey(sh.Host) == key {
@@ -526,6 +531,20 @@ func (g *Gateway) selectSite(s *Settings, host string) int {
 		}
 	}
 	return 0
+}
+
+// defaultHost reports whether host is one of the default site's Host names: Settings.Host or an
+// entry of Settings.Hosts.
+func defaultHost(s *Settings, host string) bool {
+	if s.Host != "" && sameHost(s.Host, host) {
+		return true
+	}
+	for _, h := range s.Hosts {
+		if h != "" && sameHost(h, host) {
+			return true
+		}
+	}
+	return false
 }
 
 // enabled says whether the site at idx is switched on in s.
@@ -575,7 +594,7 @@ func (g *Gateway) answer(req *http.Request, bc *budgetConn, h head) Reply {
 		!st.limiter.Allow(edge.IPKey(&http.Request{RemoteAddr: net.JoinHostPort(addr, "0")})) {
 		return Reply{st.plain(http.StatusTooManyRequests, true), true}
 	}
-	if idx == 0 && s.Host != "" && !sameHost(s.Host, req.Host) {
+	if idx == 0 && s.Host != "" && !defaultHost(s, req.Host) {
 		return Reply{st.plain(http.StatusForbidden, closeConn), closeConn}
 	}
 	cap := st.bodyCap(req.Method, req.URL.Path)

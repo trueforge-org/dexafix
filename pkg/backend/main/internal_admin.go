@@ -53,6 +53,7 @@ func (s *Backend) internalAdminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+p+"/server", s.internalAdmin(s.internalAdminSaveServer))
 	mux.HandleFunc("POST "+p+"/smtp", s.internalAdmin(s.internalAdminSaveSMTP))
 	mux.HandleFunc("POST "+p+"/yow/settings", s.internalAdmin(s.saveScaleSettings))
+	mux.HandleFunc("POST "+p+"/yow/device-hosts", s.internalAdmin(s.internalAdminSaveDeviceHosts))
 	mux.HandleFunc("POST "+p+"/wsm02/settings", s.internalAdmin(s.internalAdminSaveWSM02))
 	mux.HandleFunc("POST "+p+"/yow/firmware/settings", s.internalAdmin(s.internalAdminSaveFirmware))
 	if s.yow != nil {

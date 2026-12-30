@@ -99,7 +99,7 @@ func (h *Handlers) Fetch(ctx context.Context) (gateway.Settings, error) {
 	if err != nil {
 		return gateway.Settings{}, err
 	}
-	s := gateway.Settings{Enabled: cfg.Enabled, Host: cfg.Host, ProxyProtocol: cfg.ProxyProtocol}
+	s := gateway.Settings{Enabled: cfg.Enabled, Host: cfg.Host, Hosts: cfg.DeviceHosts, ProxyProtocol: cfg.ProxyProtocol}
 	if s.TrustedProxies, err = edge.ParseTrustedProxies(cfg.TrustedProxies); err != nil {
 		return gateway.Settings{}, err
 	}

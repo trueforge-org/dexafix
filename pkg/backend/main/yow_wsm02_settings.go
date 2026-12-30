@@ -143,10 +143,13 @@ func (c wsm02Settings) offerOrigin() string {
 
 var matDNSName = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$`)
 
-func matHostClashes(mat, scale, origin string) bool {
+func matHostClashes(mat, scale, origin string, deviceHosts map[string]string) bool {
+	if mat == "" {
+		return false
+	}
 	name, _, _ := strings.Cut(strings.TrimSpace(scale), ":")
 	u, err := url.Parse(strings.TrimSpace(origin))
-	return mat != "" && (strings.EqualFold(name, mat) || (err == nil && strings.EqualFold(u.Hostname(), mat)))
+	return strings.EqualFold(name, mat) || (err == nil && strings.EqualFold(u.Hostname(), mat)) || hostClashes(mat, deviceHosts)
 }
 
 // Check the reserved name before the scale handler writes any of the scale settings.
@@ -163,7 +166,12 @@ func (s *Backend) saveScaleSettings(w http.ResponseWriter, r *http.Request, u mo
 		if !internalDecode(w, r, &in) {
 			return
 		}
-		if matHostClashes(host, in.Host, in.PublicOrigin) {
+		devices, derr := s.deviceHostsSetting(r.Context())
+		if derr != nil {
+			internalError(w, derr)
+			return
+		}
+		if matHostClashes(host, in.Host, in.PublicOrigin, devices) {
 			adminMsg(w, matHostConflict)
 			return
 		}
@@ -193,7 +201,7 @@ func (s *Backend) internalAdminSaveWSM02(w http.ResponseWriter, r *http.Request,
 			internalError(w, err)
 			return
 		}
-		if matHostClashes(host, y.host, y.origin) {
+		if matHostClashes(host, y.host, y.origin, y.deviceHosts) {
 			adminMsg(w, matHostConflict)
 			return
 		}

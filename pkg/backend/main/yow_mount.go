@@ -367,6 +367,14 @@ func (s *Backend) yowConfig(w http.ResponseWriter, r *http.Request) {
 	l := s.cfg()
 	cfg := scaleapi.GatewayConfig{WSM02: l.wsm02.Config, Enabled: l.yow.enabled, Host: l.yow.host, ProxyProtocol: l.proxyProtocol,
 		ObserveUnsupported: l.yow.observeUnsupported, IncludeUnverified: l.yow.observeUnverified}
+	var hosts []string
+	for _, h := range l.yow.deviceHosts {
+		if h != "" {
+			hosts = append(hosts, h)
+		}
+	}
+	slices.Sort(hosts)
+	cfg.DeviceHosts = slices.Compact(hosts)
 	if l.yow.cert != "" && l.yow.key != "" {
 		cfg.TLSCert, cfg.TLSKey = l.yow.cert, l.yow.key
 	}
@@ -662,10 +670,11 @@ type yowSettings struct {
 	enabled, bind                         bool
 	observeUnsupported, observeUnverified bool
 	host, origin                          string
-	cert, key                             string    // in use
-	saved                                 [2]string // the certificate and key an administrator stored, in use or not
-	defaultCert                           bool      // the default certificate, issued by secrets init, is in use
-	firmwareDays                          int       // for how long firmware is kept; 0 is without end
+	cert, key                             string            // in use
+	saved                                 [2]string         // the certificate and key an administrator stored, in use or not
+	defaultCert                           bool              // the default certificate, issued by secrets init, is in use
+	deviceHosts                           map[string]string // host name per device model, see yow_device_hosts.go
+	firmwareDays                          int               // for how long firmware is kept; 0 is without end
 	// firmwareClientCerts are the administrator-supplied TLS client certificates for a firmware lookup
 	// that needs one (yowprofile.Profile.RequiresClientCert), keyed by our model name. None ship with
 	// the server: a real scale's client identity is not in any public firmware image.
@@ -693,6 +702,9 @@ func (s *Backend) loadYowSettings(ctx context.Context) (y yowSettings, err error
 	if err != nil {
 		return y, err
 	}
+	if y.deviceHosts, err = s.deviceHostsSetting(ctx); err != nil {
+		return y, err
+	}
 	y.firmwareDays, err = s.settingDays(ctx, settingFirmwareDays, defaultFirmwareDays)
 	if err != nil {
 		return y, err
@@ -715,7 +727,7 @@ func (s *Backend) yowView() apiclient.YOWView {
 	}
 	y := s.cfg().yow
 	v := apiclient.YOWView{Available: true, Enabled: y.enabled, Host: y.host, BindAddress: y.bind, PublicOrigin: y.origin,
-		FirmwareDays: y.firmwareDays}
+		FirmwareDays: y.firmwareDays, DeviceHostModels: devicemodel.HostModels()}
 	describe := func(i *tlsutil.Info) string { return i.Subject + ", expires " + i.NotAfter.UTC().Format("2006-01-02") }
 	if _, p, _ := s.issued.get(); p.cert != nil {
 		v.DefaultInfo, v.DefaultCert = describe(p.info), y.defaultCert
@@ -727,6 +739,14 @@ func (s *Backend) yowView() apiclient.YOWView {
 		} else {
 			v.CertInfo = err.Error()
 		}
+	}
+	var certNames []string
+	if _, info, err := tlsutil.Parse(y.cert, y.key); err == nil {
+		certNames = info.Names
+	}
+	for _, m := range slices.Sorted(maps.Keys(y.deviceHosts)) {
+		h := y.deviceHosts[m]
+		v.DeviceHosts = append(v.DeviceHosts, apiclient.DeviceHost{Model: m, Host: h, InDefaultCert: certNamesHost(certNames, h)})
 	}
 	return v
 }
@@ -798,11 +818,21 @@ func (s *Backend) internalAdminSaveYow(w http.ResponseWriter, r *http.Request, _
 		origin = o
 	}
 	// The gateway answers only the YOW host; a bridge that connects to another origin gets 403.
-	if name, _, _ := strings.Cut(host, ":"); name != "" && origin != "" {
+	name, _, _ := strings.Cut(host, ":")
+	if name != "" && origin != "" {
 		if u, err := url.Parse(origin); err == nil && !strings.EqualFold(u.Hostname(), name) {
 			adminMsg(w, "The public origin must use the same host name as the YOW host, or leave the YOW host empty.")
 			return
 		}
+	}
+	devices, err := s.deviceHostsSetting(ctx)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	if hostClashes(name, devices) || originClashes(origin, devices) {
+		adminMsg(w, deviceHostConflict)
+		return
 	}
 	cert, key := strings.TrimSpace(in.CertPEM), strings.TrimSpace(in.KeyPEM)
 	change := cert != "" || key != ""

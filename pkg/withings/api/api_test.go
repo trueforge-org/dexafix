@@ -32,7 +32,7 @@ func door(t *testing.T) (*Client, *http.Request) {
 			last.Header.Set("X-Test-Form", string(in.Form))
 			_ = json.NewEncoder(w).Encode(ScaleCallResponse{Status: 200, Body: []byte("{\"status\":0}\n"), Model: "WBS13", Close: true})
 		case PathConfig:
-			_ = json.NewEncoder(w).Encode(GatewayConfig{Enabled: true, Host: "scale.example", ProxyProtocol: true, ObserveUnsupported: true, IncludeUnverified: true})
+			_ = json.NewEncoder(w).Encode(GatewayConfig{Enabled: true, Host: "scale.example", DeviceHosts: []string{"wbs13.example.com"}, ProxyProtocol: true, ObserveUnsupported: true, IncludeUnverified: true})
 		case PathHeartbeat:
 			io.WriteString(w, `{"ok":true}`)
 		case PathUnsupported:
@@ -65,7 +65,8 @@ func TestTheClientCarriesTheSecretTheRequestIdAndTheExactBody(t *testing.T) {
 		t.Fatalf("request %+v", last.Header)
 	}
 	cfg, err := c.Config(context.Background())
-	if err != nil || !cfg.Enabled || cfg.Host != "scale.example" || !cfg.ProxyProtocol || !cfg.ObserveUnsupported || !cfg.IncludeUnverified {
+	if err != nil || !cfg.Enabled || cfg.Host != "scale.example" || len(cfg.DeviceHosts) != 1 || cfg.DeviceHosts[0] != "wbs13.example.com" ||
+		!cfg.ProxyProtocol || !cfg.ObserveUnsupported || !cfg.IncludeUnverified {
 		t.Fatalf("config %+v %v", cfg, err)
 	}
 	if last.Header.Get(HeaderRequestID) != "" || last.Header.Get("Content-Type") != "" {
