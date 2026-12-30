@@ -12,7 +12,7 @@ import (
 var recordNow = time.Unix(1766000000, 0)
 
 func sampleRecord(m yowprofile.Profile, fw int) map[string]any {
-	names := map[string]string{"WBS06": "Body", "WS30": "WS-30", "WS50": "Withings WS50", "WBS04": "Body Cardio", "WBS05": "Body+", "WBS05S": "Body+", "WBS13": "Body Smart"}
+	names := map[string]string{"WBS06": "Body", "WS30": "WS-30", "WS50": "Withings WS50", "WBS04": "Body Cardio", "WBS05": "Body+", "WBS05S": "Body+", "WBS13": "Body Smart", "WBS08": "Body Scan"}
 	r := map[string]any{
 		"format": m.ExportFormat, "model": m.YOWKey, "name": names[m.Name], "mac": "02:00:00:00:00:01",
 		"session_secret": "0123456789abcdef", "hardware_version": 0xffffff, "bootloader_version": m.Bootloader,

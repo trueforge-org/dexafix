@@ -80,11 +80,36 @@ type Model struct {
 	// TrailingNewline: the compact JSON replies end with a newline (the WBS13 capture tool does, the
 	// WS-30 one does not; whether any model needs either is unverified).
 	TrailingNewline bool
+	// MaxMeasures is the most measures one group of an upload may hold.
+	MaxMeasures int
+	// SegmentalImpedance: the impedance and phase values come once per body segment, so each is kept
+	// under a key that names the segment (models.SegmentMeasureKey).
+	SegmentalImpedance bool
+	// Queries: the scale asks /v2/measure getlastupdate, /v2/feature getbydevice and /v2/screen
+	// getcontentbydeviceid.
+	Queries bool
+	// ECG: the scale sends the result of an ECG (/measure action=store) and its signal (/v2/signal).
+	ECG bool
+	// Features: what a person chose is sent to the scale as features (/v2/feature).
+	Features bool
 }
+
+// defaultMaxMeasures is the measure limit of a model that does not set its own.
+const defaultMaxMeasures = 32
+
+// The screens of a Body Scan that make it take a measurement, and the features it is told about. The
+// numbers are Withings' own.
+const (
+	ScreenECG = 20
+
+	FeatureECG       = 4
+	FeaturePacemaker = 50
+	FeatureAthlete   = 67
+)
 
 // traits is what each profile speaks, by name.
 var traits = map[string]Model{
-	"WBS13": {Hash: SHA256, HashLength: 64, SendsHashMethod: true, LocalRoster: true, Ind: IndShort, RosterFeatureMask: 3, TrailingNewline: true},
+	"WBS13": {Hash: SHA256, HashLength: 64, SendsHashMethod: true, LocalRoster: true, Ind: IndShort, RosterFeatureMask: 3, TrailingNewline: true, Queries: true},
 	"WBS05": {Hash: SHA256, HashLength: 64, SendsHashMethod: true, LocalRoster: true, Ind: IndFull, RosterFeatureMask: 3, TrailingNewline: true,
 		IndFM: 3, IndTemp: 11, IndWeight: 1, BodyTypes: true, SetupSettings: &defaultSetup},
 	"WBS05S": {Hash: SHA256, HashLength: 64, SendsHashMethod: true, LocalRoster: true, Ind: IndFull, RosterFeatureMask: 3, TrailingNewline: true,
@@ -94,6 +119,12 @@ var traits = map[string]Model{
 		BodyTypes: true, SetupSettings: &defaultSetup},
 	"WBS06": {Hash: SHA256, HashLength: 64, SendsHashMethod: true, AppendsLocalUsers: true, ReplaysFixtures: true, Ind: IndFull,
 		RosterFeatureMask: 3, TrailingNewline: true},
+	// A full weigh-in of a Body Scan is one group of up to 83 measures. Its screens: 1 fat mass, 14, 15
+	// and 16 body composition, 22 visceral fat, 3 heart rate, 12 pulse wave velocity, 18 vascular age,
+	// 19 and 23 nerve health, 20 ECG.
+	"WBS08": {Hash: SHA256, HashLength: 64, SendsHashMethod: true, LocalRoster: true, Ind: IndShort, RosterFeatureMask: 3, TrailingNewline: true,
+		BodyTypes: true, Screens: []int{1, 3, 12, 14, 15, 16, 18, 19, ScreenECG, 22, 23}, Rechargeable: true,
+		MaxMeasures: 96, SegmentalImpedance: true, Queries: true, ECG: true, Features: true},
 	"WS30": {Hash: MD5, HashLength: 32, ClassicGates: true, Ind: IndNone, RosterFeatureMask: 3},
 	"WS50": {Hash: MD5, HashLength: 32, ClassicGates: true, ClassicRoster: true, Ind: IndNone, RosterFeatureMask: 3,
 		Screens: []int{6, 1, 10, 3, 4, 5, 8}},
@@ -106,7 +137,7 @@ var traits = map[string]Model{
 func Models() []Model {
 	var out []Model
 	for _, p := range yowprofile.Profiles() {
-		if !p.DetectionOnly {
+		if !p.DetectionOnly || p.Served {
 			out = append(out, withTraits(p))
 		}
 	}
@@ -116,6 +147,9 @@ func Models() []Model {
 func withTraits(p yowprofile.Profile) Model {
 	m := traits[p.Name]
 	m.Profile = p
+	if m.MaxMeasures == 0 {
+		m.MaxMeasures = defaultMaxMeasures
+	}
 	m.Screens = append([]int(nil), m.Screens...)
 	if m.SetupSettings != nil {
 		c := *m.SetupSettings
@@ -128,7 +162,7 @@ func withTraits(p yowprofile.Profile) Model {
 // stored for a scale, never from the request.
 func Lookup(name string) (Model, bool) {
 	p, ok := yowprofile.Lookup(name)
-	if !ok || p.DetectionOnly {
+	if !ok || (p.DetectionOnly && !p.Served) {
 		return Model{}, false
 	}
 	return withTraits(p), true

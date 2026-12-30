@@ -93,6 +93,8 @@ var measureTypes = []MeasureType{
 	{148, "urine_specific_gravity", "Urine specific gravity", "", 0, 10, false},
 	{151, "urine_nitrites_umol_l", "Urine nitrites", "µmol/L", 0, 1e6, false},
 	{155, "vascular_age", "Vascular age", "", 0, 200, false},
+	{156, "pulse_wave_velocity_status", "Pulse wave velocity status (a code)", "", -1e9, 1e9, false},
+	{157, "vascular_age_status", "Vascular age status (a code)", "", -1e9, 1e9, false},
 	{158, "nerve_health_score_left_foot", "Nerve health score, left foot", "", -1e9, 1e9, false},
 	{159, "nerve_health_score_right_foot", "Nerve health score, right foot", "", -1e9, 1e9, false},
 	{167, "nerve_health_score_feet", "Nerve health score, feet", "", -1e9, 1e9, false},
@@ -102,11 +104,15 @@ var measureTypes = []MeasureType{
 	{173, "fat_free_mass_segment", "Fat-free mass", "kg", 0, 1000, true},
 	{174, "fat_mass_segment", "Fat mass", "kg", 0, 1000, true},
 	{175, "muscle_mass_segment", "Muscle mass", "kg", 0, 1000, true},
+	{176, "impedance_type176_ohm", "Impedance (Withings type 176)", "Ω", 0, 1e5, false},
 	{177, "impedance_50k_ohm", "Impedance at 50 kHz", "Ω", 0, 1e5, false},
 	{178, "impedance_250k_ohm", "Impedance at 250 kHz", "Ω", 0, 1e5, false},
 	{182, "blood_glucose_mg_dl", "Blood glucose", "mg/dL", 0, 1e4, false},
 	{189, "impedance_6k_ohm", "Impedance at 6.25 kHz", "Ω", 0, 1e5, false},
 	{196, "nerve_response_score", "Nerve response score", "", -1e9, 1e9, false},
+	{197, "nerve_response_score_left_foot", "Nerve response score, left foot", "", -1e9, 1e9, false},
+	{198, "nerve_response_score_right_foot", "Nerve response score, right foot", "", -1e9, 1e9, false},
+	{200, "phase_type200_mrad", "Phase (Withings type 200)", "mrad", -1e4, 1e4, false},
 	{201, "phase_6k_mrad", "Phase at 6.25 kHz", "mrad", -1e4, 1e4, false},
 	{202, "phase_50k_mrad", "Phase at 50 kHz", "mrad", -1e4, 1e4, false},
 	{203, "phase_250k_mrad", "Phase at 250 kHz", "mrad", -1e4, 1e4, false},
@@ -217,7 +223,7 @@ func init() {
 	for _, t := range measureTypes {
 		typeByCode[t.Code] = t
 		typeByKey[t.Key] = t
-		if t.Segmental {
+		if t.Segmental || impedanceTypes[t.Code] {
 			for _, p := range segmentPositions {
 				segmentByKey[segmentName(t, p)] = segmentKey{t, p}
 			}
@@ -244,8 +250,17 @@ func AfibLabel(key string, v float64) string {
 	return strconv.FormatFloat(v, 'f', -1, 64)
 }
 
-// segmentName is the key of a segmental type at a named position: fat_mass_trunk_kg.
+// impedanceTypes are the impedance and phase types. A Body Scan sends each of them once per body
+// segment, a Body Smart once for the whole body.
+var impedanceTypes = map[int]bool{176: true, 177: true, 178: true, 189: true, 200: true, 201: true, 202: true, 203: true}
+
+// segmentName is the key of a segmental type at a named position: fat_mass_trunk_kg, or
+// impedance_50k_left_arm_ohm for an impedance.
 func segmentName(t MeasureType, p SegmentPosition) string {
+	if impedanceTypes[t.Code] {
+		i := strings.LastIndex(t.Key, "_")
+		return t.Key[:i] + "_" + p.Key + t.Key[i:]
+	}
 	return strings.TrimSuffix(t.Key, "_segment") + "_" + p.Key + "_kg"
 }
 
@@ -272,6 +287,17 @@ func MeasureKey(code int, position *int) (string, bool) {
 		return t.Key + "_p" + strconv.Itoa(*position), true
 	}
 	return t.Key, true
+}
+
+// SegmentMeasureKey is MeasureKey for a device that sends impedance and phase per body segment: with a
+// position that has a name, those are kept under a key that names the segment.
+func SegmentMeasureKey(code int, position *int) (string, bool) {
+	if impedanceTypes[code] && position != nil {
+		if p, named := positionByCode[*position]; named {
+			return segmentName(typeByCode[code], p), true
+		}
+	}
+	return MeasureKey(code, position)
 }
 
 // positionSuffix splits "<base>_p<n>" into the base and n; n is a number without a sign or leading
