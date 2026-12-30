@@ -205,6 +205,10 @@ API and another the internal one on the same database.`,
 		if err != nil {
 			return err
 		}
+		forDevices, err := deviceCAs(cmd)
+		if err != nil {
+			return err
+		}
 		var secrets []string
 		if internal != "" {
 			path, _ := cmd.Flags().GetString("service-secret-file")
@@ -298,6 +302,9 @@ API and another the internal one on the same database.`,
 		if issued != (mainbackend.IssuedCertificates{}) {
 			backendOpts = append(backendOpts, mainbackend.WithIssuedCertificates(issued))
 		}
+		if forDevices != nil {
+			backendOpts = append(backendOpts, mainbackend.WithDeviceCAs(forDevices))
+		}
 		if !maintenance {
 			// Only the process that runs the maintenance loop creates and renews the self-signed
 			// certificate; the others load what it stored.
@@ -379,6 +386,7 @@ func init() {
 	addWorkerSecretFilesFlag(serveAPICmd)
 	addInternalTLSFlags(serveAPICmd)
 	addIssuedCertificateFlags(serveAPICmd)
+	addDeviceCAsFlag(serveAPICmd)
 	addBodyClientFlags(serveAPICmd)
 	addDBFlags(serveAPICmd)
 	serveAPICmd.Flags().Bool("auto-migrate", envOr("DEXAFIX_AUTO_MIGRATE", "true") != "false", "apply pending database migrations on startup (otherwise fail if any are pending)")

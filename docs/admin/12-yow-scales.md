@@ -709,6 +709,22 @@ To put an image built from such a recipe on a scale, choose it in step 4 (**Firm
 
 To put any image you have (or one downloaded from the store) on a scale, choose it under **Or use your own image** in step 4. The bridge asks you to type `FLASH UNKNOWN`, which only administrators may do.
 
+### Overlays {#yow-firmware-overlays}
+
+An overlay changes one thing in the image of a recipe, such as the CA in a device's firmware. **Admin**, then **Overlays**, has a switch for each one, and every switch is off until you turn it on.
+
+| Device | Recipe | Switches |
+| --- | --- | --- |
+| Body Smart (WBS13) | `yow103` | its CA |
+| Body Scan (WBS08) | `df1` | its CA |
+| Sleep mat (WSM02) | `ot105`, `ot129` | its two CAs, `WSM02` and `WUP01`, each on its own |
+
+The CA comes from [`secrets init`](05-reverse-proxy.md#device-certificates), which made one for every device model; the api gets the certificates only, never the private keys, through `--device-cas-file` (set in the Compose file). You need not upload anything. You can add another CA certificate, but it must be a self-signed Ed25519 CA of at most 230 bytes to fit.
+
+- **A switch does not change an image yet.** The page stores your choice; building and installing firmware with it is not finished.
+- **An overlay does not make a scale check the server.** It replaces the CA only. The recipes above turn that check off or leave it as it was.
+- None of this has been tried on a real device.
+
 ## Enrolling a scale by pasting its record {#yow-enrol}
 
 A scale that was set up with YOW's tools has an **enrolment record**: a small JSON text (`YOW-BLE-device-v1`, or `YOW-Classic-device-v1` for the WS-30 and WS-50) of at most 4 KB. It holds the scale's secret, so treat it like a password.

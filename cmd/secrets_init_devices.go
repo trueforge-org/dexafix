@@ -9,12 +9,13 @@ import (
 	"strings"
 
 	"github.com/trueforge-org/dexafix/pkg/shared/mtls"
+	"github.com/trueforge-org/dexafix/pkg/shared/must"
 	devicemodel "github.com/trueforge-org/dexafix/pkg/withings/model"
 )
 
 // This file makes a certificate for each device that could verify this server, with the CA it would
-// have to trust. No process reads them and no firmware carries these CAs yet. They stay in the host
-// directory:
+// have to trust. They stay in the host directory, except for the certificates of the compact CAs: the
+// api gets those in one file, device_cas, and can put them in firmware (pkg/overlay).
 //
 //	devices/<model>/        ca.pem, ca.der, ca.pub.pem, fullchain.pem, privkey.pem
 //	device_ca_keys/<model>.pem
@@ -98,8 +99,10 @@ func (o initOptions) deviceHostNames() (out []string) {
 
 // issueDevices makes what is missing or out of date for every device. The names in a server
 // certificate are the model's own (--device-name) when given, or else those of the YOW gateway,
-// which is where devices reach this server, or the Sleep mat's (--wsm02-name).
+// which is where devices reach this server, or the Sleep mat's (--wsm02-name). The api gets the
+// certificates (never the keys) of the compact CAs, to put them in firmware.
 func (o initOptions) issueDevices(ours *mtls.CA, oursPEM string) error {
+	var cas []string
 	for _, d := range devicemodel.DeviceCertificates() {
 		f, flag := o.deviceNamesFor(d.Device)
 		names, err := mtls.ServerNames(f)
@@ -109,8 +112,12 @@ func (o initOptions) issueDevices(ours *mtls.CA, oursPEM string) error {
 		if err := o.issueDevice(d, ours, oursPEM, names); err != nil {
 			return err
 		}
+		if d.Kind == devicemodel.CertCompact {
+			// Cannot fail: issueDevice read or made it a moment ago.
+			cas = append(cas, must.Value(existing(o.deviceDir(d), fileDeviceCA)))
+		}
 	}
-	return nil
+	return o.share(o.apiDir, fileDeviceCAs, strings.Join(cas, "\n"))
 }
 
 func (o initOptions) issueDevice(d devicemodel.DeviceCertificate, ours *mtls.CA, oursPEM string, names []string) error {

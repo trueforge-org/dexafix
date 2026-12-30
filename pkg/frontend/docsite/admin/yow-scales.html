@@ -795,6 +795,40 @@ the scale.</p>
 <p>DexaFix can ship its own recipes, complete or derived, changed only by pull request; the Firmware page lists every recipe of every model, grouped by model and stock version, with its stock and patched image state and <strong>Patch</strong>. A derived recipe shows its base recipe. A recipe marked custom shows a warning. A candidate recipe shows a warning too (the Body Scan's TLS bypass recipe is one).</p>
 <p>To put an image built from such a recipe on a scale, choose it in step 4 (<strong>Firmware</strong>) of the <a href="#yow-setup">set-up</a>: the model's recipes are listed there, default preselected, and the bridge asks you to type <code>FLASH</code>. An image of a recipe marked custom or candidate shows a warning first.</p>
 <p>To put any image you have (or one downloaded from the store) on a scale, choose it under <strong>Or use your own image</strong> in step 4. The bridge asks you to type <code>FLASH UNKNOWN</code>, which only administrators may do.</p>
+<h3 id="yow-firmware-overlays">Overlays</h3>
+<p>An overlay changes one thing in the image of a recipe, such as the CA in a device's firmware. <strong>Admin</strong>, then <strong>Overlays</strong>, has a switch for each one, and every switch is off until you turn it on.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Device</th>
+<th>Recipe</th>
+<th>Switches</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Body Smart (WBS13)</td>
+<td><code>yow103</code></td>
+<td>its CA</td>
+</tr>
+<tr>
+<td>Body Scan (WBS08)</td>
+<td><code>df1</code></td>
+<td>its CA</td>
+</tr>
+<tr>
+<td>Sleep mat (WSM02)</td>
+<td><code>ot105</code>, <code>ot129</code></td>
+<td>its two CAs, <code>WSM02</code> and <code>WUP01</code>, each on its own</td>
+</tr>
+</tbody>
+</table></div>
+<p>The CA comes from <a href="/docs/admin/reverse-proxy#device-certificates"><code>secrets init</code></a>, which made one for every device model; the api gets the certificates only, never the private keys, through <code>--device-cas-file</code> (set in the Compose file). You need not upload anything. You can add another CA certificate, but it must be a self-signed Ed25519 CA of at most 230 bytes to fit.</p>
+<ul>
+<li><strong>A switch does not change an image yet.</strong> The page stores your choice; building and installing firmware with it is not finished.</li>
+<li><strong>An overlay does not make a scale check the server.</strong> It replaces the CA only. The recipes above turn that check off or leave it as it was.</li>
+<li>None of this has been tried on a real device.</li>
+</ul>
 <h2 id="yow-enrol">Enrolling a scale by pasting its record</h2>
 <p>A scale that was set up with YOW's tools has an <strong>enrolment record</strong>: a small JSON text (<code>YOW-BLE-device-v1</code>, or <code>YOW-Classic-device-v1</code> for the WS-30 and WS-50) of at most 4 KB. It holds the scale's secret, so treat it like a password.</p>
 <ol>
