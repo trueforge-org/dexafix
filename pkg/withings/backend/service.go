@@ -196,7 +196,8 @@ func (s *Service) Handle(ctx context.Context, req scaleapi.ScaleCallRequest) sca
 		if !sc.model.ECG {
 			return fail(sc.model, 400, scaleproto.TextUnsupportedAct)
 		}
-		return c.storeResult(sc, form)
+		// Result identities need persistent allocation before uploads can be stored safely.
+		return fail(sc.model, 503, textUnavail)
 	case scaleproto.CallScreen:
 		users, err := s.rosterEntries(ctx, sc, c.now)
 		if err != nil {

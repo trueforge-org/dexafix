@@ -1,11 +1,52 @@
 package scalebackend
 
 import (
+	"context"
 	"fmt"
 	"hash/crc32"
 	"strings"
 	"testing"
+
+	scaleapi "github.com/trueforge-org/dexafix/pkg/withings/api"
+	scaleproto "github.com/trueforge-org/dexafix/pkg/withings/proto"
 )
+
+// The provisional implementation remains tested directly while its endpoint is disabled.
+func provisionalStoreResult(r *rig, kv ...string) scaleapi.ScaleCallResponse {
+	r.t.Helper()
+	form, err := scaleproto.ParseForm("", values(kv...))
+	if err != nil {
+		r.t.Fatal(err)
+	}
+	c := &call{s: r.svc, ctx: context.Background(), now: r.now}
+	sc, rep := c.requireSession(form, false)
+	if rep != nil {
+		r.t.Fatalf("session: %+v", rep)
+	}
+	return c.storeResult(sc, form)
+}
+
+func TestWBS08ResultEndpointIsDisabledWithoutWrites(t *testing.T) {
+	for _, user := range []string{"17", "42"} {
+		t.Run(user, func(t *testing.T) {
+			r := newRig(t)
+			r.scaleOf("WBS08", "")
+			id := r.session("abc")
+			slot := r.st.slots[0]
+			session := r.st.sessions["h:"+id]
+			payload := `{"measures":[{"type":130,"value":1,"unit":0}]}`
+			for i := 0; i < 2; i++ {
+				resp := r.do("/measure", "action", "store", "sessionid", id, "userid", user, "meastime", "1766000000", "devtype", "1", "category", "1", "measures", payload)
+				if resp.Status != 503 {
+					t.Fatalf("status=%d body=%s", resp.Status, resp.Body)
+				}
+			}
+			if r.lim.used != 0 || len(r.rd.reconciles) != 0 || len(r.rd.unattributed) != 0 || len(r.mem.touches) != 0 || len(r.aud.events) != 0 || len(r.st.slots) != 1 || r.st.slots[0] != slot || len(r.st.sessions) != 1 || r.st.sessions["h:"+id] != session {
+				t.Fatal("disabled result endpoint modified state")
+			}
+		})
+	}
+}
 
 func TestWBS08ResultAttribution(t *testing.T) {
 	for _, tc := range []struct {
@@ -21,7 +62,7 @@ func TestWBS08ResultAttribution(t *testing.T) {
 			r.scaleOf("WBS08", "")
 			payload := `{"measures":[{"type":130,"value":1,"unit":0}]}`
 			send := func() string {
-				resp := r.do("/measure", "action", "store", "sessionid", r.session("abc"), "userid", tc.user, "meastime", tc.timestamp, "devtype", "1", "category", "1", "measures", payload)
+				resp := provisionalStoreResult(r, "action", "store", "sessionid", r.session("abc"), "userid", tc.user, "meastime", tc.timestamp, "devtype", "1", "category", "1", "measures", payload)
 				if resp.Status != 200 {
 					t.Fatalf("%d %s", resp.Status, resp.Body)
 				}
@@ -65,7 +106,7 @@ func TestWBS08ResultNeverAcknowledgesRefusedData(t *testing.T) {
 			if tc.fault != "" {
 				r.faults.set(tc.fault)
 			}
-			resp := r.do("/measure", "action", "store", "sessionid", r.session("abc"), "userid", tc.user, "meastime", "1766000000", "devtype", "1", "category", "1", "measures", tc.payload)
+			resp := provisionalStoreResult(r, "action", "store", "sessionid", r.session("abc"), "userid", tc.user, "meastime", "1766000000", "devtype", "1", "category", "1", "measures", tc.payload)
 			if resp.Status != tc.status || r.lim.used != 0 || len(r.rd.reconciles) != 0 || len(r.rd.unattributed) != 0 {
 				t.Fatalf("status=%d used=%d", resp.Status, r.lim.used)
 			}
