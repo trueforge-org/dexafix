@@ -10,6 +10,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 	"github.com/trueforge-org/dexafix/pkg/models"
+	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/units"
 	"github.com/trueforge-org/dexafix/pkg/store"
 )
@@ -114,6 +115,9 @@ type dataExport struct {
 	// the readings that were moved between users, where this user lost one, got one or did the move.
 	HouseholdMemberships []models.HouseholdMember `json:"household_memberships"`
 	DeviceMoves          []models.DeviceMove      `json:"device_moves"`
+	// SharesGiven are what the user shares with others, SharesReceived what others share with them.
+	SharesGiven    []apiclient.Share         `json:"shares_given"`
+	SharesReceived []apiclient.ReceivedShare `json:"shares_received"`
 }
 
 func (s *Backend) buildProfileExport(r *http.Request, u models.User) (profileExport, error) {
@@ -193,6 +197,12 @@ func (s *Backend) buildDataExport(ctx context.Context, u models.User) (dataExpor
 		return e, err
 	}
 	if e.DeviceMoves, err = s.store.ListUserDeviceMoves(ctx, u.ID); err != nil {
+		return e, err
+	}
+	if e.SharesGiven, err = s.givenShares(ctx, u.ID); err != nil {
+		return e, err
+	}
+	if e.SharesReceived, err = s.receivedShares(ctx, u.ID); err != nil {
 		return e, err
 	}
 	return e, nil

@@ -245,6 +245,7 @@ func (s *Backend) internalRoutes(mux *http.ServeMux) {
 	s.internalHouseholdRoutes(mux)
 	s.internalSleepRoutes(mux)
 	s.internalSleepLiveRoutes(mux)
+	s.internalShareRoutes(mux)
 	mux.HandleFunc("GET "+apiclient.Prefix+"/users/{id}/attention", s.internalUser(s.internalAttention))
 }
 
