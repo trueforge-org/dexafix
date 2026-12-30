@@ -192,7 +192,7 @@ func TestDeviceHostsClashWithTheDefaultHostMatAndOriginBothWays(t *testing.T) {
 	}
 	for name, host := range map[string]string{
 		"the Sleep mat host":      "mat.example",
-		"the Sleep mat host case": "MAT.Example.com",
+		"the Sleep mat host case": "MAT.EXAMPLE",
 		"the default YOW host":    "yow.example",
 	} {
 		t.Run(name, func(t *testing.T) {
