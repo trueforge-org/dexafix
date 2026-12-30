@@ -120,8 +120,18 @@ func (a Adapter) Check(plan overlay.Plan, content overlay.Content) error {
 	if len(der) > cfg.MaxCertificate {
 		return fmt.Errorf("certificate is %d bytes, limit is %d", len(der), cfg.MaxCertificate)
 	}
-	if len(der) > cfg.Certificate.Length && cfg.Relocate == nil {
-		return fmt.Errorf("certificate is %d bytes, the anchor holds %d and there is no relocation site", len(der), cfg.Certificate.Length)
+	if len(der) > cfg.Certificate.Length {
+		if cfg.Relocate == nil {
+			return fmt.Errorf("certificate is %d bytes, the anchor holds %d and there is no relocation site", len(der), cfg.Certificate.Length)
+		}
+		if len(der) > cfg.Relocate.Capacity {
+			return fmt.Errorf("certificate is %d bytes, the relocation site holds %d", len(der), cfg.Relocate.Capacity)
+		}
+	}
+	if overlaps(cfg.Certificate.Offset, cfg.Certificate.Offset+cfg.Certificate.Length, cfg.Pointer.Offset, cfg.Pointer.Offset+cfg.Pointer.Width) ||
+		overlaps(cfg.Certificate.Offset, cfg.Certificate.Offset+cfg.Certificate.Length, cfg.Length.Offset, cfg.Length.Offset+cfg.Length.Width) ||
+		overlaps(cfg.Pointer.Offset, cfg.Pointer.Offset+cfg.Pointer.Width, cfg.Length.Offset, cfg.Length.Offset+cfg.Length.Width) {
+		return errors.New("anchor, pointer and length overlap")
 	}
 	return nil
 }
