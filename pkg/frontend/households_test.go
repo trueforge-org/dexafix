@@ -84,7 +84,11 @@ func TestTheCodeForASleepSetupReturnsToTheSleepWizard(t *testing.T) {
 
 // flashed says whether res redirects to the page to with a message (which carries a signature).
 func flashed(res result, to, msg string) bool {
-	return strings.HasPrefix(res.header.Get("Location"), to+"?msg="+msg+"&sig=")
+	sep := "?"
+	if strings.Contains(to, "?") {
+		sep = "&"
+	}
+	return strings.HasPrefix(res.header.Get("Location"), to+sep+"msg="+msg+"&sig=")
 }
 
 const householdsJSON = `{"households":[{"id":7,"name":"Home","owner":true},{"id":8,"name":"Gym","owner":false}],

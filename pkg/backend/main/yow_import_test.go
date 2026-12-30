@@ -340,7 +340,7 @@ func TestABackupIsImportedThroughThePages(t *testing.T) {
 	owner, member := browser("alex"), browser("sam")
 	base := "/u/" + strconv.FormatInt(alex.ID, 10) + "/households/" + strconv.FormatInt(r.house, 10)
 
-	_, page := body(t, owner, ts.URL+base)
+	_, page := body(t, owner, ts.URL+base+"/devices")
 	shows(t, page, `href="`+base+`/import"`)
 	_, page = body(t, owner, ts.URL+base+"/import")
 	shows(t, page, `name="backup"`, "Scales, device secrets and passwords are not imported")

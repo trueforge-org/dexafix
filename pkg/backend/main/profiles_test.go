@@ -547,7 +547,7 @@ func TestAnOwnerKeepsProfilesThroughThePages(t *testing.T) {
 	}
 	owner := browser("alex")
 	house := "/u/" + strconv.FormatInt(alex.ID, 10) + "/households/" + strconv.FormatInt(r.house, 10)
-	_, page := body(t, owner, ts.URL+house)
+	_, page := body(t, owner, ts.URL+house+"/people")
 	shows(t, page, `id="profiles"`, `action="`+house+`/profiles"`)
 	form := url.Values{"name": {"Robin"}, "height_cm": {"120"}, "birth_date": {"2018-03-04"}, "sex": {"female"}}
 	shows(t, visitor(t, owner, ts.URL, house+"/profiles", form), "The profile was added.")
@@ -557,7 +557,7 @@ func TestAnOwnerKeepsProfilesThroughThePages(t *testing.T) {
 	}
 	kid := all[0]
 	base := house + "/profiles/" + strconv.FormatInt(kid.ID, 10)
-	_, page = body(t, owner, ts.URL+house)
+	_, page = body(t, owner, ts.URL+house+"/people")
 	shows(t, page, `href="`+base+`"`, "Robin")
 	r.weigh(person{User: kid}, devNow, 25.5, "k")
 	rid := r.bodyReadings(kid)[0].ID
@@ -654,7 +654,7 @@ func TestAProfileIsShownAndTypedInTheOwnersUnits(t *testing.T) {
 	owner := noRedirectClient()
 	owner.Transport = cookieTransport{&http.Cookie{Name: sessionCookie, Value: "session-of-alex-0123456789abcdef"}}
 	house := "/u/" + strconv.FormatInt(alex.ID, 10) + "/households/" + strconv.FormatInt(r.house, 10)
-	_, page := body(t, owner, ts.URL+house)
+	_, page := body(t, owner, ts.URL+house+"/people")
 	shows(t, page, `name="height_ft"`, `name="height_in"`)
 	form := url.Values{"name": {"Robin"}, "height_units": {"ft"}, "height_ft": {"4"}, "height_in": {"0"}}
 	shows(t, visitor(t, owner, ts.URL, house+"/profiles", form), "The profile was added.")
