@@ -1,0 +1,85 @@
+{{define "content"}}
+{{with .Friend}}
+<div class="page-head"><h1>{{.Owner}}</h1> <small>Shared with you, read only</small></div>
+{{if .ECG}}
+<p><small>Times are in {{$.Timezone}}. <a href="{{.Base}}">Back to what {{.Owner}} shares</a></small></p>
+<section class="card">
+  {{with .ECG}}
+  <h2>ECG {{.When}}</h2>
+  <dl class="facts">
+    <div><dt>Result</dt><dd>{{.Class}}</dd></div>
+    <div><dt>Heart rate</dt><dd>{{.HeartRate}}</dd></div>
+    {{if .Duration}}<div><dt>Length</dt><dd>{{.Duration}}</dd></div>{{end}}
+    {{if .Frequency}}<div><dt>Sampling</dt><dd>{{.Frequency}}</dd></div>{{end}}
+  </dl>
+  {{template "ecgtrace" .Trace}}
+  {{end}}
+</section>
+{{else}}
+<p><small>Times are in {{$.Timezone}}.{{if .Since}} Shared from {{.Since}}.{{end}}{{if .Until}} Until {{.Until}}.{{end}}</small></p>
+{{if .Down}}<p class="notice" role="status">Some of the data could not be read right now. Try again in a moment.</p>{{end}}
+<div id="friend-data">
+<div class="pills" role="group" aria-label="Time range" hx-target="#friend-data" hx-select="#friend-data" hx-swap="outerHTML" hx-push-url="true">{{range .Ranges}}<a href="{{.Href}}" hx-get="{{.Href}}"{{if .Active}} class="active" aria-current="true"{{end}}>{{.Label}}</a>{{end}}</div>
+{{template "tiles" .Tiles}}
+{{if .Empty}}<section class="card"><div class="empty"><p>There is nothing to show in this range.</p></div></section>{{end}}
+{{if .Charts}}<section class="card flush" id="body-charts">
+  <div class="card-head"><h2>Body composition</h2></div>
+  {{range .Charts}}<div class="metric-chart"><h3>{{.Title}}</h3>{{template "linechart" .Chart}}</div>{{end}}
+</section>{{end}}
+{{if .Days}}<section class="card flush" id="days">
+  <div class="card-head"><h2>Daily estimates</h2></div>
+  <div class="scroll"><table>
+    <thead><tr><th>Date</th>{{range .Columns}}<th>{{.Label}}{{if .Unit}} <small>{{.Unit}}</small>{{end}}</th>{{end}}</tr></thead>
+    <tbody>{{range .Days}}<tr><td>{{.Date}}</td>{{range .Cells}}<td class="num {{.Class}}">{{.Text}}</td>{{end}}</tr>{{end}}</tbody>
+  </table></div>
+</section>{{end}}
+{{if .Scans}}<section class="card flush" id="scans">
+  <div class="card-head"><h2>DEXA scans</h2></div>
+  <div class="scroll"><table>
+    <thead><tr><th>Date</th>{{range .ScanFields}}<th>{{.Label}}{{if .Unit}} <small>{{.Unit}}</small>{{end}}</th>{{end}}</tr></thead>
+    <tbody>{{range .Scans}}<tr><td>{{.When}}</td>{{range .Cells}}<td class="num">{{.}}</td>{{end}}</tr>{{end}}</tbody>
+  </table></div>
+</section>{{end}}
+{{range .Sections}}<section class="card flush">
+  <div class="card-head"><h2>{{.Title}}</h2></div>
+  {{range .Charts}}<div class="metric-chart"><h3>{{.Title}}</h3>
+    {{template "linechart" .Chart}}
+    {{if .Warning}}<p class="chart-warning" role="note">{{.Warning}}</p>{{end}}
+  </div>{{end}}
+  {{if .Rows}}<div class="scroll"><table>
+    <thead><tr><th>Date</th>{{range .Fields}}<th>{{.Label}}{{if .Unit}} <small>{{.Unit}}</small>{{end}}</th>{{end}}</tr></thead>
+    <tbody>{{range .Rows}}<tr><td>{{.When}}</td>{{range .Cells}}<td class="num">{{.}}</td>{{end}}</tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<div class="empty"><p>No {{.Title}} measurements.</p></div>{{end}}
+</section>{{end}}
+{{if .ShowECGs}}<section class="card flush" id="ecg-recordings">
+  <div class="card-head"><h2>ECG recordings</h2></div>
+  {{if .ECGs}}<div class="scroll"><table>
+    <thead><tr><th>Date</th><th>Result</th><th>Heart rate</th><th>Length</th><th></th></tr></thead>
+    <tbody>{{range .ECGs}}<tr><td>{{.When}}</td><td>{{.Class}}</td><td class="num">{{.HeartRate}}</td><td class="num">{{.Duration}}</td><td><a href="{{.Path}}">View trace</a></td></tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<div class="empty"><p>No ECG recordings.</p></div>{{end}}
+</section>{{end}}
+{{if .ShowHeartDay}}<section class="card" id="heart-day">
+  <h2>Continuous heart rate</h2>
+  {{if .HeartDay}}{{template "linechart" .HeartDay}}{{else}}<div class="empty"><p>No heart rate through a day.</p></div>{{end}}
+</section>{{end}}
+{{if .ShowNights}}<section class="card flush" id="sleep-nights">
+  <div class="card-head"><h2>Sleep mat nights</h2></div>
+  {{if .Nights}}<div class="scroll"><table>
+    <thead><tr><th scope="col">Night</th><th scope="col">Type</th><th scope="col">Asleep</th><th scope="col">In bed</th><th scope="col">Awake</th><th scope="col">Stages</th><th scope="col">Sleep score</th><th scope="col">Recovery</th></tr></thead>
+    <tbody>{{range .Nights}}<tr><td>{{.When}}</td><td>{{.KindLabel}}</td><td class="num">{{.Asleep}}</td><td class="num">{{.InBed}}</td><td class="num">{{.Awake}}</td><td>{{.Stages}}</td><td class="num">{{.SleepScore}}</td><td class="num">{{.RecoveryScore}}</td></tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<div class="empty"><p>No Sleep mat nights in this range.</p></div>{{end}}
+</section>{{end}}
+</div>
+<section class="card">
+  <h2>Remove this share</h2>
+  <p class="help">You no longer see what {{.Owner}} shares. They would have to share it again.</p>
+  <form method="post" action="{{.Base}}/remove" data-confirm="Remove what {{.Owner}} shares with you?">
+    <div class="form-actions"><button class="danger" type="submit">Remove</button></div>
+  </form>
+</section>
+{{end}}
+{{end}}
+{{end}}

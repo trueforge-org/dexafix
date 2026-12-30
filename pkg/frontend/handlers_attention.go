@@ -22,7 +22,7 @@ func (s *Frontend) attentionBadge(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
-	n := a.Invites + a.WeighIns + a.Notices
+	n := a.Invites + a.WeighIns + a.Notices + a.Shares
 	if n == 0 {
 		w.WriteHeader(http.StatusNoContent)
 		return

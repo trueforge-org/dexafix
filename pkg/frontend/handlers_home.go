@@ -180,6 +180,7 @@ func waitingTodo(userID int64, a apiclient.Attention) []homeTodo {
 			out = append(out, homeTodo{counted(n, one, many), homeLink{"Review", userPath(userID, path)}})
 		}
 	}
+	add(a.Shares, "share to answer", "shares to answer", "friends")
 	add(a.Invites, "invitation to a household", "invitations to households", "households")
 	add(a.WeighIns, "weigh-in to claim", "weigh-ins to claim", "scales#weigh-ins")
 	add(a.Notices, "unread notice", "unread notices", "scales#notices")

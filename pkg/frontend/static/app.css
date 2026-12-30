@@ -241,6 +241,8 @@ main > :first-child { margin-top: 0; }
 /* A folded form in a card, and names people choose, which may be one long word. */
 .card summary { cursor: pointer; }
 .card details > form { margin-top: .75rem; }
+fieldset.choices { min-width: 0; margin: 0; padding: 0; border: 0; }
+fieldset.choices legend { padding: 0; margin-bottom: .5rem; font-size: .95rem; font-weight: 600; }
 .page-head h1, .card h2 { overflow-wrap: anywhere; }
 
 .flush { padding: 0; overflow: hidden; }
@@ -625,7 +627,7 @@ form.fields.card > * + * { margin-top: 0; }
   /* The areas become a bar at the bottom. A filtered header would hold the fixed bar inside it. */
   header { background: var(--surface); backdrop-filter: none; }
   .tabs { position: fixed; left: 0; right: 0; bottom: 0; gap: 0; padding: .25rem; border-top: 1px solid var(--line); background: var(--surface); }
-  .tabs a { display: grid; flex: 1; place-items: center; min-height: 3rem; }
+  .tabs a { display: grid; flex: 1; place-items: center; min-height: 3rem; padding-inline: .25rem; }
   .tabs a.add { display: flex; justify-content: center; white-space: pre; }
   .add-more { display: none; }
   .signed-in .site-footer { padding-bottom: 3.6rem; }

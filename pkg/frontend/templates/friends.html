@@ -1,0 +1,26 @@
+{{define "content"}}
+{{$uid := .User.ID}}
+<div class="page-head"><h1>Friends</h1></div>
+{{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
+{{with .Friends}}
+{{if .Unverified}}<p class="notice" role="status">Your e-mail address must be confirmed before you can accept a share.</p>{{end}}
+{{$unverified := .Unverified}}
+{{range .Pending}}
+<section class="card" id="pending-{{.ID}}">
+  <h2>{{.Owner}} wants to share health data with you</h2>
+  <p><small>Shared:</small> {{.Metrics}}</p>
+  <p class="help">The invitation lapses {{.Expires}}.{{if .Until}} The share works until {{.Until}}.{{end}}</p>
+  <div class="form-actions">
+    <form method="post" action="/u/{{$uid}}/friends/{{.ID}}/answer"><input type="hidden" name="answer" value="decline"><button class="secondary" type="submit">Decline</button></form>
+    {{if not $unverified}}<form method="post" action="/u/{{$uid}}/friends/{{.ID}}/answer"><input type="hidden" name="answer" value="accept"><button type="submit">Accept</button></form>{{end}}
+  </div>
+</section>
+{{end}}
+{{if .Active}}<section class="card">
+  <h2>Shared with you</h2>
+  <ul class="cal-list">{{range .Active}}
+    <li><a href="/u/{{$uid}}/friends/{{.ID}}">{{.Owner}}</a><br><small>{{.Metrics}}{{if .Until}} · until {{.Until}}{{end}}</small></li>{{end}}
+  </ul>
+</section>{{else if not .Pending}}<section class="card"><div class="empty"><p>Nobody shares health data with you yet. When somebody shares with your e-mail address it shows up here, for you to accept or decline.</p></div></section>{{end}}
+{{end}}
+{{end}}

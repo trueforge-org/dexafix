@@ -8,6 +8,7 @@
 {{if eq .Section "body"}}{{template "settings-body" .}}
 {{else if eq .Section "security"}}{{template "settings-security" .}}
 {{else if eq .Section "data"}}{{template "settings-data" .}}
+{{else if eq .Section "shares"}}{{template "settings-shares" .}}
 {{else}}{{template "settings-profile" .}}{{end}}
 </div>
 </div>
@@ -233,4 +234,54 @@
     <a class="button secondary" href="/u/{{.User.ID}}/export/data" download>DEXA scans and scale readings</a>
   </div>
 </section>
+{{end}}
+
+{{define "settings-shares"}}
+{{$uid := .User.ID}}
+{{with .Shares}}
+<section class="card" id="share-new">
+  <h2>Share your health data</h2>
+  <p class="help">The person gets an e-mail with a link. Without an account they get an invitation to make one. While the share is active they also see new data as it arrives.</p>
+  <p class="help">Some values give away others: for example fat mass and body fat % together give the weight.</p>
+  {{if .CanShare}}{{template "shareform" .New}}
+  {{else}}<p class="notice" role="status">Nothing new can be shared: an administrator has to set up e-mail first.</p>{{end}}
+</section>
+{{range .Rows}}
+<section class="card" id="share-{{.ID}}">
+  <div class="card-head"><h2>{{.Name}}</h2> <small>{{.State}}</small></div>
+  <dl class="facts">
+    {{if ne .Name .Email}}<div><dt>Address</dt><dd>{{.Email}}</dd></div>{{end}}
+    <div><dt>From</dt><dd>{{.From}}</dd></div>
+    <div><dt>Until</dt><dd>{{.Until}}</dd></div>
+    {{if .Viewed}}<div><dt>Last viewed</dt><dd>{{.Viewed}}</dd></div>{{end}}
+    {{if .Lapses}}<div><dt>The invitation lapses</dt><dd>{{.Lapses}}</dd></div>{{end}}
+  </dl>
+  <p><small>Shared:</small> {{.Metrics}}</p>
+  {{if .Declined}}<p class="help">They declined. You can invite them again 30 days after they declined.</p>
+  {{else}}
+  <details{{if .Open}} open{{end}}><summary>Change what is shared</summary>{{template "shareform" .Edit}}</details>
+  <div class="form-actions">
+    <form method="post" action="/u/{{$uid}}/settings/shares/{{.ID}}/delete" data-confirm="Stop sharing with {{.Name}}?"><button class="danger" type="submit">Stop sharing</button></form>
+    {{if .CanResend}}<form method="post" action="/u/{{$uid}}/settings/shares/{{.ID}}/resend"><button class="secondary" type="submit">Send again</button></form>{{end}}
+  </div>
+  {{end}}
+</section>
+{{else}}
+<section class="card"><div class="empty"><p>You do not share anything with anybody.</p></div></section>
+{{end}}
+{{end}}
+{{end}}
+
+{{define "shareform"}}
+<form method="post" action="{{.Action}}" class="stack">
+  {{if .IsNew}}<label>E-mail address of the person <input type="email" name="email" value="{{.Email}}" maxlength="254" required autocomplete="off"></label>{{end}}
+  {{range .Groups}}<fieldset class="choices"><legend>{{.Name}}</legend>
+    <div class="grid">{{range .Options}}<label class="check"><input type="checkbox" name="metric" value="{{.Key}}"{{if .Checked}} checked{{end}}> {{.Label}}</label>{{end}}</div>
+  </fieldset>{{end}}
+  <div class="form-row">
+    <label>Share data from <small>(empty: everything)</small> <input type="date" name="since" value="{{.Since}}"></label>
+    <label>Until <small>(empty: until you stop it)</small> <input type="date" name="ends_on" value="{{.EndsOn}}"></label>
+  </div>
+  <div class="form-actions"><button type="submit">{{if .IsNew}}Share{{else}}Save changes{{end}}</button></div>
+</form>
 {{end}}
