@@ -298,6 +298,7 @@ func (s *Frontend) frontendLimiter() func(http.Handler) http.Handler {
 func unauthenticatedPost(path string) bool {
 	switch path {
 	case "/login", "/signup", "/password/forgot", "/password/reset", "/login/2fa", "/login/2fa/setup",
+		"/email/confirm", "/email/confirm/resend", "/share/decline",
 		"/passkey/login/begin", "/passkey/login/finish":
 		return true
 	}

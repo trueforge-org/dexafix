@@ -155,6 +155,10 @@ func (s *Backend) internalAdminPage(w http.ResponseWriter, r *http.Request, u mo
 		internalError(w, err)
 		return
 	}
+	if view.VerifyEmail, err = s.emailVerificationRequired(ctx); err != nil {
+		internalError(w, err)
+		return
+	}
 	view.Analytics = s.cfg().analytics
 	view.AdsTxt = s.cfg().adsTxt
 	if view.Server, err = s.serverSettingsFor(ctx); err != nil {
@@ -192,7 +196,7 @@ func (s *Backend) internalAdminPage(w http.ResponseWriter, r *http.Request, u mo
 		if signIn == "" {
 			signIn = "None"
 		}
-		view.Users = append(view.Users, apiclient.AdminUser{ID: x.ID, Username: x.Username, FirstName: x.FirstName, LastName: x.LastName, Email: x.Email, Admin: x.IsAdmin(), Self: x.ID == u.ID,
+		view.Users = append(view.Users, apiclient.AdminUser{ID: x.ID, Username: x.Username, FirstName: x.FirstName, LastName: x.LastName, Email: x.Email, EmailConfirmed: x.EmailVerifiedAt != nil, Admin: x.IsAdmin(), Self: x.ID == u.ID,
 			Created: x.CreatedAt.UTC().Format(dateLayout), SignIn: signIn, StrengthLevel: x.StrengthLevelAuto,
 			StrengthLevelBulk: x.StrengthLevelBulk, WithingsAuto: x.WithingsAutoAllowed, WithingsVerbose: x.WithingsVerboseAllowed, StrengthLevelPush: x.StrengthLevelPushAllowed, TwoFactor: twoFactor[x.ID], JobPriority: x.JobPriority})
 	}

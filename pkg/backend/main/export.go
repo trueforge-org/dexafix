@@ -21,16 +21,18 @@ type profileExport struct {
 	FormatVersion int       `json:"format_version"`
 	ExportedAt    time.Time `json:"exported_at"`
 	Account       struct {
-		ID        int64     `json:"id"`
-		Username  string    `json:"username"`
-		FirstName string    `json:"first_name"`
-		LastName  string    `json:"last_name"`
-		Email     string    `json:"email"`
-		Role      string    `json:"role"`
-		HeightCm  *float64  `json:"height_cm"`
-		BirthDate *string   `json:"birth_date"`
-		Sex       *string   `json:"sex"`
-		CreatedAt time.Time `json:"created_at"`
+		ID        int64  `json:"id"`
+		Username  string `json:"username"`
+		FirstName string `json:"first_name"`
+		LastName  string `json:"last_name"`
+		Email     string `json:"email"`
+		// EmailConfirmedAt is when the address was shown to be the person's, null when it was not.
+		EmailConfirmedAt *time.Time `json:"email_confirmed_at"`
+		Role             string     `json:"role"`
+		HeightCm         *float64   `json:"height_cm"`
+		BirthDate        *string    `json:"birth_date"`
+		Sex              *string    `json:"sex"`
+		CreatedAt        time.Time  `json:"created_at"`
 	} `json:"account"`
 	Settings struct {
 		AthleteDefault bool     `json:"athlete_default"`
@@ -120,6 +122,7 @@ func (s *Backend) buildProfileExport(r *http.Request, u models.User) (profileExp
 	e.FormatVersion, e.ExportedAt = exportFormatVersion, time.Now().UTC()
 	e.Account.ID, e.Account.Username, e.Account.Email, e.Account.Role = u.ID, u.Username, u.Email, u.Role
 	e.Account.FirstName, e.Account.LastName = u.FirstName, u.LastName
+	e.Account.EmailConfirmedAt = u.EmailVerifiedAt
 	e.Account.HeightCm, e.Account.CreatedAt = u.HeightCm, u.CreatedAt
 	if u.BirthDate != nil {
 		day := u.BirthDate.Format("2006-01-02")

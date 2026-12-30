@@ -22,7 +22,7 @@ func adminPageOf(path string) string {
 		}
 	}
 	for prefix, page := range map[string]string{
-		"/admin/users": "/admin/users", "/admin/signup": "/admin/sign-in", "/admin/password-login": "/admin/sign-in",
+		"/admin/users": "/admin/users", "/admin/signup": "/admin/sign-in", "/admin/verify-email": "/admin/sign-in", "/admin/password-login": "/admin/sign-in",
 		"/admin/two-factor": "/admin/sign-in", "/admin/providers": "/admin/sign-in", "/admin/server": "/admin/server",
 		"/admin/smtp": "/admin/email", "/admin/tls": "/admin/https", "/admin/withings": "/admin/integrations",
 		"/admin/yow": "/admin/integrations", "/admin/analytics": "/admin/site", "/admin/ads-txt": "/admin/site",

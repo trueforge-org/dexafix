@@ -475,6 +475,7 @@ func (s *Backend) internalProviderCallback(w http.ResponseWriter, r *http.Reques
 			internalError(w, err)
 			return
 		}
+		s.proveByProvider(ctx, &u, claims)
 		s.internalSignIn(w, r, u, slug)
 		return
 	}
@@ -499,6 +500,7 @@ func (s *Backend) internalProviderCallback(w http.ResponseWriter, r *http.Reques
 		internalError(w, err)
 		return
 	}
+	s.proveByProvider(ctx, &u, claims)
 	s.internalSignIn(w, r, u, slug)
 }
 

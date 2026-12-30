@@ -21,9 +21,16 @@ type Profile struct {
 	Current   string `json:"current"`
 }
 
+// ProfileResult is what saving a profile has to say; Message is empty when there is nothing special.
+type ProfileResult struct {
+	Message string `json:"message,omitempty"`
+}
+
 // SaveProfile stores the profile.
-func (c *Client) SaveProfile(ctx context.Context, userID int64, p Profile) error {
-	return c.Post(ctx, userPath(userID, "/profile"), p, nil)
+func (c *Client) SaveProfile(ctx context.Context, userID int64, p Profile) (ProfileResult, error) {
+	var res ProfileResult
+	err := c.Post(ctx, userPath(userID, "/profile"), p, &res)
+	return res, err
 }
 
 // PasswordChange is the change-password form.

@@ -66,10 +66,12 @@ type AdminUser struct {
 	FirstName string
 	LastName  string
 	Email     string
-	Admin     bool
-	Self      bool
-	Created   string
-	SignIn    string
+	// EmailConfirmed is whether the address was shown to be the person's.
+	EmailConfirmed bool
+	Admin          bool
+	Self           bool
+	Created        string
+	SignIn         string
 	// StrengthLevel is whether the user may sync to Strength Level automatically.
 	StrengthLevel bool
 	// StrengthLevelBulk is whether the user may also run the multi-day sync on Add data.
@@ -144,6 +146,7 @@ type AdminPage struct {
 	PasswordEnabled bool
 	PasswordForced  bool
 	SignupOpen      bool
+	VerifyEmail     bool // confirmed e-mail addresses are required
 	Providers       []AdminProvider
 	Form            AdminProvider // the add or edit form
 	Editing         bool

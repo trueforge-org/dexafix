@@ -19,7 +19,7 @@ func (s *Frontend) saveProfile(w http.ResponseWriter, r *http.Request, u models.
 		s.settingsPage(w, r, u, sectionProfile, err.Error(), "", http.StatusUnprocessableEntity)
 		return
 	}
-	err = s.api.SaveProfile(r.Context(), u.ID, apiclient.Profile{
+	res, err := s.api.SaveProfile(r.Context(), u.ID, apiclient.Profile{
 		Username: r.PostFormValue("username"), FirstName: r.PostFormValue("first_name"), LastName: r.PostFormValue("last_name"),
 		Email: r.PostFormValue("email"), Timezone: r.PostFormValue("timezone"),
 		HeightCm: height, BirthDate: r.PostFormValue("birth_date"), Sex: r.PostFormValue("sex"), Current: r.PostFormValue("current"),
@@ -28,7 +28,11 @@ func (s *Frontend) saveProfile(w http.ResponseWriter, r *http.Request, u models.
 		s.settingsError(w, r, u, sectionProfile, err)
 		return
 	}
-	settingsRedirect(w, r, u.ID, "Profile saved.")
+	msg := res.Message
+	if msg == "" {
+		msg = "Profile saved."
+	}
+	settingsRedirect(w, r, u.ID, msg)
 }
 
 // settingsError shows a refused change on the settings page it was made on, with the status the backend gave; any

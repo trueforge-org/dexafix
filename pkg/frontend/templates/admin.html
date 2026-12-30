@@ -81,7 +81,7 @@
   <h2>{{.Username}}{{if .Self}} <small>you</small>{{end}} {{help "admin-users"}}</h2>
   <dl class="stats">
     <div><dt>Name</dt><dd>{{.FirstName}} {{.LastName}}</dd></div>
-    <div><dt>E-mail</dt><dd>{{.Email}}</dd></div>
+    <div><dt>E-mail</dt><dd>{{.Email}}{{if .Email}} <small>{{if .EmailConfirmed}}confirmed{{else}}not confirmed{{end}}</small>{{end}}</dd></div>
     <div><dt>Role</dt><dd>{{if .Admin}}Admin{{else}}User{{end}}</dd></div>
     <div><dt>Sign-in</dt><dd>{{.SignIn}}</dd></div>
     <div><dt>Two-step</dt><dd>{{if .TwoFactor}}On{{else}}Off{{end}}</dd></div>
@@ -115,6 +115,10 @@
         </div>
       </li>
     </ul>
+    {{if and .Email (not .EmailConfirmed)}}<form method="post" action="/admin/users/{{.ID}}/email-confirm" class="stack">
+      <p class="help">Mark the address as confirmed, if you know it is {{.Username}}'s.</p>
+      <div class="form-actions"><button class="secondary" type="submit">Confirm e-mail</button></div>
+    </form>{{end}}
     {{if $.PasswordEnabled}}<form method="post" action="/admin/users/{{.ID}}/reset-link" class="stack">
       <p class="help">A one-time link that lets {{.Username}} choose a new password.</p>
       {{if $.ResetByEmail}}{{if .Email}}<label class="check"><input type="checkbox" name="email" value="1"> E-mail it</label>{{end}}{{end}}
@@ -188,6 +192,14 @@
     </div>
     <p class="help">When closed, nobody can create their own account, with a password or through a provider. You can still add people on the <a href="/admin/users">Users page</a>, and existing accounts keep working.</p>
     <form method="post" action="/admin/signup"><input type="hidden" name="enabled" value="{{if .SignupOpen}}0{{else}}1{{end}}"><div class="form-actions"><button type="submit" class="secondary">{{if .SignupOpen}}Close new accounts{{else}}Open new accounts{{end}}</button></div></form>
+  </div>
+  <div class="section" id="verify-email">
+    <div class="card-head">
+      <h3>Require confirmed e-mail addresses</h3>
+      {{if .VerifyEmail}}<span class="status on">Required</span>{{else}}<span class="status">Off</span>{{end}}
+    </div>
+    <p class="help">When on, people confirm their address with a link in an e-mail before they can sign in. Existing accounts must confirm at their next sign-in; administrators are exempt. Without it somebody can register with another person's e-mail address and accept shares meant for them. It needs e-mail and the base URL.</p>
+    <form method="post" action="/admin/verify-email"><input type="hidden" name="enabled" value="{{if .VerifyEmail}}0{{else}}1{{end}}"><div class="form-actions"><button type="submit" class="secondary">{{if .VerifyEmail}}Stop requiring confirmation{{else}}Require confirmation{{end}}</button></div></form>
   </div>
   <div class="section" id="two-factor">
     <div class="card-head">

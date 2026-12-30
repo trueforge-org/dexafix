@@ -236,6 +236,7 @@ func (s *Backend) internalRoutes(mux *http.ServeMux) {
 	s.internalTwoFactorRoutes(mux)
 	s.internalPasskeyRoutes(mux)
 	s.internalAdminRoutes(mux)
+	s.internalEmailVerifyRoutes(mux)
 	s.internalIntegrationRoutes(mux)
 	s.internalAdminWorkerRoutes(mux)
 	s.internalAdminWithingsModelRoutes(mux)
