@@ -185,7 +185,10 @@ put the name in the <code>.env</code> file next to the Compose file:</p>
 <p><code>init</code> then issues a certificate for that name from this deployment's CA to
 <code>./secrets/proxy/wsm02/fullchain.pem</code> and <code>privkey.pem</code>, next to the <code>web</code> and
 <code>yow</code> copies. It renews it like the others; run <code>docker compose up -d</code> and
-reload the proxy. See <a href="/docs/admin/reverse-proxy#proxy-certificates">The certificates in a reverse proxy</a>.
+reload the proxy. For the model's own certificates instead (Ed25519 for firmware 6201 in
+<code>devices/wsm02</code>, RSA 2048 for firmware 1531 in <code>devices/wsm02-rsa</code>), put
+<code>DEXAFIX_DEVICE_TLS_NAMES=WSM02=wsm02.example.com</code> in the <code>.env</code>; see
+<a href="/docs/admin/reverse-proxy#device-certificates">certificates for devices</a>. See <a href="/docs/admin/reverse-proxy#proxy-certificates">The certificates in a reverse proxy</a>.
 Whether the patched mat accepts this CA-issued leaf has not been checked on a
 real mat; OpenThings reports a self-signed P-256 certificate.</p>
 <p>On the Admin page, <strong>Integrations → Withings Sleep mats</strong>:</p>

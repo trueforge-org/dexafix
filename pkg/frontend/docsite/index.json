@@ -16323,6 +16323,8 @@
     "data-export": "user/accounts-and-sign-in",
     "default-certificate": "admin/reverse-proxy",
     "device-certificates": "admin/reverse-proxy",
+    "device-hosts-nginx": "admin/reverse-proxy",
+    "device-hosts-proxies": "admin/reverse-proxy",
     "dexa-page": "user/scans-and-readings",
     "estimate-badges": "user/estimates",
     "estimate-columns": "user/estimates",

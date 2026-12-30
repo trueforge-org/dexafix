@@ -544,7 +544,7 @@ server {
 
 `wbs04.example.com` and `wbs13.example.com` are also the **Device host names** on the Admin page,
 and the names in `DEXAFIX_DEVICE_TLS_NAMES`. The Sleep mat's host needs the `server` block of
-[Withings Sleep mats](13-wsm02-sleep-mats.md#wsm02-proxy-nginx) instead (HTTP/1.1 keep-alive,
+[the Sleep mat recipe above](#wsm02-proxy-nginx) instead (HTTP/1.1 keep-alive,
 chunked uploads).
 
 **What was run (2026-12-30):** with nginx 1.28.3 as a plain binary on Linux arm64 and two
