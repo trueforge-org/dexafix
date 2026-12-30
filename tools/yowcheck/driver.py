@@ -250,8 +250,8 @@ def download_firmware(args, worker_secret, stop, done):
 
 
 def scale_ids(admin):
-    """The scales of the administrator's page, as {MAC without separators: id}."""
-    found = re.findall(r'id="scale-(\d+)">\s*<h2>.*?<small>[^<]*, ([^<]*)</small>', admin.get("/admin/scales"))
+    """The scales of the administrator's list, as {MAC without separators: id}."""
+    found = re.findall(r'<li id="scale-(\d+)">.*?<small>[^<]*, ([^<]*)</small>', admin.get("/admin/scales"), re.S)
     return {mac.upper().replace(":", ""): int(number) for number, mac in found}
 
 
@@ -635,9 +635,8 @@ def server_state(admin, owner, mac):
         number = scale_ids(admin).get(mac)
         if number is None:
             return ["no such scale"]
-        page = admin.get("/admin/scales")
-    block = page.partition(f'id="scale-{number}">')[2].split('id="scale-')[0]
-    block = re.split(r'<footer|<section\b', block)[0]  # the last scale's part ends where the next card begins
+        page = admin.get(f"/admin/scales/{number}")
+    block = page.partition(f'id="scale-{number}">')[2].split("<footer")[0]
     out = []
     for name, part in (("administrator", block), ("owner", owner.get(f"/u/{owner.id}/scales/{number}").partition("<main")[2].split("<footer")[0])):
         part = re.sub(r"<(script|svg|style|select|datalist)\b.*?</\1>|<input type=\"hidden\"[^>]*>", " ", part, flags=re.S)
@@ -863,7 +862,7 @@ def run(args, stack):
     admin.form(f"/admin/scales/{scales[WBS06_MAC]}/slots")
     admin.form(f"/admin/scales/{scales[WBS06_MAC]}/capture")
     capture(Path(worker).read_text().strip())
-    wait_for("the capture to be stored", lambda: "<td>captured" in admin.get("/admin/scales"))
+    wait_for("the capture to be stored", lambda: "Capture: captured" in admin.get("/admin/scales"))
 
     step("YOW's tools/check_worker_scale_api.py against the gateway")
     subprocess.run([sys.executable, "-I", str(args.driver / "check_scale_api.py"), "--script",

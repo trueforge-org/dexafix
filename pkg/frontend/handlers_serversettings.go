@@ -93,10 +93,10 @@ func (s *Frontend) adminSaveSMTP(w http.ResponseWriter, r *http.Request, _ model
 		Password: r.PostFormValue("password"), From: r.PostFormValue("from"), TLS: r.PostFormValue("tls"),
 		RemovePassword: r.PostFormValue("remove_password") != "",
 	})
-	s.adminDone(w, r, adminServerPath, res, err)
+	s.adminDone(w, r, adminEmailPath, res, err)
 }
 
 func (s *Frontend) adminTestSMTP(w http.ResponseWriter, r *http.Request, _ models.User) {
 	res, err := s.api.AdminTestSMTP(r.Context())
-	s.adminDone(w, r, adminServerPath, res, err)
+	s.adminDone(w, r, adminEmailPath, res, err)
 }

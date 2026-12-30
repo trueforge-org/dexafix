@@ -289,7 +289,7 @@ func TestTheScalePagesNameTheUnitTheyShow(t *testing.T) {
 				t.Errorf("%s in %q: no weight header", page, unit)
 			}
 		}
-		html := render("yow_scales.html", pageData{YOWScales: &yowScalesView{Available: true, Scales: []apiclient.YOWScale{{HouseholdID: 1, Slots: []apiclient.YOWSlot{{}}}}}})
+		html := render("yow_scales.html", pageData{YOWScales: &yowScalesView{Available: true, One: &apiclient.YOWScale{HouseholdID: 1, Slots: []apiclient.YOWSlot{{}}}}})
 		if !strings.Contains(html, `name="units" value="`+want+`"`) {
 			t.Errorf("%q: the slot form does not say its units", unit)
 		}

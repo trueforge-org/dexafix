@@ -29,14 +29,14 @@ func (s *Frontend) adminSaveTLS(w http.ResponseWriter, r *http.Request, _ models
 	}
 	if n, err := strconv.Atoi(port); err == nil && n >= 1 && n <= 65535 {
 		if _, plain, err := net.SplitHostPort(s.listenAddr); err == nil && plain == port {
-			adminRedirect(w, r, adminServerPath, "The HTTPS port must differ from the port of plain HTTP ("+plain+"): they are separate listeners.")
+			adminRedirect(w, r, adminHTTPSPath, "The HTTPS port must differ from the port of plain HTTP ("+plain+"): they are separate listeners.")
 			return
 		}
 	}
 	mode, cert, key := r.PostFormValue("mode"), r.PostFormValue("cert"), r.PostFormValue("key")
 	if r.PostFormValue("default_cert") != "" {
 		if strings.TrimSpace(cert+key) != "" {
-			adminRedirect(w, r, adminServerPath, "Turn off the default self-signed certificate to use your own.")
+			adminRedirect(w, r, adminHTTPSPath, "Turn off the default self-signed certificate to use your own.")
 			return
 		}
 		mode = apiclient.TLSSelfSigned
@@ -54,5 +54,5 @@ func (s *Frontend) adminSaveTLS(w http.ResponseWriter, r *http.Request, _ models
 			res.Message = msg
 		}
 	}
-	adminRedirect(w, r, adminServerPath, res.Message)
+	adminRedirect(w, r, adminHTTPSPath, res.Message)
 }

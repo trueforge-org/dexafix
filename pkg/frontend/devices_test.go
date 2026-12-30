@@ -324,7 +324,7 @@ func TestTheBodyTypeShowsWhereTheScaleUsesIt(t *testing.T) {
 func TestTheAdminSlotEditorOffersTheBodyType(t *testing.T) {
 	fs := newScalesStack(t)
 	fs.fail(answering(200, `[{"id":1,"label":"Bathroom","household_id":3,"can_body_type":true,"slots":[{"user_id":1,"username":"root","short_name":"RT","body_type":"standard"}]}]`), "GET", "/admin/yow/scales")
-	contains(t, fs.get("/admin/scales").body, `<th scope="col">Body type</th>`, `<option value="standard" selected>`)
+	contains(t, fs.get("/admin/scales/1").body, `<th scope="col">Body type</th>`, `<option value="standard" selected>`)
 	var sent []string
 	fs.fail(recording(&sent, 200, `{"message":"Done it."}`), "POST", "/admin/yow/scales/1/slots")
 	fs.post("/admin/scales/1/slots", url.Values{"slot_user": {"root"}, "slot_short": {"RT"}, "slot_body_type": {"athlete"}})

@@ -2,6 +2,7 @@ package frontend
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -15,11 +16,13 @@ import (
 type adminHouseholdsView struct {
 	apiclient.AdminHouseholdsPage
 	Ownerless []apiclient.AdminHousehold
+	One       *apiclient.AdminHousehold // the household of /admin/households/{hid}
 }
 
 func (s *Frontend) adminHouseholdRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /admin/households", s.admin(s.adminHouseholdsPage))
 	mux.HandleFunc("POST /admin/households", s.admin(s.adminHouseholdCreate))
+	mux.HandleFunc("GET /admin/households/{hid}", s.admin(s.adminHouseholdPage))
 	mux.HandleFunc("POST /admin/households/settings", s.admin(s.adminHouseholdSettings))
 	mux.HandleFunc("POST /admin/households/{hid}", s.admin(s.adminHouseholdRename))
 	mux.HandleFunc("POST /admin/households/{hid}/delete", s.admin(s.adminHouseholdDelete))
@@ -48,10 +51,37 @@ func (s *Frontend) adminHouseholdsPage(w http.ResponseWriter, r *http.Request, u
 			v.Ownerless = append(v.Ownerless, h)
 		}
 	}
+	s.renderAdminHouseholds(w, r, u, v)
+}
+
+func (s *Frontend) renderAdminHouseholds(w http.ResponseWriter, r *http.Request, u models.User, v *adminHouseholdsView) {
 	s.render(w, "admin_households.html", http.StatusOK, pageData{Title: "Households · DexaFix", Tab: "admin", Section: "households", User: &u, Msg: flashParam(r), AllHouseholds: v})
 }
 
+func (s *Frontend) adminHouseholdPage(w http.ResponseWriter, r *http.Request, u models.User) {
+	hid, ok := pathNumber(w, r, "hid")
+	if !ok {
+		return
+	}
+	p, err := s.api.AdminHouseholds(r.Context())
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	i := slices.IndexFunc(p.Households, func(h apiclient.AdminHousehold) bool { return h.ID == hid })
+	if i < 0 {
+		http.NotFound(w, r)
+		return
+	}
+	s.renderAdminHouseholds(w, r, u, &adminHouseholdsView{AdminHouseholdsPage: p, One: &p.Households[i]})
+}
+
 const adminHouseholdsPath = "/admin/households"
+
+// adminHouseholdPath is the page of one household.
+func adminHouseholdPath(hid int64) string {
+	return adminHouseholdsPath + "/" + strconv.FormatInt(hid, 10)
+}
 
 func (s *Frontend) adminHouseholdCreate(w http.ResponseWriter, r *http.Request, _ models.User) {
 	res, err := s.api.AdminCreateHousehold(r.Context(), apiclient.HouseholdForm{
@@ -71,7 +101,7 @@ func (s *Frontend) adminHouseholdRename(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	res, err := s.api.AdminRenameHousehold(r.Context(), hid, r.PostFormValue("name"))
-	s.adminSaid(w, r, adminHouseholdsPath, res.Message, err)
+	s.adminSaid(w, r, adminHouseholdPath(hid), res.Message, err)
 }
 
 func (s *Frontend) adminHouseholdDelete(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -97,5 +127,5 @@ func (s *Frontend) adminHouseholdMembers(w http.ResponseWriter, r *http.Request,
 		// The owner role is for active members only; a member can also have left meanwhile.
 		res.Message, err = "That did not apply to household "+strconv.FormatInt(hid, 10)+": the person is not an active member, or it is gone.", nil
 	}
-	s.adminSaid(w, r, adminHouseholdsPath, res.Message, err)
+	s.adminSaid(w, r, adminHouseholdPath(hid), res.Message, err)
 }

@@ -2,46 +2,9 @@
 <div class="page-head"><h1>Households</h1></div>
 {{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
 {{with .AllHouseholds}}
-{{range .Ownerless}}<p class="notice error" role="alert"><a href="#household-{{.ID}}">{{.Name}}</a> has no owner. Nobody can manage it until you make a member an owner.</p>{{end}}
-
-<section class="card" id="creation">
-  <h2>Who may create a household {{help "household-roles"}}</h2>
-  <form method="post" action="/admin/households/settings" class="stack">
-    <label>Households are created by <select name="creation">
-      <option value="admins"{{if eq .Creation "admins"}} selected{{end}}>Administrators only</option>
-      <option value="users"{{if eq .Creation "users"}} selected{{end}}>Any user</option>
-    </select></label>
-    <p class="help">A user who is not an administrator can make at most 3 households.</p>
-    <div class="form-actions"><button type="submit">Save</button></div>
-  </form>
-</section>
-
-<section class="card" id="create">
-  <h2>Create a household</h2>
-  <form method="post" action="/admin/households" class="stack">
-    <div class="form-row">
-      <label>Name <input type="text" name="name" maxlength="64" required></label>
-      <label>First owner <input type="text" name="first_owner" maxlength="254" autocomplete="off" placeholder="yourself"></label>
-    </div>
-    <p class="help">The first owner is a user name or an e-mail address; leave it empty to be the owner yourself. Another owner is added directly and told by a notice.</p>
-    <div class="form-actions"><button type="submit">Create household</button></div>
-  </form>
-</section>
-
-<section class="card flush" id="households">
-  <div class="card-head"><h2>All households</h2></div>
-  {{if .Households}}<div class="scroll" tabindex="0" role="region" aria-label="All households"><table>
-    <thead><tr><th scope="col">Household</th><th scope="col">Owners</th><th scope="col">Scales</th></tr></thead>
-    <tbody>{{range .Households}}<tr>
-      <td><a href="#household-{{.ID}}">{{.Name}}</a></td>
-      <td>{{if .NoOwner}}<span class="badge">No owner</span>{{else}}{{range .Members}}{{if and .Owner (eq .State "active")}}<span class="badge">{{.Name}}</span> {{end}}{{end}}{{end}}</td>
-      <td>{{len .Scales}}</td>
-    </tr>{{end}}</tbody>
-  </table></div>
-  {{else}}<div class="empty"><p>There is no household yet.</p></div>{{end}}
-</section>
-
-{{range .Households}}
+{{if .One}}
+<p><a href="/admin/households">All households</a></p>
+{{with .One}}
 {{$base := printf "/admin/households/%d" .ID}}
 <section class="card" id="household-{{.ID}}">
   <h2>{{.Name}}</h2>
@@ -88,7 +51,7 @@
 
   <div class="section">
     <h3>Scales</h3>
-    {{if .Scales}}<ul>{{range .Scales}}<li><a href="/admin/scales#scale-{{.DeviceID}}">{{.Label}}</a>{{if not .Enabled}} (off){{end}}</li>{{end}}</ul>
+    {{if .Scales}}<ul>{{range .Scales}}<li><a href="/admin/scales/{{.DeviceID}}">{{.Label}}</a>{{if not .Enabled}} (off){{end}}</li>{{end}}</ul>
     {{else}}<p class="help">No scale.</p>{{end}}
   </div>
 
@@ -98,7 +61,7 @@
       <label>Name <input type="text" name="name" value="{{.Name}}" maxlength="64" required></label>
       <div class="form-actions"><button type="submit">Rename</button></div>
     </form>
-    <details>
+    <details class="fold">
       <summary>Delete this household</summary>
       <form method="post" action="{{$base}}/delete" class="stack" data-confirm="Delete {{.Name}}? This cannot be undone.">
         <p class="help">Its scales are removed and every member is taken out. The readings stay with their owners.</p>
@@ -106,6 +69,49 @@
       </form>
     </details>
   </div>
+</section>
+{{end}}
+{{else}}
+{{range .Ownerless}}<p class="notice error" role="alert"><a href="/admin/households/{{.ID}}">{{.Name}}</a> has no owner. Nobody can manage it until you make a member an owner.</p>{{end}}
+
+<section class="card flush" id="households">
+  <div class="card-head"><h2>All households</h2></div>
+  {{if .Households}}<ul class="rows">{{range .Households}}<li>
+    <div class="row-main">
+      <strong><a href="/admin/households/{{.ID}}">{{.Name}}</a></strong>
+      <small>{{len .Scales}} {{if eq (len .Scales) 1}}scale{{else}}scales{{end}}</small>
+    </div>
+    <div class="row-side">
+      {{if .NoOwner}}<span class="badge">No owner</span>{{else}}{{range .Members}}{{if and .Owner (eq .State "active")}}<span class="badge">{{.Name}}</span> {{end}}{{end}}{{end}}
+      <a class="button secondary" href="/admin/households/{{.ID}}">Open<span class="sr-only"> {{.Name}}</span></a>
+    </div>
+  </li>{{end}}</ul>
+  {{else}}<div class="empty"><p>There is no household yet.</p></div>{{end}}
+</section>
+
+<section class="card">
+  <details class="fold" id="create">
+    <summary>Create a household</summary>
+    <form method="post" action="/admin/households" class="stack">
+      <div class="form-row">
+        <label>Name <input type="text" name="name" maxlength="64" required></label>
+        <label>First owner <input type="text" name="first_owner" maxlength="254" autocomplete="off" placeholder="yourself"></label>
+      </div>
+      <p class="help">The first owner is a user name or an e-mail address; leave it empty to be the owner yourself. Another owner is added directly and told by a notice.</p>
+      <div class="form-actions"><button type="submit">Create household</button></div>
+    </form>
+  </details>
+  <details class="fold" id="creation">
+    <summary>Who may create a household</summary>
+    <form method="post" action="/admin/households/settings" class="stack">
+      <label>Households are created by <select name="creation">
+        <option value="admins"{{if eq .Creation "admins"}} selected{{end}}>Administrators only</option>
+        <option value="users"{{if eq .Creation "users"}} selected{{end}}>Any user</option>
+      </select></label>
+      <p class="help">A user who is not an administrator can make at most 3 households. {{help "household-roles"}}</p>
+      <div class="form-actions"><button type="submit">Save</button></div>
+    </form>
+  </details>
 </section>
 {{end}}
 {{end}}
