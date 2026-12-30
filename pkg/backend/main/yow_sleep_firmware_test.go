@@ -1,9 +1,11 @@
 package mainbackend
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -254,8 +256,7 @@ func TestOnlyThePinnedBytesOfTheSleepMatAreAccepted(t *testing.T) {
 	}
 }
 
-// Nothing of a scale's path takes the sleep mat or its images.
-func TestNoScalePathAcceptsTheSleepMat(t *testing.T) {
+func TestScaleInstallRejectsTheSleepMat(t *testing.T) {
 	target, _, _ := sleepSet(t)
 	r := newAdminRig(t)
 	ctx := context.Background()
@@ -265,8 +266,8 @@ func TestNoScalePathAcceptsTheSleepMat(t *testing.T) {
 	}
 	y := yowFirmware{r.b}
 	actor := bridgebackend.Actor{UserID: r.admin.ID, IP: "203.0.113.7"}
-	if _, err := y.Want(ctx, actor, "WSM02", ""); !errors.Is(err, bridgebackend.ErrNoFirmware) {
-		t.Error(err)
+	if plan, err := y.Want(ctx, actor, "WSM02", ""); err != nil || plan.Pin != testImageOf(129, target.Release) {
+		t.Errorf("Want: %+v, %v", plan, err)
 	}
 	if _, ok := firmwarePin("WSM02"); ok {
 		t.Error("the scale pins hold the sleep mat")
@@ -295,5 +296,85 @@ func TestNoScalePathAcceptsTheSleepMat(t *testing.T) {
 	jobs, err := r.st.ListJobs(ctx, models.JobFilter{Kinds: []string{bridgeapi.KindFirmware}})
 	if err != nil || len(jobs) != 2 {
 		t.Fatalf("%+v %v", jobs, err)
+	}
+}
+
+func TestSleepFirmwarePreparationUsesTheStore(t *testing.T) {
+	target, fallback, _ := sleepSet(t)
+	for _, build := range []struct {
+		name, ref       string
+		version         int
+		image           imagesim.Image
+		download, patch string
+	}{
+		{"default", "", 129, target, "yow.firmware:pinned:WSM02", "yow.patch:patch:WSM02"},
+		{"fallback", "1000/ot105", 105, fallback, "yow.firmware:known:WSM02 1000", "yow.patch:patch:WSM02 1000/ot105"},
+	} {
+		t.Run(build.name, func(t *testing.T) {
+			for _, stage := range []struct {
+				name, kind, key string
+				stock, patched  bool
+			}{
+				{"empty", bridgeapi.KindFirmware, build.download, false, false},
+				{"stock only", bridgeapi.KindPatch, build.patch, true, false},
+				{"both stored", "", "", true, true},
+			} {
+				t.Run(stage.name, func(t *testing.T) {
+					r := newAdminRig(t) // no workers
+					ctx := context.Background()
+					y := yowFirmware{r.b}
+					actor := bridgebackend.Actor{UserID: r.admin.ID, IP: "203.0.113.7"}
+					put := func(kind, origin string, version int, data []byte) {
+						t.Helper()
+						if err := r.reg.PutFirmware(ctx, yowstore.Firmware{SHA256: hashOf(data), Model: "WSM02", Version: version,
+							Kind: kind, Origin: origin, Verified: yowstore.VerifiedPinned, StoredAt: time.Now(), Data: data}); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if stage.stock {
+						put(yowstore.FirmwareStock, yowstore.OriginRecipe, imagesim.StockVersion, build.image.Stock)
+					}
+					if stage.patched {
+						put(yowstore.FirmwarePatched, yowstore.OriginPatch, build.version, build.image.Release)
+					}
+					if _, err := y.Want(ctx, actor, "WSM02", "1000/ot999"); !errors.Is(err, bridgebackend.ErrNoFirmware) {
+						t.Fatalf("unknown recipe: %v", err)
+					}
+					plan, err := y.Want(ctx, actor, "WSM02", build.ref)
+					if want := testImageOf(build.version, build.image.Release); err != nil || plan.Pin != want || plan.Stored != stage.patched {
+						t.Fatalf("Want: %+v, %v; want pin %+v, stored %t", plan, err, want, stage.patched)
+					}
+					state, err := y.State(ctx, "WSM02", build.ref)
+					if want := (bridgebackend.FirmwareState{Stock: stage.stock, Stored: stage.patched, Working: stage.kind != ""}); err != nil || state != want {
+						t.Fatalf("State: %+v, %v; want %+v", state, err, want)
+					}
+					jobs, err := r.st.ListJobs(ctx, models.JobFilter{Kinds: []string{bridgeapi.KindFirmware, bridgeapi.KindPatch}})
+					if err != nil {
+						t.Fatal(err)
+					}
+					if stage.kind != "" {
+						if len(jobs) != 1 || jobs[0].Kind != stage.kind || jobs[0].DedupeKey != stage.key || jobs[0].State != models.JobQueued {
+							t.Fatalf("want queued %s job %q, got %+v", stage.kind, stage.key, jobs)
+						}
+						return
+					}
+					if len(jobs) != 0 {
+						t.Fatalf("already stored, but jobs were queued: %+v", jobs)
+					}
+					data, err := y.Load(ctx, "WSM02", build.ref)
+					if err != nil || !bytes.Equal(data, build.image.Release) {
+						t.Fatalf("Load: %d bytes, %v; want build %d", len(data), err, build.version)
+					}
+					y.Sent(ctx, actor, "WSM02", build.ref, plan.Pin)
+					want := fmt.Sprintf("%s sha256=%s model=\"WSM02\" version=%d kind=patched", auditYowFirmwareSend, plan.Pin.SHA256, build.version)
+					if build.ref != "" {
+						want += " recipe=" + build.ref
+					}
+					if !strings.Contains(auditText(t, r.b), want+"\n") {
+						t.Errorf("missing audit event %q", want)
+					}
+				})
+			}
+		})
 	}
 }

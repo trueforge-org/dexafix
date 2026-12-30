@@ -383,9 +383,6 @@ func stockJob(e recipe.Entry) firmwareJob {
 func (y yowFirmware) Want(ctx context.Context, a bridgebackend.Actor, model, ref string) (bridgebackend.FirmwarePlan, error) {
 	s := y.s
 	var none bridgebackend.FirmwarePlan
-	if _, sleep := sleepPin(model); sleep { // the mat has its own set-up and is never a scale's image
-		return none, bridgebackend.ErrNoFirmware
-	}
 	e, err := yowRecipes().Get(model, ref)
 	if err != nil {
 		return none, bridgebackend.ErrNoFirmware
@@ -488,9 +485,9 @@ func (y yowFirmware) Load(ctx context.Context, model, ref string) ([]byte, error
 
 // Sent records a stored image of a recipe that went to a bridge.
 func (y yowFirmware) Sent(ctx context.Context, a bridgebackend.Actor, model, ref string, pin yowprofile.Image) {
-	p, _ := yowprofile.Lookup(model) // Want found it
-	detail := firmwareDetail(yowstore.Firmware{SHA256: pin.SHA256, Model: p.Name, Version: pin.Version, Kind: yowstore.FirmwarePatched})
-	if e, err := yowRecipes().Get(model, ref); err == nil && !e.Default {
+	e, err := yowRecipes().Get(model, ref) // Want found it
+	detail := firmwareDetail(yowstore.Firmware{SHA256: pin.SHA256, Model: e.Model, Version: pin.Version, Kind: yowstore.FirmwarePatched})
+	if err == nil && !e.Default {
 		detail += " recipe=" + e.Ref
 	}
 	y.s.yowActorAudit(ctx, a, auditYowFirmwareSend, detail)
