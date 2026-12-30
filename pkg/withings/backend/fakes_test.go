@@ -49,7 +49,7 @@ type fakeStore struct {
 	*faults
 	scales    map[string]yowstore.Scale
 	slots     []yowstore.Slot
-	codes     []yowstore.Code            // oldest first
+	codes     []yowstore.Code // oldest first
 	sessions  map[string]yowstore.Session
 	consumed  int
 	raceLost  bool
