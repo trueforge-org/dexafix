@@ -4660,6 +4660,52 @@
               "level": 2
             }
           ]
+        },
+        {
+          "slug": "sharing-design",
+          "title": "Sharing health metrics: design",
+          "toc": [
+            {
+              "id": "decisions",
+              "title": "Decisions",
+              "level": 2
+            },
+            {
+              "id": "states-of-a-share",
+              "title": "States of a share",
+              "level": 2
+            },
+            {
+              "id": "rules",
+              "title": "Rules",
+              "level": 2
+            },
+            {
+              "id": "data",
+              "title": "Data",
+              "level": 2
+            },
+            {
+              "id": "limits",
+              "title": "Limits",
+              "level": 2
+            },
+            {
+              "id": "the-e-mail",
+              "title": "The e-mail",
+              "level": 2
+            },
+            {
+              "id": "e-mail-verification",
+              "title": "E-mail verification",
+              "level": 2
+            },
+            {
+              "id": "not-included",
+              "title": "Not included",
+              "level": 2
+            }
+          ]
         }
       ]
     },
@@ -16533,6 +16579,7 @@
     "security-doc-gaps": "developer/device-security-improvements",
     "security-scale-link": "developer/device-security-improvements",
     "security-withings-sync": "developer/device-security-improvements",
+    "sharing-design": "developer/sharing-design",
     "sleep-page": "user/scans-and-readings",
     "smart-scales-against-dexa": "developer/calibration-ideas",
     "strengthlevel": "user/withings-and-strength-level",
