@@ -1,0 +1,83 @@
+{
+  "format": "DexaFix-image-v1",
+  "id": "df1",
+  "label": "DexaFix TLS bypass (df1)",
+  "description": "Points a Body Scan (WBS08) at a DexaFix server over TLS. It clears the stock server-certificate verifier (ctx+0x24) so the scale accepts the DexaFix Ed25519 leaf, as YourOwnWeigh does for the WBS13. One in-place byte plus the repaired container CRCs; nothing else changes. TLS is then encrypted but not authenticated. Unverified on real hardware.",
+  "model": "WBS08",
+  "version": 3201,
+  "stockVersion": 3201,
+  "bootloader": 12,
+  "container": "wbs08-sectioned",
+  "sourceSize": 1325892,
+  "outputSize": 1325892,
+  "sourceSha256": "35eb494c028cb98df81d72a12e0df1f00890d1807287b41e36993829e4e1b784",
+  "outputSha256": "92a7fb4a5d93be6145e215278a8667ceb61070ee6e600b456de69192fa7d4789",
+  "ownerProtocol": 1,
+  "hostLimit": 48,
+  "maxSize": 2097152,
+  "applicationMaxSize": 824052,
+  "expansionAt": 132,
+  "expansionSize": 0,
+  "releaseStatus": "candidate",
+  "resources": [
+    {
+      "index": 1,
+      "type": 4,
+      "size": 16384,
+      "version": 12,
+      "sha256": "4d326ccc3f0a293f4a3f63030dd5c382ba5175c0b264beb1b018ab8ac6a6cb26"
+    },
+    {
+      "index": 2,
+      "type": 13,
+      "size": 437396,
+      "version": 0,
+      "sha256": "7287a09540c78713879d91f976b7b5f69b7202ce0eeac9432ecdd862eb56eca3"
+    },
+    {
+      "index": 3,
+      "type": 14,
+      "size": 47924,
+      "version": 0,
+      "sha256": "515167f6ffd202316640bb7bf857aed8911f5cb4d459f4052bd9553f1091c429"
+    }
+  ],
+  "writes": [
+    {
+      "offset": 20,
+      "length": 4,
+      "beforeSha256": "5cf1c406fcc4b0315bdd0bf8ccaa1ce121dfb010510f0b6a9a70929d17b52afa",
+      "hex": "7f97f3d1"
+    },
+    {
+      "offset": 40,
+      "length": 4,
+      "beforeSha256": "5c66efbe9284567433bb2e7d3a7387f064dde98c22e0cb2b6bc16d8bc8376e1c",
+      "hex": "b422a639"
+    },
+    {
+      "offset": 60,
+      "length": 4,
+      "beforeSha256": "5cf1c406fcc4b0315bdd0bf8ccaa1ce121dfb010510f0b6a9a70929d17b52afa",
+      "hex": "7f97f3d1"
+    },
+    {
+      "offset": 128,
+      "length": 4,
+      "beforeSha256": "2c1033b0d54c06d50519b07597b767ca310e462c7a4c9d1246b462ab79cbaba0",
+      "hex": "28a3a072"
+    },
+    {
+      "offset": 155196,
+      "length": 1,
+      "beforeSha256": "6b23c0d5f35d1b11f9b683f0b0a617355deb11277d91ae091d399c655b87940d",
+      "hex": "41"
+    },
+    {
+      "offset": 1325888,
+      "length": 4,
+      "beforeSha256": "4c2a762f83ef26c6dbe80e67adb850a50b8cefe304f9a64789762574c9f22330",
+      "hex": "2051f214"
+    }
+  ]
+}
