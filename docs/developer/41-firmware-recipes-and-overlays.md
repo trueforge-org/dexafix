@@ -35,7 +35,6 @@ failed replacement returns no image. The adapter checks pointer, length and orig
 digest, and supports only an Ed25519 self-signed CA in place or in a declared relocation region
 whose original bytes have a recorded digest.
 
-Checksum repair belongs to the firmware container and is not yet wired in: applying an overlay to a
-real recipe must recompute the container checksums before the result is offered for installation.
-The administrator library, selection in set-up and real model plans are also still to
-come. No real scale has tried a replaced anchor.
+Applying overlays through `pkg/yow/patch` recomputes the container checksums and hashes the repaired
+image. That path is tested on the synthetic container. The administrator library, selection in
+set-up and real model plans are still to come, and no real scale has tried a replaced anchor.
