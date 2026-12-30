@@ -8,13 +8,12 @@ import (
 	"time"
 )
 
-// The sleep mat is not a wire model: no scale command may name it.
-func TestNoCommandAcceptsTheSleepMatAsAModel(t *testing.T) {
+// The sleep mat is not a wire model: no command that goes to a scale may name it.
+func TestNoScaleCommandAcceptsTheSleepMatAsAModel(t *testing.T) {
 	sha := "d33481f3a0f6987c8e3f28182ccd5ecb87c6cea471e8ae21e6baf22716a413a3"
 	for name, params := range map[string]map[string]any{
-		CmdScanStart:        {"model": "WSM02"},
-		CmdFirmwareGenerate: {"model": "WSM02"},
-		CmdArtifactBegin:    {"model": "WSM02", "size": 1000, "sha256": sha, "filename": "f.bin"},
+		CmdScanStart:     {"model": "WSM02"},
+		CmdArtifactBegin: {"model": "WSM02", "size": 1000, "sha256": sha, "filename": "f.bin"},
 	} {
 		raw, err := json.Marshal(params)
 		if err != nil {
@@ -22,6 +21,21 @@ func TestNoCommandAcceptsTheSleepMatAsAModel(t *testing.T) {
 		}
 		if err := ValidateParameters(name, raw); err == nil {
 			t.Errorf("%s accepts WSM02", name)
+		}
+	}
+}
+
+// The server answers firmware.generate itself, for the mat as for a scale.
+func TestTheFirmwareOfASleepMatCanBeAskedFor(t *testing.T) {
+	for _, params := range []string{`{"model":"WSM02"}`, `{"model":"WSM02","recipe":"6201/ot105"}`} {
+		c, err := ParseBrowserCommand([]byte(`{"id":"c1","operationId":"o1","name":"firmware.generate","parameters":` + params + `}`))
+		if err != nil || !strings.Contains(string(c.Parameters), `"model":"WSM02"`) {
+			t.Errorf("%s: %+v %v", params, c, err)
+		}
+	}
+	for _, params := range []string{`{}`, `{"model":"WBS08"}`, `{"model":"wsm02"}`, `{"model":"WSM02","recipe":"ot105"}`} {
+		if err := ValidateParameters(CmdFirmwareGenerate, []byte(params)); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%s: %v", params, err)
 		}
 	}
 }

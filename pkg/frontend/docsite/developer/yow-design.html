@@ -4250,6 +4250,7 @@ bridge ─wss──────────────┤                   │
 <li>An image whose hash is not pinned is flashed as before, but not stored.</li>
 <li>With the store off, YOW's bridge makes its images as before.</li>
 <li>A DexaFix bridge makes no image, so its <code>firmware.generate</code> is never forwarded (section 25).</li>
+<li>A Sleep mat (WSM02) is prepared in the same way, for an owner of the household. Its image is sent with <code>sleep.artifact.begin</code>, because <code>artifact.begin</code> names scale models only, and <code>sleep.install</code> takes only a pinned patched build.</li>
 </ul>
 <p><strong>Worker provider <code>yow-firmware</code>, kind <code>yow.firmware</code></strong> (<code>pkg/yow/bridge/firmware</code>). The image returns in the job result as base64, well inside the 64 MiB worker body limit, so no chunk API is needed. It is written to <code>yow_firmware</code>; the stored job result holds only hash and size.</p>
 <div class="scroll"><table>

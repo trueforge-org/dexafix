@@ -124,6 +124,9 @@ type Config struct {
 	// HTTPS hostname, or empty when disabled. Missing callbacks deny access.
 	SleepOwner func(ctx context.Context, userID, householdID int64) bool
 	SleepHost  func(ctx context.Context) string
+	// SleepBuild reports whether this SHA-256 is of a pinned patched build of the mat: nothing else is
+	// installed, and nothing at all without the callback.
+	SleepBuild func(sha256 string) bool
 	// SleepEnrol adds the Sleep mat of a validated sleep.enroll reply as a pending device.
 	// SleepAccount returns its sealed account credentials for the server-only sleep.set_account.
 	// SleepComplete verifies both secrets are sealed before the set-up may complete. A missing
@@ -368,6 +371,9 @@ func (b *Broker) Command(ctx context.Context, actor Actor, c bridgeproto.Command
 	if !b.rate.Allow(clientPrefix(actor.holder())) {
 		return ErrRate
 	}
+	if err := b.mayPrepare(ctx, actor, c); err != nil {
+		return err
+	}
 	h := b.localHelper(actor.holder())
 	var helperID, run string // of a bridge on another instance
 	if h == nil {
@@ -431,6 +437,9 @@ func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) err
 	}
 	if strings.HasPrefix(c.ID, serverPrefix) || strings.HasPrefix(c.OperationID, serverPrefix) {
 		return ErrReused // those are the server's own
+	}
+	if err := b.mayPrepare(b.ctx, actor, c); err != nil { // the right may be gone since it was sent
+		return err
 	}
 	sleep := bridgeproto.IsSleepCommand(c.Name)
 	if sleep && (h.line.id != h.id || h.line.helper != h) {

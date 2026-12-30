@@ -1219,12 +1219,13 @@ func (p *bridgePerson) web(n bridgeNode, method, path, body string) (int, map[st
 
 // An owner sets a scale up with nothing but the routes of the wizard's page.
 func TestAnOwnerSetsAScaleUpThroughTheRoutesOfTheWizard(t *testing.T) {
+	patched := testPins(t)
 	r := newOwnerRig(t, nil)
+	storeImages(t, r.reg, patched)
 	ann := r.person("ann", true)
 	home := r.household("Home", ann)
 	n := r.bridgeNode
 	sim, _ := r.bridge()
-	sim.SetFirmware(103) // flashed before
 	p := ann.panel(n, home.ID)
 	p.send = func(body string) (int, map[string]any) {
 		return ann.web(n, "POST", "/bridge/commands"+of(home.ID), body)
@@ -1250,6 +1251,12 @@ func TestAnOwnerSetsAScaleUpThroughTheRoutesOfTheWizard(t *testing.T) {
 	found := p.run("device.scan.start", map[string]any{"model": "WBS06"})["result"].(map[string]any)["candidates"].([]any)
 	p.device = found[0].(map[string]any)["deviceId"].(string)
 	p.gen = p.run("device.connect", nil)["result"].(map[string]any)["connectionGeneration"]
+	p.run("device.probe", nil)
+	image, _ := p.run("firmware.generate", map[string]any{"model": "WBS13"})["result"].(map[string]any)
+	if m := p.run("firmware.install", map[string]any{"artifactId": image["artifactId"], "sha256": image["sha256"], "confirmation": "FLASH"}); m["kind"] != "result" {
+		t.Fatalf("install: %v", m)
+	}
+	p.gen = p.run("bridge.describe", nil)["result"].(map[string]any)["connectionGeneration"] // the scale restarted
 	p.run("device.probe", nil)
 	enrol := map[string]any{"approved": true, "label": "Bathroom"}
 	if m := p.run("device.enroll", enrol, nil); m["kind"] != "result" {

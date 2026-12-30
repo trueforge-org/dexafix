@@ -1643,6 +1643,7 @@ See [How YOW patches firmware](22-yow-firmware-patching.md) and [Finding what to
 - An image whose hash is not pinned is flashed as before, but not stored.
 - With the store off, YOW's bridge makes its images as before.
 - A DexaFix bridge makes no image, so its `firmware.generate` is never forwarded (section 25).
+- A Sleep mat (WSM02) is prepared in the same way, for an owner of the household. Its image is sent with `sleep.artifact.begin`, because `artifact.begin` names scale models only, and `sleep.install` takes only a pinned patched build.
 
 **Worker provider `yow-firmware`, kind `yow.firmware`** (`pkg/yow/bridge/firmware`). The image returns in the job result as base64, well inside the 64 MiB worker body limit, so no chunk API is needed. It is written to `yow_firmware`; the stored job result holds only hash and size.
 

@@ -1,6 +1,7 @@
 package frontend
 
 import (
+	"bytes"
 	"net/http"
 	"os"
 	"os/exec"
@@ -141,6 +142,9 @@ func TestTheAdminWizardOffersTheShippedRecipes(t *testing.T) {
 func TestTheWizardScriptRunsTheStepsInOrder(t *testing.T) {
 	node, err := exec.LookPath("node")
 	if err != nil {
+		if _, ci := os.LookupEnv("CI"); ci {
+			t.Fatal("node is required in CI:", err)
+		}
 		t.Skip("node is not installed")
 	}
 	admin := newScalesStack(t)
@@ -155,6 +159,8 @@ func TestTheWizardScriptRunsTheStepsInOrder(t *testing.T) {
 	admin.withOrigin("https://yow.example.com")
 	ownerPage := admin.get(setupPage)
 	admin.fail(answering(200, `{"enabled":true,"origin":"https://yow.example.com","wsm02Enabled":true,"wsm02Host":"mat.example"}`), "GET", "/bridge/status")
+	// Also capture the default request sent when the wizard has no recipe choice.
+	admin.fail(answering(200, `{"recipes":[]}`), "GET", "/bridge/recipes")
 	sleepOwnerPage := admin.get(setupPage + "?kind=sleep")
 	dir := t.TempDir()
 	args := []string{"testdata/device_setup_harness.js", "static/device-setup.js"}
@@ -166,10 +172,26 @@ func TestTheWizardScriptRunsTheStepsInOrder(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	commands := filepath.Join(dir, "commands.json")
 	args = append(args, filepath.Join(dir, "admin.html"), filepath.Join(dir, "owner.html"),
-		filepath.Join(dir, "sleep-admin.html"), filepath.Join(dir, "sleep-owner.html"))
+		filepath.Join(dir, "sleep-admin.html"), filepath.Join(dir, "sleep-owner.html"), commands)
 	out, err := exec.Command(node, args...).CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "all checks passed") {
 		t.Fatalf("%v\n%s", err, out)
+	}
+	got, err := os.ReadFile(commands)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const golden = "testdata/wizard_commands.json"
+	if os.Getenv("DEXAFIX_UPDATE_GOLDEN") == "1" {
+		if err := os.WriteFile(golden, got, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	want, err := os.ReadFile(golden)
+	if err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("wizard commands do not match %s (read error: %v); to update, run DEXAFIX_UPDATE_GOLDEN=1 go test -count=1 -run '^TestTheWizardScriptRunsTheStepsInOrder$' ./pkg/frontend", golden, err)
 	}
 }

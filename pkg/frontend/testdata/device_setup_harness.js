@@ -1,12 +1,30 @@
 // Runs static/device-setup.js against a tiny fake page, server and bridge. The page is the one the
 // web process renders. Usage:
-// node device_setup_harness.js device-setup.js admin.html owner.html sleep-admin.html sleep-owner.html
+// node device_setup_harness.js device-setup.js admin.html owner.html sleep-admin.html sleep-owner.html commands.json
 "use strict";
 const fs = require("fs");
 const vm = require("vm");
-const { webcrypto } = require("crypto");
+const { createHash, webcrypto } = require("crypto");
 
-const [script, adminPage, ownerPage, sleepAdminPage, sleepOwnerPage] = process.argv.slice(2).map((f) => fs.readFileSync(f, "utf8"));
+const [script, adminPage, ownerPage, sleepAdminPage, sleepOwnerPage] = process.argv.slice(2, 7).map((f) => fs.readFileSync(f, "utf8"));
+const output = process.argv[7];
+const commands = new Set();
+const commandNames = new Set();
+const uuid = /^[0-9a-f]{32}$/;
+
+function recordCommand(c) {
+  // The fake bridge already uses fixed client and device IDs. Keep absent/null members as sent,
+  // and normalize only generated IDs and the positive counter of the fake bridge's connections.
+  const normalized = { ...c };
+  if (typeof c.id === "string" && uuid.test(c.id)) { normalized.id = "1".repeat(32); }
+  if (typeof c.operationId === "string" && uuid.test(c.operationId)) { normalized.operationId = "2".repeat(32); }
+  if (c.name === "operation.cancel" && typeof c.parameters?.operationId === "string" && uuid.test(c.parameters.operationId)) {
+    normalized.parameters = { ...c.parameters, operationId: "3".repeat(32) };
+  }
+  if (Number.isSafeInteger(c.connectionGeneration) && c.connectionGeneration > 0) { normalized.connectionGeneration = 1; }
+  commandNames.add(c.name);
+  commands.add(JSON.stringify(normalized));
+}
 let failures = 0;
 let scenario = "";
 function check(cond, what) {
@@ -80,11 +98,14 @@ const SCALE = { model: "WBS13", name: "Body Smart", mac: "02:00:00:00:00:01", se
 const caps = (yow) => ({ ota: true, serverRead: yow, serverWrite: yow, serverTransports: yow ? ["http", "https"] : [], wifiWrite: yow, wifiRead: yow && "ssid-only", completeSetup: yow, setTime: yow, enrollment: yow });
 const MAT = { model: "WSM02", name: "WSM02", mac: "02:00:00:00:00:02", firmwareVersion: 6201, bootloaderVersion: 6, transport: "ble", supported: true };
 const matCaps = (patched) => ({ ota: true, serverTarget: patched, wifi: true, completeSetup: true });
+const SCALE_SHA = "ab".repeat(32);
+const MAT_SHA = "610f675c303960472bb55ebfb856723ba08389a0d88cc12446f74831c5a6a45a";
 
 // load runs the script on a page with a fake server and bridge.
 function load(page, options = {}) {
   const ids = parse(page);
-  const bridge = { sent: [], flashed: false, state: "disconnected", generation: 0, sleep: false, answers: {}, lost: {}, assigned: [] };
+  const bridge = { sent: [], flashed: false, state: "disconnected", generation: 0, sleep: false, answers: {}, held: new Set(), lost: {}, assigned: [] };
+  let upload;
   let socket;
   const identity = () => bridge.sleep ? { ...MAT, firmwareVersion: bridge.flashed ? 129 : 6201, capabilities: matCaps(bridge.flashed) } :
     { ...SCALE, firmwareVersion: bridge.flashed ? 103 : 1311, capabilities: caps(bridge.flashed) };
@@ -101,7 +122,12 @@ function load(page, options = {}) {
       return { deviceId: "dev1", connectionGeneration: ++bridge.generation };
     case "device.disconnect": case "sleep.disconnect": bridge.state = "disconnected"; return {};
     case "device.probe": case "sleep.probe": return identity();
-    case "firmware.generate": return { artifactId: "a1", model: c.parameters.model, filename: "f.bin", version: 103, size: 1000, sha256: "ab", classification: options.classification || "known_release", releaseStatus: null };
+    case "firmware.generate": {
+      const model = c.parameters.model, mat = model === "WSM02";
+      return { artifactId: "a1", model, filename: "f.bin", version: mat ? 129 : 103, size: 1000, sha256: mat ? MAT_SHA : SCALE_SHA, classification: options.classification || "known_release", releaseStatus: null };
+    }
+    case "artifact.begin": upload = c.parameters; return { transferId: "t1" };
+    case "artifact.finish": return { ...upload, artifactId: "a2", version: 103, classification: "unknown" };
     case "firmware.install": case "sleep.install": bridge.flashed = true; return { transferred: true };
     case "device.set_server": case "sleep.set_server": return { host: c.parameters.host, transport: c.parameters.transport };
     case "device.connect_wifi": return { joinStatus: "success", storedSsidMatches: true };
@@ -114,8 +140,11 @@ function load(page, options = {}) {
     const reply = (body) => ({ ok: true, status: 200, redirected: false, json: async () => body });
     if (path !== "commands") { return reply({}); }
     const c = JSON.parse(init.body);
+    check(init.method === "POST", "the wizard POSTs commands");
     bridge.sent.push(c);
+    recordCommand(c);
     if (bridge.lost[c.name]) { bridge.lost[c.name]--; throw new Error("network"); }
+    if (bridge.held.has(c.name)) { return reply({ accepted: true }); }
     setImmediate(() => {
       const failed = bridge.answers[c.name];
       if (failed && failed.length) {
@@ -131,7 +160,11 @@ function load(page, options = {}) {
     location: { protocol: "https:", host: "x", pathname: "/p", assign: (u) => bridge.assigned.push(u) },
     WebSocket: function () { socket = this; bridge.socket = this; },
     setTimeout: () => 0, clearTimeout: () => {},
-    fetch, crypto: webcrypto, navigator: {}, Intl, btoa,
+    fetch, crypto: {
+      getRandomValues: webcrypto.getRandomValues.bind(webcrypto),
+      // Resolve the real digest in a microtask instead of racing settle() against a worker thread.
+      subtle: { digest: async (algorithm, data) => Uint8Array.from(createHash(algorithm).update(data).digest()).buffer },
+    }, navigator: {}, Intl, btoa,
   };
   vm.runInContext(script, vm.createContext(context));
 
@@ -201,7 +234,7 @@ async function main() {
   check(p.since(0) === "device.scan.start device.connect device.probe firmware.generate firmware.install device.disconnect device.scan.start device.connect device.probe " +
     "device.set_server device.connect_wifi device.set_time device.enroll device.complete_setup", "order: " + p.since(0));
   const install = p.bridge.sent.find((c) => c.name === "firmware.install");
-  check(install.parameters.confirmation === "FLASH" && install.parameters.sha256 === "ab", "install parameters");
+  check(install.parameters.confirmation === "FLASH" && install.parameters.sha256 === SCALE_SHA, "install parameters");
   const setServer = p.bridge.sent.find((c) => c.name === "device.set_server");
   check(setServer && setServer.parameters.host === "wbs13.example.com" && setServer.parameters.transport === "https",
     "device server " + JSON.stringify(setServer && setServer.parameters));
@@ -258,7 +291,14 @@ async function main() {
   check(p.ids["sleep-support"].hidden, "the bridge supports Sleep mats");
   await p.connect("WSM02");
   check(p.ids.activity.textContent === "The Sleep mat is identified.", "spoken: " + p.ids.activity.textContent);
+  check(!p.ids["recipe-choice"].hidden, "the mat has a recipe choice");
+  p.ids["firmware-recipe"].value = "6201/ot129";
+  p.ids["firmware-recipe"].dispatch("change");
   await p.install();
+  const generate = p.bridge.sent.find((c) => c.name === "firmware.generate");
+  check(generate?.parameters.model === "WSM02" && generate.parameters.recipe === "6201/ot129", "generates the chosen mat recipe");
+  const sleepInstall = p.bridge.sent.find((c) => c.name === "sleep.install");
+  check(sleepInstall?.parameters.confirmation === "FLASH" && sleepInstall.parameters.sha256 === MAT_SHA, "mat install parameters");
   await p.wifi();
   check(p.ids["server-summary"].textContent === "The Sleep mat will send its readings to https://mat.example.", "destination: " + p.ids["server-summary"].textContent);
   await p.finish();
@@ -280,6 +320,8 @@ async function main() {
   await p.finish();
   check(!p.ids.finished.hidden, "the owner Sleep mat destination is shown");
   check(p.since(0).startsWith("sleep.scan.start sleep.connect sleep.probe") && !p.since(0).includes("device."), "owner Sleep mat order: " + p.since(0));
+  const defaultGenerate = p.bridge.sent.find((c) => c.name === "firmware.generate");
+  check(defaultGenerate?.parameters.model === "WSM02" && !("recipe" in defaultGenerate.parameters), "generates the mat firmware without a recipe choice");
 
   scenario = "an explicit Sleep mat wizard with an outdated bridge";
   p = load(sleepAdminPage);
@@ -377,6 +419,56 @@ async function main() {
   const server = p.bridge.sent.find((c) => c.name === "device.set_server").parameters;
   check(server.host === "yow.example.com" && server.transport === "https", "server " + JSON.stringify(server));
 
+  scenario = "upload an image";
+  p = load(adminPage);
+  await p.hello();
+  await p.connect();
+  const image = new Uint8Array(100).fill(0x5a);
+  p.ids.image.files = [{ name: "custom.bin", size: image.length, arrayBuffer: async () => image.buffer }];
+  mark = p.bridge.sent.length;
+  await p.submit("upload-form", "upload");
+  check(p.since(mark) === "artifact.begin artifact.chunk artifact.finish", "upload order: " + p.since(mark));
+  check(!p.ids["artifact-warning"].hidden && p.ids.artifact.textContent.startsWith("custom.bin"), "the uploaded image is shown as unknown");
+
+  for (const [model, prefix] of [["WBS06", "device"], ["WSM02", "sleep"]]) {
+    scenario = "cancel a " + prefix + " scan";
+    p = load(adminPage);
+    p.bridge.held.add(prefix + ".scan.start");
+    await p.hello();
+    p.ids["scan-model"].value = model;
+    await p.click("scan");
+    await p.click("cancel");
+    check(p.since(0) === prefix + ".scan.start " + prefix + ".scan.stop", "scan cancellation: " + p.since(0));
+  }
+
+  scenario = "cancel reading the scale configuration";
+  p = load(adminPage);
+  p.bridge.flashed = true;
+  await p.hello();
+  await p.connect();
+  mark = p.bridge.sent.length;
+  p.bridge.held.add("device.read_configuration");
+  await p.click("read-configuration");
+  await p.click("cancel");
+  check(p.since(mark) === "device.read_configuration operation.cancel", "operation cancellation: " + p.since(mark));
+  check(p.bridge.sent[mark + 1]?.parameters.operationId === p.bridge.sent[mark]?.operationId, "cancels the running operation");
+
+  scenario = "wizard command coverage";
+  // Every call needs a scenario, including both branches of a conditional name. Fail on unfamiliar
+  // call syntax rather than silently losing coverage if the wizard starts computing a name.
+  for (const call of script.matchAll(/\b(function\s+)?command\s*\(/g)) {
+    if (call[1]) { continue; } // the declaration
+    const args = script.slice(call.index + call[0].length);
+    const names = args.match(/^\s*(?:[\w()]+\s*\?\s*)?(["'])([^"']+)\1(?:\s*:\s*(["'])([^"']+)\3)?\s*[,)]/);
+    check(!!names, "cannot check command coverage for " + args.split("\n", 1)[0]);
+    if (!names) { continue; }
+    check(commandNames.has(names[2]), "no POST for " + names[2]);
+    if (names[4]) { check(commandNames.has(names[4]), "no POST for " + names[4]); }
+  }
+  if (!failures) {
+    const distinct = [...commands].sort().map((c) => JSON.parse(c));
+    fs.writeFileSync(output, JSON.stringify(distinct, null, 2) + "\n");
+  }
   console.log(failures ? failures + " checks failed" : "all checks passed");
   process.exit(failures ? 1 : 0);
 }

@@ -1,7 +1,10 @@
 package mainbackend
 
 import (
+	"slices"
+
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
 	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
 	"github.com/trueforge-org/dexafix/pkg/yow/recipe"
 )
@@ -18,6 +21,12 @@ func sleepPin(model string) (yowprofile.SleepFirmware, bool) {
 		}
 	}
 	return yowprofile.SleepFirmware{}, false
+}
+
+// sleepBuild reports whether a hash is of a pinned patched build of the mat a bridge sets up.
+func sleepBuild(sha string) bool {
+	pin, _ := sleepPin(bridgeproto.SleepModel)
+	return slices.ContainsFunc(pin.Builds, func(b yowprofile.SleepBuild) bool { return b.SHA256 == sha })
 }
 
 // sleepPatcher names whose patch the sleep mat's builds are.

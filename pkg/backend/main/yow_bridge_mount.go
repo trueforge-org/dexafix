@@ -69,7 +69,7 @@ var stepUpCommands = map[string]bool{
 func (s *Backend) initYowBridge() {
 	s.yow.bridge = bridgebackend.New(bridgebackend.Config{
 		Store: s.yow.stores, Relay: s.store, Enrol: s.yowBridgeEnrol, Observe: s.yowObserveScale, Timings: yowBridgeTimings,
-		SleepOwner: s.yowSleepOwner, SleepHost: s.yowSleepHost,
+		SleepOwner: s.yowSleepOwner, SleepHost: s.yowSleepHost, SleepBuild: sleepBuild,
 		SleepEnrol: s.yowBridgeSleepEnrol, SleepAccount: s.yowBridgeSleepAccount, SleepComplete: s.yowBridgeSleepComplete,
 		Allowed: s.yowBridgeAllowed, Reserved: s.yowBridgeReserved, Paired: s.yowTellPaired, Firmware: yowFirmware{s},
 		Audit: func(ctx context.Context, a bridgebackend.Actor, detail string) {
