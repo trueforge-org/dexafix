@@ -104,5 +104,13 @@ runs <code>secrets init</code>, takes those files and tries every combination of
 <code>&lt;sha256&gt;.bin</code>) builds each recipe, replaces the CA and finds that only the certificate, its length
 and the container's checksums changed, and that the image passes inspection. It skips without the
 images, so CI does not run it.</p>
-<p>Handing the CA files of <code>secrets init</code> to the api process, the administrator page and the selection in
-set-up are still to come, and no real device has tried a replaced CA.</p>
+<p><code>secrets init</code> also puts the certificates of those CAs, never their keys, in one file <code>device_cas</code> in
+the api directory, and <code>serve api --device-cas-file</code> reads it. The administrator's overlay library is at Admin -&gt; Overlays (<code>/admin/overlays</code>). It lists the
+catalog's plans and the content library, validates uploaded content as one bounded X.509
+certificate (never a private key) and stores each plan's binding with its plan version and recipe
+output hash. The CAs that <code>dexafix secrets init</code> makes for <code>devices/&lt;model&gt;</code> are registered in the
+library with source <code>init</code> and shown preselected on the matching plans; each plan is an independent
+switch, off by default, and init content cannot be deleted while it is supplied. Plans are loaded
+strictly from the embedded catalog in <code>pkg/overlay/catalog/plans</code>; there is no plan upload.
+<strong>A switch that is on does not change an image yet</strong>: building with the chosen overlays is still to
+come. No real device has tried a replaced CA.</p>

@@ -1126,6 +1126,11 @@
               "level": 3
             },
             {
+              "id": "yow-firmware-overlays",
+              "title": "Overlays",
+              "level": 3
+            },
+            {
               "id": "yow-enrol",
               "title": "Enrolling a scale by pasting its record",
               "level": 2
@@ -16608,6 +16613,7 @@
     "yow-firmware-internals": "developer/yow-internals",
     "yow-firmware-known": "admin/yow-scales",
     "yow-firmware-lookup": "admin/yow-scales",
+    "yow-firmware-overlays": "admin/yow-scales",
     "yow-firmware-own": "admin/yow-scales",
     "yow-firmware-own-recipes": "developer/yow-firmware-patching",
     "yow-firmware-patch": "admin/yow-scales",

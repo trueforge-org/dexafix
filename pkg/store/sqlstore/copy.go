@@ -27,6 +27,9 @@ type CopyStats struct {
 	Schedules    int // job schedules (paused ones stay paused)
 	Nonces       int // single-use values that have not expired yet
 	Domains      int // rows of the tables of registered migration domains
+	// OverlayContents and Overlays are the overlay library and the plan-to-content bindings.
+	OverlayContents int
+	Overlays        int
 }
 
 // nonceRow is a spent single-use value; the target must refuse it too, or a second-step cookie or
@@ -67,7 +70,8 @@ func Copy(ctx context.Context, src, dst *Store) (CopyStats, error) {
 	// The body domain goes along when both stores have it; a store opened WithoutBody has none.
 	withBody := src.BodyStore != nil && dst.BodyStore != nil
 	tables := []any{(*scheduleRow)(nil), (*userRow)(nil), (*integrationRow)(nil), (*identityRow)(nil), (*totpRow)(nil), (*recoveryRow)(nil), (*passkeyRow)(nil), (*tokenRow)(nil), (*settingRow)(nil), (*providerRow)(nil), (*auditRow)(nil),
-		(*householdRow)(nil), (*householdMemberRow)(nil), (*sharedDeviceRow)(nil), (*unattributedRefRow)(nil), (*relayRow)(nil), (*deviceNoticeRow)(nil), (*deviceMoveRow)(nil)}
+		(*householdRow)(nil), (*householdMemberRow)(nil), (*sharedDeviceRow)(nil), (*unattributedRefRow)(nil), (*relayRow)(nil), (*deviceNoticeRow)(nil), (*deviceMoveRow)(nil),
+		(*overlayContentRow)(nil), (*overlayRow)(nil)}
 	if withBody {
 		tables = append(tables, (*dexaRow)(nil), (*scaleRow)(nil), (*measurementRow)(nil), (*deviceRow)(nil), (*seriesRow)(nil), (*bodyStateRow)(nil), (*unattributedRow)(nil), (*sleepHourRow)(nil), (*sleepRecordRow)(nil), (*sleepClipRow)(nil))
 	}
@@ -180,6 +184,12 @@ func Copy(ctx context.Context, src, dst *Store) (CopyStats, error) {
 		}
 		if stats.AuditEvents, err = copyTable[auditRow](ctx, srcTx, tx, "id", nil, false); err != nil {
 			return fmt.Errorf("audit_log: %w", err)
+		}
+		if stats.OverlayContents, err = copyTable[overlayContentRow](ctx, srcTx, tx, "sha256", nil, false); err != nil {
+			return fmt.Errorf("overlay_content: %w", err)
+		}
+		if stats.Overlays, err = copyTable[overlayRow](ctx, srcTx, tx, "plan_id", nil, false); err != nil {
+			return fmt.Errorf("overlays: %w", err)
 		}
 		if stats.Domains, err = copyDomains(ctx, srcTx, dst, tx); err != nil {
 			return err
