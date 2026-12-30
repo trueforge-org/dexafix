@@ -25,3 +25,17 @@ The plan records the reference, the existing certificate's digest and the model 
 If a certificate is shorter or the same size as the original, it can occupy the original bytes. A longer one needs a checked, unused and loaded part of the image; appending beyond the part the firmware loads would make the pointer invalid. Repairing enclosing checksums and reading the changed reference back are part of the replacement.
 
 Replacing a CA does not prove that the operator's TLS server has a leaf signed by it that fits the scale's record limit. That remains a deployment check, and it has not been tried on real scales.
+
+## State of the implementation
+
+The overlay domain and the trust-anchor adapter exist in `pkg/overlay` and
+`pkg/overlay/x509anchor`. Content is validated before an image is needed; a selected overlay must
+have content, must match the exact recipe output and cannot overlap another selected overlay. A
+failed replacement returns no image. The adapter checks pointer, length and original certificate
+digest, and supports only an Ed25519 self-signed CA in place or in a declared relocation region
+whose original bytes have a recorded digest.
+
+Checksum repair belongs to the firmware container and is not yet wired in: applying an overlay to a
+real recipe must recompute the container checksums before the result is offered for installation.
+The administrator library, selection in set-up and real model plans are also still to
+come. No real scale has tried a replaced anchor.
