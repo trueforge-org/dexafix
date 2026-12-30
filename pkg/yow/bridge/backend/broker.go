@@ -124,6 +124,9 @@ type Config struct {
 	// HTTPS hostname, or empty when disabled. Missing callbacks deny access.
 	SleepOwner func(ctx context.Context, userID, householdID int64) bool
 	SleepHost  func(ctx context.Context) string
+	// SleepBuild reports whether this SHA-256 is of a pinned patched build of the mat: nothing else is
+	// installed, and nothing at all without the callback.
+	SleepBuild func(sha256 string) bool
 	// SleepEnrol adds the Sleep mat of a validated sleep.enroll reply as a pending device.
 	// SleepAccount returns its sealed account credentials for the server-only sleep.set_account.
 	// SleepComplete verifies both secrets are sealed before the set-up may complete. A missing

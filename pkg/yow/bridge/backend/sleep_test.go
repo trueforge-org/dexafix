@@ -74,6 +74,7 @@ func TestSleepAuthorizationAtSubmissionAndDispatch(t *testing.T) {
 	actor := Actor{UserID: admin.UserID}
 	pin, _ := yowprofile.SleepFirmwareFor(bridgeproto.SleepModel)
 	sha := pin.Builds[0].SHA256
+	r.b.cfg.SleepBuild = func(s string) bool { return s == sha }
 	r.b.mu.Lock()
 	r.b.lineOf(admin.holder()).snapshot = json.RawMessage(`{"sleep":{"version":1},"state":"disconnected"}`)
 	r.b.mu.Unlock()
@@ -109,6 +110,10 @@ func TestSleepAuthorizationAtSubmissionAndDispatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := sleepRunCheck(t, r, actor, "sleep.install", `{"artifactId":"x","sha256":"`+pin.Stock.SHA256+`"}`); !errors.Is(err, ErrSleepDenied) {
+		t.Fatal(err)
+	}
+	r.b.cfg.SleepBuild = nil
+	if err := sleepRunCheck(t, r, actor, "sleep.install", `{"artifactId":"x","sha256":"`+sha+`"}`); !errors.Is(err, ErrSleepDenied) {
 		t.Fatal(err)
 	}
 	for _, c := range []struct{ n, p string }{

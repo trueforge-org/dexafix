@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
-	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
 )
 
 var ErrSleepDenied = errors.New("Sleep mat command not allowed")
@@ -42,14 +41,7 @@ func (b *Broker) sleepRun(ctx context.Context, a Actor, c bridgeproto.Command, h
 		bridgeproto.CmdSleepDisconnect, bridgeproto.CmdSleepProbe, bridgeproto.CmdSleepWifiScan,
 		bridgeproto.CmdSleepWifiJoin, bridgeproto.CmdSleepComplete, bridgeproto.CmdSleepEnroll:
 	case bridgeproto.CmdSleepInstall:
-		pin, _ := yowprofile.SleepFirmwareFor(bridgeproto.SleepModel)
-		pinned := false
-		for _, build := range pin.Builds {
-			if build.SHA256 == p.SHA256 {
-				pinned = true
-			}
-		}
-		if !pinned || p.ArtifactID == "" {
+		if b.cfg.SleepBuild == nil || !b.cfg.SleepBuild(p.SHA256) || p.ArtifactID == "" {
 			return "", ErrSleepDenied
 		}
 	case bridgeproto.CmdSleepSetServer:

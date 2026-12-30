@@ -28,7 +28,7 @@ func TestWizardRecipesCanBePrepared(t *testing.T) {
 			want := yowprofile.Image{Version: int(e.Version), Size: e.Size, SHA256: e.SHA256}
 			model := e.Model // The sleep probe reports WSM02; device-setup.js forwards the probe's model.
 			if mat, ok := yowprofile.SleepFirmwareFor(e.Model); ok {
-				if !slices.ContainsFunc(mat.Builds, func(b yowprofile.SleepBuild) bool { return b.Image == want }) {
+				if !sleepBuild(e.SHA256) || !slices.ContainsFunc(mat.Builds, func(b yowprofile.SleepBuild) bool { return b.Image == want }) {
 					t.Errorf("sleep install does not pin %+v", want)
 				}
 			} else if p, ok := yowprofile.Lookup(e.Model); ok {

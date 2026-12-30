@@ -18,7 +18,7 @@ import (
 
 // The Sleep mat setup through the bridge: the browser sends sleep.enroll, the server stores the
 // pending mat and sends the account secret itself, then the browser completes the mat.
-func TestASleepMatIsSetUpThroughTheBridgeAndStaysPending(t *testing.T) {
+func TestAnAlreadyPatchedSleepMatIsSetUpThroughTheBridgeAndStaysPending(t *testing.T) {
 	r := newOwnerRig(t, nil)
 	ctx := context.Background()
 	ann := r.person("ann", true)
