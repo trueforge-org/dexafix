@@ -131,6 +131,10 @@ const (
 	EndpointEvent   = "/v2/event"
 	EndpointUpdate  = "/v2/measure"
 	EndpointFeature = "/v2/feature"
+	// EndpointSignal is the ECG recording upload that follows a /measure action=store accept. Unlike
+	// the other endpoints it has no "/cgi-bin" alternative (design 22): the WBS08 always sends it at
+	// this exact path.
+	EndpointSignal = "/v2/signal"
 )
 
 var routes = map[string]string{
@@ -139,6 +143,7 @@ var routes = map[string]string{
 	"/measure": EndpointMeasure, "/cgi-bin/measure": EndpointMeasure,
 	"/v2/screen": EndpointScreen, "/v2/summary": EndpointSummary, "/v2/weather": EndpointWeather,
 	"/v2/event": EndpointEvent, "/v2/measure": EndpointUpdate, "/v2/feature": EndpointFeature,
+	"/v2/signal": EndpointSignal,
 }
 
 // Route maps a request to its endpoint. Only a POST to one of the scale paths is a scale request;
@@ -162,10 +167,13 @@ const (
 	CallDeleteSession Call = "session-delete"
 	CallMeasure       Call = "measure"
 	CallStore         Call = "store"
-	CallScreen        Call = "screen"
-	CallSummary       Call = "summary"
-	CallWeather       Call = "weather"
-	CallEvent         Call = "event"
+	// CallSignalStore is /v2/signal action=store: the raw ECG recording that follows an accepted
+	// result (CallStore).
+	CallSignalStore Call = "signal-store"
+	CallScreen      Call = "screen"
+	CallSummary     Call = "summary"
+	CallWeather     Call = "weather"
+	CallEvent       Call = "event"
 	// CallQuery is /v2/measure, /v2/feature and /v2/screen getcontentbydeviceid: canned replies for
 	// the WBS13 only (the action is checked by QueryReply, after the session).
 	CallQuery Call = "query"
@@ -203,6 +211,8 @@ func Dispatch(endpoint string, f Form) (call Call, ok bool) {
 		return want("getforecast", CallWeather)
 	case EndpointEvent:
 		return want("fire", CallEvent)
+	case EndpointSignal:
+		return want("store", CallSignalStore)
 	}
 	return CallQuery, true // /v2/measure and /v2/feature: QueryReply checks the action
 }

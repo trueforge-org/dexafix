@@ -67,6 +67,14 @@ func TestEveryCallFailsWhenItsTableIsBroken(t *testing.T) {
 		{"yow_unsupported_calls", "list", func(y *SQL) error { _, err := y.ListUnsupportedCalls(ctx); return err }},
 		{"yow_unsupported_calls", "clear", func(y *SQL) error { return y.ClearUnsupportedCalls(ctx) }},
 		{"yow_unsupported_calls", "purge", func(y *SQL) error { _, err := y.PurgeUnsupportedCalls(ctx, t0); return err }},
+		{"yow_ecg_results", "stage", func(y *SQL) error {
+			_, _, err := y.StageECGResult(ctx, ECGResult{DeviceID: 1, ClaimedUserID: 1, MeasTime: 1, Values: map[string]float64{}})
+			return err
+		}},
+		{"yow_ecg_results", "by grpid", func(y *SQL) error { _, err := y.ECGResultByGrpID(ctx, 1, 1); return err }},
+		{"yow_ecg_results", "mark signal received", func(y *SQL) error { return y.MarkECGSignalReceived(ctx, 1, 1, t0) }},
+		{"yow_ecg_results", "delete", func(y *SQL) error { return y.DeleteECGResult(ctx, 1, 1) }},
+		{"yow_ecg_results", "delete scale", func(y *SQL) error { return y.DeleteScale(ctx, 1) }},
 	}
 	for _, c := range cases {
 		t.Run(c.table+"/"+c.name, func(t *testing.T) {
@@ -221,6 +229,14 @@ func TestWritesFailInsideTransactions(t *testing.T) {
 		s, y := open(t)
 		refuse(t, s, "INSERT", "yow_login_codes")
 		if err := y.IssueCode(ctx, "b", "new", t0, ttl, 5); err == nil {
+			t.Fatal("no error")
+		}
+	})
+	t.Run("stage ecg trim", func(t *testing.T) {
+		s, y := open(t)
+		refuse(t, s, "DELETE", "yow_ecg_results")
+		if _, _, err := y.StageECGResult(ctx, ECGResult{DeviceID: 1, ClaimedUserID: 17, MeasTime: t0.Unix(),
+			Values: map[string]float64{}, Raw: []byte(`{}`)}); err == nil {
 			t.Fatal("no error")
 		}
 	})

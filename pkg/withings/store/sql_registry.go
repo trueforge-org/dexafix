@@ -194,7 +194,8 @@ func (s *SQL) ListScales(ctx context.Context) ([]Scale, error) {
 
 func (s *SQL) DeleteScale(ctx context.Context, deviceID int64) error {
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		for _, q := range []string{"DELETE FROM yow_slots WHERE device_id = ?", "DELETE FROM yow_sessions WHERE device_id = ?"} {
+		for _, q := range []string{"DELETE FROM yow_slots WHERE device_id = ?", "DELETE FROM yow_sessions WHERE device_id = ?",
+			"DELETE FROM yow_ecg_results WHERE device_id = ?"} {
 			if _, err := tx.ExecContext(ctx, q, deviceID); err != nil {
 				return err
 			}

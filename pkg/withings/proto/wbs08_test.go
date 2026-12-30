@@ -79,5 +79,5 @@ func TestWBS08FeatureReplyAndScreenChoice(t *testing.T) {
 	if err != nil || e.CS != "2,1,20" {
 		t.Fatalf("%+v %v", e, err)
 	}
-	check(t, "store", StoreReply(m, 123), 200, `{"status":0,"body":{"grpid":123}}`+"\n")
+	check(t, "store", StoreReply(m, 123), 200, `{"status":0,"body":{"measuregrps":[{"grpid":123}]}}`+"\n")
 }

@@ -10,6 +10,7 @@ package yowstore
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -105,6 +106,7 @@ func DomainTables() []sqlstore.DomainTable {
 		{Name: "yow_firmware", OrderBy: "sha256"},
 		{Name: "yow_scale_observations", OrderBy: "id", Serial: "id"},
 		{Name: "yow_unsupported_calls", OrderBy: "id", Serial: "id"},
+		{Name: "yow_ecg_results", OrderBy: "id", Serial: "id"},
 	}
 }
 
@@ -127,8 +129,18 @@ func SealedColumns() []sqlstore.SealedColumn {
 		{Table: "yow_slots", Column: "reference", Key: []string{"device_id", "yow_user_id"}, Context: func(k map[string]any) string {
 			return fmt.Sprintf("yow_slots.reference:%v:%v", k["device_id"], k["yow_user_id"])
 		}},
+		{Table: "yow_ecg_results", Column: "values_json", Key: ecgResultKey, Context: func(k map[string]any) string {
+			return fmt.Sprintf("yow_ecg_results.values:%v:%v:%v", k["device_id"], k["claimed_user_id"], k["meas_time"])
+		}},
+		{Table: "yow_ecg_results", Column: "raw_json", Key: ecgResultKey, Context: func(k map[string]any) string {
+			return fmt.Sprintf("yow_ecg_results.raw:%v:%v:%v", k["device_id"], k["claimed_user_id"], k["meas_time"])
+		}},
 	}
 }
+
+// ecgResultKey is the natural key yow_ecg_results is sealed by (its autoincrement id is only known
+// after the insert, so it cannot name the context).
+var ecgResultKey = []string{"device_id", "claimed_user_id", "meas_time"}
 
 // Options returns the sqlstore options that register the whole domain, so a mount is one line:
 // sqlstore.Open(ctx, driver, dsn, yowstore.Options()...).
@@ -197,6 +209,31 @@ type Firmware struct {
 	StoredAt               time.Time
 	StoredBy               int64  // users.id; 0 for the server
 	Data                   []byte // empty from ListFirmware
+}
+
+// ECGResult is a /measure action=store accept the gateway froze (design 6.4 and 22): the
+// attribution (ResolvedUserID, or Reason and Candidates for one that stays with the device) is
+// decided once, at the first accept of this (DeviceID, ClaimedUserID, MeasTime) tuple, and never
+// recomputed from a roster that changed since. Its id is the "grpid" the scale is given.
+type ECGResult struct {
+	ID                                int64
+	DeviceID, ClaimedUserID, MeasTime int64
+	// ResolvedUserID is 0 for a group that stays with the device, not yet a person's.
+	ResolvedUserID int64
+	UntrustedTime  bool
+	// Reason and Candidates are set only when ResolvedUserID is 0 (ReasonUnsure, ReasonUntrusted of
+	// the scalebackend package).
+	Reason     string
+	Candidates []int64
+	// Values and Raw are the classification measurement as it was first accepted, replayed at
+	// /v2/signal time for a group that stays with the device (whose whole document is replaced on
+	// every write, so the classification must travel with the signal again).
+	Values map[string]float64
+	Raw    json.RawMessage
+
+	CreatedAt time.Time
+	// SignalReceivedAt is set once /v2/signal flushed the raw recording; zero before that.
+	SignalReceivedAt time.Time
 }
 
 // Code is a live one-time login code and the address key it was issued to.
@@ -269,6 +306,16 @@ type Registry interface {
 	// PurgeUnsupportedCalls removes patterns last seen before the given time.
 	PurgeUnsupportedCalls(ctx context.Context, before time.Time) (int64, error)
 	RevokeBridge(ctx context.Context, helperID string) error
+	// StageECGResult inserts a frozen accept of /measure action=store, or finds the one already
+	// staged for the same tuple. created reports whether this call made the row.
+	StageECGResult(ctx context.Context, in ECGResult) (out ECGResult, created bool, err error)
+	// ECGResultByGrpID finds a staged result by its id, scoped to the device: ErrNotFound for
+	// another device's id or one that does not exist.
+	ECGResultByGrpID(ctx context.Context, deviceID, grpid int64) (ECGResult, error)
+	// MarkECGSignalReceived records that /v2/signal flushed the raw recording of a staged result.
+	MarkECGSignalReceived(ctx context.Context, deviceID, id int64, at time.Time) error
+	// DeleteECGResult removes a staged result refused right after it was made (a quota refusal).
+	DeleteECGResult(ctx context.Context, deviceID, id int64) error
 	// AcquireRun takes or renews the run lease: ErrLeaseHeld (409) while another run holds it.
 	AcquireRun(ctx context.Context, helperID, runID string, now, until time.Time) error
 	// ReleaseRun gives the lease up if the run still holds it as it was set, until at most until: a

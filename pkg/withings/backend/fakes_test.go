@@ -47,12 +47,14 @@ func (f *faults) err(name string) error {
 
 type fakeStore struct {
 	*faults
-	scales   map[string]yowstore.Scale
-	slots    []yowstore.Slot
-	codes    []yowstore.Code // oldest first
-	sessions map[string]yowstore.Session
-	consumed int
-	raceLost bool
+	scales    map[string]yowstore.Scale
+	slots     []yowstore.Slot
+	codes     []yowstore.Code            // oldest first
+	sessions  map[string]yowstore.Session
+	consumed  int
+	raceLost  bool
+	ecg       []yowstore.ECGResult
+	nextECGID int64
 }
 
 func (s *fakeStore) ScaleByMAC(_ context.Context, mac string) (yowstore.Scale, error) {
@@ -182,6 +184,59 @@ func (s *fakeStore) DeleteSession(_ context.Context, hash string) error {
 		return err
 	}
 	delete(s.sessions, hash)
+	return nil
+}
+
+func (s *fakeStore) StageECGResult(_ context.Context, in yowstore.ECGResult) (yowstore.ECGResult, bool, error) {
+	if err := s.err("StageECGResult"); err != nil {
+		return yowstore.ECGResult{}, false, err
+	}
+	for i := range s.ecg {
+		if s.ecg[i].DeviceID == in.DeviceID && s.ecg[i].ClaimedUserID == in.ClaimedUserID && s.ecg[i].MeasTime == in.MeasTime {
+			return s.ecg[i], false, nil
+		}
+	}
+	s.nextECGID++
+	in.ID = s.nextECGID
+	s.ecg = append(s.ecg, in)
+	return in, true, nil
+}
+
+func (s *fakeStore) ECGResultByGrpID(_ context.Context, deviceID, grpid int64) (yowstore.ECGResult, error) {
+	if err := s.err("ECGResultByGrpID"); err != nil {
+		return yowstore.ECGResult{}, err
+	}
+	for _, r := range s.ecg {
+		if r.ID == grpid && r.DeviceID == deviceID {
+			return r, nil
+		}
+	}
+	return yowstore.ECGResult{}, yowstore.ErrNotFound
+}
+
+func (s *fakeStore) MarkECGSignalReceived(_ context.Context, deviceID, id int64, at time.Time) error {
+	if err := s.err("MarkECGSignalReceived"); err != nil {
+		return err
+	}
+	for i := range s.ecg {
+		if s.ecg[i].ID == id && s.ecg[i].DeviceID == deviceID {
+			s.ecg[i].SignalReceivedAt = at
+			return nil
+		}
+	}
+	return yowstore.ErrNotFound
+}
+
+func (s *fakeStore) DeleteECGResult(_ context.Context, deviceID, id int64) error {
+	if err := s.err("DeleteECGResult"); err != nil {
+		return err
+	}
+	for i := range s.ecg {
+		if s.ecg[i].ID == id && s.ecg[i].DeviceID == deviceID {
+			s.ecg = append(s.ecg[:i], s.ecg[i+1:]...)
+			return nil
+		}
+	}
 	return nil
 }
 
@@ -359,6 +414,19 @@ func (r *rig) do(path string, kv ...string) scaleapi.ScaleCallResponse {
 func (r *rig) from(addr, path string, kv ...string) scaleapi.ScaleCallResponse {
 	r.t.Helper()
 	return r.svc.Handle(context.Background(), scaleapi.ScaleCallRequest{Path: path, Form: values(kv...), ClientAddr: addr})
+}
+
+// signal sends a raw /v2/signal request: its query is form-encoded (like every other endpoint's),
+// but body is given exactly as sent, never through values() (it is binary, not form pairs).
+func (r *rig) signal(body []byte, kv ...string) scaleapi.ScaleCallResponse {
+	r.t.Helper()
+	v := url.Values{}
+	for i := 0; i+1 < len(kv); i += 2 {
+		v.Add(kv[i], kv[i+1])
+	}
+	return r.svc.Handle(context.Background(), scaleapi.ScaleCallRequest{
+		Path: "/v2/signal", Query: v.Encode(), Form: body, ClientAddr: "203.0.113.9",
+	})
 }
 
 // session makes a logged-in session for the scale and returns its id.

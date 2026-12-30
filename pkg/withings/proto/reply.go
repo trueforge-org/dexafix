@@ -224,11 +224,17 @@ func MeasureReply(m devicemodel.Model, now int64) Reply {
 	return withBody(m, []update{{now, []int{}}})
 }
 
-// StoreReply is the reply of /measure action=store.
+// StoreReply is the reply of /measure action=store: a persisted, nonzero group id, in the one-group
+// shape the device checks ("measuregrps"). A reply with a zero or missing grpid is tolerated once,
+// then the device deletes the recording on a second one in a row: StoreReply is never called with
+// one.
 func StoreReply(m devicemodel.Model, grpid int64) Reply {
-	return withBody(m, struct {
+	type group struct {
 		GrpID int64 `json:"grpid"`
-	}{grpid})
+	}
+	return withBody(m, struct {
+		Groups []group `json:"measuregrps"`
+	}{[]group{{grpid}}})
 }
 
 // FeatureReply returns the configured features of each person. This mapping is a best reading of
