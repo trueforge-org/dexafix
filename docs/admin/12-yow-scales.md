@@ -101,9 +101,18 @@ Ed25519 server certificate and its model CA under `./secrets/devices/wbs08/`: `f
 for the WBS08 host. A TLS client that verifies against the generated model CA `ca.pem` checks the
 host name against it; the deployment CA `./secrets/ca_cert` is not its trust anchor. This generated
 CA is a replacement anchor, not the stock CA compiled into the WBS08: a firmware recipe must
-install it in the scale before the stock firmware trusts the proxy. A copy for the devices is not
-made in `./secrets/proxy`. This was checked by a loopback TLS 1.3 handshake in the tests, not with
-a real WBS08; the WBS08 still has no firmware recipe.
+install it in the scale before the stock firmware trusts the proxy. The file stays in
+`./secrets/devices`; a copy for the devices is not made in `./secrets/proxy`. By default it carries
+the names in `DEXAFIX_YOW_TLS_NAMES`; `DEXAFIX_DEVICE_TLS_NAMES=WBS08=wbs08.example.com` (the
+`--device-name` flag of `secrets init`) puts the WBS08's own host name in it instead, and in the
+YOW certificate. See [certificates for devices](05-reverse-proxy.md#device-certificates) for the
+`server` block and the other models. This was checked by a loopback TLS 1.3 handshake in the tests,
+not with a real WBS08; the WBS08 still has no firmware recipe.
+
+**What was run for the per-device certificates (2026-12-30):** nginx 1.28.3, Caddy 2.10.2 and
+Traefik 3.6.2 as plain binaries on Linux arm64 with two self-signed certificates on one name; nginx
+and Caddy presented both by what the client offered, Traefik one. Not run: Nginx Proxy Manager, a
+real device. See [certificates for devices](05-reverse-proxy.md#device-certificates).
 
 **What was run.** Each recipe ran in Docker on Docker Desktop (Linux, arm64) with Caddy 2.11.9, Traefik 3.8.3 and Nginx Proxy Manager 2.17.1, in front of the Compose deployment with the `yow` profile. It was checked with `dexafix tls-check` and a simulated WBS13 (`tools/yowsim`) over HTTP and HTTPS. ACME ran against [Pebble](https://github.com/letsencrypt/pebble), a test server. **Not run:** real Let's Encrypt, so also not the choice of the short ISRG Root X2 chain; a real scale; publishing the proxy's ports on a host (the test reached the proxy over a Docker network, also port 4443 of [Nginx Proxy Manager's passthrough](#yow-proxy-npm-passthrough)).
 

@@ -140,7 +140,10 @@ DEXAFIX_WSM02_TLS_NAMES=wsm02.example.com
 `init` then issues a certificate for that name from this deployment's CA to
 `./secrets/proxy/wsm02/fullchain.pem` and `privkey.pem`, next to the `web` and
 `yow` copies. It renews it like the others; run `docker compose up -d` and
-reload the proxy. See [The certificates in a reverse proxy](05-reverse-proxy.md#proxy-certificates).
+reload the proxy. For the model's own certificates instead (Ed25519 for firmware 6201 in
+`devices/wsm02`, RSA 2048 for firmware 1531 in `devices/wsm02-rsa`), put
+`DEXAFIX_DEVICE_TLS_NAMES=WSM02=wsm02.example.com` in the `.env`; see
+[certificates for devices](05-reverse-proxy.md#device-certificates). See [The certificates in a reverse proxy](05-reverse-proxy.md#proxy-certificates).
 Whether the patched mat accepts this CA-issued leaf has not been checked on a
 real mat; OpenThings reports a self-signed P-256 certificate.
 
