@@ -42,7 +42,8 @@ func TestTheUnsupportedScaleCallsPageRendersTheSettingsAndEscapedRows(t *testing
 		`<title>Unsupported scale calls · DexaFix</title>`,
 		`<h1>Unsupported scale calls</h1>`,
 		`<nav class="side" aria-label="Admin">`,
-		`<a href="/admin/scale-unsupported-calls" class="active" aria-current="page" data-sub>Scale unsupported calls</a>`,
+		`<a href="/admin/scale-observations" class="active" aria-current="true">Diagnostics</a>`,
+		`<a href="/admin/scale-unsupported-calls" class="active" aria-current="page">Unsupported calls</a>`,
 		`<form method="post" action="/admin/scale-unsupported-calls">`,
 		`<input type="checkbox" name="observe_calls" value="1" checked>`,
 		`<input type="checkbox" name="observe_unverified" value="1" checked>`,
@@ -93,7 +94,7 @@ func TestTheScaleObservationsPageShowsRowsAndPaging(t *testing.T) {
 	at := func(unix int64) string { return time.Unix(unix, 0).UTC().Format("2006-01-02 15:04") }
 	contains(t, res.body,
 		`<title>Scale observations · DexaFix</title>`,
-		`<a href="/admin/scale-observations" class="active" aria-current="page" data-sub>Scale observations</a>`,
+		`<a href="/admin/scale-observations" class="active" aria-current="page">Scales seen</a>`,
 		"<td>"+at(1700000000)+"</td>",
 		"<td>root</td>", `<code>s3cret</code>`, "WBS13", "Bathroom", `<code>020000000021</code>`,
 		"<td>1731</td>", "<td>2</td>", "<td>3</td>", "<td>4</td>", "<td>ble</td>",
@@ -106,8 +107,8 @@ func TestTheScaleObservationsPageShowsRowsAndPaging(t *testing.T) {
 func TestTheScalePagesSaySoWhenTheServerHasNoYowSupport(t *testing.T) {
 	fs := newFaultStack(t)
 	for _, c := range []struct{ path, title, label string }{
-		{"/admin/scale-unsupported-calls", "Unsupported scale calls · DexaFix", "Scale unsupported calls"},
-		{"/admin/scale-observations", "Scale observations · DexaFix", "Scale observations"},
+		{"/admin/scale-unsupported-calls", "Unsupported scale calls · DexaFix", "Unsupported calls"},
+		{"/admin/scale-observations", "Scale observations · DexaFix", "Scales seen"},
 	} {
 		res := fs.get(c.path)
 		if res.code != http.StatusOK {
@@ -115,7 +116,7 @@ func TestTheScalePagesSaySoWhenTheServerHasNoYowSupport(t *testing.T) {
 		}
 		contains(t, res.body, `<title>`+c.title+`</title>`, "without support for scales that run YOW firmware.",
 			`<nav class="side" aria-label="Admin">`,
-			`<a href="`+c.path+`" class="active" aria-current="page" data-sub>`+c.label+`</a>`)
+			`<a href="`+c.path+`" class="active" aria-current="page">`+c.label+`</a>`)
 	}
 }
 

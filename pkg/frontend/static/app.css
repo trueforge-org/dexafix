@@ -542,17 +542,11 @@ code { padding: .05rem .3rem; border-radius: 5px; background: var(--surface-2); 
 .stats div { min-width: 0; }
 .stats dt { color: var(--muted); font-size: .8rem; }
 .stats dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.add-user { padding: 1rem 1.25rem; border-top: 1px solid var(--line); }
 .row-actions { display: flex; align-items: center; gap: .35rem; }
 .row-actions form { display: flex; gap: .35rem; margin: 0; }
-.row-actions input { width: 9rem; min-height: 0; padding: .2rem .45rem; font-size: .825rem; }
 .row-actions button { padding: .2rem .55rem; font-size: .825rem; }
-/* The buttons of a user in the Admin table, one under the other behind "Manage". */
 .manage summary { cursor: pointer; }
 .manage { white-space: normal; }
-.manage .row-actions { flex-direction: column; align-items: flex-start; margin-top: .5rem; }
-.manage .row-actions form { flex-wrap: wrap; align-items: center; }
-.phone-only { display: none; }
 .provider-form:has(option[value="oidc"]:checked) .not-oidc,
 .provider-form:has(option[value="apple"]:checked) .not-apple,
 .provider-form:has(option[value="oauth2"]:checked) .not-oauth2 { display: none; }
@@ -647,10 +641,6 @@ form.fields.card > * + * { margin-top: 0; }
   .side-layout.sub .side { display: none; }
   .back-link { display: block; margin: 0; }
   .side-main > .back-link + * { margin-top: 1rem; }
-  /* The users table keeps name, role and "Manage"; the rest moves into the latter. */
-  #users :is(th, td):nth-child(n+2):not(:nth-child(4), :last-child) { display: none; }
-  #users :is(th, td) { padding-inline: .5rem; }
-  .manage .phone-only { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: .5rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -876,3 +866,8 @@ details.fold > summary { color: var(--muted); font-size: .9rem; font-weight: 500
 details.fold > summary:hover { color: var(--fg); }
 details.fold[open] > summary { margin-bottom: .75rem; }
 details.more > summary { color: var(--muted); font-size: .875rem; cursor: pointer; }
+
+/* Admin */
+.card > details.fold:first-child { padding-top: 0; border-top: 0; }
+.flush > details.admin-inset { padding: .75rem 1.25rem 1rem; }
+.section > .rows + form { padding-top: .75rem; border-top: 1px solid var(--line); }

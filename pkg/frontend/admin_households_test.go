@@ -13,7 +13,8 @@ func TestAnAdministratorRunsHouseholdsFromTheAdminPage(t *testing.T) {
 	fs.followed(fs.post("/admin/users", v("username", "sam", "email", "sam@example.com", "password", testPassword)))
 
 	page := fs.followed(fs.post("/admin/households", v("name", "Home", "first_owner", " sam ")))
-	contains(t, page.body, "The household was created.", `id="household-1"`, `<span class="badge">sam</span>`)
+	contains(t, page.body, "The household was created.", `href="/admin/households/1"`, `<span class="badge">sam</span>`)
+	contains(t, fs.get("/admin/households/1").body, `id="household-1"`, "All households")
 	contains(t, fs.followed(fs.post("/admin/households", v("name", "Other", "first_owner", "nobody"))).body, "There is no user with that username")
 
 	const members = "/admin/households/1/members"
@@ -30,6 +31,11 @@ func TestAnAdministratorRunsHouseholdsFromTheAdminPage(t *testing.T) {
 	page = fs.followed(fs.post("/admin/households/settings", v("creation", "users")))
 	contains(t, page.body, "The household settings were saved.", `value="users" selected`)
 	contains(t, fs.followed(fs.post("/admin/households/1/delete", nil)).body, "The household was deleted.", "There is no household yet")
+	for _, p := range []string{"/admin/households/1", "/admin/households/x"} {
+		if res := fs.get(p); res.code != http.StatusNotFound {
+			t.Errorf("%s: %d", p, res.code)
+		}
+	}
 }
 
 const adminHouseholdsJSON = `{"creation":"users","households":[
@@ -40,9 +46,9 @@ const adminHouseholdsJSON = `{"creation":"users","households":[
 func TestTheAdminHouseholdsPageWarnsAboutAHouseholdWithoutAnOwner(t *testing.T) {
 	fs := newFaultStack(t)
 	fs.fail(answering(200, adminHouseholdsJSON), "GET", "/admin/households")
-	res := fs.get("/admin/households")
-	contains(t, res.body, `<a href="#household-7">Home &lt;b&gt;</a> has no owner`, "No owner</span>", "Sam (declined)",
-		`href="/admin/scales#scale-4">Bathroom</a> (off)`, "Nobody is in this household", "No scale.")
+	contains(t, fs.get("/admin/households").body, `<a href="/admin/households/7">Home &lt;b&gt;</a> has no owner`, "No owner</span>", "2 scales", "0 scales")
+	contains(t, fs.get("/admin/households/7").body, "This household has no owner.", "Sam (declined)", `href="/admin/scales/4">Bathroom</a> (off)`)
+	contains(t, fs.get("/admin/households/8").body, "Nobody is in this household", "No scale.")
 }
 
 func TestEveryAdminHouseholdCallIsGuardedAndReportsFailures(t *testing.T) {
@@ -52,6 +58,7 @@ func TestEveryAdminHouseholdCallIsGuardedAndReportsFailures(t *testing.T) {
 		form                  url.Values
 	}{
 		{"GET", "/admin/households", "GET /admin/households", nil},
+		{"GET", "/admin/households/1", "GET /admin/households", nil},
 		{"POST", "/admin/households", "POST /admin/households", v("name", "x")},
 		{"POST", "/admin/households/settings", "POST /admin/households/settings", v("creation", "users")},
 		{"POST", "/admin/households/1", "POST /admin/households/1", v("name", "x")},

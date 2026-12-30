@@ -134,15 +134,31 @@ func TestTheSleepDevicePagesManageMatsSleepersAndUnassignedNights(t *testing.T) 
 		`"sleepers":[{"wire_id":1,"user_id":1,"name":"root","valid_from":"2026-02-01T00:00:00Z"}],` +
 		`"unassigned":[{"from":"2026-02-28T22:00:00Z","to":"2026-03-01T05:00:00Z","minutes":420}]}]}`
 	fs.fail(answering(200, page), "GET", "/admin/sleep")
-	res := fs.get("/admin/sleep")
+	if res := fs.get("/admin/sleep?msg=Saved."); res.code != http.StatusSeeOther || res.header.Get("Location") != "/admin/scales?msg=Saved." {
+		t.Fatalf("the old address: %d %q", res.code, res.header.Get("Location"))
+	}
+	contains(t, fs.get("/admin/scales").body, `href="/admin/sleep/5">`, "Bed", "Enrolled Sleep mats", "129 / bootloader 6", "Active", "TLS")
+	for _, p := range []string{"/admin/sleep/6", "/admin/sleep/x"} {
+		if res := fs.get(p); res.code != http.StatusNotFound {
+			t.Errorf("%s: %d", p, res.code)
+		}
+	}
+	// A household lists its mats among its scales: their number leads on to the mat.
+	if res := fs.get("/admin/scales/5"); res.code != http.StatusSeeOther || res.header.Get("Location") != "/admin/sleep/5" {
+		t.Errorf("a mat by its scale address: %d %q", res.code, res.header.Get("Location"))
+	}
+	res := fs.get("/admin/sleep/5")
 	if res.code != http.StatusOK {
 		t.Fatalf("admin sleep: %d %s", res.code, res.body)
 	}
-	contains(t, res.body, "Sleep devices", `href="/admin/sleep"`, "Bed", "129 / bootloader 6", "Active", "TLS",
+	contains(t, res.body, "Sleep devices", `href="/admin/scales"`, "Bed", "129 / bootloader 6", "Active", "TLS",
 		"Sleeper mapping", `action="/admin/sleep/5/sleeper"`, "Unassigned nights", `action="/admin/sleep/5/unassigned/claim"`,
 		`action="/admin/sleep/5/unassigned/delete"`, `action="/admin/sleep/5/delete"`)
 	fs.fail(answering(404, `{"code":"not_found","message":"not found"}`), "GET", "/admin/sleep")
-	contains(t, fs.get("/admin/sleep").body, "without support for Withings Sleep mats")
+	contains(t, fs.get("/admin/scales").body, "without support for Withings Sleep mats")
+	if res := fs.get("/admin/sleep/5"); res.code != http.StatusNotFound {
+		t.Errorf("a mat without mats: %d", res.code)
+	}
 
 	fs.fail(answering(200, ownedHouseholdJSON), "GET", "/users/1/households/7")
 	fs.fail(answering(200, `{"weigh_ins":[]}`), "GET", "/users/1/households/7/unassigned")

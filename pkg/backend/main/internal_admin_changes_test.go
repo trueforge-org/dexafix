@@ -13,7 +13,11 @@ import (
 func adminFlash(t *testing.T, location string) string {
 	t.Helper()
 	u, err := url.Parse(location)
-	if err != nil || !slices.Contains([]string{"/admin/users", "/admin/sign-in", "/admin/server", "/admin/integrations", "/admin/site", "/admin/workers"}, u.Path) {
+	if err != nil {
+		t.Fatalf("not a redirect to an Admin page: %q", location)
+	}
+	userPage := strings.HasPrefix(u.Path, "/admin/users/") && u.Path != "/admin/users/" && strings.Trim(u.Path[len("/admin/users/"):], "0123456789") == ""
+	if !(userPage || slices.Contains([]string{"/admin/users", "/admin/sign-in", "/admin/server", "/admin/email", "/admin/https", "/admin/integrations", "/admin/site", "/admin/workers"}, u.Path)) {
 		t.Fatalf("not a redirect to an Admin page: %q", location)
 	}
 	return u.Query().Get("msg")

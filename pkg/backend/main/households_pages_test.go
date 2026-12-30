@@ -106,7 +106,9 @@ func TestAnAdministratorMakesAndDeletesAHouseholdThroughTheAdminPage(t *testing.
 	sam := noRedirectClient()
 	signup(t, ts, sam, "sam")
 
-	shows(t, visitor(t, root, ts.URL, "/admin/households", url.Values{"name": {"Home"}, "first_owner": {"sam"}}), "The household was created.", "<h2>Home</h2>")
+	shows(t, visitor(t, root, ts.URL, "/admin/households", url.Values{"name": {"Home"}, "first_owner": {"sam"}}), "The household was created.", `<a href="/admin/households/1">Home</a>`)
+	_, one := body(t, root, ts.URL+"/admin/households/1")
+	shows(t, one, "<h2>Home</h2>")
 	shows(t, visitor(t, root, ts.URL, "/admin/households/1/delete", nil), "The household was deleted.", "There is no household yet")
 	if code, _ := body(t, sam, ts.URL+"/admin/households"); code != http.StatusNotFound {
 		t.Error("a user saw the admin page", code)

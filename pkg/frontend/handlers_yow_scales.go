@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -13,18 +14,23 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/units"
 )
 
-// Admin -> Scales: the scales that run YOW firmware, enrolled by pasting a record, with the people
+// Admin -> Scales and mats: the scales that run YOW firmware, enrolled by pasting a record, with the people
 // on each. The frontend parses the forms and renders; the backend (yow_admin.go) validates and
 // changes. The scale's secret is sent once, in the pasted record, and is never shown again.
 
 // maxScaleRecord is the biggest pasted record, the same as the backend takes (4 KB).
 const maxScaleRecord = 4 << 10
 
+const adminScalesPath = "/admin/scales"
+
 type yowScalesView struct {
-	Available  bool // false when this server has no YOW support
-	Scales     []apiclient.YOWScale
-	Households []apiclient.AdminHousehold // where an unbound scale can go
-	Bridges    []bridgeRow
+	Available bool // false when this server has no YOW support
+	Scales    []apiclient.YOWScale
+	Bridges   []bridgeRow
+	Mats      *sleepDevicesView // the Sleep mats of the list page
+	// One is the scale of /admin/scales/{id}; Households is where it can go while it is in none.
+	One        *apiclient.YOWScale
+	Households []apiclient.AdminHousehold
 }
 
 // bridgeRow is a live pairing of somebody's setup bridge.
@@ -37,6 +43,7 @@ func (s *Frontend) yowScaleRoutes(mux *http.ServeMux) {
 	s.yowBridgeRoutes(mux)
 	mux.HandleFunc("GET /admin/scales/setup", s.admin(s.adminScaleSetup))
 	mux.HandleFunc("GET /admin/scales", s.admin(s.adminScalesHome))
+	mux.HandleFunc("GET /admin/scales/{id}", s.admin(s.adminScalePage))
 	mux.HandleFunc("POST /admin/scales/enroll", s.admin(s.adminScaleEnroll))
 	mux.HandleFunc("POST /admin/scales/{id}", s.admin(s.adminScaleSave))
 	mux.HandleFunc("POST /admin/scales/{id}/delete", s.admin(s.adminScaleDelete))
@@ -58,21 +65,63 @@ func (s *Frontend) adminScalesHome(w http.ResponseWriter, r *http.Request, u mod
 	}
 	v.Scales = scales
 	if v.Available {
-		if err := s.scaleExtras(r, u, v); err != nil {
+		if err := s.scaleBridges(r, u, v); err != nil {
 			s.fail(w, err)
 			return
 		}
 	}
-	s.render(w, "yow_scales.html", http.StatusOK, pageData{Title: "Scales · DexaFix", Tab: "admin", Section: "scales", User: &u, Msg: flashParam(r), YOWScales: v})
+	mats, err := s.adminMats(r, u)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	v.Mats = mats
+	s.renderScales(w, r, u, v)
 }
 
-// scaleExtras adds the households a scale can go in and the paired bridges.
-func (s *Frontend) scaleExtras(r *http.Request, u models.User, v *yowScalesView) error {
-	households, err := s.api.AdminHouseholds(r.Context())
-	if err != nil {
-		return err
+func (s *Frontend) renderScales(w http.ResponseWriter, r *http.Request, u models.User, v *yowScalesView) {
+	s.render(w, "yow_scales.html", http.StatusOK, pageData{Title: "Scales and mats · DexaFix", Tab: "admin", Section: "scales", User: &u, Msg: flashParam(r), Timezone: u.Location().String(), YOWScales: v})
+}
+
+// adminScalePage is one scale. A Sleep mat is a device of a household too, and the household's page
+// lists both alike, so the number of a mat leads on to the mat's page.
+func (s *Frontend) adminScalePage(w http.ResponseWriter, r *http.Request, u models.User) {
+	id, ok := scaleID(w, r)
+	if !ok {
+		return
 	}
-	v.Households = households.Households
+	scales, err := s.api.AdminYOWScales(r.Context())
+	if err != nil && !apiclient.IsCode(err, apiclient.CodeNotFound) {
+		s.fail(w, err)
+		return
+	}
+	i := slices.IndexFunc(scales, func(x apiclient.YOWScale) bool { return x.ID == id })
+	if i < 0 {
+		mats, err := s.adminMats(r, u)
+		switch {
+		case err != nil:
+			s.fail(w, err)
+		case slices.ContainsFunc(mats.Devices, func(d sleepDeviceRow) bool { return d.DeviceID == id }):
+			http.Redirect(w, r, adminMatPath(id), http.StatusSeeOther)
+		default:
+			http.NotFound(w, r)
+		}
+		return
+	}
+	v := &yowScalesView{Available: true, One: &scales[i]}
+	if v.One.HouseholdID == 0 {
+		households, err := s.api.AdminHouseholds(r.Context())
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		v.Households = households.Households
+	}
+	s.renderScales(w, r, u, v)
+}
+
+// scaleBridges adds the paired bridges.
+func (s *Frontend) scaleBridges(r *http.Request, u models.User, v *yowScalesView) error {
 	bridges, err := s.api.AdminYOWBridges(r.Context())
 	if err != nil {
 		return err
@@ -89,6 +138,9 @@ func (s *Frontend) scaleExtras(r *http.Request, u models.User, v *yowScalesView)
 	return nil
 }
 
+// adminScalePath is the page of one scale.
+func adminScalePath(id int64) string { return adminScalesPath + "/" + strconv.FormatInt(id, 10) }
+
 func (s *Frontend) adminScaleBind(w http.ResponseWriter, r *http.Request, _ models.User) {
 	id, ok := scaleID(w, r)
 	if !ok {
@@ -96,16 +148,16 @@ func (s *Frontend) adminScaleBind(w http.ResponseWriter, r *http.Request, _ mode
 	}
 	household, _ := strconv.ParseInt(r.PostFormValue("household"), 10, 64) // 0 is none, which is not found
 	res, err := s.api.AdminYOWBind(r.Context(), id, household)
-	s.adminSaid(w, r, "/admin/scales", res.Message, err)
+	s.adminSaid(w, r, adminScalePath(id), res.Message, err)
 }
 
 func (s *Frontend) adminScaleBridgeRevoke(w http.ResponseWriter, r *http.Request, _ models.User) {
 	err := s.api.AdminRevokeYOWBridge(r.Context(), r.PathValue("helper"))
-	s.adminSaid(w, r, "/admin/scales", "The pairing was ended.", err)
+	s.adminSaid(w, r, adminScalesPath, "The pairing was ended.", err)
 }
 
-// scalesDone shows a message on the scales page.
-func (s *Frontend) scalesDone(w http.ResponseWriter, r *http.Request, msg string, err error) {
+// scalesDone shows a message on the page at to: the list, or the page of a scale.
+func (s *Frontend) scalesDone(w http.ResponseWriter, r *http.Request, to, msg string, err error) {
 	if err != nil {
 		s.fail(w, err)
 		return
@@ -113,7 +165,7 @@ func (s *Frontend) scalesDone(w http.ResponseWriter, r *http.Request, msg string
 	if len(msg) > maxFlashLen {
 		msg = msg[:maxFlashLen]
 	}
-	http.Redirect(w, r, "/admin/scales?"+apiclient.FlashQuery(msg), http.StatusSeeOther)
+	http.Redirect(w, r, to+"?"+apiclient.FlashQuery(msg), http.StatusSeeOther)
 }
 
 func scaleID(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -128,13 +180,13 @@ func scaleID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 func (s *Frontend) adminScaleEnroll(w http.ResponseWriter, r *http.Request, _ models.User) {
 	record := strings.TrimSpace(r.PostFormValue("record"))
 	if len(record) > maxScaleRecord || !json.Valid([]byte(record)) {
-		s.scalesDone(w, r, "Paste the whole enrolment record: it is a text in JSON, at most 4 KB.", nil)
+		s.scalesDone(w, r, adminScalesPath, "Paste the whole enrolment record: it is a text in JSON, at most 4 KB.", nil)
 		return
 	}
 	res, err := s.api.AdminYOWEnroll(r.Context(), apiclient.YOWEnrollForm{
 		Device: json.RawMessage(record), Label: r.PostFormValue("label"), TimeZone: r.PostFormValue("time_zone"),
 	})
-	s.scalesDone(w, r, res.Message, err)
+	s.scalesDone(w, r, adminScalesPath, res.Message, err)
 }
 
 func (s *Frontend) adminScaleSave(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -145,7 +197,7 @@ func (s *Frontend) adminScaleSave(w http.ResponseWriter, r *http.Request, _ mode
 	res, err := s.api.AdminYOWSaveScale(r.Context(), id, apiclient.YOWScaleForm{
 		Label: r.PostFormValue("label"), TimeZone: r.PostFormValue("time_zone"), Enabled: r.PostFormValue("enabled") == "1",
 	})
-	s.scalesDone(w, r, res.Message, err)
+	s.scalesDone(w, r, adminScalePath(id), res.Message, err)
 }
 
 func (s *Frontend) adminScaleDelete(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -154,7 +206,7 @@ func (s *Frontend) adminScaleDelete(w http.ResponseWriter, r *http.Request, _ mo
 		return
 	}
 	res, err := s.api.AdminYOWDeleteScale(r.Context(), id)
-	s.scalesDone(w, r, res.Message, err)
+	s.scalesDone(w, r, adminScalesPath, res.Message, err)
 }
 
 func (s *Frontend) adminScaleCapture(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -163,7 +215,7 @@ func (s *Frontend) adminScaleCapture(w http.ResponseWriter, r *http.Request, _ m
 		return
 	}
 	res, err := s.api.AdminYOWCapture(r.Context(), id)
-	s.scalesDone(w, r, res.Message, err)
+	s.scalesDone(w, r, adminScalePath(id), res.Message, err)
 }
 
 // maxSlotRows bounds what the page reads: a scale has room for 8, the backend refuses more.
@@ -242,9 +294,9 @@ func (s *Frontend) adminScaleSlots(w http.ResponseWriter, r *http.Request, _ mod
 	_ = r.ParseForm()
 	slots, msg := parseSlots(r)
 	if msg != "" {
-		s.scalesDone(w, r, msg, nil)
+		s.scalesDone(w, r, adminScalePath(id), msg, nil)
 		return
 	}
 	res, err := s.api.AdminYOWSaveSlots(r.Context(), id, slots)
-	s.scalesDone(w, r, res.Message, err)
+	s.scalesDone(w, r, adminScalePath(id), res.Message, err)
 }

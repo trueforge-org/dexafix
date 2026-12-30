@@ -12,7 +12,7 @@ const sleepMaintenancePageJSON = `{"devices":[{"device_id":3,"mac":"001122AABBCC
 func TestTheSleepDevicePageShowsMaintenanceStatusAndForms(t *testing.T) {
 	fs := newFaultStack(t)
 	fs.fail(answering(http.StatusOK, sleepMaintenancePageJSON), "GET", "/admin/sleep")
-	res := fs.get("/admin/sleep")
+	res := fs.get("/admin/sleep/3")
 	if res.code != http.StatusOK {
 		t.Fatalf("page: %d %s", res.code, res.body)
 	}

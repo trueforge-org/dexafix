@@ -1,36 +1,25 @@
 {{define "content"}}
-<div class="page-head"><h1>Scales</h1></div>
-<p><a href="/admin/scales/setup">Set up a scale with the bridge</a></p>
+<div class="page-head"><h1>Scales and mats</h1></div>
 {{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
 {{with .YOWScales}}
-{{if not .Available}}
-<section class="card">
-  <p class="notice" role="status">This server was started without support for scales that run YOW firmware.</p>
-</section>
-{{else}}
-<section class="card flush" id="scales">
-  <div class="card-head"><h2>Enrolled scales</h2></div>
-  <p class="help">A scale that runs YOW firmware uploads its weigh-ins to this server and belongs to one <a href="/admin/households">household</a>. Add one below, then put members of its household on its slots. See <a href="{{docsURL "yow-scales"}}">Scales that run YOW firmware</a> in the documentation.</p>
-  {{if .Scales}}<div class="scroll" tabindex="0" role="region" aria-label="Enrolled scales"><table>
-    <thead><tr><th scope="col">Label</th><th scope="col">Household</th><th scope="col">Model</th><th scope="col">Firmware</th><th scope="col">Connection</th><th scope="col">Time zone</th><th scope="col">Last seen</th><th scope="col">Battery</th><th scope="col">Capture</th><th scope="col">State</th></tr></thead>
-    <tbody>{{range .Scales}}<tr>
-      <td><a href="#scale-{{.ID}}">{{.Label}}</a></td><td>{{if .HouseholdID}}<a href="/admin/households#household-{{.HouseholdID}}">{{.Household}}</a>{{else}}<span class="badge">None</span>{{end}}</td><td>{{.ModelLabel}}</td><td>{{.Firmware}}</td>
-      <td>{{if eq .Transport "classic"}}Classic (plain HTTP){{else if eq .Transport "ble"}}Bluetooth{{end}}</td>
-      <td>{{if .TimeZone}}{{.TimeZone}}{{else}}not set{{end}}</td>
-      <td>{{if .LastSeen}}{{.LastSeen}} UTC{{else}}never{{end}}</td>
-      <td>{{if .Battery}}{{.Battery}} %{{end}}</td>
-      <td>{{if .Capture.State}}{{.Capture.State}}{{if .Capture.At}} ({{.Capture.At}} UTC){{end}}{{else if .NeedsCapture}}needed{{else}}not needed{{end}}</td>
-      <td>{{if .Enabled}}On{{else}}Off{{end}}</td>
-    </tr>{{end}}</tbody>
-  </table></div>
-  {{else}}<p class="notice" role="status">No scale is enrolled yet.</p>{{end}}
-</section>
-
-{{range .Scales}}
+{{if .One}}
+<p><a href="/admin/scales">All scales and mats</a></p>
+{{with .One}}
 <section class="card" id="scale-{{.ID}}">
   <h2>{{.Label}} <small>{{.ModelLabel}}, {{.MAC}}</small></h2>
+  <dl class="stats">
+    <div><dt>Household</dt><dd>{{if .HouseholdID}}<a href="/admin/households/{{.HouseholdID}}">{{.Household}}</a>{{else}}<span class="badge">None</span>{{end}}</dd></div>
+    <div><dt>Model</dt><dd>{{.ModelLabel}}</dd></div>
+    <div><dt>Firmware</dt><dd>{{.Firmware}}</dd></div>
+    <div><dt>Connection</dt><dd>{{if eq .Transport "classic"}}Classic (plain HTTP){{else if eq .Transport "ble"}}Bluetooth{{end}}</dd></div>
+    <div><dt>Time zone</dt><dd>{{if .TimeZone}}{{.TimeZone}}{{else}}not set{{end}}</dd></div>
+    <div><dt>Last seen</dt><dd>{{if .LastSeen}}{{.LastSeen}} UTC{{else}}never{{end}}</dd></div>
+    {{if .Battery}}<div><dt>Battery</dt><dd>{{.Battery}} %</dd></div>{{end}}
+    <div><dt>Capture</dt><dd>{{template "scalecapture" .}}</dd></div>
+    <div><dt>State</dt><dd>{{if .Enabled}}On{{else}}Off{{end}}</dd></div>
+  </dl>
   {{if .Capture.Error}}<p class="notice" role="alert">The last capture failed: {{.Capture.Error}}</p>{{end}}
-  {{if .HouseholdID}}<p class="help">Household: <a href="/admin/households#household-{{.HouseholdID}}">{{.Household}}</a>. A scale never changes household: remove it and add it again.</p>
+  {{if .HouseholdID}}<p class="help">Household: <a href="/admin/households/{{.HouseholdID}}">{{.Household}}</a>. A scale never changes household: remove it and add it again.</p>
   {{else}}<div class="section">
     <h3>Household</h3>
     <p class="help">This scale is in no household, so nobody can be on it. Waiting weigh-ins that nobody owns are deleted when you put it in one.</p>
@@ -57,7 +46,7 @@
 
   {{if .HouseholdID}}
   <h3>People on this scale</h3>
-  <p class="help">Each person has a slot: a number the scale knows them by, a short name of up to three letters or digits that it shows, and, on some models, the screens they see ({{if .CanChoose}}for example 2,1,3{{else}}this model has no choice{{end}}). Leave the number empty to take the next free one. Only an active member of the scale's household can have a slot.</p>
+  <details class="more"><summary>More about this</summary><p class="help">Each person has a slot: a number the scale knows them by, a short name of up to three letters or digits that it shows, and, on some models, the screens they see ({{if .CanChoose}}for example 2,1,3{{else}}this model has no choice{{end}}). Leave the number empty to take the next free one. Only an active member of the scale's household can have a slot.</p></details>
   <form method="post" action="/admin/scales/{{.ID}}/slots" class="stack">
     <input type="hidden" name="units" value="{{weightUnit $.User}}">
     <div class="scroll" tabindex="0" role="region" aria-label="People on {{.Label}}"><table>
@@ -82,8 +71,10 @@
       </tbody>
     </table></div>
     {{range .Slots}}{{if .Missing}}<p class="notice" role="alert">{{.Name}} has no {{.Missing}}, so the scale is not told about them.</p>{{end}}{{end}}
+    <details class="more"><summary>More about this</summary>
     <p class="help">The scale recognises people by their weight. It starts from their latest reading; enter a weight only to set another one, or for someone without readings (their next reading replaces it).</p>
     {{if .CanBodyType}}<p class="help">The body type picks the formula the scale calculates body fat with: standard, or athlete. The scale gets it at its next weigh-in and uses it from the one after. Not set keeps the value copied from Withings, or standard. A weigh-in records the formula the scale had, and that sets the athlete mode of its reading.</p>{{end}}
+    </details>
     <p class="help">To take someone off the scale, empty their user name. At most 8 people.</p>
     <div class="form-actions"><button type="submit">Save people</button></div>
   </form>
@@ -92,7 +83,7 @@
   {{if .CanCapture}}<div class="form-row">
     <form method="post" action="/admin/scales/{{.ID}}/capture"><button class="secondary" type="submit">Recapture settings</button></form>
   </div>{{end}}
-  <details>
+  <details class="fold">
     <summary>Remove this scale</summary>
     <form method="post" action="/admin/scales/{{.ID}}/delete" class="stack" data-confirm="Remove {{.Label}}? This cannot be undone.">
       <p class="help">The scale stops syncing and its slots go. The weigh-ins it uploaded stay with their owners.</p>
@@ -101,9 +92,60 @@
   </details>
 </section>
 {{end}}
+{{else}}
+<p><a href="/admin/scales/setup">Set up a scale with the bridge</a></p>
+{{if not .Available}}
+<section class="card">
+  <p class="notice" role="status">This server was started without support for scales that run YOW firmware.</p>
+</section>
+{{else}}
+<section class="card flush" id="scales">
+  <div class="card-head"><h2>Enrolled scales</h2></div>
+  <p class="help">A scale that runs YOW firmware uploads its weigh-ins to this server and belongs to one <a href="/admin/households">household</a>. Add one below, then put members of its household on its slots. See <a href="{{docsURL "yow-scales"}}">Scales that run YOW firmware</a> in the documentation.</p>
+  {{if .Scales}}<ul class="rows">{{range .Scales}}<li id="scale-{{.ID}}">
+    <div class="row-main">
+      <strong><a href="/admin/scales/{{.ID}}">{{.Label}}</a></strong>
+      <small>{{.ModelLabel}}, {{.MAC}}</small>
+      <small>{{if .HouseholdID}}<a href="/admin/households/{{.HouseholdID}}">{{.Household}}</a>{{else}}<span class="badge">None</span>{{end}} · Last seen: {{if .LastSeen}}{{.LastSeen}} UTC{{else}}never{{end}}{{if .Battery}} · Battery: {{.Battery}} %{{end}} · Capture: {{template "scalecapture" .}}</small>
+    </div>
+    <div class="row-side">
+      {{if .Enabled}}<span class="status on">On</span>{{else}}<span class="status">Off</span>{{end}}
+      <a class="button secondary" href="/admin/scales/{{.ID}}">Open<span class="sr-only"> {{.Label}}</span></a>
+    </div>
+  </li>{{end}}</ul>
+  {{else}}<div class="empty"><p>No scale is enrolled yet.</p></div>{{end}}
+</section>
+{{end}}
 
-<section class="card flush" id="bridges">
-  <div class="card-head"><h2>Paired bridges</h2></div>
+{{with .Mats}}
+{{if not .Available}}
+<section class="card">
+  <p class="notice" role="status">This server was started without support for Withings Sleep mats.</p>
+</section>
+{{else}}
+<section class="card flush" id="sleep-mats">
+  <div class="card-head"><h2>Enrolled Sleep mats</h2></div>
+  <p class="help">Times are in {{$.Timezone}}.</p>
+  {{if .Devices}}<ul class="rows">{{range .Devices}}<li id="sleep-{{.DeviceID}}">
+    <div class="row-main">
+      <strong><a href="/admin/sleep/{{.DeviceID}}">{{.Label}}</a></strong>
+      <small>{{.MAC}} · Firmware: {{.Firmware}} · {{.State}}</small>
+      <small>{{if .HouseholdID}}<a href="/admin/households/{{.HouseholdID}}">{{.Household}}</a>{{else}}<span class="badge">None</span>{{end}} · {{.Connection}} · Last check-in: {{.LastSeen}} · Last upload: {{.LastUpload}}</small>
+    </div>
+    <div class="row-side">
+      {{if .Enabled}}<span class="status on">On</span>{{else}}<span class="status">Off</span>{{end}}
+      <a class="button secondary" href="/admin/sleep/{{.DeviceID}}">Open<span class="sr-only"> {{.Label}}</span></a>
+    </div>
+  </li>{{end}}</ul>
+  {{else}}<div class="empty"><p>No Sleep mat is enrolled yet.</p></div>{{end}}
+</section>
+{{end}}
+{{end}}
+
+{{if .Available}}
+<section class="card" id="bridges">
+  <details class="fold">
+  <summary>Paired bridges</summary>
   <p class="help">Each owner of a household, and each administrator, can pair one bridge of their own for each household. You see that it exists, not what it says. Ending a pairing closes it at once.</p>
   {{if .Bridges}}<div class="scroll" tabindex="0" role="region" aria-label="Paired bridges"><table>
     <thead><tr><th scope="col">User</th><th scope="col">Household</th><th scope="col">State</th><th scope="col">Last ping</th><th scope="col">Paired</th><th scope="col">Ends</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
@@ -115,10 +157,12 @@
     </tr>{{end}}</tbody>
   </table></div>
   {{else}}<div class="empty"><p>No bridge is paired.</p></div>{{end}}
+  </details>
 </section>
 
 <section class="card" id="enroll">
-  <h2>Paste an enrolment record</h2>
+  <details class="fold">
+  <summary>Paste an enrolment record</summary>
   <p class="help">The record is the text a scale was set up with, from the bridge or from YOW's own tools. It holds the scale's secret, so it is checked on the server, stored sealed and never shown again. Enrolling a scale that is already known replaces its secret and versions.</p>
   <form method="post" action="/admin/scales/enroll" class="stack">
     <label>Record <textarea name="record" rows="8" maxlength="4096" required spellcheck="false" autocomplete="off"></textarea></label>
@@ -128,8 +172,11 @@
     </div>
     <div class="form-actions"><button type="submit">Enrol scale</button></div>
   </form>
+  </details>
 </section>
 {{end}}
 {{end}}
 {{end}}
+{{end}}
+{{define "scalecapture"}}{{if .Capture.State}}{{.Capture.State}}{{if .Capture.At}} ({{.Capture.At}} UTC){{end}}{{else if .NeedsCapture}}needed{{else}}not needed{{end}}{{end}}
 {{define "slotweight"}}{{if eq (weightUnit .) "st"}}<input type="text" name="slot_weight_st" inputmode="numeric" maxlength="3" aria-label="Reference weight, stones" class="narrow"> <input type="text" name="slot_weight_lb" inputmode="decimal" maxlength="8" aria-label="Reference weight, pounds" class="narrow">{{else}}<input type="text" name="slot_weight" inputmode="decimal" maxlength="8" aria-label="Reference weight in {{weightUnit .}}" class="narrow">{{end}}{{end}}

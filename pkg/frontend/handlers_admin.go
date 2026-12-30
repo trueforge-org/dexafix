@@ -3,6 +3,7 @@ package frontend
 import (
 	"net/http"
 	"runtime"
+	"slices"
 	"strconv"
 
 	"github.com/rs/zerolog/log"
@@ -16,7 +17,7 @@ import (
 // the frontend adds only what it alone knows: its own version and whether its listener could bind.
 
 // The pages that admin.html draws besides the overview at /admin. A change is answered on the page
-// its form is on.
+// its form is on; a change of one user on that user's page, a deletion on the list.
 const (
 	adminUsersPath        = "/admin/users"
 	adminSignInPath       = "/admin/sign-in"
@@ -38,15 +39,27 @@ type adminView struct {
 	GoVersion string
 	TLS       tlsView
 	ResetLink *resetLinkView
+	// Target is the user of /admin/users/{id}.
+	Target *apiclient.AdminUser
+	// Ownerless and Unbound are what the overview lists as needing attention besides the key and
+	// the TLS listener; Unchecked says that one of the two lists could not be fetched.
+	Ownerless []apiclient.AdminHousehold
+	Unbound   []apiclient.YOWScale
+	Unchecked bool
 }
 
 func (s *Frontend) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /admin", s.admin(s.adminHome))
 	for _, section := range []string{"users", "sign-in", "server", "email", "https", "integrations", "site", "audit"} {
 		mux.HandleFunc("GET /admin/"+section, s.admin(func(w http.ResponseWriter, r *http.Request, u models.User) {
-			s.renderAdmin(w, r, u, section, nil)
+			s.renderAdmin(w, r, u, section)
 		}))
 	}
+	mux.HandleFunc("GET /admin/users/{id}", s.admin(func(w http.ResponseWriter, r *http.Request, u models.User) {
+		if id, ok := targetID(w, r); ok {
+			s.renderAdminUser(w, r, u, id, nil)
+		}
+	}))
 	mux.HandleFunc("POST /admin/users", s.admin(s.adminAddUser))
 	mux.HandleFunc("POST /admin/users/{id}/role", s.admin(s.adminSetRole))
 	mux.HandleFunc("POST /admin/users/{id}/strengthlevel", s.admin(s.adminSetStrengthLevel))
@@ -144,12 +157,37 @@ func (s *Frontend) adminHome(w http.ResponseWriter, r *http.Request, u models.Us
 		http.Redirect(w, r, adminSignInPath+"?"+r.URL.RawQuery, http.StatusMovedPermanently)
 		return
 	}
-	s.renderAdmin(w, r, u, "", nil)
+	s.renderAdmin(w, r, u, "")
 }
 
-// renderAdmin shows the Admin page of section (the overview has none); link is a reset link that is
-// shown once.
-func (s *Frontend) renderAdmin(w http.ResponseWriter, r *http.Request, u models.User, section string, link *resetLinkView) {
+// renderAdmin shows the Admin page of section (the overview has none).
+func (s *Frontend) renderAdmin(w http.ResponseWriter, r *http.Request, u models.User, section string) {
+	view, ok := s.adminPageView(w, r, section)
+	if !ok {
+		return
+	}
+	if section == "" {
+		s.adminAttention(r, view)
+	}
+	s.renderAdminView(w, r, u, section, view)
+}
+
+// renderAdminUser shows the page of one user; link is a reset link that is shown once.
+func (s *Frontend) renderAdminUser(w http.ResponseWriter, r *http.Request, u models.User, id int64, link *resetLinkView) {
+	view, ok := s.adminPageView(w, r, "users")
+	if !ok {
+		return
+	}
+	i := slices.IndexFunc(view.Users, func(x apiclient.AdminUser) bool { return x.ID == id })
+	if i < 0 {
+		http.NotFound(w, r)
+		return
+	}
+	view.Target, view.ResetLink = &view.Users[i], link
+	s.renderAdminView(w, r, u, "users", view)
+}
+
+func (s *Frontend) adminPageView(w http.ResponseWriter, r *http.Request, section string) (*adminView, bool) {
 	edit := ""
 	if section == "sign-in" {
 		edit = r.URL.Query().Get("edit")
@@ -157,15 +195,48 @@ func (s *Frontend) renderAdmin(w http.ResponseWriter, r *http.Request, u models.
 	page, err := s.api.AdminPage(r.Context(), edit)
 	if err != nil {
 		s.fail(w, err)
-		return
+		return nil, false
 	}
-	view := &adminView{AdminPage: page, Version: s.Version, GoVersion: runtime.Version(), ResetLink: link,
+	view := &adminView{AdminPage: page, Version: s.Version, GoVersion: runtime.Version(),
 		TLS: tlsView{TLSView: page.TLS, ListenError: s.listenError()}}
 	if view.Version == "" {
 		view.Version = "dev"
 	}
+	return view, true
+}
+
+func (s *Frontend) renderAdminView(w http.ResponseWriter, r *http.Request, u models.User, section string, view *adminView) {
 	s.render(w, "admin.html", http.StatusOK, pageData{Title: "Admin · DexaFix", Tab: "admin", Section: section, User: &u, Msg: flashParam(r), Admin: view})
 }
+
+// adminAttention adds the households without an owner and the scales in no household to the
+// overview. The overview is shown without them when a list cannot be fetched; a server without YOW
+// support has no scales.
+func (s *Frontend) adminAttention(r *http.Request, view *adminView) {
+	households, err := s.api.AdminHouseholds(r.Context())
+	if err != nil {
+		log.Warn().Err(err).Msg("could not fetch the households for the Admin overview")
+		view.Unchecked = true
+	}
+	for _, h := range households.Households {
+		if h.NoOwner {
+			view.Ownerless = append(view.Ownerless, h)
+		}
+	}
+	scales, err := s.api.AdminYOWScales(r.Context())
+	if err != nil && !apiclient.IsCode(err, apiclient.CodeNotFound) {
+		log.Warn().Err(err).Msg("could not fetch the scales for the Admin overview")
+		view.Unchecked = true
+	}
+	for _, x := range scales {
+		if x.HouseholdID == 0 {
+			view.Unbound = append(view.Unbound, x)
+		}
+	}
+}
+
+// adminUserPath is the page of one user.
+func adminUserPath(id int64) string { return adminUsersPath + "/" + strconv.FormatInt(id, 10) }
 
 // targetID reads the user id of the path; it answers 404 when it is not a number.
 func targetID(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -193,7 +264,7 @@ func (s *Frontend) adminSetRole(w http.ResponseWriter, r *http.Request, _ models
 		return
 	}
 	res, err := s.api.AdminSetRole(r.Context(), id, r.PostFormValue("role"))
-	s.adminDone(w, r, adminUsersPath, res, err)
+	s.adminDone(w, r, adminUserPath(id), res, err)
 }
 
 func (s *Frontend) adminSetStrengthLevel(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -202,7 +273,7 @@ func (s *Frontend) adminSetStrengthLevel(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	res, err := s.api.AdminSetStrengthLevel(r.Context(), id, r.PostFormValue("enabled") == "1")
-	s.adminDone(w, r, adminUsersPath, res, err)
+	s.adminDone(w, r, adminUserPath(id), res, err)
 }
 
 func (s *Frontend) adminSetStrengthLevelBulk(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -211,7 +282,7 @@ func (s *Frontend) adminSetStrengthLevelBulk(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	res, err := s.api.AdminSetStrengthLevelBulk(r.Context(), id, r.PostFormValue("enabled") == "1")
-	s.adminDone(w, r, adminUsersPath, res, err)
+	s.adminDone(w, r, adminUserPath(id), res, err)
 }
 
 func (s *Frontend) adminSetWithingsAuto(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -220,7 +291,7 @@ func (s *Frontend) adminSetWithingsAuto(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	res, err := s.api.AdminSetWithingsAuto(r.Context(), id, r.PostFormValue("enabled") == "1")
-	s.adminDone(w, r, adminUsersPath, res, err)
+	s.adminDone(w, r, adminUserPath(id), res, err)
 }
 
 func (s *Frontend) adminSetStrengthLevelPush(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -229,7 +300,7 @@ func (s *Frontend) adminSetStrengthLevelPush(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	res, err := s.api.AdminSetStrengthLevelPush(r.Context(), id, r.PostFormValue("enabled") == "1")
-	s.adminDone(w, r, adminUsersPath, res, err)
+	s.adminDone(w, r, adminUserPath(id), res, err)
 }
 
 func (s *Frontend) adminSetPassword(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -238,7 +309,7 @@ func (s *Frontend) adminSetPassword(w http.ResponseWriter, r *http.Request, _ mo
 		return
 	}
 	res, err := s.api.AdminSetPassword(r.Context(), id, r.PostFormValue("password"))
-	s.adminDone(w, r, adminUsersPath, res, err)
+	s.adminDone(w, r, adminUserPath(id), res, err)
 }
 
 func (s *Frontend) adminDeleteUser(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -281,7 +352,7 @@ func (s *Frontend) adminSaveWithings(w http.ResponseWriter, r *http.Request, _ m
 	s.adminDone(w, r, adminIntegrationsPath, res, err)
 }
 
-// adminResetLink makes a one-time reset link and shows it on the Users page.
+// adminResetLink makes a one-time reset link and shows it on the page of the user.
 func (s *Frontend) adminResetLink(w http.ResponseWriter, r *http.Request, admin models.User) {
 	id, ok := targetID(w, r)
 	if !ok {
@@ -293,8 +364,8 @@ func (s *Frontend) adminResetLink(w http.ResponseWriter, r *http.Request, admin 
 		return
 	}
 	if res.ResetLink == nil {
-		adminRedirect(w, r, adminUsersPath, res.Message)
+		adminRedirect(w, r, adminUserPath(id), res.Message)
 		return
 	}
-	s.renderAdmin(w, r, admin, "users", res.ResetLink)
+	s.renderAdminUser(w, r, admin, id, res.ResetLink)
 }

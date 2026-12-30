@@ -301,7 +301,7 @@ func TestAnAdminPageIsNotShownWhenItsDataIsMissing(t *testing.T) {
 	fs.heal()
 	fs.fail(answering(http.StatusOK, `{"message":"Reset e-mail sent."}`), "POST", "/admin/users/2/reset-link")
 	res := fs.post("/admin/users/2/reset-link", v("email", "1"))
-	if res.code != http.StatusSeeOther || !strings.Contains(res.header.Get("Location"), "Reset+e-mail+sent.") {
+	if res.code != http.StatusSeeOther || !strings.Contains(res.header.Get("Location"), "Reset+e-mail+sent.") || strings.Contains(res.header.Get("Location"), "t=") || strings.Contains(res.header.Get("Location"), "reset-link") {
 		t.Fatalf("a reset link sent by e-mail: %d %v", res.code, res.header)
 	}
 }
@@ -346,7 +346,7 @@ func TestTheFrontendStopsWaitingWhenItsContextEnds(t *testing.T) {
 
 func TestTheDefaultCertificateIsATogglePerCard(t *testing.T) {
 	fs := newFaultStack(t)
-	page := fs.get("/admin/server").body
+	page := fs.get("/admin/https").body
 	contains(t, page, `name="default_cert"`, "Use the default self-signed certificate")
 	if strings.Contains(page, `name="names"`) || strings.Contains(page, `value="selfsigned"`) || strings.Contains(page, "CA certificate (PEM)") {
 		t.Error("the page still asks how to make a self-signed certificate, or shows a CA there is not")
@@ -357,5 +357,5 @@ func TestTheDefaultCertificateIsATogglePerCard(t *testing.T) {
 	if res := fs.post("/admin/tls", v("default_cert", "1", "mode", "off")); !strings.Contains(res.header.Get("Location"), url.QueryEscape("HTTPS is on")) {
 		t.Errorf("the default certificate: %v", res.header)
 	}
-	contains(t, fs.get("/admin/server").body, `name="default_cert" value="1" checked`)
+	contains(t, fs.get("/admin/https").body, `name="default_cert" value="1" checked`)
 }

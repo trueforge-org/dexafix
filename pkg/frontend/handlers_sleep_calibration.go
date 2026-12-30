@@ -114,7 +114,7 @@ func (s *Frontend) adminSleepCalibrationPage(w http.ResponseWriter, r *http.Requ
 		s.fail(w, err)
 		return
 	}
-	v := calibrationView(state, "/admin/sleep#sleep-"+strconv.FormatInt(id, 10), sleepCalibrationAdminPagePath(id))
+	v := calibrationView(state, adminMatPath(id), sleepCalibrationAdminPagePath(id))
 	s.render(w, "sleep_calibration.html", http.StatusOK, pageData{
 		Title: "Sleep mat calibration · DexaFix", Tab: "admin", Section: "sleep", User: &u, Msg: flashParam(r),
 		Timezone: u.Location().String(), SleepCalibration: v,

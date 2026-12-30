@@ -714,7 +714,7 @@ func TestPasskeyManage(t *testing.T) {
 			t.Fatalf("admin page: %d", resp.StatusCode)
 		}
 		found := false
-		for _, row := range strings.Split(body, "<tr>") {
+		for _, row := range strings.Split(body, "<li>") {
 			if strings.Contains(row, "bob@example.com") {
 				found = strings.Contains(row, "passkey")
 			}
