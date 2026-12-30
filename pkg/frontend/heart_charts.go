@@ -188,7 +188,9 @@ func rangeOptions(basePath string, selected chartRange) []chartOption {
 func sectionNames(secs []section) []string {
 	names := make([]string, 0, len(secs))
 	for _, s := range secs {
-		names = append(names, s.name)
+		if len(s.columns) != 0 {
+			names = append(names, s.name)
+		}
 	}
 	return names
 }

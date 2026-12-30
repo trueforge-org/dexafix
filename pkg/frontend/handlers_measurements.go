@@ -2,6 +2,7 @@ package frontend
 
 import (
 	"net/http"
+	"slices"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 )
@@ -39,7 +40,9 @@ var sectionsPages = []sectionsPage{
 	}},
 	{tab: "wellbeing", title: "wellbeing", template: "wellbeing.html", sections: []section{
 		{"temperature", "Temperature", []field{{"body_temperature_c", "Body", "°C"}, {"skin_temperature_c", "Skin", "°C"}, {"temperature_c", "Other", "°C"}}},
-		{"nerve-health", "Nerve health", []field{{"nerve_health_score_left_foot", "Left foot", ""}, {"nerve_health_score_right_foot", "Right foot", ""}, {"nerve_health_score_feet", "Feet", ""}, {"nerve_response_score", "Nerve response", ""}, {"electrochemical_skin_conductance", "Skin conductance", ""}}},
+		{"nerve-health", "Nerve health", []field{{"nerve_health_score_left_foot", "Left foot", ""}, {"nerve_health_score_right_foot", "Right foot", ""}, {"nerve_health_score_feet", "Feet", ""}, {"nerve_response_score", "Nerve response", ""}, {"nerve_response_score_left_foot", "Nerve response, left foot", ""}, {"nerve_response_score_right_foot", "Nerve response, right foot", ""}, {"electrochemical_skin_conductance", "Skin conductance", ""}}},
+		{"impedance", "Impedance", nil},
+		{"phase", "Phase", nil},
 	}},
 }
 
@@ -136,7 +139,15 @@ func (s *Frontend) sectionsList(p sectionsPage) func(http.ResponseWriter, *http.
 						cells[i] = models.AfibLabel(c.Key, v)
 					}
 				}
-				rows = append(rows, row{ID: m.ID, When: m.MeasuredAt.In(u.Location()).Format("2006-01-02 15:04"), Cells: cells, Source: sourceName(m.Source),
+				var values []detailValue
+				if len(sec.columns) == 0 {
+					for _, v := range sortedValues(m.Values, m.Meta, u) {
+						if slices.Contains(models.MeasurementSections[sec.name], v.Key) {
+							values = append(values, v)
+						}
+					}
+				}
+				rows = append(rows, row{ID: m.ID, When: m.MeasuredAt.In(u.Location()).Format("2006-01-02 15:04"), Cells: cells, Values: values, Source: sourceName(m.Source),
 					Method: measurementMethod(m.Method), Keep: m.Kind == models.KindScale})
 			}
 			views = append(views, sectionView{Name: sec.name, Title: sec.title, Param: param, DeletePath: userPath(u.ID, p.tab), Fields: sec.columns, Rows: rows,
