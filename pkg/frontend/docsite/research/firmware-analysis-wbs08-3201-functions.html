@@ -1,0 +1,127 @@
+<h1 id="function-coverage">Function coverage</h1>
+<p>Each written function file was checked against its SHA-256 in the corresponding REA
+decompilation journal. <strong>All 2,446 matched</strong> (2,328 application + 118 bootloader). Journal
+headers are not functions. These counts describe the recovered graph, not all executable bytes
+or runtime coverage.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Entry</th>
+<th style="text-align:right">Discovered</th>
+<th style="text-align:right">Written</th>
+<th style="text-align:right">External</th>
+<th style="text-align:right">Failed</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Application</td>
+<td><code>0x15c98</code></td>
+<td style="text-align:right">2,331</td>
+<td style="text-align:right">2,328</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">2</td>
+</tr>
+<tr>
+<td>Bootloader</td>
+<td><code>0xa48</code></td>
+<td style="text-align:right">119</td>
+<td style="text-align:right">118</td>
+<td style="text-align:right">1</td>
+<td style="text-align:right">0</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>The application's one external destination is <code>EXT_FUN_1fff0e08</code> and the bootloader's is
+<code>EXT_FUN_1fff0810</code>. Both lie in the <code>0x1fff0000</code> window, outside the mapped image — the NXP
+Kinetis boot-ROM region (see <a href="/docs/research/firmware-analysis-wbs08-3201-02-memory-and-boot">memory and boot</a>).</li>
+<li>The two failed application functions are <code>FUN_00018228</code> (<code>0x18228</code>) and <code>FUN_000557b0</code>
+(<code>0x557b0</code>); the native decompiler exceeded its payload allowance on both, as it does on the
+largest functions of the WBS06 and WBS13 images. Their bytes are present and were not decoded
+to pseudocode.</li>
+<li>The <code>wifi</code> and <code>bluetooth</code> sections have no decompile directory: they are opaque vendored radio
+blobs (<a href="/docs/research/firmware-analysis-wbs08-3201-06-wifi">Wi-Fi</a>, <a href="/docs/research/firmware-analysis-wbs08-3201-07-bluetooth-wpp">Bluetooth/WPP</a>).</li>
+</ul>
+<h2 id="application-inventory">Application inventory</h2>
+<p>Written application functions grouped by the <code>0x10000</code> window of their indexed entry address.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Entry range</th>
+<th style="text-align:right">Written functions</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x00000000–0x0000FFFF</code></td>
+<td style="text-align:right">98</td>
+</tr>
+<tr>
+<td><code>0x00010000–0x0001FFFF</code></td>
+<td style="text-align:right">172</td>
+</tr>
+<tr>
+<td><code>0x00020000–0x0002FFFF</code></td>
+<td style="text-align:right">230</td>
+</tr>
+<tr>
+<td><code>0x00030000–0x0003FFFF</code></td>
+<td style="text-align:right">137</td>
+</tr>
+<tr>
+<td><code>0x00040000–0x0004FFFF</code></td>
+<td style="text-align:right">190</td>
+</tr>
+<tr>
+<td><code>0x00050000–0x0005FFFF</code></td>
+<td style="text-align:right">232</td>
+</tr>
+<tr>
+<td><code>0x00060000–0x0006FFFF</code></td>
+<td style="text-align:right">173</td>
+</tr>
+<tr>
+<td><code>0x00070000–0x0007FFFF</code></td>
+<td style="text-align:right">589</td>
+</tr>
+<tr>
+<td><code>0x00080000–0x0008FFFF</code></td>
+<td style="text-align:right">507</td>
+</tr>
+</tbody>
+</table></div>
+<p>Do not infer subsystem boundaries from these buckets. The median indexed body is 63 bytes and
+104 bodies exceed 1 KiB. One indexed body has a very large non-contiguous range; such ranges are
+a known Ghidra artifact on this image and are not evidence of a single large function.</p>
+<h2 id="coverage-notes">Coverage notes</h2>
+<p>The Ghidra indices are not complete code coverage. Code the decompiler disassembled without
+creating a function is absent from the index, and some real functions named from strings in the
+other pages (for example the <code>/once</code>/<code>/session</code> hash assembly and the picotls chain verifier) are
+not pinned to a single indexed entry here; they are attributed from strings and surrounding code,
+not from a symbol table. This image has <strong>no symbol table</strong>: every function is <code>FUN_&lt;addr&gt;</code> and all
+subsystem attribution in this document set comes from strings, not symbols.</p>
+<h2 id="local-rea-evidence">Local REA evidence</h2>
+<p>The decompilation was produced with REA (Ghidra 12.2) against the extracted section images, load
+base <code>0x0</code>. The per-function pseudocode and the journals are kept locally under
+<code>decompiled/application/</code> and <code>decompiled/bootloader/</code> (ignored by git, as for every other entry);
+the deterministic REA evidence bundle is at <code>evidence/rea-evidence-bundle.json</code>.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th>Target SHA-256</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Application</td>
+<td><code>b17a5435560e1ab21dc8805b13c75fedbcddba63639da797aee1e38e3b0fcc98</code></td>
+</tr>
+<tr>
+<td>Bootloader</td>
+<td><code>4d326ccc3f0a293f4a3f63030dd5c382ba5175c0b264beb1b018ab8ac6a6cb26</code></td>
+</tr>
+</tbody>
+</table></div>

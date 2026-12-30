@@ -1,7 +1,7 @@
 # Stock firmware analysis
 
 The [stock firmware catalog](../research/firmware-analysis/README.md) records
-21 images across 12 Withings device IDs. Each entry gives the size, SHA-256
+22 images across 13 Withings device IDs. Each entry gives the size, SHA-256
 and container type. See [download sources](33-firmware-download-sources.md)
 for the provenance of the images.
 

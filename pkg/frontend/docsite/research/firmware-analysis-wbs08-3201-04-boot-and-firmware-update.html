@@ -1,0 +1,89 @@
+<h1 id="boot-and-firmware-update">Boot and firmware update</h1>
+<p>Offsets are relative to the named section. The REA analysis uses base
+<code>0x0</code> for the application and bootloader, so its addresses match those
+section offsets. The bootloader's load base was not independently verified.</p>
+<h2 id="bootloader">Bootloader</h2>
+<p>The 16,384-byte bootloader has section version <code>12</code> (container record at
+<code>0x44</code>; see <a href="/docs/research/firmware-analysis-wbs08-3201-01-container">container</a>). REA reports a Thumb reset
+entry at <code>0xa48</code>. The build banner at bootloader <code>0x300a</code> reads
+<code>2023-06-05 13:20:05+02:00 on bbrac-Precision-M4600</code>.
+REA decompiled 118 of 119 bootloader functions, including the thunk at
+<code>0x2bb8</code>. Its target, <code>0x1fff0810</code>, is the one external entry.</p>
+<p>The observed mode names and diagnostics are:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Mode</th>
+<th>Name offset</th>
+<th>Observed diagnostics</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>NORMAL_BOOT</code></td>
+<td><code>0x31eb</code></td>
+<td>Named boot mode.</td>
+</tr>
+<tr>
+<td><code>DEFAULT_BOOT</code></td>
+<td><code>0x31f8</code></td>
+<td>Named boot mode.</td>
+</tr>
+<tr>
+<td><code>UPDATE_BOOT_1</code></td>
+<td><code>0x31c2</code></td>
+<td><code>UPDATE BOOT 1</code> banner at <code>0x3069</code>.</td>
+</tr>
+<tr>
+<td><code>UPDATE_BOOT_2</code></td>
+<td><code>0x31d1</code></td>
+<td><code>UPDATE BOOT 2</code> banner at <code>0x308a</code>.</td>
+</tr>
+<tr>
+<td><code>GOLD_BOOT</code></td>
+<td><code>0x31e0</code></td>
+<td><code>GOLD BOOT</code> banner at <code>0x313c</code>.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The update diagnostics include <code>UPDATE BOOT - CRC failed</code> (<code>0x30ab</code>),
+<code>UPDATE BOOT - Erasing internal flash</code> (<code>0x30c5</code>), <code>UPDATE BOOT - Flashing firmware</code> (<code>0x30eb</code>) and <code>UPDATE BOOT - Ready to boot</code> (<code>0x311f</code>). These
+establish a CRC check and an internal-flash write path, not which CRC
+fields each stage checks or the order of every transition.</p>
+<h2 id="application-banks-and-factory-recovery">Application banks and factory recovery</h2>
+<p>The application logs <code>current_fw = BANK_1</code> and <code>current_fw = BANK_2</code>
+(application <code>0xa9e62</code> and <code>0xa9e7d</code>; see
+<a href="/docs/research/firmware-analysis-wbs08-3201-05-storage-and-flash">storage and flash</a>). Together with the two
+update modes, these support an A/B firmware-bank interpretation. The
+mode names alone do not show whether an update visits both modes in a
+fixed sequence or selects one based on the bank.</p>
+<p>The bootloader logs <code>[GET GOLD] Getting firmwares info</code> (<code>0x2ee3</code>),
+<code>[GET GOLD] Can't open ext. flash</code> (<code>0x2f06</code>) and <code>[GET GOLD] Choosing firmware</code> (<code>0x2f28</code>). It has separate <code>No gold Update boot 2</code> and
+<code>No gold Update boot 1</code> messages (<code>0x2f7a</code> and <code>0x2f9c</code>). <code>GOLD BOOT</code>
+has its own erase, flash and ready messages (<code>0x3159</code>, <code>0x317d</code> and
+<code>0x319c</code>). The evidence supports a factory-recovery image selected from
+external flash and written to internal flash. The selection rule,
+physical bank layout and exact transitions into <code>GOLD_BOOT</code> were not
+traced. Nothing here establishes a separate third physical bank.</p>
+<h2 id="application-side-update">Application-side update</h2>
+<p>The Connection Manager (CM) reports <code>[CM] Do update</code> (<code>0xabf2b</code>) and
+<code>[CM] Reboot needed for update, reset now!</code> (<code>0xabead</code>). The application
+names <code>WIFI update</code> (<code>0xa94ac</code>) and <code>Bluetooth update</code> (<code>0xa94dc</code>);
+<code>[BT_UP] Update started</code> (<code>0xaa498</code>) is a separate Bluetooth diagnostic.
+<code>[CM] Battery too low for update!</code> (<code>0xab714</code>) shows a battery gate. Its
+threshold was not determined.</p>
+<p>The session login templates send <code>currentfw</code> (<code>0xba039</code>, <code>0xba0b9</code>);
+the latter also sends <code>httpslink=2</code>. These are request fields. The
+application has separate offer diagnostics <code>[WS] FW update needed at &lt;%s&gt;</code> (<code>0xb9f41</code>) and <code>[WS] FW checksum set to &lt;%s&gt;</code> (<code>0xb9f23</code>). The
+request and reply strings do not establish which URL scheme a server
+will offer or which scheme the downloader requires.</p>
+<h2 id="download-and-post-update-state">Download and post-update state</h2>
+<p><code>[CHUNKED_UPDATE] Start</code> (<code>0xb4c82</code>), <code>chksum ok</code> (<code>0xb4d00</code>) and
+<code>chksum error</code> (<code>0xb4d1b</code>) show chunked transfer and digest checking.
+The WPP diagnostics mention a different <code>sha1</code> than the installed or
+current image (<code>0xb4e1d</code>, <code>0xb4e5a</code>). These strings do not establish the
+full download-to-boot handoff or a firmware signature policy.</p>
+<p><code>[FLASH CACHE] Post Update</code> (<code>0xadf7e</code>) and <code>[CFS][WARN] Post update erase needed</code> (<code>0xab693</code>) show post-update flash maintenance.
+<code>[SCALE] Flash cache erased, invalidate last update ts</code> (<code>0xa3213</code>)
+identifies the state invalidated when the cache is erased. None of
+these paths was exercised on hardware for this write-up.</p>

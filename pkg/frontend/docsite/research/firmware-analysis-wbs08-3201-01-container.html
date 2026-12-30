@@ -1,0 +1,194 @@
+<h1 id="container-format-and-integrity">Container format and integrity</h1>
+<p>Source: <code>wbs08_3201_stock.bin</code>, 1,325,892 bytes, SHA-256
+<code>35eb494c028cb98df81d72a12e0df1f00890d1807287b41e36993829e4e1b784</code>.
+Offsets are file offsets; multi-byte fields are little-endian.</p>
+<h2 id="header">Header</h2>
+<p>The WBS08 container adds a 44-byte outer preamble before the inner
+WBS13-style TLV header. The observed preamble fields are:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th style="text-align:right">Size</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x00</code></td>
+<td style="text-align:right">4</td>
+<td><code>0x00143B44</code></td>
+<td>total file size (1,325,892)</td>
+</tr>
+<tr>
+<td><code>0x04</code></td>
+<td style="text-align:right">4</td>
+<td><code>1</code></td>
+<td>meaning unknown</td>
+</tr>
+<tr>
+<td><code>0x08</code></td>
+<td style="text-align:right">4</td>
+<td><code>3201</code></td>
+<td>application version</td>
+</tr>
+<tr>
+<td><code>0x0C</code></td>
+<td style="text-align:right">4</td>
+<td><code>0x84</code></td>
+<td>application start</td>
+</tr>
+<tr>
+<td><code>0x10</code></td>
+<td style="text-align:right">4</td>
+<td><code>824052</code></td>
+<td>application size</td>
+</tr>
+<tr>
+<td><code>0x14</code></td>
+<td style="text-align:right">4</td>
+<td><code>0xEDB2BD4E</code></td>
+<td>application CRC-32</td>
+</tr>
+<tr>
+<td><code>0x18</code></td>
+<td style="text-align:right">16</td>
+<td>zero bytes</td>
+<td>meaning unknown</td>
+</tr>
+<tr>
+<td><code>0x28</code></td>
+<td style="text-align:right">4</td>
+<td><code>0x045F8AEB</code></td>
+<td>CRC-32 of bytes <code>[0x00, 0x28)</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The 88-byte inner header starts at <code>0x2C</code>:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th style="text-align:right">Size</th>
+<th>Value</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x2C</code></td>
+<td style="text-align:right">2</td>
+<td><code>1</code></td>
+<td>first header word</td>
+</tr>
+<tr>
+<td><code>0x2E</code></td>
+<td style="text-align:right">2</td>
+<td><code>80</code> (<code>0x50</code>)</td>
+<td>second header word</td>
+</tr>
+<tr>
+<td><code>0x30</code></td>
+<td style="text-align:right">80</td>
+<td>four records</td>
+<td>four 20-byte section records</td>
+</tr>
+<tr>
+<td><code>0x80</code></td>
+<td style="text-align:right">4</td>
+<td><code>0xA838C894</code></td>
+<td>CRC-32 of bytes <code>[0x2C, 0x80)</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Each section record is 20 bytes: <code>&lt;kind:u16, length:u16, start:u32, size:u32, crc32:u32, version:u32&gt;</code>, with <code>length = 16</code> in all four.
+The records start at <code>0x30</code>, <code>0x44</code>, <code>0x58</code> and <code>0x6C</code>.</p>
+<!-- raw HTML omitted -->
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>#</th>
+<th style="text-align:right">Kind</th>
+<th>Section</th>
+<th>Start</th>
+<th style="text-align:right">Size</th>
+<th>Version</th>
+<th>CRC-32</th>
+<th>SHA-256 (section)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td style="text-align:right">1</td>
+<td>application</td>
+<td><code>0x84</code></td>
+<td style="text-align:right">824,052</td>
+<td>3201</td>
+<td><code>0xEDB2BD4E</code></td>
+<td><code>b17a5435560e1ab21dc8805b13c75fedbcddba63639da797aee1e38e3b0fcc98</code></td>
+</tr>
+<tr>
+<td>2</td>
+<td style="text-align:right">4</td>
+<td>bootloader</td>
+<td><code>0xC9378</code></td>
+<td style="text-align:right">16,384</td>
+<td>12</td>
+<td><code>0x506648C7</code></td>
+<td><code>4d326ccc3f0a293f4a3f63030dd5c382ba5175c0b264beb1b018ab8ac6a6cb26</code></td>
+</tr>
+<tr>
+<td>3</td>
+<td style="text-align:right">13</td>
+<td>wifi</td>
+<td><code>0xCD378</code></td>
+<td style="text-align:right">437,396</td>
+<td>0</td>
+<td><code>0x2ABEEC19</code></td>
+<td><code>7287a09540c78713879d91f976b7b5f69b7202ce0eeac9432ecdd862eb56eca3</code></td>
+</tr>
+<tr>
+<td>4</td>
+<td style="text-align:right">14</td>
+<td>bluetooth</td>
+<td><code>0x13800C</code></td>
+<td style="text-align:right">47,924</td>
+<td>0</td>
+<td><code>0x90FF630A</code></td>
+<td><code>515167f6ffd202316640bb7bf857aed8911f5cb4d459f4052bd9553f1091c429</code></td>
+</tr>
+</tbody>
+</table></div>
+<!-- raw HTML omitted -->
+<p>All four section CRCs, including the application and bootloader CRCs,
+were independently recomputed over their declared ranges and match.
+The preamble, inner header and trailer CRCs were independently
+recomputed and match too. The trailer word at <code>0x143B40</code> is <code>0x4651E4D7</code>,
+the CRC-32 of bytes <code>[0x00, 0x143B40)</code>. The accounting is exact:</p>
+<pre><code class="language-text">44 + 88 + 824052 + 16384 + 437396 + 47924 = 0x143b40
+0x143b40 + 4 = 1,325,892
+</code></pre>
+<p>The sections are contiguous; the four bytes after Bluetooth are the
+trailer itself, not a gap. The added preamble and whole-file trailer
+CRC make this a new variant of the
+<a href="/docs/research/firmware-analysis-wbs13-1311-01-container">WBS13 container</a>.</p>
+<h2 id="version-words-and-parser-checks">Version words and parser checks</h2>
+<p>The application version <code>3201</code> appears in the outer preamble and the
+application record. The preamble also repeats the record's start, size
+and CRC-32. The bootloader record contains version <code>12</code>; the bootloader
+has a <code>Bootloader version : %d</code> log at bootloader offset <code>0x2FE6</code>.</p>
+<p>The two radio record versions are both zero:</p>
+<ul>
+<li><strong>wifi</strong> — the WLAN image carries its own banner, <code>7.45.96_TOB</code>
+(section offset <code>0x42598</code>); see <a href="/docs/research/firmware-analysis-wbs08-3201-06-wifi">Wi-Fi</a>.</li>
+<li><strong>bluetooth</strong> — kind <code>14</code> is new relative to WBS13's kind <code>12</code>.
+The section contains <code>BRCMcfgS</code> at <code>0x07</code> and the short banner
+<code>BCM43436S 26MHz Withings BT5.2 [Version: 1018.1043]</code> at <code>0x63</code>.
+The internal packing of the banner version is not established.</li>
+</ul>
+<p>Running <code>go run ./tools/yowfirmware inspect --model WBS08</code> on this
+image reports <code>Unsupported scale model or recipe</code>. DexaFix has a
+WBS08 detection-only BLE profile, but no WBS08 firmware recipe or
+parser profile for this container.</p>

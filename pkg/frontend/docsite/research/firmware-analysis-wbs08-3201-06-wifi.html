@@ -1,0 +1,59 @@
+<h1 id="wi-fi">Wi-Fi</h1>
+<p>Wi-Fi is split between host code in the application and the separate
+<code>wifi</code> section downloaded to the combo radio. <strong>The WBS08 3201 Wi-Fi
+section is byte-identical to both the WBS13 1311 and WBS05S 171 Wi-Fi
+sections.</strong> WBS04 and WBS06 use a different blob (<code>a85fe6d9…</code>). The
+host strings identify WICED and lwIP; the section is a vendored
+Broadcom WLAN image, not the host driver.</p>
+<h2 id="host-code-in-the-application">Host code in the application</h2>
+<p>Observed strings below use application offsets (load base <code>0x0</code>):</p>
+<ul>
+<li><strong>Driver/chip interface:</strong> <code>[MKD ASSERT]</code> (<code>0xA17A7</code>),
+<code>mhd_download_firmware</code> (<code>0xA21E4</code>), <code>Firmware downloaded</code>
+(<code>0xAA549</code>), <code>bsscfg:ssid</code> (<code>0xA1E25</code>), <code>bsscfg:sup_wpa</code>
+(<code>0xA1954</code>), and <code>Get ioctl_sleep semaphore timeout</code> (<code>0xA1F9A</code>).
+The name <code>bcm43438_request</code> (<code>0xA8A5E</code>) is on the host side; it
+does not establish the radio's part number.</li>
+<li><strong>Console help and driver errors:</strong> <code>init (init WICED &amp; lwIP)</code>
+(<code>0xB6E60</code>), the <code>WPA/WPA2/WPA3</code> key-length diagnostic (<code>0xA1D91</code>),
+<code>Error: SoftAP set block ack window</code> (<code>0xA1DCD</code>) and the SoftAP or
+Wi-Fi Direct group-owner diagnostic (<code>0xA1DF0</code>). These identify
+driver paths; neither a setup SoftAP nor a WPA3 connection was
+observed running.</li>
+<li><strong>Connection manager:</strong> <code>CM_ERROR_BATTERY</code> (<code>0xABFEB</code>),
+<code>CM_ERROR_WIFI_JOIN_BAD_KEY</code> (<code>0xAC02B</code>), <code>CM_ERROR_WIFI_JOIN_NOSSID</code>
+(<code>0xAC046</code>), <code>CM_ERROR_WS_START_SESSION</code> (<code>0xAC08F</code>) and
+<code>CM_ERROR_WS_STOP_SESSION</code> (<code>0xAC11C</code>).</li>
+<li><strong>Sleep hooks:</strong> <code>Error setting wlan sleep</code> (<code>0xA2016</code>) and
+<code>mhd_allow_wlan_bus_to_sleep</code> (<code>0xA2113</code>).</li>
+<li><strong>Firmware block:</strong> <code>[WIFIMFW]</code> names <code>BANK_1</code> and <code>BANK_2</code>
+(<code>0xB7B1D</code>, <code>0xB7B3B</code>), logs a Wi-Fi CRC (<code>0xB7B7F</code>) and reports
+the offset and length (<code>0xB7C03</code>). Together with the download
+strings, this indicates that the host loads the WLAN image from a
+firmware bank. The full handoff routine was not traced here.</li>
+</ul>
+<h2 id="the-wifi-section">The <code>wifi</code> section</h2>
+<ul>
+<li>Kind 13, container offset <code>0xCD378</code>, 437,396 bytes, section
+CRC-32 <code>0x2ABEEC19</code>, record version 0.</li>
+<li>SHA-256 <code>7287a09540c78713879d91f976b7b5f69b7202ce0eeac9432ecdd862eb56eca3</code>.
+A direct byte comparison matched <a href="/docs/research/firmware-analysis-wbs13-1311-06-wifi">WBS13 1311</a>
+and <a href="/docs/research/firmware-analysis-wbs05s-171-06-wifi">WBS05S 171</a>. The older
+<a href="/docs/research/firmware-analysis-wbs04-1751-05-wifi-radio">WBS04</a> and
+<a href="/docs/research/firmware-analysis-wbs06-1181-02-memory-and-boot">WBS06</a> sections match each
+other, not this image.</li>
+<li>In section-relative offsets, the WLAN build token is <code>7.45.96_TOB</code>
+at <code>0x42598</code>, and the <code>wl%d: %s %s version %s (%s) FWID 01-%x</code>
+format is at <code>0x44119</code>. The blob also contains <code>proxy_arp_advertise</code>
+(<code>0x4484C</code>), <code>wlc_module_register</code> (<code>0x44AFB</code>, within a diagnostic)
+and <code>wlc_wpa_sup_eapol</code> (<code>0x4528A</code>, within a diagnostic). These
+identify a Broadcom <code>wlc</code>-style WLAN image.</li>
+<li>This is not the Bluetooth patch: the <code>BCM43436S … BT5.2</code> banner
+belongs to the separate <a href="/docs/research/firmware-analysis-wbs08-3201-07-bluetooth-wpp">kind-14 section</a>.</li>
+</ul>
+<h2 id="decompilation-coverage">Decompilation coverage</h2>
+<p>The WBS08 entry treats this section as an opaque vendor payload. There
+is no separate WLAN decompile here. The byte-identical WBS13 page
+records the shared image's Thumb analysis and the one function with a
+branch outside the blob. That is analysis of the common WLAN image,
+not of WBS08's host-side driver.</p>

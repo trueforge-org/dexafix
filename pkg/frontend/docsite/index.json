@@ -7315,6 +7315,11 @@
               "level": 2
             },
             {
+              "id": "body-scan-scale-wbs08",
+              "title": "Body Scan scale (WBS08)",
+              "level": 2
+            },
+            {
               "id": "body-smart-scale-wbs13",
               "title": "Body Smart scale (WBS13)",
               "level": 2
@@ -7345,8 +7350,8 @@
               "level": 2
             },
             {
-              "id": "body-scan-wbs08--preparation-notes-and-debug-dump",
-              "title": "Body Scan (WBS08) — preparation notes and debug dump",
+              "id": "body-scan-wbs08--supplementary-research",
+              "title": "Body Scan (WBS08) — supplementary research",
               "level": 2
             },
             {
@@ -10751,6 +10756,492 @@
             {
               "id": "prompt-injection-check",
               "title": "Prompt-injection check",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "firmware-analysis-wbs08-3201-01-container",
+          "title": "Container format and integrity",
+          "toc": [
+            {
+              "id": "header",
+              "title": "Header",
+              "level": 2
+            },
+            {
+              "id": "version-words-and-parser-checks",
+              "title": "Version words and parser checks",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "firmware-analysis-wbs08-3201-02-memory-and-boot",
+          "title": "CPU, memory map and boot",
+          "toc": [
+            {
+              "id": "vector-tables",
+              "title": "Vector tables",
+              "level": 2
+            },
+            {
+              "id": "mapped-section-and-external-addresses",
+              "title": "Mapped section and external addresses",
+              "level": 2
+            },
+            {
+              "id": "boot-path",
+              "title": "Boot path",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "firmware-analysis-wbs08-3201-03-architecture",
+          "title": "Architecture, runtime and libraries",
+          "toc": [
+            {
+              "id": "container-sections",
+              "title": "Container sections",
+              "level": 2
+            },
+            {
+              "id": "runtime-and-libraries-identified-by-strings",
+              "title": "Runtime and libraries identified by strings",
+              "level": 2
+            },
+            {
+              "id": "subsystem-strings-and-function-inventory",
+              "title": "Subsystem strings and function inventory",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "firmware-analysis-wbs08-3201-04-boot-and-firmware-update",
+          "title": "Boot and firmware update",
+          "toc": [
+            {
+              "id": "bootloader",
+              "title": "Bootloader",
+              "level": 2
+            },
+            {
+              "id": "application-banks-and-factory-recovery",
+              "title": "Application banks and factory recovery",
+              "level": 2
+            },
+            {
+              "id": "application-side-update",
+              "title": "Application-side update",
+              "level": 2
+            },
+            {
+              "id": "download-and-post-update-state",
+              "title": "Download and post-update state",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "firmware-analysis-wbs08-3201-05-storage-and-flash",
+          "title": "Storage, DBLIB and credentials",
+          "toc": [
+            {
+              "id": "dblib-item-store",
+              "title": "DBLIB item store",
+              "level": 2
+            },
+            {
+              "id": "flash-cache-and-cfs",
+              "title": "Flash cache and CFS",
+              "level": 2
+            },
+            {
+              "id": "internal-flash-and-firmware-banks",
+              "title": "Internal flash and firmware banks",
+              "level": 2
+            },
+            {
+              "id": "credentials-in-the-image",
+              "title": "Credentials in the image",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "firmware-analysis-wbs08-3201-06-wifi",
+          "title": "Wi-Fi",
+          "toc": [
+            {
+              "id": "host-code-in-the-application",
+              "title": "Host code in the application",
+              "level": 2
+            },
+            {
+              "id": "the-wifi-section",
+              "title": "The wifi section",
+              "level": 2
+            },
+            {
+              "id": "decompilation-coverage",
+              "title": "Decompilation coverage",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "firmware-analysis-wbs08-3201-07-bluetooth-wpp",
+          "title": "Bluetooth and the WPP protocol",
+          "toc": [
+            {
+              "id": "the-bluetooth-section",
+              "title": "The bluetooth section",
+              "level": 2
+            },
+            {
+              "id": "lwbt-host-code",
+              "title": "LWBT host code",
+              "level": 2
+            },
+            {
+              "id": "wpp-packet-path",
+              "title": "WPP packet path",
+              "level": 2
+            },
+            {
+              "id": "account-secret-and-personalization",
+              "title": "Account secret and personalization",
+              "level": 2
+            },
+            {
+              "id": "setup-command-strings",
+              "title": "Setup command strings",
+              "level": 2
+            },
+            {
+              "id": "relevance-to-dexafix",
+              "title": "Relevance to DexaFix",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "firmware-analysis-wbs08-3201-08-cloud-protocol",
+          "title": "Withings owner/cloud protocol",
+          "toc": [
+            {
+              "id": "host-template",
+              "title": "Host template",
+              "level": 2
+            },
+            {
+              "id": "url-builder-and-transport",
+              "title": "URL builder and transport",
+              "level": 2
+            },
+            {
+              "id": "once-and-session-actionnew",
+              "title": "/once and /session action=new",
+              "level": 2
+            },
+            {
+              "id": "once",
+              "title": "/once",
+              "level": 3
+            },
+            {
+              "id": "session-actionnew",
+              "title": "/session action=new",
+              "level": 3
+            },
+            {
+              "id": "session-lifecycle",
+              "title": "Session lifecycle",
+              "level": 3
+            },
+            {
+              "id": "action-request-strings",
+              "title": "action= request strings",
+              "level": 2
+            },
+            {
+              "id": "firmware-offer-fields",
+              "title": "Firmware-offer fields",
+              "level": 2
+            },
+            {
+              "id": "local-wi-fi-setup-http-server",
+              "title": "Local Wi-Fi setup HTTP server",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "firmware-analysis-wbs08-3201-09-tls",
+          "title": "TLS, certificates and tables",
+          "toc": [
+            {
+              "id": "tls-stack-and-algorithms",
+              "title": "TLS stack and algorithms",
+              "level": 2
+            },
+            {
+              "id": "server-verifier",
+              "title": "Server verifier",
+              "level": 2
+            },
+            {
+              "id": "the-model-ca",
+              "title": "The model CA",
+              "level": 2
+            },
+            {
+              "id": "client-identity",
+              "title": "Client identity",
+              "level": 2
+            },
+            {
+              "id": "certificate-request-strings",
+              "title": "Certificate-request strings",
+              "level": 2
+            },
+            {
+              "id": "mpfm-redirects",
+              "title": "MPFM redirects",
+              "level": 2
+            },
+            {
+              "id": "what-stock-checks-and-does-not-check",
+              "title": "What stock checks and does not check",
+              "level": 2
+            },
+            {
+              "id": "consequence-for-dexafix",
+              "title": "Consequence for DexaFix",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "firmware-analysis-wbs08-3201-10-measurement-ecg-bia",
+          "title": "Weight, segmental impedance, ECG and vascular measurements",
+          "toc": [
+            {
+              "id": "weight-path",
+              "title": "Weight path",
+              "level": 2
+            },
+            {
+              "id": "bio-impedance-front-end",
+              "title": "Bio-impedance front end",
+              "level": 2
+            },
+            {
+              "id": "combined-ipg-bcg-and-ecg-acquisition",
+              "title": "Combined IPG, BCG and ECG acquisition",
+              "level": 2
+            },
+            {
+              "id": "ecg-and-atrial-fibrillation",
+              "title": "ECG and atrial fibrillation",
+              "level": 2
+            },
+            {
+              "id": "pulse-wave-velocity-and-vascular-age",
+              "title": "Pulse wave velocity and vascular age",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "firmware-analysis-wbs08-3201-11-display-recognition-console-power",
+          "title": "Display, recognition, console and power",
+          "toc": [
+            {
+              "id": "display-and-product-strings",
+              "title": "Display and product strings",
+              "level": 2
+            },
+            {
+              "id": "user-recognition",
+              "title": "User recognition",
+              "level": 2
+            },
+            {
+              "id": "console-and-plugins",
+              "title": "Console and plugins",
+              "level": 2
+            },
+            {
+              "id": "power-and-battery",
+              "title": "Power and battery",
+              "level": 2
+            },
+            {
+              "id": "build-provenance",
+              "title": "Build provenance",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "firmware-analysis-wbs08-3201-12-client-identity-extraction",
+          "title": "The WBS08 client identity in DBLIB",
+          "toc": [
+            {
+              "id": "what-the-firmware-reads",
+              "title": "What the firmware reads",
+              "level": 2
+            },
+            {
+              "id": "the-public-model-ca",
+              "title": "The public model CA",
+              "level": 2
+            },
+            {
+              "id": "device-capture-and-limits",
+              "title": "Device capture and limits",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "firmware-analysis-wbs08-3201-13-wbs13-comparison",
+          "title": "WBS08 vs WBS13: shared code and differences",
+          "toc": [
+            {
+              "id": "at-a-glance",
+              "title": "At a glance",
+              "level": 2
+            },
+            {
+              "id": "container-a-wbs13-variant",
+              "title": "Container (a WBS13 variant)",
+              "level": 2
+            },
+            {
+              "id": "cloud-protocol-effectively-identical",
+              "title": "Cloud protocol (effectively identical)",
+              "level": 2
+            },
+            {
+              "id": "tls-same-stack-per-model-trust-anchor",
+              "title": "TLS (same stack, per-model trust anchor)",
+              "level": 2
+            },
+            {
+              "id": "measurement-wbs08-is-a-superset",
+              "title": "Measurement (WBS08 is a superset)",
+              "level": 2
+            },
+            {
+              "id": "radios",
+              "title": "Radios",
+              "level": 2
+            },
+            {
+              "id": "summary-for-a-future-port",
+              "title": "Summary for a future port",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "firmware-analysis-wbs08-3201-readme",
+          "title": "WBS08 3201 — Body Scan",
+          "toc": [
+            {
+              "id": "summary",
+              "title": "Summary",
+              "level": 2
+            },
+            {
+              "id": "headline-findings",
+              "title": "Headline findings",
+              "level": 2
+            },
+            {
+              "id": "coverage",
+              "title": "Coverage",
+              "level": 2
+            },
+            {
+              "id": "document-index",
+              "title": "Document index",
+              "level": 2
+            },
+            {
+              "id": "open-questions",
+              "title": "Open questions",
+              "level": 2
+            },
+            {
+              "id": "scope-and-reproducibility",
+              "title": "Scope and reproducibility",
+              "level": 2
+            },
+            {
+              "id": "extracted-certificates",
+              "title": "Extracted certificates",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "firmware-analysis-wbs08-3201-functions",
+          "title": "Function coverage",
+          "toc": [
+            {
+              "id": "application-inventory",
+              "title": "Application inventory",
+              "level": 2
+            },
+            {
+              "id": "coverage-notes",
+              "title": "Coverage notes",
+              "level": 2
+            },
+            {
+              "id": "local-rea-evidence",
+              "title": "Local REA evidence",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "firmware-analysis-wbs08-3201-strings",
+          "title": "Notable strings",
+          "toc": [
+            {
+              "id": "identity-and-build",
+              "title": "Identity and build",
+              "level": 2
+            },
+            {
+              "id": "cloud-protocol",
+              "title": "Cloud protocol",
+              "level": 2
+            },
+            {
+              "id": "tls-picotls-ed25519",
+              "title": "TLS (picotls, Ed25519)",
+              "level": 2
+            },
+            {
+              "id": "bluetooth-ble-wpp-lwbt-broadcom-bt-52",
+              "title": "Bluetooth (BLE WPP, LWBT, Broadcom BT 5.2)",
+              "level": 2
+            },
+            {
+              "id": "measurement-max30009-bia--ipg--ecg--afib--pwv",
+              "title": "Measurement (MAX30009 BIA / IPG / ECG / afib / PWV)",
+              "level": 2
+            },
+            {
+              "id": "storage-display-power-console",
+              "title": "Storage, display, power, console",
               "level": 2
             }
           ]

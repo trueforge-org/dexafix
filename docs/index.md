@@ -81,6 +81,6 @@ For people who change the code or write scripts against the API.
 
 Research by DexaFix and attributed copies of third-party research.
 
-[Stock firmware catalog](research/firmware-analysis/README.md): device, version, container and integrity metadata for 21 images.
+[Stock firmware catalog](research/firmware-analysis/README.md): device, version, container and integrity metadata for 22 images.
 
 1. [About the Withings BLE Protocol Study](research/01-about-the-withings-ble-study.md): Robert Worne's study of how Withings devices talk over Bluetooth: who wrote it, its licence, what each document holds, and how to update the copy.

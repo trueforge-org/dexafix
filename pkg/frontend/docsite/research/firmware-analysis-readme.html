@@ -1,5 +1,5 @@
 <h1 id="stock-firmware-catalog">Stock firmware catalog</h1>
-<p>Static inventory of 21 firmware images. The original images and working
+<p>Static inventory of 22 firmware images. The original images and working
 artifacts are not included. See the <a href="/docs/developer/firmware-analysis">analysis process</a>.</p>
 <h2 id="thermo-thermometer-sct01">Thermo thermometer (SCT01)</h2>
 <ul>
@@ -26,6 +26,10 @@ artifacts are not included. See the <a href="/docs/developer/firmware-analysis">
 <ul>
 <li><a href="/docs/research/firmware-analysis-wbs06-551-readme">Firmware 551</a></li>
 <li><a href="/docs/research/firmware-analysis-wbs06-1181-readme">Firmware 1181</a></li>
+</ul>
+<h2 id="body-scan-scale-wbs08">Body Scan scale (WBS08)</h2>
+<ul>
+<li><a href="/docs/research/firmware-analysis-wbs08-3201-readme">Firmware 3201</a></li>
 </ul>
 <h2 id="body-smart-scale-wbs13">Body Smart scale (WBS13)</h2>
 <ul>
@@ -58,10 +62,11 @@ artifacts are not included. See the <a href="/docs/developer/firmware-analysis">
 <li><a href="/docs/research/firmware-analysis-wsm02-1531-readme">Firmware 1531</a></li>
 <li><a href="/docs/research/firmware-analysis-wsm02-6201-readme">Firmware 6201</a></li>
 </ul>
-<h2 id="body-scan-wbs08--preparation-notes-and-debug-dump">Body Scan (WBS08) — preparation notes and debug dump</h2>
+<h2 id="body-scan-wbs08--supplementary-research">Body Scan (WBS08) — supplementary research</h2>
+<p>The stock image is the <a href="/docs/research/firmware-analysis-wbs08-3201-readme">3201 entry</a> above. These pages hold additional
+model-level and on-device research for the WBS08:</p>
 <ul>
-<li><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs08/README.md">Preparation notes</a>: model-level, not a stock entry.
-No WBS08 sample or genuine public firmware address is documented.</li>
+<li><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs08/README.md">Preparation notes</a>: model-level background and the read-only intake checklist.</li>
 <li><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs08/bluetooth-debug-dump.md">Bluetooth debug dump</a>: observed WBS08
 debug-dump container, decoded records, field layouts and capture procedure.</li>
 </ul>
@@ -111,6 +116,11 @@ private keys were found in any image.</p>
 <td>WBS06</td>
 <td><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs06/1181/certificates/README.md">1181</a></td>
 <td>model CA <code>CN=WBS06</code></td>
+</tr>
+<tr>
+<td>WBS08</td>
+<td><a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs08/3201/certificates/README.md">3201</a></td>
+<td>model CA <code>CN=WBS08</code></td>
 </tr>
 <tr>
 <td>WBS13</td>

@@ -1,0 +1,94 @@
+<h1 id="bluetooth-and-the-wpp-protocol">Bluetooth and the WPP protocol</h1>
+<p>Application addresses use base <code>0x0</code>. The separate <code>bluetooth</code> section
+is a <strong>kind-14 Broadcom BCM43436S Bluetooth 5.2 coprocessor patch</strong>,
+not the kind-12 ST wireless firmware/FUS path documented for
+<a href="/docs/research/firmware-analysis-wbs13-1311-07-bluetooth-wpp">WBS13 1311</a>.</p>
+<h2 id="the-bluetooth-section">The <code>bluetooth</code> section</h2>
+<p>The section starts at container offset <code>0x13800C</code> and contains 47,924
+bytes. The record has version 0 and section CRC-32 <code>0x90FF630A</code>. The
+section's SHA-256 is
+<code>515167f6ffd202316640bb7bf857aed8911f5cb4d459f4052bd9553f1091c429</code>.
+Observed strings at section-relative offsets:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x07</code></td>
+<td><code>BRCMcfgS</code></td>
+</tr>
+<tr>
+<td><code>0x50</code></td>
+<td><code>BRCMcfgD</code></td>
+</tr>
+<tr>
+<td><code>0x63</code></td>
+<td><code>BCM43436S 26MHz Withings BT5.2 [Version: 1018.1043]</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The banner identifies the patch target and version; the <code>BRCMcfg</code>
+markers indicate a vendor configuration payload. Together with the
+separate <a href="/docs/research/firmware-analysis-wbs08-3201-06-wifi">WLAN image</a>, this is evidence for a Broadcom
+combo radio. The patch body is opaque here. Record version 0 is not
+the patch version: the internal packing of <code>1018.1043</code> was not traced.</p>
+<h2 id="lwbt-host-code">LWBT host code</h2>
+<p>The application exposes the LWBT stack and BLE host paths:</p>
+<ul>
+<li><code>[LWBT] current_fw = BANK_1</code> (<code>0xA9E62</code>) and <code>BANK_2</code>
+(<code>0xA9E7D</code>), <code>[LWBT] FWBLK_IE_BT not found</code> (<code>0xA9EB0</code>) and
+<code>[LWBT] ERROR BT FW KO</code> (<code>0xA9EE2</code>). These point to selection of
+the Bluetooth patch from the current bank; the exact transfer
+routine was not traced.</li>
+<li>SMP pairing and bonding: <code>smp_find_bonding: not found</code> (<code>0xAA259</code>),
+<code>smp_pairing_req</code> (<code>0xAA28B</code>) and <code>smp_load_bonding: no db</code>
+(<code>0xAA2A8</code>). These are host logs, not contents of the bond database.</li>
+<li>GAP peer-OS identification: <code>set lwbt_ble_gap_on_peer_os_identification</code>
+(<code>0xA9DB8</code>, within an <code>[LWBT]</code> message) and <code>Device type: iPhone</code>
+and <code>Device type: Android</code> (<code>0xAA4F1</code>, <code>0xAA505</code>).</li>
+<li>GATT client characteristic configuration descriptors (CCCDs):
+save (<code>0xAAAF5</code>), restore (<code>0xAABA6</code>), a restore version mismatch
+(<code>0xAAB3A</code>) and short-buffer diagnostics (<code>0xAAACD</code>, <code>0xAAB7B</code>).
+These identify save and restore paths, not the on-flash layout.</li>
+</ul>
+<h2 id="wpp-packet-path">WPP packet path</h2>
+<p>The Bluetooth transport is labelled <code>[BT_WPP]</code>. It logs <code>Close ok</code>
+(<code>0xAA304</code>), <code>Open ok</code> (<code>0xAA316</code>), <code>Send: %d</code> (<code>0xAA355</code>),
+<code>Link down</code> (<code>0xAA3A8</code>), <code>Link = %u</code> (<code>0xAA3BB</code>) and <code>Ready</code>
+(<code>0xAA3CF</code>). <code>[bluetooth_wpp] Send %d bytes</code> (<code>0xAA368</code>) is a
+separate transmit diagnostic. A receive-side diagnostic reports a
+skipped packet when not ready (<code>0xAA446</code>).</p>
+<p>The WPP command service is distinct from that transport. The string
+area contains <code>CMD WIFI PARSED</code>, <code>CMD SCALE PARSED</code> and <code>CMD SESSION PARSED</code> (<code>0xB8719</code>, <code>0xB8730</code>, <code>0xB8748</code>), as well as <code>Fallback to wpp_lite bridge</code> (<code>0xB8762</code>) and <code>Process cmd=0x%x</code> (<code>0xB8822</code>).
+<code>WPP_TYPE_SCALE_SESSION</code> appears in a receive log (<code>0xB8BF3</code>). These
+are observed command paths by name; WBS13's dispatcher addresses and
+command-number mapping are not carried over to this build.</p>
+<h2 id="account-secret-and-personalization">Account secret and personalization</h2>
+<p><code>[WPP] WPP_CMD_ACCOUNT_SECRET_SET</code> (<code>0xA92D9</code>) names the account-secret
+command. The service also has <code>Authentication challenge requested</code>
+(<code>0xB85AD</code>), <code>AUTH_REQUIRED</code> (<code>0xB85D0</code>) and <code>NOAUTH_OR_AUTHED</code>
+(<code>0xB85EC</code>) log strings. The command's wire format and the path from
+account setup to <a href="/docs/research/firmware-analysis-wbs08-3201-09-tls">certificate provisioning</a> were not traced.</p>
+<p>The custo-screen path has its own <code>WPP_CMD_CUSTO_SCREEN_SET</code> log
+(<code>0xB8189</code>), image dimensions and depth (<code>0xB7F6E</code>), and transfer
+progress/completion messages (<code>0xB8143</code>, <code>0xB8019</code>). Store success and
+failure are logged separately (<code>0xB8108</code>, <code>0xB80D1</code>). These identify
+a screen-content transfer over WPP; they do not establish its framing.</p>
+<h2 id="setup-command-strings">Setup command strings</h2>
+<p>Console help (<code>0xAD0F3</code>–<code>0xAD266</code>) exposes <code>device_setup</code>:</p>
+<ul>
+<li><code>listen</code> waits for Wi-Fi or Bluetooth setup connections (<code>0xAD0F3</code>).</li>
+<li><code>btconnect &lt;reason&gt;</code> lists <code>user_request</code>, <code>device_request</code> and
+<code>firmware_update</code> (<code>0xAD14B</code>, <code>0xAD19B</code>).</li>
+<li><code>get_factory_state</code> and <code>set_factory_state</code> describe the installed
+and factory states (<code>0xAD1E4</code>, <code>0xAD266</code>).</li>
+<li>The event name <code>SETUP_HTTPD_REQ_RCVD_EVT</code> (<code>0xADBC3</code>) is also present.</li>
+</ul>
+<h2 id="relevance-to-dexafix">Relevance to DexaFix</h2>
+<p>The WPP command names show the enrolment and scale-session concepts
+used by DexaFix's bridge. The application and radio images were only
+read; pairing, enrolment and transfer were not observed on hardware.</p>

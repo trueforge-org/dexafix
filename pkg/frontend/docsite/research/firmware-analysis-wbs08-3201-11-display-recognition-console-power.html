@@ -1,0 +1,130 @@
+<h1 id="display-recognition-console-and-power">Display, recognition, console and power</h1>
+<p>Application addresses use base <code>0x0</code>; the offsets below are relative to
+<code>sections/application.bin</code>. The evidence is static; no firmware or
+console command was run.</p>
+<h2 id="display-and-product-strings">Display and product strings</h2>
+<p><code>[SCALE_SCREEN] Not enough memory for partner screens</code> at <code>0xA420B</code>
+and <code>[SCREEN THREAD] Unknown screen source %d</code> at <code>0xA2AF1</code> name the
+scale display and its screen thread. <code>[SCREEN] BMI %d, %d, %d</code> at
+<code>0xA2ACE</code> and the pregnancy total-gain screen diagnostic at <code>0xC00BC</code>
+identify two screen types. The custom-screen transfer and storage
+messages at <code>0xB8019</code> and <code>0xB8108</code> refer to WPP. The cloud screen
+requests are listed separately in <a href="/docs/research/firmware-analysis-wbs08-3201-08-cloud-protocol">cloud protocol</a>.</p>
+<p>The <code>WBS04SCREEN</code> identifier at <code>0xA2CF1</code> is consistent with shared
+screen code. It is not a WBS04 product identifier for this image.</p>
+<p>The RRE font console help includes <code>rre_font init</code> (<code>0xA43BE</code>),
+<code>rre_font list</code> (<code>0xA43CC</code>), <code>rre_font font &lt;font_idx&gt;</code> (<code>0xA43DA</code>),
+<code>rre_font color &lt;565 RGB color&gt;</code> (<code>0xA43F3</code>) and
+<code>rre_font print &lt;x&gt; &lt;y&gt; &lt;string&gt;</code> (<code>0xA4412</code>). The <code>565 RGB</code> label is
+observed; its reading as five red, six green and five blue bits follows
+from the format name. These strings do not identify the panel controller.
+Backlight has separate help (<code>backlight: Set the backlight</code>, <code>0xA9626</code>)
+and a set-value log (<code>0xA97BD</code>).</p>
+<h2 id="user-recognition">User recognition</h2>
+<p><code>No users in dblib.</code> at <code>0xA2CAC</code> names the empty roster case. The cloud
+string block logs the number of users parsed (<code>0xB9E26</code>) and changes to
+<code>DBLIB_IE_USERS</code> (<code>0xB9E3E</code>), linking the roster to DBLIB. The weight
+path logs <code>[WEIGHT] Choosing between:</code> at <code>0xA30A3</code> and
+<code>[WEIGHT] user select :</code> at <code>0xA312B</code> (trailing space in the literal).
+See <a href="/docs/research/firmware-analysis-wbs08-3201-10-measurement-ecg-bia">measurement</a> for the adjacent weight
+features. The selection rules and thresholds were not traced.</p>
+<h2 id="console-and-plugins">Console and plugins</h2>
+<p>The UART connection banner at <code>0xA2830</code>, <code>shell&gt;</code> prompt at <code>0xB29EB</code>,
+<code>Available commands:</code> at <code>0xB0799</code> and <code>exit shell</code> at <code>0xB2B2B</code> are
+static evidence of an interactive UART shell. The port mapping and
+access conditions were not checked on hardware.</p>
+<p>The shell has a loadable plugin interface. Its help strings include:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Application offset</th>
+<th>Observed help</th>
+<th>Role named by help</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0xB3652</code></td>
+<td><code>plugin load &lt;plugin name&gt; &lt;size&gt;</code></td>
+<td>Register a plugin sent in hexadecimal.</td>
+</tr>
+<tr>
+<td><code>0xB36B1</code></td>
+<td><code>plugin load_bin &lt;plugin name&gt; &lt;size&gt;</code></td>
+<td>Register a plugin sent in binary.</td>
+</tr>
+<tr>
+<td><code>0xB370F</code>, <code>0xB3740</code>, <code>0xB376D</code></td>
+<td><code>plugin delete</code>, <code>plugin list</code>, <code>plugin purge</code></td>
+<td>Manage registered plugins.</td>
+</tr>
+<tr>
+<td><code>0xB37EF</code></td>
+<td><code>exec &lt;plugin bin size&gt; &lt;plugin args&gt;</code></td>
+<td>Execution entry named by the shell help.</td>
+</tr>
+</tbody>
+</table></div>
+<p><code>Firmware version: %i. Plugin compatible with %ld.</code> at <code>0xB396A</code> and
+its incompatibility error at <code>0xB3930</code> name a firmware-version check.
+<code>Error, plugin's signature does not match its content.</code> at <code>0xB399D</code>
+names a signature check. These errors establish neither the signature
+algorithm nor whether the same checks apply to every entry point.</p>
+<h2 id="power-and-battery">Power and battery</h2>
+<p>The charger logs <code>[CHGR] set I=%d</code>, <code>[CHGR] enable</code> and
+<code>[CHGR] disable</code> (<code>0xA2F17</code> through <code>0xA2F36</code>), followed by an init log
+at <code>0xA2F45</code>. <code>USB plugged</code> is at <code>0xA2E13</code>. The string at <code>0xA2FA7</code>
+groups USB unplug, button press and weight detection, identifying
+candidate wake or exit events; the exact event-to-state transitions
+were not traced. Battery help at <code>0xA9878</code> names <code>get_battery [adc]</code>.</p>
+<p><code>STANDBY</code> (<code>0xA39C1</code>) and <code>go in VLLS standby mode for X seconds</code>
+(<code>0xB3502</code>) name low-power states. VLLS (Very-Low-Leakage Stop) is a
+Kinetis mode name and a clue to the platform family, not a confirmed
+part number. Current consumption was not measured.</p>
+<p>The Connection Manager (CM) logs a successful session start at
+<code>0xABAA6</code> and a low-battery update refusal at <code>0xAB714</code>. Its error-name
+table includes:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Application offset</th>
+<th>Observed error name</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0xABFEB</code></td>
+<td><code>CM_ERROR_BATTERY</code></td>
+</tr>
+<tr>
+<td><code>0xABFFC</code></td>
+<td><code>CM_ERROR_WIFI_INIT</code></td>
+</tr>
+<tr>
+<td><code>0xAC00F</code></td>
+<td><code>CM_ERROR_WIFI_CONNECT_OTHER</code></td>
+</tr>
+<tr>
+<td><code>0xAC02B</code></td>
+<td><code>CM_ERROR_WIFI_JOIN_BAD_KEY</code></td>
+</tr>
+<tr>
+<td><code>0xAC08F</code></td>
+<td><code>CM_ERROR_WS_START_SESSION</code></td>
+</tr>
+<tr>
+<td><code>0xAC11C</code></td>
+<td><code>CM_ERROR_WS_STOP_SESSION</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The names distinguish battery, Wi-Fi and cloud-session failures. The
+numeric enum values and the update battery threshold were not traced.
+See <a href="/docs/research/firmware-analysis-wbs08-3201-04-boot-and-firmware-update">boot and firmware update</a> for the
+update paths.</p>
+<h2 id="build-provenance">Build provenance</h2>
+<p>The observed build string at <code>0xC92B4</code> is
+<code>2025-10-16 11:07:17+02:00 on psiclet-P15v</code>. The same build host is
+recorded for
+<a href="/docs/research/firmware-analysis-wbs13-1311-11-display-recognition-console-power">WBS13 1311</a>.
+That is provenance evidence, not proof of identical source revisions.</p>

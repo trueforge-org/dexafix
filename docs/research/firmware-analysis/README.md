@@ -1,6 +1,6 @@
 # Stock firmware catalog
 
-Static inventory of 21 firmware images. The original images and working
+Static inventory of 22 firmware images. The original images and working
 artifacts are not included. See the [analysis process](../../developer/32-firmware-analysis.md).
 
 ## Thermo thermometer (SCT01)
@@ -28,6 +28,10 @@ artifacts are not included. See the [analysis process](../../developer/32-firmwa
 
 - [Firmware 551](wbs06/551/README.md)
 - [Firmware 1181](wbs06/1181/README.md)
+
+## Body Scan scale (WBS08)
+
+- [Firmware 3201](wbs08/3201/README.md)
 
 ## Body Smart scale (WBS13)
 
@@ -60,10 +64,12 @@ artifacts are not included. See the [analysis process](../../developer/32-firmwa
 - [Firmware 1531](wsm02/1531/README.md)
 - [Firmware 6201](wsm02/6201/README.md)
 
-## Body Scan (WBS08) — preparation notes and debug dump
+## Body Scan (WBS08) — supplementary research
 
-- [Preparation notes](wbs08/README.md): model-level, not a stock entry.
-  No WBS08 sample or genuine public firmware address is documented.
+The stock image is the [3201 entry](wbs08/3201/README.md) above. These pages hold additional
+model-level and on-device research for the WBS08:
+
+- [Preparation notes](wbs08/README.md): model-level background and the read-only intake checklist.
 - [Bluetooth debug dump](wbs08/bluetooth-debug-dump.md): observed WBS08
   debug-dump container, decoded records, field layouts and capture procedure.
 
@@ -94,6 +100,7 @@ private keys were found in any image.
 | WBS05 | [1651](wbs05/1651/certificates/README.md) | model CA `CN=WBS05` |
 | WBS05S | [171](wbs05s/171/certificates/README.md) | model CA `CN=WBS05s` |
 | WBS06 | [1181](wbs06/1181/certificates/README.md) | model CA `CN=WBS06` |
+| WBS08 | [3201](wbs08/3201/certificates/README.md) | model CA `CN=WBS08` |
 | WBS13 | [1311](wbs13/1311/certificates/README.md) | model CA `CN=WBS13` |
 | WSM02 | [6201](wsm02/6201/certificates/README.md) | model CAs `CN=WUP01`, `CN=WSM02` |
 | WBP02 | [168](wbp02/168/certificates/README.md) | pubkey, `xmpp.withings.net` cert |

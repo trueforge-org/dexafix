@@ -1,0 +1,105 @@
+<h1 id="weight-segmental-impedance-ecg-and-vascular-measurements">Weight, segmental impedance, ECG and vascular measurements</h1>
+<p>Application addresses use base <code>0x0</code>; the offsets below are relative to
+<code>sections/application.bin</code>. This page records static evidence. No
+measurement or console command was run.</p>
+<h2 id="weight-path">Weight path</h2>
+<p>Strings show tare, step detection, weight limiting and user selection:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Application offset</th>
+<th>Observed string</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0xB5D56</code></td>
+<td><code>New tare %u (previous %u)</code></td>
+</tr>
+<tr>
+<td><code>0xB2595</code>, <code>0xB25B2</code></td>
+<td><code>[WEIGHT] wait for step down</code>, <code>[WEIGHT] Timeout wait for step down</code></td>
+</tr>
+<tr>
+<td><code>0xA31F4</code></td>
+<td><code>[SCALE] Cap weight %dg -&gt; %dg</code></td>
+</tr>
+<tr>
+<td><code>0xA30A3</code>, <code>0xA312B</code></td>
+<td><code>[WEIGHT] Choosing between:</code>, <code>[WEIGHT] user select :</code> (trailing space in the second literal)</td>
+</tr>
+<tr>
+<td><code>0xAE4A8</code>, <code>0xAE508</code></td>
+<td><code>1: full weight verif</code>, <code>7: corner weight verif</code></td>
+</tr>
+<tr>
+<td><code>0xA317D</code></td>
+<td><code>baby_mode_enable=%d, baby_id_to_save=%d</code></td>
+</tr>
+<tr>
+<td><code>0xBB025</code>, <code>0xBB17C</code></td>
+<td><code>&lt;weighttrend&gt; * CONFIG_MODULE_WSOBJECT_USERS_WEIGHTTREND</code>, <code>weighttrend:</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The <code>weighttrend</code> and baby-mode strings name separate features; they
+do not establish the trend window or the baby-weight calculation. See
+<a href="/docs/research/firmware-analysis-wbs08-3201-11-display-recognition-console-power#user-recognition">user recognition</a>
+for the DBLIB roster evidence.</p>
+<h2 id="bio-impedance-front-end">Bio-impedance front end</h2>
+<p><code>MAX30009 OK</code> at <code>0xA1730</code> names the MAX30009 analog front end in
+the BIA path. The diagnostics label acquisition stages <code>BIA_START</code>
+(<code>0xA2BBA</code>), <code>BIA VERIF STOP</code> (<code>0xA2BC4</code>) and <code>BIA_STOP</code> (<code>0xA2CA3</code>).</p>
+<p>The segmental impedance magnitudes are logged as <code>meas.bia.mod_z[%d][%d]</code>
+at <code>0xA14CE</code> and <code>meas-&gt;bia.mod_z[%d][%d]</code> at <code>0xA2C73</code>. The two
+indices are observed; their mapping to segments and frequencies was not
+traced. The value format is
+<code>Z = %ld dOhm P = %ld centideg. ret=0x%x</code> at <code>0xA2BFE</code>. The labels
+<code>dOhm</code> and <code>centideg</code> are literal. Reading those labels as deci-ohms
+(tenths of an ohm) and hundredths of a degree is derived from the unit
+prefixes, not a separate calibration check.</p>
+<p>The string <code>bia segmental metrics not computable</code> at <code>0xA2A43</code> identifies
+a segmental computation failure path. The body-composition formulas,
+calibration and measure type codes were not traced for WBS08; the
+<a href="/docs/research/firmware-analysis-wbs13-1311-10-measurement-body-composition">WBS13 BIA computation</a>
+is a comparison, not a mapping of the WBS08 outputs.</p>
+<h2 id="combined-ipg-bcg-and-ecg-acquisition">Combined IPG, BCG and ECG acquisition</h2>
+<p>The console help at <code>0xA1647</code> describes a combined acquisition:</p>
+<pre><code class="language-text">ipgbcgecg &lt;acq_time&gt; &lt;stab_time&gt; &lt;mux_id&gt; &lt;mux afe&gt; &lt;bcg_ipg_en&gt; &lt;ecg_short&gt;
+</code></pre>
+<p>The status format at <code>0xA1695</code> labels the acquisition in seconds and
+names <code>stab</code>, <code>mux_id</code>, <code>afe_mux</code>, <code>bcg_ipg_en</code> and <code>ecg_short_en</code>.
+The header at <code>0xA16E9</code> is <code>idx, la_diff, ra_diff, ipg, bcg</code>. Together
+these name IPG (impedance plethysmography), BCG (ballistocardiography)
+and ECG (electrocardiography) in one acquisition. They do not establish
+sampling rates or show that the MAX30009 supplies all three signals.</p>
+<h2 id="ecg-and-atrial-fibrillation">ECG and atrial fibrillation</h2>
+<ul>
+<li><code>[ECG][DETECT] la=%d, ra=%d, ll=%d, duration=%d</code> at <code>0xA2B28</code> names
+the lead-detection path. Reading <code>la</code>, <code>ra</code> and <code>ll</code> as left arm,
+right arm and left leg is derived from standard ECG terminology; the
+physical electrode routing was not traced.</li>
+<li><code>ecg_res</code> at <code>0xA15C5</code> and <code>Last ECG: %ld</code> at <code>0xA178A</code> name result
+diagnostics. <code>[ECG] Could not initialize QRS detection</code> at <code>0xAB12B</code>
+names the QRS detector. The table header at <code>0xB1DA7</code> names the P
+wave, QRS complex and T wave; the nearby <code>[ECG WAVE]</code> logs report PQ,
+QRS, QT and QTc in milliseconds (<code>0xB1FDF</code> through <code>0xB2025</code>).</li>
+<li><code>afib=%d, hr=%d</code> at <code>0xAB614</code> identifies an atrial-fibrillation result
+alongside heart rate. The preceding classification log at <code>0xAB586</code>
+names <code>n_qrs</code>, <code>rmssd</code>, <code>pnn50</code> and <code>sdnn</code>. These strings do not
+establish the classification thresholds or the meaning of each label.</li>
+</ul>
+<h2 id="pulse-wave-velocity-and-vascular-age">Pulse wave velocity and vascular age</h2>
+<p><code>[SCREEN] res_pwv OK %d %d %ld</code> at <code>0xA2A68</code>, <code>pwv_n_attr0 : %d</code> at
+<code>0xA2D8A</code> and <code>[SCREEN] vascular_age something went wrong</code> at <code>0xA2A87</code>
+name distinct PWV (pulse wave velocity) and vascular-age results. The
+logs at <code>0xAB27D</code> and <code>0xAB2CF</code> name <code>pwv_vascular_age_centiles</code> and
+<code>vascular_age_x10</code>, suggesting an age result based on PWV centiles.
+The centile table and conversion were not traced.</p>
+<p>At the sensor-suite level WBS08 is the union: it has the BIA
+body-composition path of WBS13 Body Smart and the ECG/PWV cardio paths
+associated with WBS04 Body Cardio (see its
+<a href="/docs/research/firmware-analysis-wbs04-2231-08-measurement-display-power">measurement notes</a>).
+Segmental impedance, combined cardio acquisition, ECG/AFib and
+PWV/vascular age are what distinguish the full Body Scan suite here.
+This comparison does not imply identical algorithms across models.</p>

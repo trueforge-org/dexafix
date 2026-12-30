@@ -1,0 +1,51 @@
+<h1 id="the-wbs08-client-identity-in-dblib">The WBS08 client identity in DBLIB</h1>
+<p>The WBS08's TLS <strong>client</strong> certificate and private key belong to one
+physical scale. Both are stored in the device's DBLIB item store, not
+in the public firmware image (<a href="/docs/research/firmware-analysis-wbs08-3201-05-storage-and-flash">storage</a>). The
+model CA embedded in the stock image serves a different purpose: it
+lets the scale verify Withings' server chain (<a href="/docs/research/firmware-analysis-wbs08-3201-09-tls">TLS</a>).</p>
+<p>Offsets below are relative to the application section (base <code>0x0</code> in
+REA). The stock image was inspected statically; no firmware was run.</p>
+<h2 id="what-the-firmware-reads">What the firmware reads</h2>
+<p>The application names <code>DBLIB_IE_TLS_CLIENT_KEYS</code> at <code>0xb3362</code>. Its
+picotls initializer identifies itself as
+<code>ptls_init_ed25519_client_certificate_dynamic:</code> at <code>0xac6ad</code>:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Application offset</th>
+<th>Observed diagnostic</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0xac6f5</code></td>
+<td><code>Client certif available</code></td>
+</tr>
+<tr>
+<td><code>0xac71f</code></td>
+<td><code>Client certif not provisioned</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>These are two cases the firmware can report, not evidence that every
+scale is provisioned. The device capture distinguishes the two kinds of
+data held by DBLIB: the certificate identifies the TLS client, while
+the private key lets the client prove that it holds the corresponding
+key. The item numbering, lengths and record layout documented for
+WBS13 1311 were not independently established for WBS08 3201.</p>
+<h2 id="the-public-model-ca">The public model CA</h2>
+<p>The only certificate identified in the stock image is the self-signed
+Ed25519 model CA at <code>0xc84ba</code> (230 bytes of DER). Its issuer and subject
+are both <code>CN=WBS08</code>, and the certificate has <code>CA:TRUE</code>. This is a trust
+anchor for verifying the <strong>server</strong>, not a certificate presented to
+identify a scale. The CA's private key is not in the stock image. See
+<a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs08/3201/certificates/README.md">certificates</a> for the public certificate's
+metadata and <a href="/docs/research/firmware-analysis-wbs08-3201-09-tls">TLS</a> for how the firmware uses it.</p>
+<h2 id="device-capture-and-limits">Device capture and limits</h2>
+<p>The consolidated evidence records a client certificate and private key
+from a real unit's BLE debug dump. That capture is distinct from the
+public 3201 image and was not needed to identify the public CA. The
+captured pair is not reproduced in the catalog. The stock image does
+not show whether Withings checks a binding between the presented
+certificate and a specific scale identifier on the server side.</p>

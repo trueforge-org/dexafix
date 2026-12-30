@@ -1,0 +1,181 @@
+<h1 id="tls-certificates-and-tables">TLS, certificates and tables</h1>
+<p>Application addresses and section offsets are the same (load base
+<code>0x0</code>). The findings below come from the stock image and certificate
+metadata, not a captured handshake.</p>
+<h2 id="tls-stack-and-algorithms">TLS stack and algorithms</h2>
+<p><code>ptls_init_ed25519_client_certificate_dynamic:</code> (<code>0xAC6AD</code>) identifies
+picotls. The application has <code>TLS 1.3, client CertificateVerify</code>
+(<code>0xBBCE4</code>) and <code>TLS 1.3, server CertificateVerify</code> (<code>0xBBD20</code>), plus
+the TLS 1.3 key-schedule labels at <code>0xBBD42</code>–<code>0xBBDB6</code>.</p>
+<ul>
+<li><strong>Signature scheme:</strong> Ed25519 is the only scheme identified in this
+path. The diagnostics include <code>[ed25519] %s</code> (<code>0xAC663</code>), and the
+compiled-in model CA uses Ed25519. The complete advertised signature
+scheme list was not traced, so the diagnostic alone does not rule
+out other paths elsewhere in the image.</li>
+<li><strong>Cipher:</strong> <code>CHACHA20_POLY1305</code> (<code>0xAC62D</code>) and <code>CHACHA20</code>
+(<code>0xAC63F</code>) are observed algorithm labels. The negotiated suite was
+not observed on hardware.</li>
+</ul>
+<h2 id="server-verifier">Server verifier</h2>
+<p>The <code>[CRTVFY]</code> diagnostics identify separate CA-parse, certificate-parse
+and verification failures, plus a public-key comparison:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Application offset</th>
+<th>Diagnostic</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0xB31F4</code></td>
+<td><code>[CRTVFY] Unable to parse CA cert</code></td>
+</tr>
+<tr>
+<td><code>0xB3215</code></td>
+<td><code>[CRTVFY] Unable to parse cert</code></td>
+</tr>
+<tr>
+<td><code>0xB3233</code></td>
+<td><code>[CRTVFY] Certificate verification failed</code></td>
+</tr>
+<tr>
+<td><code>0xB325C</code></td>
+<td><code>[CRTVFY] Public key does not match</code></td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Stock path:</strong> <code>[verify_cert] origin CA</code> (<code>0xAC695</code>) and
+<code>[verify_cert] redir CA</code> (<code>0xAC67E</code>) distinguish the origin and
+redirect trust paths. The compiled-in WBS08 model CA is the stock
+origin trust anchor. The diagnostics and anchor together indicate
+chain verification against the selected CA and a public-key check;
+the exact comparison inputs and the complete chain walker were not
+traced. Whether stock checks the server hostname or X.509 validity
+dates remains open. WBS13's traced behaviour does not establish
+those checks for WBS08.</p>
+<h2 id="the-model-ca">The model CA</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Location</td>
+<td>application offset and address <code>0xC84BA</code></td>
+</tr>
+<tr>
+<td>Length</td>
+<td>230 bytes of DER</td>
+</tr>
+<tr>
+<td>SHA-256</td>
+<td><code>03c1e3947f491418d6c97452c43fd4650dd51c4ef18aa588b9eb04194e7b0ac6</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>OpenSSL reports issuer and subject <code>CN=WBS08</code>, serial 10 (<code>0x0A</code>),
+Ed25519 key and signature, and critical <code>CA:TRUE</code>. The self-signed CA
+is valid from 2021-02-16 00:00:00Z to 2121-02-15 23:59:59Z. These are
+the encoded dates, not proof that the firmware enforces them. It is
+a trust anchor, not a per-device client credential. See the
+<a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs08/3201/certificates/README.md">certificate notes</a>.</p>
+<h2 id="client-identity">Client identity</h2>
+<p>The dynamic picotls initializer has <code>Client certif available</code>
+(<code>0xAC6F5</code>) and <code>Client certif not provisioned</code> (<code>0xAC71F</code>) messages.
+<code>[emit_certif] %s</code> (<code>0xAC70D</code>) and <code>[sign_certif] %s</code> (<code>0xAC759</code>)
+identify certificate emission and signing diagnostics. The per-device
+client certificate and key are provisioned in DBLIB rather than
+shipped with this stock image. The behaviour of an unprovisioned
+connection was not tested.</p>
+<h2 id="certificate-request-strings">Certificate-request strings</h2>
+<p><code>csr=</code> (<code>0xB2E2A</code>), <code>hmac=</code> (<code>0xB2E2F</code>),
+<code>-----BEGIN CERTIFICATE REQUEST-----</code> (<code>0xB2E35</code>) and
+<code>-----END CERTIFICATE REQUEST-----</code> (<code>0xB2E5B</code>) are contiguous in the
+string area. They identify a PEM CSR template and provisioning field
+names. The full request assembly and wire format were not traced.</p>
+<h2 id="mpfm-redirects">MPFM redirects</h2>
+<p>The MPFM diagnostics distinguish session redirects, environment-only
+redirects and clearing the redirect. The default cloud host template
+is <code>wbs08-bs%s.withings.net</code> (<code>0xB187D</code>; see
+<a href="/docs/research/firmware-analysis-wbs08-3201-08-cloud-protocol">cloud protocol</a>).</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Application offset</th>
+<th>Redirect diagnostic</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0xB17CF</code></td>
+<td><code>[MPFM] Redirect: no target !</code></td>
+</tr>
+<tr>
+<td><code>0xB17EC</code></td>
+<td><code>[MPFM] Env-only redirect: domain/CA are set !</code></td>
+</tr>
+<tr>
+<td><code>0xB1861</code></td>
+<td><code>[MPFM] Redirect: no CA !</code></td>
+</tr>
+<tr>
+<td><code>0xB189B</code></td>
+<td><code>[MPFM] Clear redirect</code></td>
+</tr>
+<tr>
+<td><code>0xB18B1</code></td>
+<td><code>[MPFM] Session redirect</code></td>
+</tr>
+<tr>
+<td><code>0xB18C9</code>, <code>0xB1923</code></td>
+<td><code>[MPFM] Redirect: cur. target is not BS !</code> / <code>cur. target is BS !</code></td>
+</tr>
+<tr>
+<td><code>0xB18F2</code>, <code>0xB190D</code></td>
+<td><code>[MPFM] Wrong platform env.</code> / <code>Wrong platform</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The <code>BS</code> and wrong-platform messages identify a Body Scan platform
+guard in the redirect state machine. Together with the verifier's
+origin/redirect labels, they indicate a separate CA for a redirect.
+The state transitions and CA selection conditions were not traced
+end to end.</p>
+<h2 id="what-stock-checks-and-does-not-check">What stock checks and does not check</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Evidence in the stock image</th>
+<th>Not established</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>CA and certificate parsing, verification and public-key diagnostics</td>
+<td>Exact chain-walker checks and comparison inputs</td>
+</tr>
+<tr>
+<td>Compiled-in <code>CN=WBS08</code> model CA; distinct origin/redirect CA diagnostics</td>
+<td>Hostname/SAN and validity-date enforcement</td>
+</tr>
+<tr>
+<td>Ed25519 and <code>CHACHA20_POLY1305</code> labels</td>
+<td>Complete advertised schemes and negotiated suite</td>
+</tr>
+<tr>
+<td>Body Scan platform guard and missing-CA diagnostics in MPFM</td>
+<td>Complete redirect state transitions</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="consequence-for-dexafix">Consequence for DexaFix</h2>
+<p>The stock cloud client distinguishes server trust from per-device
+client identity. The model CA documents the stock origin trust path;
+it cannot stand in for the provisioned client certificate. The
+observed radio overlap with WBS13 does not establish that the two
+models share TLS verifier settings or redirect behaviour.</p>

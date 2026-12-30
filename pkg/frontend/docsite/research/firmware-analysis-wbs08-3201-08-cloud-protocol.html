@@ -1,0 +1,206 @@
+<h1 id="withings-ownercloud-protocol">Withings owner/cloud protocol</h1>
+<p>Application addresses use base <code>0x0</code>; the offsets below are relative to
+<code>sections/application.bin</code>. The request formats and logs are observed
+statically. Path mappings use
+<a href="/docs/developer/yow-design">the design document</a> §6 where
+not spelled out by a firmware literal.</p>
+<h2 id="host-template">Host template</h2>
+<p>The host template at <code>0xB187D</code> is <code>wbs08-bs%s.withings.net</code>. The <code>-bs</code>
+suffix is read as Body Scan: the adjacent platform redirect messages
+explicitly distinguish targets that are and are not <code>BS</code> (<code>0xB1923</code>
+and <code>0xB18C9</code>). The template alone does not establish what is substituted
+for <code>%s</code> in each environment.</p>
+<h2 id="url-builder-and-transport">URL builder and transport</h2>
+<p>The URL formats are <code>https://%s/%s</code> at <code>0xB9481</code> and <code>http://%s/%s</code> at
+<code>0xB948F</code>. The device query suffix at <code>0xB94EB</code> is
+<code>%cappliver=%d&amp;appname=WBS08&amp;apppfm=device</code>. In this format <code>%c</code> is the
+separator (derived from its position), and <code>appname=WBS08</code> identifies
+the client.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Application offset</th>
+<th>Observed HTTP request template or header</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0xAF3B0</code></td>
+<td><code>POST %.*s?%.*s HTTP/1.1</code></td>
+</tr>
+<tr>
+<td><code>0xAF4D2</code></td>
+<td><code>GET %.*s?%.*s HTTP/1.1</code></td>
+</tr>
+<tr>
+<td><code>0xAF57D</code></td>
+<td><code>HEAD %.*s?%.*s HTTP/1.1</code></td>
+</tr>
+<tr>
+<td><code>0xAF3E2</code>, <code>0xAF503</code>, <code>0xAF5AF</code></td>
+<td><code>Host: %s</code></td>
+</tr>
+<tr>
+<td><code>0xAF491</code></td>
+<td><code>Content-Type: application/x-www-form-urlencoded; charset=utf-8</code></td>
+</tr>
+<tr>
+<td><code>0xAF50D</code>, <code>0xAF5B9</code></td>
+<td><code>Content-Type: application/json; charset=utf-8</code></td>
+</tr>
+<tr>
+<td><code>0xAF3EC</code></td>
+<td><code>Transfer-Encoding: chunked</code> (within a larger format)</td>
+</tr>
+</tbody>
+</table></div>
+<p>The response-parser strings include <code>content-length</code> at <code>0xBBE9B</code>
+and <code>transfer-encoding</code> at <code>0xBBEAA</code>. These literals do not assign a
+method or a content type to every endpoint.</p>
+<h2 id="once-and-session-actionnew"><code>/once</code> and <code>/session action=new</code></h2>
+<h3 id="once"><code>/once</code></h3>
+<p><code>[WS] __WsLib_Once</code> (<code>0xB9C8F</code>), <code>action=get</code> (<code>0xB9CA1</code>) and
+<code>[WS] once is &lt;%s&gt;</code> (<code>0xB9CAC</code>) name the nonce request and its result.
+In the family protocol this request precedes the session login. The
+sequence here is inferred from the request and result strings and the
+traced <a href="/docs/research/firmware-analysis-wbs13-1311-08-cloud-protocol">WBS13 session flow</a>, not a
+captured WBS08 exchange.</p>
+<h3 id="session-actionnew"><code>/session action=new</code></h3>
+<p>The longer login template at <code>0xBA0B9</code> starts with
+<code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d</code>. A shorter variant at
+<code>0xBA039</code> ends at <code>network=%d</code>. The longer one includes these fields:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Firmware fragment at <code>0xBA0B9</code></th>
+<th>Reading</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>currentfw=%d</code></td>
+<td>Current firmware version.</td>
+</tr>
+<tr>
+<td><code>batterylvl=%d&amp;duration=%d</code></td>
+<td>Battery level and session duration fields.</td>
+</tr>
+<tr>
+<td><code>wstarget=1&amp;enrich=t&amp;trademark=%d&amp;network=%d</code></td>
+<td>Target, enrichment, trademark and network fields.</td>
+</tr>
+<tr>
+<td><code>httpslink=2&amp;hashmethod=sha256</code></td>
+<td>HTTPS link preference and named digest method.</td>
+</tr>
+<tr>
+<td><code>trigger=weather,ds&amp;withaccids=1&amp;redir=1</code></td>
+<td>Trigger list, account IDs and redirect flag.</td>
+</tr>
+<tr>
+<td><code>feature_mask=%u</code></td>
+<td>Unsigned feature mask; this template does not name its bits.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The Withings family login hash is the hex SHA-256 digest of
+<code>auth:secret:once</code>. WBS08 has the <code>%s:%s:%s</code> format at <code>0xBA0B0</code> beside
+<code>hashmethod=sha256</code>, consistent with that construction. On WBS08 the
+construction is named from strings, not traced to a single function;
+the exact assembly and hex formatting remain open here.</p>
+<h3 id="session-lifecycle">Session lifecycle</h3>
+<p>The login result log is <code>[WS] sessionid is &lt;%s&gt;</code> at <code>0xBA1A5</code>.
+The measure requests then carry <code>sessionid</code>. Session teardown is named
+by <code>action=delete&amp;sessionid=%s</code> at <code>0xB9FBF</code>, between the two stop-session
+logs at <code>0xB9F9E</code> and <code>0xB9FDA</code>.</p>
+<h2 id="action-request-strings"><code>action=</code> request strings</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Application offset</th>
+<th>Observed fragment</th>
+<th>Path or role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0xB9C81</code></td>
+<td><code>action=probe</code></td>
+<td><code>/once</code> probe (family mapping)</td>
+</tr>
+<tr>
+<td><code>0xB97A1</code></td>
+<td><code>action=store&amp;sessionid=%s&amp;source=%d&amp;type=%d&amp;format=%s&amp;data=</code></td>
+<td><code>/measure</code> store (family mapping)</td>
+</tr>
+<tr>
+<td><code>0xB9A40</code></td>
+<td><code>action=batchstore&amp;sessionid=%s&amp;macaddress=%s</code></td>
+<td><code>/measure</code> batchstore (family mapping)</td>
+</tr>
+<tr>
+<td><code>0xB9C1D</code></td>
+<td><code>action=getlastupdate&amp;objects=devices&amp;sessionid=%s</code></td>
+<td><code>v2/measure</code> literal at <code>0xB9C4F</code></td>
+</tr>
+<tr>
+<td><code>0xBA2B0</code></td>
+<td><code>action=getforscale&amp;sessionid=%s</code></td>
+<td><code>/v2/summary</code> (family mapping)</td>
+</tr>
+<tr>
+<td><code>0xBA345</code></td>
+<td><code>action=getforecast&amp;sessionid=%s&amp;short=1&amp;enrich=t&amp;airquality=1</code></td>
+<td><code>/v2/weather</code> (family mapping)</td>
+</tr>
+<tr>
+<td><code>0xBA751</code>, <code>0xBA785</code></td>
+<td><code>short=1&amp;action=getbydeviceid&amp;sessionid=%s</code>, <code>action=getcontentbydeviceid&amp;sessionid=%s</code></td>
+<td><code>/v2/screen</code> (family mapping)</td>
+</tr>
+</tbody>
+</table></div>
+<p>The batchstore strings include <code>&amp;measuregrps=</code> at <code>0xB9AA1</code> and
+measure records with <code>value</code>, <code>type</code> and <code>unit</code> at <code>0xB9AE7</code>. The signal
+formats are separate evidence: <code>ipg_bcg</code> at <code>0xB97E6</code> and a
+<code>v2/signal?action=store</code> prefix at <code>0xBA4ED</code>. See
+<a href="/docs/research/firmware-analysis-wbs08-3201-10-measurement-ecg-bia">measurement, ECG and BIA</a> for the sensor
+strings; their presence does not identify which signals a given sync
+uploads.</p>
+<h2 id="firmware-offer-fields">Firmware-offer fields</h2>
+<p>The login advertises <code>currentfw</code> and <code>httpslink=2</code>. The cloud string
+block names both a firmware checksum (<code>[WS] FW checksum set to &lt;%s&gt;</code>
+at <code>0xB9F23</code>) and an update URL (<code>[WS] FW update needed at &lt;%s&gt;</code> at
+<code>0xB9F41</code>). The strings do not establish the reply-field parsing; see
+<a href="/docs/research/firmware-analysis-wbs08-3201-04-boot-and-firmware-update">boot and firmware update</a> for what
+happens after an offer.</p>
+<h2 id="local-wi-fi-setup-http-server">Local Wi-Fi setup HTTP server</h2>
+<p>These routes are on the device setup server, not the cloud client:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Application offset</th>
+<th>Observed route</th>
+<th>Nearby response evidence</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0xB6C5F</code></td>
+<td><code>/cgi-bin/probe</code></td>
+<td><code>Content-type: text/plain</code> at <code>0xB6C6E</code>.</td>
+</tr>
+<tr>
+<td><code>0xB6CFC</code></td>
+<td><code>/cgi-bin/wifi_scan</code></td>
+<td><code>wifi_ap_scan</code> response key at <code>0xB6D13</code>, <code>text/plain</code> at <code>0xB6D38</code>.</td>
+</tr>
+<tr>
+<td><code>0xB6DD6</code></td>
+<td><code>/cgi-bin/wifi_connect</code></td>
+<td>Status and missing-argument responses at <code>0xB6DEC</code> and <code>0xB6DF9</code>.</td>
+</tr>
+</tbody>
+</table></div>
+<p>The literals identify the local setup interface. No route was invoked
+or tested on a device.</p>

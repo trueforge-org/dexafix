@@ -1,0 +1,123 @@
+<h1 id="architecture-runtime-and-libraries">Architecture, runtime and libraries</h1>
+<h2 id="container-sections">Container sections</h2>
+<!-- raw HTML omitted -->
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Section</th>
+<th style="text-align:right">Kind</th>
+<th>Role observed from bytes and strings</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>bootloader</td>
+<td style="text-align:right">4</td>
+<td>Boot selection, CRC checks and factory recovery; see <a href="/docs/research/firmware-analysis-wbs08-3201-04-boot-and-firmware-update">boot notes</a>.</td>
+</tr>
+<tr>
+<td>application</td>
+<td style="text-align:right">1</td>
+<td>Product firmware: tasks, cloud client, TLS, storage, measurement and Bluetooth/WPP.</td>
+</tr>
+<tr>
+<td>wifi</td>
+<td style="text-align:right">13</td>
+<td>WICED/Broadcom WLAN image, byte-identical to WBS13 1311 and WBS05S 171; see <a href="/docs/research/firmware-analysis-wbs08-3201-06-wifi">Wi-Fi</a>.</td>
+</tr>
+<tr>
+<td>bluetooth</td>
+<td style="text-align:right">14</td>
+<td>Broadcom radio patch/configuration blob: <code>BRCMcfgS</code> at section offset <code>0x07</code> and a BCM43436S BT 5.2 banner at <code>0x63</code>.</td>
+</tr>
+</tbody>
+</table></div>
+<!-- raw HTML omitted -->
+<p>The application and bootloader were decoded as ARM Thumb. The WLAN
+and Bluetooth sections are consistent with a Broadcom combo radio;
+the exact host-to-radio handoff is not established by the banners.
+See <a href="/docs/research/firmware-analysis-wbs08-3201-01-container">container format</a> for the section hashes.</p>
+<h2 id="runtime-and-libraries-identified-by-strings">Runtime and libraries identified by strings</h2>
+<p>Offsets below are relative to the application section.</p>
+<ul>
+<li><strong>Tasks and semaphores:</strong> <code>ENTERING MAINTASK</code> (<code>0xA294C</code>),
+<code>[SCREEN THREAD]</code> (<code>0xA2AF1</code>), <code>event thread</code> (<code>0xAD97B</code>), and the
+weight detector task creation log (<code>0xB28AF</code>) indicate separate
+RTOS tasks. <code>Get wifi_join semaphore failed</code> at <code>0xA19FB</code> is a
+synchronization cue. The RTOS implementation is not identified.</li>
+<li><strong>WICED and lwIP:</strong> the console help <code>init (init WICED &amp; lwIP)</code> at
+<code>0xB6E60</code>, <code>mhdTask</code> at <code>0xA1FE3</code> and <code>tcpip_thread</code> at <code>0xBD6B1</code>
+identify the Wi-Fi and TCP/IP stack from strings.</li>
+<li><strong>newlib:</strong> a <code>cortex-toolchain/src/newlib-4.3.0.20230120</code> source
+path begins at <code>0xC8725</code>. The build banner at <code>0xC92B4</code> reads
+<code>2025-10-16 11:07:17+02:00 on psiclet-P15v</code>. WBS13 1311 names the
+same host (its application offset <code>0xA2808</code>), consistent with a
+shared modern Withings source tree, not proof of the same revision.</li>
+<li><strong>Bluetooth stack:</strong> <code>lwbtThread</code> (<code>0xA9FE5</code>) and <code>[LWBT]</code> logs
+point to the LWBT stack. <code>[BT_WPP] Stop thread</code> at <code>0xAA327</code>
+identifies a WPP task cue; see <a href="/docs/research/firmware-analysis-wbs08-3201-07-bluetooth-wpp">Bluetooth/WPP</a>.</li>
+<li><strong>Connection Manager:</strong> the <code>CM_ERROR_BATTERY</code> enum strings begin
+at <code>0xABFEB</code>. The strings associate CM with network setup, cloud
+sessions and the battery gate for updates.</li>
+<li><strong>Shell and plugins:</strong> <code>shell&gt;</code> appears at <code>0xB29EB</code>. A plugin
+firmware-version check is logged at <code>0xB396A</code> and a signature
+failure at <code>0xB399D</code>; see
+<a href="/docs/research/firmware-analysis-wbs08-3201-11-display-recognition-console-power">display and console</a>.</li>
+</ul>
+<h2 id="subsystem-strings-and-function-inventory">Subsystem strings and function inventory</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Subsystem</th>
+<th>Observed cue and application offset</th>
+<th>Notes</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cloud</td>
+<td><code>wbs08-bs%s.withings.net</code> at <code>0xB187D</code></td>
+<td><a href="/docs/research/firmware-analysis-wbs08-3201-08-cloud-protocol">Cloud protocol</a></td>
+</tr>
+<tr>
+<td>TLS</td>
+<td><code>ptls_init_ed25519_client_certificate_dynamic:</code> at <code>0xAC6AD</code></td>
+<td><a href="/docs/research/firmware-analysis-wbs08-3201-09-tls">TLS</a> and <a href="/docs/research/firmware-analysis-wbs08-3201-12-client-identity-extraction">client identity</a></td>
+</tr>
+<tr>
+<td>BLE</td>
+<td><code>[LWBT] Cannot wait inside lwbt thread</code> at <code>0xA9E3C</code></td>
+<td><a href="/docs/research/firmware-analysis-wbs08-3201-07-bluetooth-wpp">Bluetooth/WPP</a></td>
+</tr>
+<tr>
+<td>Measurement</td>
+<td><code>MAX30009 OK</code> at <code>0xA1730</code>, <code>ipgbcgecg</code> help at <code>0xA1647</code>, <code>vascular_age</code> at <code>0xA2A87</code></td>
+<td><a href="/docs/research/firmware-analysis-wbs08-3201-10-measurement-ecg-bia">ECG, BIA and other measurements</a></td>
+</tr>
+<tr>
+<td>Display</td>
+<td><code>[SCREEN THREAD]</code> at <code>0xA2AF1</code>, backlight help at <code>0xA9626</code></td>
+<td><a href="/docs/research/firmware-analysis-wbs08-3201-11-display-recognition-console-power">Display and console</a></td>
+</tr>
+<tr>
+<td>Storage</td>
+<td><code>No users in dblib.</code> at <code>0xA2CAC</code>, <code>[CFS][WARN]</code> at <code>0xAB693</code></td>
+<td><a href="/docs/research/firmware-analysis-wbs08-3201-05-storage-and-flash">Storage and flash</a></td>
+</tr>
+<tr>
+<td>Power</td>
+<td><code>[CHGR] set I</code> at <code>0xA2F17</code>, VLLS help at <code>0xB3502</code></td>
+<td><a href="/docs/research/firmware-analysis-wbs08-3201-11-display-recognition-console-power">Power</a></td>
+</tr>
+</tbody>
+</table></div>
+<p>The application has 2,331 indexed procedures: 2,328 written bodies,
+two decompiler failures (<code>0x18228</code> and <code>0x557B0</code>) and one external.
+The median body is 63 bytes; 104 bodies exceed 1 KiB. The bootloader
+has 119 indexed procedures, of which 118 have written bodies and one
+is external. See <a href="/docs/research/firmware-analysis-wbs08-3201-functions">functions.md</a> for the address buckets
+and <a href="/docs/research/firmware-analysis-wbs08-3201-strings">strings.md</a> for more string anchors.</p>
+<p>The Ghidra index is not a map of every executable byte, and its
+address buckets do not define subsystem boundaries. Strings identify
+roles and give entry points for tracing; they do not prove execution
+order or runtime reachability. No firmware was executed.</p>

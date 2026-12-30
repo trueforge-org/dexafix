@@ -4,9 +4,9 @@ Model-level preparation for the Body Scan (WBS08). This page is **tracked by git
 app; it records what is known and what is still unknown. Raw artifacts for any sample still belong under
 `docs/research/firmware-analysis/_local/wbs08/`, which is ignored by git.
 
-This page is not a catalog entry and not a specimen report: no WBS08 stock
-firmware sample exists in this repository, and no genuine public firmware URL
-for it is documented anywhere here. The observed
+A stock WBS08 image is now analysed: see the [3201 catalog entry](3201/README.md) for the full
+static analysis, and [`firmware-offer.md`](firmware-offer.md) for how it was obtained. This page
+keeps the model-level background and the read-only intake checklist. The observed
 [Bluetooth debug dump](bluetooth-debug-dump.md) is documented separately,
 including decoded records, field layouts and how to repeat the capture with
 `dexafix-scale-diag`.
@@ -21,7 +21,8 @@ including decoded records, field layouts and how to repeat the capture with
 | Radios | Wi-Fi + BLE | [`developer/21-more-withings-devices-plan.md`](../../../developer/21-more-withings-devices-plan.md) |
 | Cloud import | Supported via the public Withings API | [`developer/21-more-withings-devices-plan.md`](../../../developer/21-more-withings-devices-plan.md) |
 | Bridge / wire protocol | **Not supported.** DexaFix refuses the scale ("This is a Body Scan (WBS08), which is not supported …") | [`developer/21-more-withings-devices-plan.md`](../../../developer/21-more-withings-devices-plan.md); [`admin/12-yow-scales.md`](../../../admin/12-yow-scales.md) |
-| Public firmware address | None known | [`developer/33-firmware-download-sources.md`](../../../developer/33-firmware-download-sources.md) |
+| Stock firmware | Version **3201** analysed | [3201 entry](3201/README.md), [`firmware-offer.md`](firmware-offer.md) |
+| Main MCU | ARM Cortex-M, NXP Kinetis (inferred) | [3201 memory and boot](3201/02-memory-and-boot.md) |
 | `wbs08/wbs08_1181.bin` | Placeholder fixture in YourOwnWeigh's tests; not a real release | [`developer/33-firmware-download-sources.md`](../../../developer/33-firmware-download-sources.md) |
 
 The repository identifies `wbs08/wbs08_1181.bin` as a placeholder, not a real firmware file. No network check
@@ -29,7 +30,9 @@ for a WBS08 address has been made as part of this page, and none is claimed here
 
 ## Status
 
-Architecture: unknown. Format: unknown. Version: unknown.
+Architecture: ARM Cortex-M (NXP Kinetis, inferred). Format: Withings TLV container with an outer
+preamble and a whole-file trailer CRC. Version: 3201. Full analysis in the
+[3201 entry](3201/README.md).
 
 Do not treat the cloud-import path as firmware access: it is a different, already-authenticated channel
 to Withings' cloud, not the scale's wire protocol, and it yields no stock image.

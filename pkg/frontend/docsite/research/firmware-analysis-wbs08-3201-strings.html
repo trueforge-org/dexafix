@@ -1,0 +1,261 @@
+<h1 id="notable-strings">Notable strings</h1>
+<p>A curated selection of strings from the application section, with their file offsets (load base
+<code>0x0</code>, so offset == virtual address). This is not the full inventory (3,224 defined application
+strings); it is the evidence cited by the other pages. The complete offset lists are kept locally
+under <code>evidence/</code> (ignored by git). Colour escape prefixes (<code>\x1b[3Nm</code>) that wrap many log strings
+are omitted here.</p>
+<h2 id="identity-and-build">Identity and build</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0xb94eb</code></td>
+<td><code>%cappliver=%d&amp;appname=WBS08&amp;apppfm=device</code></td>
+</tr>
+<tr>
+<td><code>0xb187d</code></td>
+<td><code>wbs08-bs%s.withings.net</code></td>
+</tr>
+<tr>
+<td><code>0xc92b4</code></td>
+<td><code>2025-10-16 11:07:17+02:00 on psiclet-P15v</code> (application build banner)</td>
+</tr>
+<tr>
+<td><code>0xc8725</code></td>
+<td><code>/home/mbouillot/dev/pro/cortex-toolchain/src/newlib-4.3.0.20230120/...</code></td>
+</tr>
+<tr>
+<td><code>0xb3502</code></td>
+<td><code>go in VLLS standby mode for X seconds : &lt;nb_seconds&gt; &lt;button&gt; ...</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The bootloader section carries <code>[Withings] Compile info : 2023-06-05 13:20:05+02:00 on bbrac-Precision-M4600</code> and <code>[Withings] Bootloader version : %d</code>.</p>
+<h2 id="cloud-protocol">Cloud protocol</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0xba0b9</code></td>
+<td><code>action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=%d...&amp;hashmethod=sha256&amp;trigger=weather,ds&amp;withaccids=1&amp;redir=1&amp;feature_mask=%u</code></td>
+</tr>
+<tr>
+<td><code>0xaf3b0</code></td>
+<td><code>POST %.*s?%.*s HTTP/1.1</code></td>
+</tr>
+<tr>
+<td><code>0xaf4d2</code></td>
+<td><code>GET %.*s?%.*s HTTP/1.1</code></td>
+</tr>
+<tr>
+<td><code>0xaf57d</code></td>
+<td><code>HEAD %.*s?%.*s HTTP/1.1</code></td>
+</tr>
+<tr>
+<td><code>0xaf50d</code></td>
+<td><code>Content-Type: application/json; charset=utf-8</code></td>
+</tr>
+<tr>
+<td><code>0xaf491</code></td>
+<td><code>Content-Type: application/x-www-form-urlencoded; charset=utf-8</code></td>
+</tr>
+<tr>
+<td><code>0xb6c5f</code></td>
+<td><code>/cgi-bin/probe</code></td>
+</tr>
+<tr>
+<td><code>0xb6cfc</code></td>
+<td><code>/cgi-bin/wifi_scan</code></td>
+</tr>
+<tr>
+<td><code>0xb6dd6</code></td>
+<td><code>/cgi-bin/wifi_connect</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="tls-picotls-ed25519">TLS (picotls, Ed25519)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0xac663</code></td>
+<td><code>[ed25519] %s</code></td>
+</tr>
+<tr>
+<td><code>0xac62d</code></td>
+<td><code>CHACHA20_POLY1305</code></td>
+</tr>
+<tr>
+<td><code>0xac6ad</code></td>
+<td><code>ptls_init_ed25519_client_certificate_dynamic:</code></td>
+</tr>
+<tr>
+<td><code>0xac6f5</code></td>
+<td><code>Client certif available</code></td>
+</tr>
+<tr>
+<td><code>0xac71f</code></td>
+<td><code>Client certif not provisioned</code></td>
+</tr>
+<tr>
+<td><code>0xb2e35</code></td>
+<td><code>-----BEGIN CERTIFICATE REQUEST-----</code></td>
+</tr>
+<tr>
+<td><code>0xb3233</code></td>
+<td><code>[CRTVFY] Certificate verification failed</code></td>
+</tr>
+<tr>
+<td><code>0xb325c</code></td>
+<td><code>[CRTVFY] Public key does not match</code></td>
+</tr>
+<tr>
+<td><code>0xb1923</code></td>
+<td><code>[MPFM] Redirect: cur. target is BS !</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="bluetooth-ble-wpp-lwbt-broadcom-bt-52">Bluetooth (BLE WPP, LWBT, Broadcom BT 5.2)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0xa92d9</code></td>
+<td><code>[WPP] WPP_CMD_ACCOUNT_SECRET_SET</code></td>
+</tr>
+<tr>
+<td><code>0xaa316</code></td>
+<td><code>[BT_WPP] Open ok</code></td>
+</tr>
+<tr>
+<td><code>0xaa3cf</code></td>
+<td><code>[BT_WPP] Ready</code></td>
+</tr>
+<tr>
+<td><code>0xa9db8</code></td>
+<td><code>[LWBT] set lwbt_ble_gap_on_peer_os_identification to %s</code></td>
+</tr>
+<tr>
+<td><code>0xa9e62</code></td>
+<td><code>[LWBT] current_fw = BANK_1</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The <code>bluetooth</code> section (container kind 14) begins <code>BRCMcfgS</code> and carries the banner
+<code>BCM43436S 26MHz Withings BT5.2 [Version: 1018.1043]</code>.</p>
+<h2 id="measurement-max30009-bia--ipg--ecg--afib--pwv">Measurement (MAX30009 BIA / IPG / ECG / afib / PWV)</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0xa1730</code></td>
+<td><code>MAX30009 OK</code></td>
+</tr>
+<tr>
+<td><code>0xa2bfe</code></td>
+<td><code>Z = %ld dOhm P = %ld centideg. ret=0x%x</code></td>
+</tr>
+<tr>
+<td><code>0xa14ce</code></td>
+<td><code>meas.bia.mod_z[%d][%d] = %d</code></td>
+</tr>
+<tr>
+<td><code>0xa1647</code></td>
+<td><code>ipgbcgecg &lt;acq_time&gt; &lt;stab_time&gt; &lt;mux_id&gt; &lt;mux afe&gt; &lt;bcg_ipg_en&gt; &lt;ecg_short&gt;</code></td>
+</tr>
+<tr>
+<td><code>0xa2b28</code></td>
+<td><code>[ECG][DETECT] la=%d, ra=%d, ll=%d, duration=%d</code></td>
+</tr>
+<tr>
+<td><code>0xa178a</code></td>
+<td><code>Last ECG: %ld</code></td>
+</tr>
+<tr>
+<td><code>0xa2a68</code></td>
+<td><code>[SCREEN] res_pwv OK %d %d %ld</code></td>
+</tr>
+<tr>
+<td><code>0xa2a87</code></td>
+<td><code>[SCREEN] vascular_age something went wrong</code></td>
+</tr>
+<tr>
+<td><code>0xa2a43</code></td>
+<td><code>bia segmental metrics not computable</code></td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="storage-display-power-console">Storage, display, power, console</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Offset</th>
+<th>String</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0xa2cac</code></td>
+<td><code>No users in dblib.</code></td>
+</tr>
+<tr>
+<td><code>0xa8fb9</code></td>
+<td><code>[IFLASH] Erase firmware section</code></td>
+</tr>
+<tr>
+<td><code>0xab6df</code></td>
+<td><code>[CFS][WARN] Corrupted el blk=%lu off=%lu (skipping)</code></td>
+</tr>
+<tr>
+<td><code>0xa420b</code></td>
+<td><code>[SCALE_SCREEN] Not enough memory for partner screens</code></td>
+</tr>
+<tr>
+<td><code>0xa43da</code></td>
+<td><code>rre_font font &lt;font_idx&gt;</code></td>
+</tr>
+<tr>
+<td><code>0xa2a08</code></td>
+<td><code>[CHGR] USB plugged during measurement</code></td>
+</tr>
+<tr>
+<td><code>0xabfeb</code></td>
+<td><code>CM_ERROR_BATTERY</code></td>
+</tr>
+<tr>
+<td><code>0xb399d</code></td>
+<td><code>Error, plugin's signature does not match its content.</code></td>
+</tr>
+<tr>
+<td><code>0xb396a</code></td>
+<td><code>Firmware version: %i. Plugin compatible with %ld.</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The model CA certificate (<code>CN=WBS08</code>, Ed25519) is at application offset <code>0xc84ba</code>; see
+<a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs08/3201/certificates/README.md"><code>certificates/</code></a>.</p>
