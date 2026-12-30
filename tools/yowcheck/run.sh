@@ -57,9 +57,10 @@ sleep_sum=d33481f3a0f6987c8e3f28182ccd5ecb87c6cea471e8ae21e6baf22716a413a3
 curl --fail --silent --show-error --retry 3 --max-time 120 --max-filesize 4000000 --output "$work/stock/$sleep_sum.bin" "$sleep_url"
 echo "$sleep_sum  $work/stock/$sleep_sum.bin" | sha256sum --check --quiet
 # The WBS08 (Body Scan) recipe of DexaFix (pkg/recipes/WBS08/3201/df1.json) takes Withings' stock image
-# 3201, whose address YourOwnWeigh's recipes do not list. The address and the hash are those of
-# docs/research/firmware-analysis/wbs08/firmware-offer.md; the hash is checked as for the others.
-wbs08_url=https://wbs08-fw.withings.net/wbs08/wbs08_3201_xtPZbO.bin
+# 3201, which YourOwnWeigh's recipes do not list. The file name and the hash are those of
+# docs/research/firmware-analysis/wbs08/firmware-offer.md. The offer named the host wbs08-fw, whose
+# certificate does not verify; cdnfw serves the same file.
+wbs08_url=https://cdnfw.withings.net/wbs08/wbs08_3201_xtPZbO.bin
 wbs08_sum=35eb494c028cb98df81d72a12e0df1f00890d1807287b41e36993829e4e1b784
 curl --fail --silent --show-error --retry 3 --max-time 120 --max-filesize 4000000 --output "$work/stock/$wbs08_sum.bin" "$wbs08_url"
 echo "$wbs08_sum  $work/stock/$wbs08_sum.bin" | sha256sum --check --quiet
