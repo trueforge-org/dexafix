@@ -196,16 +196,17 @@ checkers must agree on a fixed list of changed images. No image is committed.
 
 ### Stock-only inspection (WBS08) {#yow-firmware-stock-only}
 
-The Body Scan (WBS08) has no recipe and cannot be patched, built or repaired by `pkg/yow/patch`. Its
-listed stock image, version 3201 (1,325,892 bytes, SHA-256
-`35eb494c028cb98df81d72a12e0df1f00890d1807287b41e36993829e4e1b784`), is recognised read-only as
+The Body Scan (WBS08) has no recipe and cannot be patched, built or repaired by `pkg/yow/patch`.
+Its listed stock image, version 3201 (1,325,892 bytes), with SHA-256
+`35eb494c028cb98df81d72a12e0df1f00890d1807287b41e36993829e4e1b784`, is recognised read-only as
 `known_stock` with bootloader 12. Any other WBS08 image is refused:
 
 ```bash
 go run ./tools/yowfirmware inspect --model WBS08 wbs08_3201_stock.bin
 ```
 
-The WBS08 container has a 44-byte preamble and four tagged sections (application, bootloader, Wi-Fi,
-Bluetooth); the inspector checks their bounds, CRCs and accounting before requiring the exact size
-and SHA-256. The stock image is not committed: keep it outside the repository and pass its path to the
-command. A recipe is still needed before a WBS08 can be flashed through the set-up flow.
+The WBS08 container has a 44-byte preamble and four tagged sections (application, bootloader,
+Wi-Fi, Bluetooth); the inspector checks their bounds, CRCs and accounting before requiring the
+exact size and SHA-256. The stock image is not committed: keep it outside the repository and pass
+its path to the command. A recipe is still needed before a WBS08 can be flashed through the
+set-up flow.

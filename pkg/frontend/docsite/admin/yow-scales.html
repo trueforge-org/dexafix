@@ -112,7 +112,7 @@ result:          ok
 <tr>
 <td>TLS ends at the proxy</td>
 <td>the proxy: the scale sees the proxy's certificate</td>
-<td>an ECDSA P-256 key, a short chain, and a trusted proxy setting</td>
+<td>an ECDSA P-256 key for the models below (Ed25519 for a WBS08), a short chain, and a trusted proxy setting</td>
 </tr>
 </tbody>
 </table></div>
@@ -122,6 +122,22 @@ result:          ok
 <li>No redirect from HTTP to HTTPS on that name: the WS-30 and WS-50 only speak plain HTTP.</li>
 <li><strong>Trusted proxies</strong> (Admin page, <strong>Network and retention</strong>) set to the proxy's address or network. DexaFix then takes the scale's address from the proxy, and does not hold the proxy to the gateway's 8 connections per address. The setting is for the whole server, so list only a range that nothing but your proxies can send from.</li>
 </ul>
+<h3 id="yow-proxy-trust">Proxy paths and certificate trust</h3>
+<p>A proxy that routes by path must send only these exact, case-sensitive <code>POST</code> paths to the
+gateway: <code>/once</code>, <code>/session</code>, <code>/measure</code>, <code>/v2/screen</code>, <code>/v2/summary</code>, <code>/v2/weather</code>, <code>/v2/event</code>,
+<code>/v2/measure</code>, <code>/v2/feature</code>, <code>/cgi-bin/once</code>, <code>/cgi-bin/session</code> and <code>/cgi-bin/measure</code>. In
+particular, <code>/</code> and <code>/api/</code> are not gateway paths. Requests on the Sleep mat's host use only the
+smaller set in <a href="/docs/admin/wsm02-sleep-mats#wsm02-reverse-proxy">Withings Sleep mats</a>.</p>
+<p><strong>Trusted proxies</strong> controls which proxy may supply the client address and protocol, not which
+TLS certificate a device accepts. For a WBS08, <code>dexafix secrets init</code> already generates an
+Ed25519 server certificate and its model CA under <code>./secrets/devices/wbs08/</code>: <code>fullchain.pem</code>,
+<code>privkey.pem</code> and <code>ca.pem</code>. Configure the proxy to present <code>fullchain.pem</code> and <code>privkey.pem</code>
+for the WBS08 host. A TLS client that verifies against the generated model CA <code>ca.pem</code> checks the
+host name against it; the deployment CA <code>./secrets/ca_cert</code> is not its trust anchor. This generated
+CA is a replacement anchor, not the stock CA compiled into the WBS08: a firmware recipe must
+install it in the scale before the stock firmware trusts the proxy. A copy for the devices is not
+made in <code>./secrets/proxy</code>. This was checked by a loopback TLS 1.3 handshake in the tests, not with
+a real WBS08; the WBS08 still has no firmware recipe.</p>
 <p><strong>What was run.</strong> Each recipe ran in Docker on Docker Desktop (Linux, arm64) with Caddy 2.11.9, Traefik 3.8.3 and Nginx Proxy Manager 2.17.1, in front of the Compose deployment with the <code>yow</code> profile. It was checked with <code>dexafix tls-check</code> and a simulated WBS13 (<code>tools/yowsim</code>) over HTTP and HTTPS. ACME ran against <a href="https://github.com/letsencrypt/pebble">Pebble</a>, a test server. <strong>Not run:</strong> real Let's Encrypt, so also not the choice of the short ISRG Root X2 chain; a real scale; publishing the proxy's ports on a host (the test reached the proxy over a Docker network, also port 4443 of <a href="#yow-proxy-npm-passthrough">Nginx Proxy Manager's passthrough</a>).</p>
 <h3 id="yow-proxy-network">The Compose network</h3>
 <p>Put this in a <code>docker-compose.override.yaml</code>. The proxy reaches the gateway on a network of its own, and the gateway no longer publishes ports:</p>
