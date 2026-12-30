@@ -69,7 +69,8 @@ were not traced. Battery help at `0xA9878` names `get_battery [adc]`.
 `STANDBY` (`0xA39C1`) and `go in VLLS standby mode for X seconds`
 (`0xB3502`) name low-power states. VLLS (Very-Low-Leakage Stop) is a
 low-power terminology used by multiple vendors; it does not confirm
-a Kinetis part or identify which mode actually runs. Current consumption was not measured.
+a Kinetis part or identify which mode actually runs. Current consumption
+was not measured.
 
 The Connection Manager (CM) logs a successful session start at
 `0xABAA6` and a low-battery update refusal at `0xAB714`. Its error-name

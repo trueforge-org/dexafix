@@ -1,9 +1,12 @@
 <h1 id="notable-strings">Notable strings</h1>
-<p>A curated selection of strings from the application section, with their file offsets (load base
-<code>0x0</code>, so offset == virtual address). This is not the full inventory (3,224 defined application
-strings); it is the evidence cited by the other pages. The complete offset lists are kept locally
-under <code>evidence/</code> (ignored by git). Colour escape prefixes (<code>\x1b[3Nm</code>) that wrap many log strings
-are omitted here.</p>
+<p>A curated selection of strings from the application section, with their
+section offsets. (The application's favored link base is <code>0x4000</code>, so a
+virtual address would be <code>0x4000</code> plus the offset; the base is not
+independently proven, see <a href="/docs/research/firmware-analysis-wbs08-3201-02-memory-and-boot">CPU and boot</a>.) This is
+not the full inventory; it is the evidence cited by the other pages. The
+complete offset lists are kept locally under <code>evidence/</code> (ignored by
+git). Colour escape prefixes (<code>\x1b[3Nm</code>) that wrap many log strings are
+omitted here.</p>
 <h2 id="identity-and-build">Identity and build</h2>
 <div class="scroll"><table>
 <thead>
@@ -161,7 +164,8 @@ are omitted here.</p>
 </tr>
 </tbody>
 </table></div>
-<p>The <code>bluetooth</code> section (container kind 14) begins <code>BRCMcfgS</code> and carries the banner
+<p>The <code>bluetooth</code> section (container kind 14) begins <code>BRCMcfgS</code> and carries the
+banner
 <code>BCM43436S 26MHz Withings BT5.2 [Version: 1018.1043]</code>.</p>
 <h2 id="measurement-max30009-bia--ipg--ecg--afib--pwv">Measurement (MAX30009 BIA / IPG / ECG / afib / PWV)</h2>
 <div class="scroll"><table>
@@ -257,5 +261,6 @@ are omitted here.</p>
 </tr>
 </tbody>
 </table></div>
-<p>The model CA certificate (<code>CN=WBS08</code>, Ed25519) is at application offset <code>0xc84ba</code>; see
+<p>The model CA certificate (<code>CN=WBS08</code>, Ed25519) is at application offset
+<code>0xc84ba</code>; see
 <a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs08/3201/certificates/README.md"><code>certificates/</code></a>.</p>

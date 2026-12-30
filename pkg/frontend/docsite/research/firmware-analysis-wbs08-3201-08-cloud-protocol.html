@@ -1,6 +1,6 @@
 <h1 id="withings-ownercloud-protocol">Withings owner/cloud protocol</h1>
-<p>Application addresses use base <code>0x0</code>; the offsets below are relative to
-<code>sections/application.bin</code>. The request formats and logs are observed
+<p>Offsets below are relative to the application section.
+The request formats and logs are observed
 statically. Path mappings use
 <a href="/docs/developer/yow-design">the design document</a> §6 where
 not spelled out by a firmware literal.</p>
@@ -141,7 +141,7 @@ logs at <code>0xB9F9E</code> and <code>0xB9FDA</code>.</p>
 <tr>
 <td><code>0xB9C1D</code></td>
 <td><code>action=getlastupdate&amp;objects=devices&amp;sessionid=%s</code></td>
-<td><code>v2/measure</code> literal at <code>0xB9C4F</code></td>
+<td>Nearby <code>v2/measure</code> literal at <code>0xB9C4F</code></td>
 </tr>
 <tr>
 <td><code>0xBA2B0</code></td>

@@ -1,39 +1,37 @@
 <h1 id="storage-dblib-and-credentials">Storage, DBLIB and credentials</h1>
-<p>Addresses are application section offsets (base <code>0x0</code> in REA).</p>
+<p>Offsets are relative to the application section unless noted otherwise.</p>
 <h2 id="dblib-item-store">DBLIB item store</h2>
-<p>The firmware keeps persistent settings and per-device data in a tagged
-key-value store called DBLIB (<code>DbLib_init already done</code>, <code>0xac86f</code>).
-The duplicate-id and size-mismatch diagnostics at <code>0xac7be</code> and
-<code>0xac7e1</code> identify items by id and check their size. The application
-names these uses:</p>
+<p>The firmware contains diagnostics naming DBLIB (<code>DbLib_init already done</code>,
+<code>0xAC86F</code>). Its duplicate-id and size-mismatch messages at <code>0xAC7BE</code>
+and <code>0xAC7E1</code> refer to item identifiers and sizes, but do not establish
+the item-record format or storage semantics. The application names
+these item tags:</p>
 <div class="scroll"><table>
 <thead>
 <tr>
 <th>Item or data</th>
-<th>Observed use</th>
+<th>Observed diagnostic use</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td><code>DBLIB_IE_FACTORY_MODE</code></td>
-<td>The GUI logs that the item was deleted (<code>0xa2872</code>).</td>
+<td>The GUI logs that the item was deleted (<code>0xA2872</code>).</td>
 </tr>
 <tr>
 <td><code>DBLIB_IE_USERS</code></td>
-<td>The cloud client reports changes and additions (<code>0xb9e3e</code>, <code>0xb9e98</code>); the application also logs <code>No users in dblib.</code> (<code>0xa2cac</code>).</td>
+<td>The cloud client reports changes and additions (<code>0xB9E3E</code>, <code>0xB9E98</code>); the application also logs <code>No users in dblib.</code> (<code>0xA2CAC</code>).</td>
 </tr>
 <tr>
-<td>TLS client identity</td>
-<td><code>DBLIB_IE_TLS_CLIENT_KEYS</code> is named at <code>0xb3362</code>. The per-device client certificate and private key are device data, not public image contents; see <a href="/docs/research/firmware-analysis-wbs08-3201-12-client-identity-extraction">client identity</a>.</td>
+<td><code>DBLIB_IE_TLS_CLIENT_KEYS</code></td>
+<td>Named at <code>0xB3362</code>; see <a href="/docs/research/firmware-analysis-wbs08-3201-12-client-identity-extraction">client identity</a>. Its stored contents are not part of the public image.</td>
 </tr>
 </tbody>
 </table></div>
-<p><code>[INITDBLIB]</code> distinguishes a valid or invalid default bank (<code>0xac887</code>,
-<code>0xac8a6</code>) and valid, dirty or invalid states for bank 1 and bank 2
-(<code>0xac8c7</code>–<code>0xac941</code>). It also logs copies in both directions (<code>0xac995</code>,
-<code>0xaca5d</code>). <code>[DBLIB_PORT] Can't open External Flash</code> (<code>0xacbbd</code>)
-identifies an external-flash dependency. The diagnostics do not map the
-physical layout or establish the item record format.</p>
+<p><code>[INITDBLIB]</code> distinguishes default-bank validity (<code>0xAC887</code>,
+<code>0xAC8A6</code>) and bank 1 or bank 2 states (<code>0xAC8C7</code>–<code>0xAC941</code>). It also
+has copy diagnostics (<code>0xAC995</code>, <code>0xACA5D</code>). <code>[DBLIB_PORT] Can't open External Flash</code> (<code>0xACBBD</code>) names an external-flash path. These strings
+do not establish physical layout, exact item lengths or record encoding.</p>
 <h2 id="flash-cache-and-cfs">Flash cache and CFS</h2>
 <p>The CFS diagnostics are consistent with a Coffee-style flash filesystem.
 They report a corrupt element by block and offset and distinguish
@@ -64,13 +62,13 @@ The physical placement of the banks and the exact MCU flash size were
 not determined; see <a href="/docs/research/firmware-analysis-wbs08-3201-04-boot-and-firmware-update">boot and update</a>.</p>
 <h2 id="credentials-in-the-image">Credentials in the image</h2>
 <p>The only certificate identified in the public image is the public
-model CA. The factory TLS client certificate and private key are stored
-in DBLIB on the device; they are not in the stock image.</p>
+model CA. Diagnostics name a DBLIB item for client keys, but the stock
+image does not supply a per-device client certificate or private key.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
 <th>Kind</th>
-<th>Location (application offset / VA)</th>
+<th>Application section offset</th>
 <th style="text-align:right">Size</th>
 <th>SHA-256</th>
 </tr>
@@ -78,7 +76,7 @@ in DBLIB on the device; they are not in the stock image.</p>
 <tbody>
 <tr>
 <td>Self-signed Ed25519 model CA (<code>CN=WBS08</code>, <code>CA:TRUE</code>), DER</td>
-<td><code>0xc84ba</code> / <code>0xc84ba</code></td>
+<td><code>0xC84BA</code></td>
 <td style="text-align:right">230 B</td>
 <td><code>03c1e3947f491418d6c97452c43fd4650dd51c4ef18aa588b9eb04194e7b0ac6</code></td>
 </tr>

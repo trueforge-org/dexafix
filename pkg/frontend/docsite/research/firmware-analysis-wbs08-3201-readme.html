@@ -1,61 +1,81 @@
 <h1 id="wbs08-3201--body-scan">WBS08 3201 — Body Scan</h1>
-<p>The WBS08 is a Withings smart scale (Body Scan): a weighing scale with a bioimpedance and
-electrocardiogram front end. This entry describes the stock 3201 image; it is not a hardware test
-or a DexaFix support profile. DexaFix does not support the WBS08 wire protocol
-(<a href="/docs/developer/more-withings-devices-plan">more-devices plan</a>); this is static
-research only, and nothing from the image was executed.</p>
+<p>The WBS08 is a Withings smart scale (Body Scan): a weighing scale with a
+bioimpedance and electrocardiogram front end. This entry describes the
+stock 3201 image; it is not a hardware test or a DexaFix support
+profile. DexaFix does not support the WBS08 wire protocol (<a href="/docs/developer/more-withings-devices-plan">more-devices
+plan</a>); this is
+static research only, and nothing from the image was executed.</p>
 <ul>
 <li>File: <code>wbs08_3201_stock.bin</code></li>
 <li>Image size: 1,325,892 bytes</li>
 <li>SHA-256: <code>35eb494c028cb98df81d72a12e0df1f00890d1807287b41e36993829e4e1b784</code></li>
-<li>Format: a Withings TLV container with a 44-byte outer preamble and a whole-file trailer CRC
-around a WBS13-style four-record header; application 3201, bootloader 12, wifi, and a new
-Bluetooth coprocessor section.</li>
-<li>Integrity: the preamble CRC, the inner header CRC, all four section CRCs and the whole-file
-trailer CRC match; the sections are contiguous and every byte is accounted for
-(<a href="/docs/research/firmware-analysis-wbs08-3201-01-container">container</a>).</li>
-<li>Provenance: fetched from Withings' firmware host with this unit's device client certificate; see
-<a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs08/firmware-offer.md"><code>../firmware-offer.md</code></a>. The SHA-1 in the offer matches the bytes.</li>
-<li>Application build banner: <code>2025-10-16 11:07:17+02:00 on psiclet-P15v</code> — the same build host as
-the WBS13 1311 image.</li>
+<li>Format: a Withings TLV container with a 44-byte outer preamble and a
+whole-file trailer CRC around a WBS13-style four-record header;
+application 3201, bootloader 12, wifi, and a new Bluetooth coprocessor
+section.</li>
+<li>Integrity: the preamble CRC, the inner header CRC, all four section
+CRCs and the whole-file trailer CRC match; the sections are contiguous
+and every byte is accounted for (<a href="/docs/research/firmware-analysis-wbs08-3201-01-container">container</a>).</li>
+<li>Provenance: fetched from Withings' firmware host with this unit's
+device client certificate; see
+<a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs08/firmware-offer.md"><code>../firmware-offer.md</code></a>. The SHA-1 in the offer
+matches the bytes.</li>
+<li>Application build banner: <code>2025-10-16 11:07:17+02:00 on psiclet-P15v</code> —
+the same build host as the WBS13 1311 image.</li>
 </ul>
 <h2 id="summary">Summary</h2>
-<p>The container holds four sections: a <strong>main-MCU application</strong> (ARMv7E-M Thumb, load base <code>0x0</code>,
-entry <code>0x15c98</code>, confirmed by reproducing the reset vector), a <strong>16 KiB bootloader</strong> (version 12,
-A/B banks with a gold factory-recovery fallback), a vendored <strong>Broadcom WICED Wi-Fi</strong> blob, and a
-vendored <strong>Broadcom BCM43436S Bluetooth 5.2</strong> blob. The main MCU is an <strong>NXP Kinetis</strong> (inferred:
-boot-ROM thunks at <code>0x1fff0000</code> and a <code>VLLS</code> low-power console command; no part-number string).</p>
-<p>The application is the richest scale front end in this catalog. It implements a Withings cloud sync
-client over picotls/Ed25519 TLS 1.3 to <code>wbs08-bs*.withings.net</code> (login/once hash, session, measure
-upload, firmware-update polling); a custom BLE &quot;WPP&quot; command/GATT service over a Broadcom combo
-chip; a Wi-Fi client with its own local HTTP setup server (<code>/cgi-bin/wifi_connect</code> etc.); a DBLIB
-key-value store over a CFS flash filesystem with A/B banks; a display/screen/backlight subsystem
-with an RRE font engine; a battery-charger/update gate driven by a Connection Manager; a UART debug
-shell with signed loadable plugins; and a <strong>MAX30009</strong> analog front end doing <strong>bioimpedance (BIA),
-impedance plethysmography (IPG), electrocardiogram (ECG) with atrial-fibrillation detection, and
-pulse-wave-velocity / vascular-age</strong> estimation. WBS08 is effectively the union of the WBS13's
-body-composition BIA and the WBS04 Cardio's ECG/PWV.</p>
+<p>The container holds four sections: a <strong>main-MCU application</strong> (ARM
+Cortex-M, read as Thumb; reset word <code>0x00015C99</code>, which points at section
+offset <code>0x11C98</code> if linked at <code>0x4000</code>), a <strong>16 KiB bootloader</strong>
+(version 12, A/B banks with a gold recovery path), a vendored <strong>Broadcom
+WICED Wi-Fi</strong> blob, and a vendored <strong>Broadcom BCM43436S Bluetooth 5.2</strong>
+blob. The application link base is favored to be <code>0x4000</code> (1,174 aligned
+pointers to printable strings, versus 39 at zero); the exact MCU and the
+bootloader's base are not established
+(<a href="/docs/research/firmware-analysis-wbs08-3201-02-memory-and-boot">memory and boot</a>).</p>
+<p>The application is a full-featured scale front end. It implements a
+Withings cloud sync client over a picotls TLS 1.3 client to
+<code>wbs08-bs*.withings.net</code> (login/once hash, session, measure upload,
+firmware-update polling); a custom BLE &quot;WPP&quot; command/GATT service over a
+Broadcom combo chip; a Wi-Fi client with its own local HTTP setup server
+(<code>/cgi-bin/wifi_connect</code> etc.); a DBLIB key-value store over a CFS flash
+filesystem with A/B banks; a display/screen/backlight subsystem with an
+RRE font engine; a battery-charger/update gate driven by a Connection
+Manager; a UART debug shell with loadable plugins; and a <strong>MAX30009</strong>
+analog front end doing <strong>bioimpedance (BIA), impedance plethysmography
+(IPG), electrocardiogram (ECG) with atrial-fibrillation detection, and
+pulse-wave-velocity / vascular-age</strong> estimation.</p>
 <h2 id="headline-findings">Headline findings</h2>
 <ul>
-<li><strong>Container</strong>: fully parsed, every byte accounted for (<a href="/docs/research/firmware-analysis-wbs08-3201-01-container">container</a>); a 44-byte
-outer preamble (size, version, app start/size/CRC and its own CRC-32) wraps a WBS13-style
-four-record TLV header, with a whole-file trailer CRC. A new variant, not recognised by
-DexaFix's <code>yowfirmware</code> (no WBS08 recipe exists).</li>
-<li><strong>Load base confirmed, not assumed</strong>: the application's <code>0x0</code> base and <code>0x15c98</code> entry were
-verified by reproducing the reset vector from the vector table
-(<a href="/docs/research/firmware-analysis-wbs08-3201-02-memory-and-boot">memory and boot</a>); the bootloader's <code>0x0</code> base is the standard
-flash-window default, a plausible but unconfirmed REA assumption.</li>
-<li><strong>No symbol table</strong>: all 2,328/118 application/bootloader functions are <code>FUN_&lt;addr&gt;</code>; every
-subsystem attribution comes from strings, not symbols (<a href="/docs/research/firmware-analysis-wbs08-3201-functions">functions</a>).</li>
-<li><strong>wifi is byte-identical to WBS13 1311 and WBS05S 171</strong> — the same vendored Broadcom WICED
-image, shared across the newer product line (<a href="/docs/research/firmware-analysis-wbs08-3201-06-wifi">Wi-Fi</a>).</li>
-<li><strong>A new Bluetooth section (container kind 14)</strong>: a Broadcom <strong>BCM43436S BT 5.2</strong> patch/config
-blob, replacing the ST &quot;wireless&quot; section the WBS13 carries (<a href="/docs/research/firmware-analysis-wbs08-3201-07-bluetooth-wpp">Bluetooth/WPP</a>).</li>
-<li><strong>Full Body-Scan sensor suite</strong>: the MAX30009 driver, ECG lead detection and afib, PWV and
-vascular age, and segmental BIA are all present (<a href="/docs/research/firmware-analysis-wbs08-3201-10-measurement-ecg-bia">measurement</a>).</li>
-<li><strong>TLS 1.3 client (picotls) with Ed25519-only verification</strong> and one compiled-in self-signed
-<code>CN=WBS08</code> Ed25519 model CA (230-byte DER at application offset <code>0xc84ba</code>, SHA-256
-<code>03c1e394…</code>) (<a href="/docs/research/firmware-analysis-wbs08-3201-09-tls">TLS</a>, <a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs08/3201/certificates/README.md">certificates</a>).</li>
+<li><strong>Container</strong>: fully parsed, every byte accounted for
+(<a href="/docs/research/firmware-analysis-wbs08-3201-01-container">container</a>); a 44-byte outer preamble (size,
+version, app start/size/CRC and its own CRC-32) wraps a WBS13-style
+four-record TLV header, with a whole-file trailer CRC. A new variant,
+not recognised by DexaFix's <code>yowfirmware</code> (no WBS08 recipe exists).</li>
+<li><strong>Link base</strong>: the reset and string-pointer evidence favors <code>0x4000</code>;
+the earlier zero-base pass is kept locally as superseded. A full
+re-decompilation at <code>0x4000</code> yielded 3,319 functions with no failures
+(<a href="/docs/research/firmware-analysis-wbs08-3201-functions">functions</a>).</li>
+<li><strong>No symbol table</strong>: all application and bootloader functions are
+<code>FUN_&lt;addr&gt;</code>; subsystem attribution comes from strings, not symbols.</li>
+<li><strong>wifi is byte-identical to WBS13 1311 and WBS05S 171</strong> — the same
+vendored Broadcom WICED image, shared across the newer product line
+(<a href="/docs/research/firmware-analysis-wbs08-3201-06-wifi">Wi-Fi</a>).</li>
+<li><strong>A new Bluetooth section (container kind 14)</strong>: a Broadcom
+<strong>BCM43436S BT 5.2</strong> patch/config blob, replacing the ST &quot;wireless&quot;
+section the WBS13 carries (<a href="/docs/research/firmware-analysis-wbs08-3201-07-bluetooth-wpp">Bluetooth/WPP</a>).</li>
+<li><strong>Full Body-Scan sensor suite</strong>: the MAX30009 driver, ECG lead
+detection and afib, PWV and vascular age, and segmental BIA are all
+present (<a href="/docs/research/firmware-analysis-wbs08-3201-10-measurement-ecg-bia">measurement</a>).</li>
+<li><strong>Shared code with WBS13</strong>: 123 of 1,123 eligible WBS13 function
+bodies match byte-for-byte (11.49% of eligible bytes), and 77.43% of
+printable strings of 8 characters or more are shared
+(<a href="/docs/research/firmware-analysis-wbs08-3201-13-wbs13-comparison">WBS13 comparison</a>).</li>
+<li><strong>TLS</strong>: picotls with Ed25519 diagnostics, TLS 1.3 key-schedule
+labels, a <code>[CRTVFY]</code> chain verifier and one compiled-in self-signed
+<code>CN=WBS08</code> Ed25519 model CA (230-byte DER at application offset
+<code>0xc84ba</code>, SHA-256 <code>03c1e394…</code>) (<a href="/docs/research/firmware-analysis-wbs08-3201-09-tls">TLS</a>,
+<a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs08/3201/certificates/README.md">certificates</a>).</li>
 </ul>
 <h2 id="coverage">Coverage</h2>
 <div class="scroll"><table>
@@ -71,15 +91,15 @@ vascular age, and segmental BIA are all present (<a href="/docs/research/firmwar
 </thead>
 <tbody>
 <tr>
-<td>application</td>
-<td style="text-align:right">2,331</td>
-<td style="text-align:right">2,328</td>
-<td style="text-align:right">2</td>
+<td>application (<code>0x4000</code>)</td>
+<td style="text-align:right">3,320</td>
+<td style="text-align:right">3,319</td>
+<td style="text-align:right">0</td>
 <td style="text-align:right">1</td>
 <td><code>decompiled/application/</code></td>
 </tr>
 <tr>
-<td>bootloader</td>
+<td>bootloader (<code>0x0</code>, assumed)</td>
 <td style="text-align:right">119</td>
 <td style="text-align:right">118</td>
 <td style="text-align:right">0</td>
@@ -104,51 +124,65 @@ vascular age, and segmental BIA are all present (<a href="/docs/research/firmwar
 </tr>
 </tbody>
 </table></div>
-<p>Every written function's SHA-256 matches its decompilation journal. See <a href="/docs/research/firmware-analysis-wbs08-3201-functions">functions</a>.</p>
+<p>Every written function's SHA-256 matches its decompilation journal. See
+<a href="/docs/research/firmware-analysis-wbs08-3201-functions">functions</a>.</p>
 <h2 id="document-index">Document index</h2>
 <ol>
-<li><a href="/docs/research/firmware-analysis-wbs08-3201-01-container"><code>01-container.md</code></a> — preamble, TLV header, section records, CRCs, byte
-accounting.</li>
-<li><a href="/docs/research/firmware-analysis-wbs08-3201-02-memory-and-boot"><code>02-memory-and-boot.md</code></a> — CPU/ISA, load bases, entry, boot-ROM window.</li>
-<li><a href="/docs/research/firmware-analysis-wbs08-3201-03-architecture"><code>03-architecture.md</code></a> — RTOS/libraries, subsystem map, call-graph overview.</li>
-<li><a href="/docs/research/firmware-analysis-wbs08-3201-04-boot-and-firmware-update"><code>04-boot-and-firmware-update.md</code></a> — bootloader states, A/B and
-gold recovery, the Connection Manager update path.</li>
-<li><a href="/docs/research/firmware-analysis-wbs08-3201-05-storage-and-flash"><code>05-storage-and-flash.md</code></a> — DBLIB, CFS, IFLASH, the A/B banks.</li>
+<li><a href="/docs/research/firmware-analysis-wbs08-3201-01-container"><code>01-container.md</code></a> — preamble, TLV header, section
+records, CRCs, byte accounting.</li>
+<li><a href="/docs/research/firmware-analysis-wbs08-3201-02-memory-and-boot"><code>02-memory-and-boot.md</code></a> — vectors, link-base
+evidence, MCU clues, boot cues.</li>
+<li><a href="/docs/research/firmware-analysis-wbs08-3201-03-architecture"><code>03-architecture.md</code></a> — tasks and libraries,
+subsystem map.</li>
+<li><a href="/docs/research/firmware-analysis-wbs08-3201-04-boot-and-firmware-update"><code>04-boot-and-firmware-update.md</code></a> —
+bootloader states, A/B and gold recovery, the Connection Manager
+update path.</li>
+<li><a href="/docs/research/firmware-analysis-wbs08-3201-05-storage-and-flash"><code>05-storage-and-flash.md</code></a> — DBLIB, CFS,
+IFLASH, the A/B banks.</li>
 <li><a href="/docs/research/firmware-analysis-wbs08-3201-06-wifi"><code>06-wifi.md</code></a> — the vendored Broadcom WICED Wi-Fi blob.</li>
-<li><a href="/docs/research/firmware-analysis-wbs08-3201-07-bluetooth-wpp"><code>07-bluetooth-wpp.md</code></a> — the BCM43436S blob, the LWBT stack and the WPP
-service.</li>
-<li><a href="/docs/research/firmware-analysis-wbs08-3201-08-cloud-protocol"><code>08-cloud-protocol.md</code></a> — the Withings HTTP(S) sync client and the local
-Wi-Fi setup server.</li>
-<li><a href="/docs/research/firmware-analysis-wbs08-3201-09-tls"><code>09-tls.md</code></a> — picotls, Ed25519, the model CA, the chain verifier.</li>
-<li><a href="/docs/research/firmware-analysis-wbs08-3201-10-measurement-ecg-bia"><code>10-measurement-ecg-bia.md</code></a> — the MAX30009 BIA/IPG/ECG/afib/PWV
-pipeline.</li>
-<li><a href="/docs/research/firmware-analysis-wbs08-3201-11-display-recognition-console-power"><code>11-display-recognition-console-power.md</code></a> — display,
-recognition, the plugin shell, power.</li>
-<li><a href="/docs/research/firmware-analysis-wbs08-3201-12-client-identity-extraction"><code>12-client-identity-extraction.md</code></a> — the per-device TLS
-client identity in DBLIB.</li>
-<li><a href="/docs/research/firmware-analysis-wbs08-3201-13-wbs13-comparison"><code>13-wbs13-comparison.md</code></a> — shared code and differences vs WBS13, and
-what a future DexaFix WBS08 port would reuse.</li>
+<li><a href="/docs/research/firmware-analysis-wbs08-3201-07-bluetooth-wpp"><code>07-bluetooth-wpp.md</code></a> — the BCM43436S blob,
+the LWBT stack and the WPP service.</li>
+<li><a href="/docs/research/firmware-analysis-wbs08-3201-08-cloud-protocol"><code>08-cloud-protocol.md</code></a> — the Withings HTTP(S)
+sync client and the local Wi-Fi setup server.</li>
+<li><a href="/docs/research/firmware-analysis-wbs08-3201-09-tls"><code>09-tls.md</code></a> — picotls, TLS 1.3 labels, the model CA,
+the chain verifier.</li>
+<li><a href="/docs/research/firmware-analysis-wbs08-3201-10-measurement-ecg-bia"><code>10-measurement-ecg-bia.md</code></a> — the
+MAX30009 BIA/IPG/ECG/afib/PWV pipeline.</li>
+<li><a href="/docs/research/firmware-analysis-wbs08-3201-11-display-recognition-console-power"><code>11-display-recognition-console-power.md</code></a>
+— display, recognition, the plugin shell, power.</li>
+<li><a href="/docs/research/firmware-analysis-wbs08-3201-12-client-identity-extraction"><code>12-client-identity-extraction.md</code></a>
+— the per-device TLS client identity in DBLIB.</li>
+<li><a href="/docs/research/firmware-analysis-wbs08-3201-13-wbs13-comparison"><code>13-wbs13-comparison.md</code></a> — shared code and
+differences vs WBS13, and what a future DexaFix WBS08 port would
+reuse.</li>
 <li><a href="/docs/research/firmware-analysis-wbs08-3201-functions"><code>functions.md</code></a> — function inventory and coverage.</li>
 <li><a href="/docs/research/firmware-analysis-wbs08-3201-strings"><code>strings.md</code></a> — notable strings with offsets.</li>
 </ol>
 <h2 id="open-questions">Open questions</h2>
 <ul>
-<li>The exact Kinetis part number and flash size are not established (no SVD or part-number string;
-the <code>0x1fff0000</code> boot-ROM thunks and <code>VLLS</code> are the only cues).</li>
-<li>The bootloader's true load base (<code>0x0</code> is the REA default, not independently verified the way the
-application's was).</li>
-<li>The exact <code>/once</code>/<code>/session</code> login-hash field assembly (named from strings, not traced to a
-single function).</li>
-<li>The internal version packing of the Bluetooth blob's <code>1018.1043</code>, and the MCU function that hands
-the radio blobs to the combo chip.</li>
-<li>Whether the X.509 chain walker enforces the certificate validity dates.</li>
-<li>The two application functions the decompiler could not lower (<code>0x18228</code>, <code>0x557b0</code>).</li>
+<li>The exact MCU and flash size are not established; the <code>VLLS</code> help
+string and the <code>0x1fff0000</code>-range external targets are only clues.</li>
+<li>The bootloader's true link base (<code>0x0</code> is the standard flash-window
+default, not independently verified), and how the boot path maps the
+application at <code>0x4000</code>.</li>
+<li>The meaning of the <code>0x1fff0e08</code> (application) and <code>0x1fff0810</code>
+(bootloader) external targets.</li>
+<li>The exact <code>/once</code>/<code>/session</code> login-hash field assembly (named from
+strings, not traced to a single function).</li>
+<li>The internal version packing of the Bluetooth blob's <code>1018.1043</code>, and
+the MCU function that hands the radio blobs to the combo chip.</li>
+<li>Whether the stock path enforces the server hostname or the certificate
+validity dates.</li>
+<li>Whether the 123 byte-identical function bodies with WBS13 share
+behavior on the WBS08; raw identity alone does not prove it.</li>
 </ul>
 <h2 id="scope-and-reproducibility">Scope and reproducibility</h2>
-<p>The container map accounts for every byte; the section slices were compared with the stock file.
-Local sections were decompiled with REA (Ghidra 12.2) at load base <code>0x0</code>; 2,446 pseudocode files
-matched their journal hashes. No firmware was executed and no device was contacted. For the local
-inventory procedure and artifact policy, see
+<p>The container map accounts for every byte; the section slices were
+compared with the stock file. Local sections were decompiled with REA
+(Ghidra 12.2) at application base <code>0x4000</code> and bootloader base <code>0x0</code>;
+3,437 pseudocode files matched their journal hashes at the end of the
+<code>0x4000</code> pass. No firmware was executed and no device was contacted. For
+the local inventory procedure and artifact policy, see
 <a href="/docs/developer/firmware-analysis">stock firmware analysis</a>.</p>
 <h2 id="extracted-certificates">Extracted certificates</h2>
 <p>Certificates and public keys recovered from this image are collected in

@@ -13,7 +13,7 @@
 <tr>
 <td>bootloader</td>
 <td style="text-align:right">4</td>
-<td>Boot selection, CRC checks and factory recovery; see <a href="/docs/research/firmware-analysis-wbs08-3201-04-boot-and-firmware-update">boot notes</a>.</td>
+<td>Boot selection, CRC checks and recovery diagnostics; see <a href="/docs/research/firmware-analysis-wbs08-3201-04-boot-and-firmware-update">boot notes</a>.</td>
 </tr>
 <tr>
 <td>application</td>
@@ -33,9 +33,12 @@
 </tbody>
 </table></div>
 <!-- raw HTML omitted -->
-<p>The application and bootloader were decoded as ARM Thumb. The WLAN
-and Bluetooth sections are consistent with a Broadcom combo radio;
-the exact host-to-radio handoff is not established by the banners.
+<p>REA decoded the application and bootloader as ARM Thumb; the
+application was re-decompiled at the favored base <code>0x4000</code> (see
+<a href="/docs/research/firmware-analysis-wbs08-3201-02-memory-and-boot">CPU and boot</a>). The WLAN
+and Bluetooth sections are consistent with a Broadcom family of
+radio components; the exact host-to-radio handoff is not established
+by the banners.
 See <a href="/docs/research/firmware-analysis-wbs08-3201-01-container">container format</a> for the section hashes.</p>
 <h2 id="runtime-and-libraries-identified-by-strings">Runtime and libraries identified by strings</h2>
 <p>Offsets below are relative to the application section.</p>
@@ -111,13 +114,8 @@ failure at <code>0xB399D</code>; see
 </tr>
 </tbody>
 </table></div>
-<p>The application has 2,331 indexed procedures: 2,328 written bodies,
-two decompiler failures (<code>0x18228</code> and <code>0x557B0</code>) and one external.
-The median body is 63 bytes; 104 bodies exceed 1 KiB. The bootloader
-has 119 indexed procedures, of which 118 have written bodies and one
-is external. See <a href="/docs/research/firmware-analysis-wbs08-3201-functions">functions.md</a> for the address buckets
-and <a href="/docs/research/firmware-analysis-wbs08-3201-strings">strings.md</a> for more string anchors.</p>
-<p>The Ghidra index is not a map of every executable byte, and its
-address buckets do not define subsystem boundaries. Strings identify
-roles and give entry points for tracing; they do not prove execution
-order or runtime reachability. No firmware was executed.</p>
+<p>The <a href="/docs/research/firmware-analysis-wbs08-3201-functions">function inventory</a> records the re-decompilation at
+the favored application link base <code>0x4000</code> (see <a href="/docs/research/firmware-analysis-wbs08-3201-02-memory-and-boot">CPU and
+boot</a>); the bootloader inventory depends on its
+assumed base <code>0x0</code>. The <a href="/docs/research/firmware-analysis-wbs08-3201-strings">string inventory</a> provides
+byte-level anchors, not proof of execution order or runtime reachability.</p>

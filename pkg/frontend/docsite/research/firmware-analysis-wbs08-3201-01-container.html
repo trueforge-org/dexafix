@@ -1,7 +1,8 @@
 <h1 id="container-format-and-integrity">Container format and integrity</h1>
 <p>Source: <code>wbs08_3201_stock.bin</code>, 1,325,892 bytes, SHA-256
 <code>35eb494c028cb98df81d72a12e0df1f00890d1807287b41e36993829e4e1b784</code>.
-Offsets are file offsets; multi-byte fields are little-endian.</p>
+Offsets are relative to the container unless a section is named.
+Multi-byte fields are little-endian.</p>
 <h2 id="header">Header</h2>
 <p>The WBS08 container adds a 44-byte outer preamble before the inner
 WBS13-style TLV header. The observed preamble fields are:</p>
@@ -178,7 +179,7 @@ CRC make this a new variant of the
 <p>The application version <code>3201</code> appears in the outer preamble and the
 application record. The preamble also repeats the record's start, size
 and CRC-32. The bootloader record contains version <code>12</code>; the bootloader
-has a <code>Bootloader version : %d</code> log at bootloader offset <code>0x2FE6</code>.</p>
+contains a <code>Bootloader version : %d</code> log at bootloader offset <code>0x2FE6</code>.</p>
 <p>The two radio record versions are both zero:</p>
 <ul>
 <li><strong>wifi</strong> — the WLAN image carries its own banner, <code>7.45.96_TOB</code>

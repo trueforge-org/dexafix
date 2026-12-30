@@ -33,7 +33,8 @@ offset `0x11C98` if linked at `0x4000`), a **16 KiB bootloader**
 WICED Wi-Fi** blob, and a vendored **Broadcom BCM43436S Bluetooth 5.2**
 blob. The application link base is favored to be `0x4000` (1,174 aligned
 pointers to printable strings, versus 39 at zero); the exact MCU and the
-bootloader's base are not established ([memory and boot](02-memory-and-boot.md)).
+bootloader's base are not established
+([memory and boot](02-memory-and-boot.md)).
 
 The application is a full-featured scale front end. It implements a
 Withings cloud sync client over a picotls TLS 1.3 client to

@@ -10786,8 +10786,13 @@
               "level": 2
             },
             {
-              "id": "mapped-section-and-external-addresses",
-              "title": "Mapped section and external addresses",
+              "id": "application-section-and-link-base-evidence",
+              "title": "Application section and link-base evidence",
+              "level": 2
+            },
+            {
+              "id": "mcu-clues",
+              "title": "MCU clues",
               "level": 2
             },
             {
@@ -11013,8 +11018,8 @@
               "level": 2
             },
             {
-              "id": "what-stock-checks-and-does-not-check",
-              "title": "What stock checks and does not check",
+              "id": "evidence-limits",
+              "title": "Evidence limits",
               "level": 2
             },
             {
@@ -11112,6 +11117,11 @@
           "title": "WBS08 vs WBS13: shared code and differences",
           "toc": [
             {
+              "id": "measured-similarity",
+              "title": "Measured similarity",
+              "level": 2
+            },
+            {
               "id": "at-a-glance",
               "title": "At a glance",
               "level": 2
@@ -11122,8 +11132,8 @@
               "level": 2
             },
             {
-              "id": "cloud-protocol-effectively-identical",
-              "title": "Cloud protocol (effectively identical)",
+              "id": "cloud-protocol-same-format-string",
+              "title": "Cloud protocol (same format string)",
               "level": 2
             },
             {
@@ -11132,8 +11142,8 @@
               "level": 2
             },
             {
-              "id": "measurement-wbs08-is-a-superset",
-              "title": "Measurement (WBS08 is a superset)",
+              "id": "measurement-wbs08-adds-sensors",
+              "title": "Measurement (WBS08 adds sensors)",
               "level": 2
             },
             {

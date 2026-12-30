@@ -13,10 +13,12 @@
 
 <!-- markdownlint-enable MD013 -->
 
-The earlier analysis treated the application and bootloader as ARM
-Thumb; the application link-base evidence is unresolved. The WLAN
+REA decoded the application and bootloader as ARM Thumb; the
+application was re-decompiled at the favored base `0x4000` (see
+[CPU and boot](02-memory-and-boot.md)). The WLAN
 and Bluetooth sections are consistent with a Broadcom family of
-radio components; the exact host-to-radio handoff is not established by the banners.
+radio components; the exact host-to-radio handoff is not established
+by the banners.
 See [container format](01-container.md) for the section hashes.
 
 ## Runtime and libraries identified by strings
@@ -59,10 +61,8 @@ Offsets below are relative to the application section.
 | Storage | `No users in dblib.` at `0xA2CAC`, `[CFS][WARN]` at `0xAB693` | [Storage and flash](05-storage-and-flash.md) |
 | Power | `[CHGR] set I` at `0xA2F17`, VLLS help at `0xB3502` | [Power](11-display-recognition-console-power.md) |
 
-The [function inventory](functions.md) records output from the earlier
-analysis. Its application counts, boundaries and unresolved entries
-are not reliable coverage measures because that run used an unlikely
-application link base; see [CPU and boot](02-memory-and-boot.md).
-The bootloader inventory likewise depends on its assumed link base.
-The [string inventory](strings.md) provides byte-level anchors, not
-proof of execution order or runtime reachability.
+The [function inventory](functions.md) records the re-decompilation at
+the favored application link base `0x4000` (see [CPU and
+boot](02-memory-and-boot.md)); the bootloader inventory depends on its
+assumed base `0x0`. The [string inventory](strings.md) provides
+byte-level anchors, not proof of execution order or runtime reachability.

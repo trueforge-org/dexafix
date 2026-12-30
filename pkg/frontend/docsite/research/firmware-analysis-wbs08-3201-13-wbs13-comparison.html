@@ -1,13 +1,43 @@
 <h1 id="wbs08-vs-wbs13-shared-code-and-differences">WBS08 vs WBS13: shared code and differences</h1>
 <p>This page compares the Body Scan (WBS08) 3201 image with the Body Smart
-(<a href="/docs/research/firmware-analysis-wbs13-1311-readme">WBS13 1311</a>) image, to show how much is shared and what a future
-DexaFix WBS08 support effort could reuse. WBS13 is already a supported model
-(<a href="/docs/developer/more-withings-devices-plan">more-devices plan</a>); WBS08 is detection-only.</p>
-<p>The two images come from the <strong>same modern Withings source tree</strong>: both application sections were
-built on the host <code>psiclet-P15v</code> (WBS13 <code>2025-07-08</code>, WBS08 <code>2025-10-16</code>) with the same
-<code>cortex-toolchain</code> newlib 4.3.0. That is an <strong>inference</strong> from the build banners and the large body
-of shared strings and structures below, not proof of a shared repository. One artifact is shared
-<strong>byte-for-byte</strong> (the Wi-Fi blob); the rest is &quot;same design, model-specific values&quot;.</p>
+(<a href="/docs/research/firmware-analysis-wbs13-1311-readme">WBS13 1311</a>) image, to show how much is
+shared and what a future DexaFix WBS08 support effort could reuse. WBS13
+is a supported model
+(<a href="/docs/developer/more-withings-devices-plan">more-devices plan</a>);
+WBS08 is detection-only.</p>
+<p>Both application sections were built on the host <code>psiclet-P15v</code> (WBS13
+<code>2025-07-08</code>, WBS08 <code>2025-10-16</code>) with the same <code>cortex-toolchain</code> newlib
+4.3.0 source path. That and the shared bytes below suggest a common
+modern source tree; it is an inference, not proof of one repository. One
+section is shared byte-for-byte (the Wi-Fi blob); other similarities are
+measured below and are design or library level, not verified behavior.</p>
+<h2 id="measured-similarity">Measured similarity</h2>
+<p>Two independent comparisons were made against the WBS13 image:</p>
+<ul>
+<li><strong>Exact function bodies.</strong> Each contiguous written WBS13 REA function
+body of at least 64 bytes (1,123 of 2,922 written WBS13 functions;
+200,284 bytes) was searched as raw bytes in both application sections,
+halfword-aligned. <strong>123 unique matches</strong> were found: 23,022 bytes, or
+<strong>11.49%</strong> of the eligible bytes (9.47% of WBS13 contiguous body
+bytes; 3.46% of the WBS13 application). Match sizes range from 64 to
+1,346 bytes (median 116); <strong>88 of 123</strong> lie at WBS13 addresses
+<code>&gt;= 0x08060000</code>, the low-level library region. Examples are a
+memchr-like body (<code>0x080087C0</code>, 158 bytes, at WBS08 section offset
+<code>0x950</code>), a 64-bit division-like body (<code>0x080663C4</code>, 700 bytes, offset
+<code>0x70940</code>) and two modular-arithmetic bodies (<code>0x0806FA12</code>, 1,346
+bytes, offset <code>0x7A334</code>; <code>0x0806FF54</code>, 904 bytes, offset <code>0x7A876</code>).
+Raw identity includes any embedded literal pools and shows shared
+bytes only: the WBS08 side was not decoded separately, so it is not
+proof of shared behavior. No matched body was among those directly
+called by the WBS13 functions carrying the screen or BIA literals, and
+no match fell in the WBS13 BIA region <code>0x08012000–0x08014000</code>.</li>
+<li><strong>Printable strings.</strong> Runs of 4 or more printable ASCII characters:
+8,654 in WBS13, 10,006 in WBS08, 6,239 shared (<strong>62.35%</strong> of WBS08).
+For runs of 8 or more: 3,549 / 3,948 / <strong>3,057 shared (77.43% of
+WBS08)</strong>. Shared strings are shared data, not shared behavior.</li>
+</ul>
+<p>So library code and common text are shared widely; a shared device-logic
+function was not identified by the exact-body comparison.</p>
 <h2 id="at-a-glance">At a glance</h2>
 <div class="scroll"><table>
 <thead>
@@ -21,20 +51,20 @@ of shared strings and structures below, not proof of a shared repository. One ar
 <tbody>
 <tr>
 <td>Container header</td>
-<td>inner TLV only (words <code>1,80</code>, 20-byte records)</td>
+<td>inner TLV only</td>
 <td><strong>44-byte outer preamble</strong> + same inner TLV + <strong>whole-file trailer CRC</strong></td>
-<td>derived variant</td>
+<td>WBS08 variant</td>
 </tr>
 <tr>
 <td>Section kinds</td>
-<td>1 app, 4 bootloader, <strong>12 wireless (ST)</strong>, 13 wifi</td>
+<td>1 app, 4 bootloader, 12 wireless (ST), 13 wifi</td>
 <td>1 app, 4 bootloader, 13 wifi, <strong>14 bluetooth (Broadcom)</strong></td>
-<td>app/boot/wifi kinds shared</td>
+<td>app/boot/wifi kinds</td>
 </tr>
 <tr>
 <td>Main MCU</td>
-<td>ST-class, app base <code>0x08008000</code></td>
-<td><strong>NXP Kinetis</strong> (inferred), app base <code>0x0</code></td>
+<td>STM32-family inferred, app base <code>0x08008000</code></td>
+<td>MCU not established; app base <code>0x4000</code> favored</td>
 <td>different</td>
 </tr>
 <tr>
@@ -45,27 +75,27 @@ of shared strings and structures below, not proof of a shared repository. One ar
 </tr>
 <tr>
 <td>Bluetooth</td>
-<td>kind 12 ST BLE/FUS &quot;wireless&quot;</td>
+<td>kind 12 ST BLE/FUS wireless</td>
 <td>kind 14 Broadcom <strong>BCM43436S BT 5.2</strong></td>
 <td>different silicon</td>
 </tr>
 <tr>
 <td>TLS</td>
-<td>picotls, Ed25519-only, <code>CN=WBS13</code> model CA</td>
-<td>picotls, Ed25519-only, <code>CN=WBS08</code> model CA</td>
-<td>same stack, per-model CA</td>
+<td>picotls, Ed25519-only observed, <code>CN=WBS13</code> CA</td>
+<td>picotls labels and Ed25519 CA; scheme set not established</td>
+<td>same design, per-model CA</td>
 </tr>
 <tr>
 <td>Cloud sync</td>
 <td><code>/once</code>→<code>/session</code>→<code>/measure</code>, SHA-256 login</td>
-<td>same flow, same login builder</td>
+<td>same request format, <code>appname=WBS08</code>, <code>redir=1</code></td>
 <td>same protocol</td>
 </tr>
 <tr>
 <td>Measurement</td>
 <td>MAX30009 BIA + body composition</td>
 <td>MAX30009 BIA <strong>+ IPG + ECG + afib + PWV/vascular age</strong></td>
-<td>WBS08 is a superset</td>
+<td>WBS08 adds sensors</td>
 </tr>
 <tr>
 <td>Config store</td>
@@ -76,46 +106,56 @@ of shared strings and structures below, not proof of a shared repository. One ar
 </tbody>
 </table></div>
 <h2 id="container-a-wbs13-variant">Container (a WBS13 variant)</h2>
-<p>WBS08 reuses the WBS13 TLV header verbatim — header words <code>(1, 80)</code>, four 20-byte
-<code>&lt;kind,len,start,size,crc32,version&gt;</code> records, a header CRC — but wraps it in a <strong>44-byte outer
-preamble</strong> (total size, version, application start/size/CRC, and the preamble's own CRC-32) and
-appends a <strong>4-byte whole-file trailer CRC</strong> (<a href="/docs/research/firmware-analysis-wbs08-3201-01-container">container</a>). WBS13 has neither
-(<a href="/docs/research/firmware-analysis-wbs13-1311-01-container">WBS13 container</a>). The section-kind set also shifts: both carry
-kind 1 (application), kind 4 (bootloader) and kind 13 (wifi), but WBS13's kind 12 &quot;wireless&quot; (an ST
-BLE/FUS stack) is replaced by WBS08's <strong>kind 14</strong> Broadcom Bluetooth blob.</p>
-<p><strong>For support:</strong> a WBS08 firmware patcher cannot reuse the WBS13 container parser unchanged. It must
-skip/validate the outer preamble, recompute the preamble CRC and the whole-file trailer CRC in
-addition to the header and section CRCs, and accept kind 14. DexaFix's patcher lives in
-<a href="/docs/developer/yow-design"><code>pkg/yow/patch</code></a> (<code>inspect.go</code>, <code>apply.go</code>, <code>repair.go</code>);
-a WBS08 recipe would be a new container profile there, distinct from <code>wbs13.go</code>.</p>
-<h2 id="cloud-protocol-effectively-identical">Cloud protocol (effectively identical)</h2>
-<p>Both speak the same Withings scale protocol and build the session request from the <strong>same format
-string</strong>. WBS13's login builder (<a href="/docs/research/firmware-analysis-wbs13-1311-08-cloud-protocol">WBS13 cloud</a>) and WBS08's
-(<a href="/docs/research/firmware-analysis-wbs08-3201-08-cloud-protocol">cloud</a>) differ only in the <code>appname</code> token and, in WBS08, an added <code>redir=1</code>
-field:</p>
+<p>WBS08 reuses the WBS13 TLV header design — words <code>(1, 80)</code>, four 20-byte
+<code>&lt;kind,len,start,size,crc32,version&gt;</code> records, a header CRC — but wraps
+it in a <strong>44-byte outer preamble</strong> (size, version, application
+start/size/CRC and the preamble's own CRC-32) and appends a <strong>4-byte
+whole-file trailer CRC</strong> (<a href="/docs/research/firmware-analysis-wbs08-3201-01-container">container</a>). WBS13 has
+neither (<a href="/docs/research/firmware-analysis-wbs13-1311-01-container">WBS13 container</a>). Both
+carry kind 1 (application), kind 4 (bootloader) and kind 13 (wifi), but
+WBS13's kind 12 &quot;wireless&quot; (an ST BLE/FUS section) is replaced by
+WBS08's <strong>kind 14</strong> Broadcom Bluetooth blob.</p>
+<p><strong>For support:</strong> a WBS08 firmware patcher cannot reuse the WBS13
+container parser unchanged. It must validate the outer preamble,
+recompute the preamble CRC and the whole-file trailer CRC in addition
+to the header and section CRCs, and accept kind 14. DexaFix's patcher
+lives in <code>pkg/yow/patch</code> (<code>inspect.go</code>, <code>apply.go</code>, <code>repair.go</code>); a
+WBS08 recipe would be a new container profile there beside <code>wbs13.go</code>.</p>
+<h2 id="cloud-protocol-same-format-string">Cloud protocol (same format string)</h2>
+<p>Both build the session request from the <strong>same format string</strong>. WBS13's
+login builder (<a href="/docs/research/firmware-analysis-wbs13-1311-08-cloud-protocol">WBS13 cloud</a>) and
+WBS08's (<a href="/docs/research/firmware-analysis-wbs08-3201-08-cloud-protocol">cloud</a>) differ in the <code>appname</code> token
+and, in WBS08, an added <code>redir=1</code>:</p>
 <pre><code class="language-text">action=new&amp;auth=%s&amp;hash=%s&amp;mfgid=%d&amp;currentfw=%d&amp;batterylvl=%d&amp;duration=%d&amp;wstarget=1
   &amp;enrich=t&amp;trademark=%d&amp;network=%d&amp;httpslink=2&amp;hashmethod=sha256&amp;trigger=weather,ds
   &amp;withaccids=1[&amp;redir=1]&amp;feature_mask=%u
 </code></pre>
 <ul>
-<li>Both append <code>%cappliver=%d&amp;appname=&lt;model&gt;&amp;apppfm=device</code> (WBS13 → <code>WBS13</code>, WBS08 → <code>WBS08</code>).</li>
-<li>Both compute the login hash as <strong><code>SHA-256(&quot;auth:secret:once&quot;)</code></strong> in hex (<code>hashmethod=sha256</code>),
-with <code>auth</code>/<code>secret</code> taken from DBLIB items (WBS13: items 1 and 3; the same DBLIB-item design is
-present on WBS08, item IDs not re-traced here — an open item).</li>
-<li>Host: WBS13 defaults to <code>ws.withings.net</code> (DBLIB item 2, beta rewrite via item <code>0xD1</code>); WBS08 uses
-the template <code>wbs08-bs%s.withings.net</code>.</li>
+<li>Both append <code>%cappliver=%d&amp;appname=&lt;model&gt;&amp;apppfm=device</code> (WBS13 uses
+<code>WBS13</code>, WBS08 uses <code>WBS08</code>).</li>
+<li>WBS13's hash is traced to <code>SHA-256(&quot;auth:secret:once&quot;)</code> in hex
+(<code>hashmethod=sha256</code>), with <code>auth</code>/<code>secret</code> from DBLIB items 1 and 3.
+WBS08 has the same <code>hashmethod=sha256</code> login builder string; its hash
+assembly is named from strings, not traced to a single function
+(<a href="/docs/research/firmware-analysis-wbs08-3201-08-cloud-protocol">cloud</a>).</li>
+<li>Host: WBS13 defaults to <code>ws.withings.net</code> (DBLIB item 2; beta rewrite
+via item <code>0xD1</code>); WBS08 uses the template <code>wbs08-bs%s.withings.net</code>.</li>
 </ul>
-<p><strong>For support:</strong> this is the strongest reuse. DexaFix's scale-protocol code
-<a href="/docs/developer/yow-protocol"><code>pkg/withings/proto</code></a> (<code>login.go</code>, <code>measure.go</code>,
-<code>form.go</code>, <code>overlay.go</code>) implements exactly this family (the SHA-256 <code>auth:secret:once</code> login,
-<code>/once</code>/<code>/session</code>/<code>/measure</code>, the roster overlay). A WBS08 model would reuse it with a new model
-entry rather than new protocol code.</p>
+<p><strong>For support:</strong> this is the strongest reuse. DexaFix's scale-protocol
+package <code>pkg/withings/proto</code> (<code>login.go</code>, <code>measure.go</code>, <code>form.go</code>,
+<code>overlay.go</code>) implements this family (SHA-256 login,
+<code>/once</code>/<code>/session</code>/<code>/measure</code>, roster overlay). <code>pkg/withings/model</code>
+holds the model traits and has a WBS13 entry; a WBS08 entry does not
+exist yet.</p>
 <h2 id="tls-same-stack-per-model-trust-anchor">TLS (same stack, per-model trust anchor)</h2>
-<p>Both use <strong>picotls</strong> with an Ed25519-only scheme (<code>CHACHA20_POLY1305</code>), the same client-certificate
-provisioning (<code>Client certif available</code>/<code>not provisioned</code>, a CSR template) and the same <code>[CRTVFY]</code>
-chain verifier (<a href="/docs/research/firmware-analysis-wbs08-3201-09-tls">WBS08 TLS</a>, <a href="/docs/research/firmware-analysis-wbs13-1311-09-tls">WBS13 TLS</a>). The only
-difference is the compiled-in trust anchor: a self-signed 230-byte Ed25519 <code>CA:TRUE</code> certificate
-whose CN is the model name.</p>
+<p>Both use <strong>picotls</strong> (<code>ptls_init_ed25519_client_certificate_dynamic:</code>),
+the <code>Client certif available</code>/<code>not provisioned</code> provisioning strings, a
+CSR template, and a <code>[CRTVFY]</code> chain verifier. On WBS13 the observed code
+admits Ed25519 only and skips the server hostname in the stock path
+(<a href="/docs/research/firmware-analysis-wbs13-1311-09-tls">WBS13 TLS</a>); on WBS08 the scheme set and
+hostname/validity behavior are not established (<a href="/docs/research/firmware-analysis-wbs08-3201-09-tls">WBS08 TLS</a>).
+Each image embeds a self-signed 230-byte Ed25519 <code>CA:TRUE</code> certificate
+whose CN is the model name:</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -132,8 +172,8 @@ whose CN is the model name.</p>
 </tr>
 <tr>
 <td>Location</td>
-<td>app <code>0xA1BF7</code> (VA <code>0x080A9BF7</code>)</td>
-<td>app <code>0xC84BA</code> (VA <code>0xC84BA</code>, base 0)</td>
+<td>app <code>0xA1BF7</code></td>
+<td>app <code>0xC84BA</code></td>
 </tr>
 <tr>
 <td>Bytes / SHA-256</td>
@@ -147,28 +187,36 @@ whose CN is the model name.</p>
 </tr>
 </tbody>
 </table></div>
-<p><strong>For support:</strong> the scale verifies the server against its own model CA and does not check the
-server hostname (as on WBS13). A DexaFix TLS endpoint that already satisfies the WBS13 constraints
-(ECDSA/Ed25519 server chain within the record-size limit) covers WBS08 the same way; only the
-per-model CA pin differs. The per-device <strong>client</strong> certificate lives in DBLIB on both
-(<a href="/docs/research/firmware-analysis-wbs08-3201-12-client-identity-extraction">client identity</a>), not in the image.</p>
-<h2 id="measurement-wbs08-is-a-superset">Measurement (WBS08 is a superset)</h2>
-<p>Both drive a <strong>MAX30009</strong> analog front end and upload Withings-typed measure groups via
-<code>v2/measure</code>. WBS13 computes weight and bioimpedance body composition; WBS08 adds the full Body-Scan
-cardio suite — combined IPG/BCG/ECG acquisition, atrial-fibrillation detection, and pulse-wave
-velocity / vascular age — on top of segmental BIA (<a href="/docs/research/firmware-analysis-wbs08-3201-10-measurement-ecg-bia">measurement</a>).</p>
-<p><strong>For support:</strong> the measure-upload path is shared, so WBS08 readings would arrive through the same
-reconcile path. New <strong>measure type codes</strong> for ECG waveforms, afib, PWV and vascular age would need
-mapping in <a href="/docs/developer/yow-design"><code>pkg/models/measuretypes.go</code></a> (the impedance and
-phase types the WBS13 work already added are reused); the exact WBS08 type codes are not enumerated
-from this image.</p>
+<p><strong>For support:</strong> a DexaFix TLS endpoint that satisfies the WBS13
+constraints (an Ed25519 leaf signed by the model CA within the
+record-size limit) would be the design to test for WBS08; only the
+per-model CA differs in the image, but the WBS08 verifier's exact rules
+remain to be checked. The per-device <strong>client</strong> certificate lives in
+DBLIB on both (<a href="/docs/research/firmware-analysis-wbs08-3201-12-client-identity-extraction">client identity</a>).</p>
+<h2 id="measurement-wbs08-adds-sensors">Measurement (WBS08 adds sensors)</h2>
+<p>Both contain a <strong>MAX30009</strong> front end and Withings-typed measure groups
+via <code>v2/measure</code>. WBS13 computes weight and bioimpedance body
+composition; WBS08 adds combined IPG/BCG/ECG acquisition,
+atrial-fibrillation diagnostics, and pulse-wave velocity / vascular
+age on top of segmental BIA (<a href="/docs/research/firmware-analysis-wbs08-3201-10-measurement-ecg-bia">measurement</a>).
+The exact-body comparison found no shared BIA function body, so the
+measurement code is not shown to be shared beyond the common front end.</p>
+<p><strong>For support:</strong> the measure-upload path is shared, so WBS08 readings
+would use the same reconcile path. <code>pkg/models/measuretypes.go</code> already
+has keys for pulse-wave velocity (<code>91</code>), atrial-fibrillation results
+(<code>130</code>, <code>139</code>), vascular age (<code>155</code>), segmental types (<code>173–175</code>) and
+impedance/phase (<code>177</code>, <code>178</code>, <code>189</code>, <code>201–203</code>, <code>207</code>); whether the
+WBS08 emits any of these codes is not enumerated from this image.</p>
 <h2 id="radios">Radios</h2>
-<p>The <strong>Wi-Fi section is byte-identical</strong> between WBS08, WBS13 1311 and WBS05S 171 (same WICED/Broadcom
-image, SHA <code>7287a095…</code>) (<a href="/docs/research/firmware-analysis-wbs08-3201-06-wifi">Wi-Fi</a>) — a true shared artifact. The <strong>Bluetooth</strong> side
-differs: WBS13 carries an ST BLE/FUS &quot;wireless&quot; section; WBS08 carries a Broadcom <strong>BCM43436S BT
-5.2</strong> patch blob in a new container slot (<a href="/docs/research/firmware-analysis-wbs08-3201-07-bluetooth-wpp">Bluetooth/WPP</a>). The host-side BLE
-&quot;WPP&quot; command service and GATT model are the same design on both, so the bridge-side WPP vocabulary
-would carry over even though the radio silicon does not.</p>
+<p>The <strong>Wi-Fi section is byte-identical</strong> between WBS08, WBS13 1311 and
+WBS05S 171 (same WICED/Broadcom image, SHA <code>7287a095…</code>)
+(<a href="/docs/research/firmware-analysis-wbs08-3201-06-wifi">Wi-Fi</a>) — a true shared artifact. The <strong>Bluetooth</strong> side
+differs: WBS13 carries an ST BLE/FUS &quot;wireless&quot; section; WBS08 carries a
+Broadcom <strong>BCM43436S BT 5.2</strong> patch blob in a new container slot
+(<a href="/docs/research/firmware-analysis-wbs08-3201-07-bluetooth-wpp">Bluetooth/WPP</a>). Both carry the host-side BLE
+&quot;WPP&quot; command/GATT design; the bridge-side WPP vocabulary is the same
+shape, but the WBS08 service pair and protocol are not verified on
+hardware.</p>
 <h2 id="summary-for-a-future-port">Summary for a future port</h2>
 <div class="scroll"><table>
 <thead>
@@ -179,27 +227,27 @@ would carry over even though the radio silicon does not.</p>
 </thead>
 <tbody>
 <tr>
-<td>Scale protocol (<code>/once</code>/<code>/session</code>/<code>/measure</code>, SHA-256 <code>auth:secret:once</code>) — <code>pkg/withings/proto</code></td>
-<td>Firmware container profile: outer preamble + trailer CRC + kind 14 in <code>pkg/yow/patch</code></td>
+<td>Scale protocol (<code>/once</code>/<code>/session</code>/<code>/measure</code>, SHA-256 <code>auth:secret:once</code> format) — <code>pkg/withings/proto</code></td>
+<td>Firmware container profile: outer preamble + trailer CRC + kind 14 in <code>pkg/yow/patch</code>; a recipe and pinned stock hash</td>
 </tr>
 <tr>
-<td>TLS posture (picotls, Ed25519, no hostname check)</td>
-<td>Per-model CA pin <code>CN=WBS08</code></td>
+<td>Wi-Fi blob (identical to WBS13 and WBS05S)</td>
+<td>Model entry in <code>pkg/withings/model</code>; per-model CA pin <code>CN=WBS08</code></td>
 </tr>
 <tr>
 <td>Roster/measure reconcile path</td>
-<td>New measure type codes for ECG/afib/PWV/vascular age</td>
+<td>Verify WBS08 measure type codes against the existing table</td>
 </tr>
 <tr>
-<td>BLE WPP command/GATT design; detection profile (already present in <code>pkg/yow/profile</code>)</td>
-<td>A firmware recipe + pinned stock hash; Kinetis/Broadcom specifics if flashing is attempted</td>
+<td>BLE WPP detection already present (<code>pkg/yow/profile</code>, <code>pkg/yow/bridge/scale</code> service pair and identity-only path)</td>
+<td><code>pkg/yow/profile</code> WBS08 is <code>DetectionOnly</code> with no bootloader or firmware list; confirm WPP flow and firmware model</td>
 </tr>
 <tr>
-<td>Wi-Fi blob (identical to WBS13)</td>
-<td>Bluetooth blob is a different Broadcom part</td>
+<td>Shared library/math bodies and common strings</td>
+<td>MCU/Kinetis and Broadcom specifics if flashing is attempted</td>
 </tr>
 </tbody>
 </table></div>
-<p>This comparison is static only; no firmware was executed and no WBS08 support code was written.
-See the <a href="/docs/research/firmware-analysis-wbs08-3201-readme">entry overview</a> for scope and the per-subsystem pages for the evidence behind
-each row.</p>
+<p>This comparison is static only; no firmware was executed and no WBS08
+support code was written. See the <a href="/docs/research/firmware-analysis-wbs08-3201-readme">entry overview</a> for scope
+and the per-subsystem pages for the evidence behind each row.</p>

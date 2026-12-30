@@ -368,8 +368,12 @@ once a real unit's <code>lookup</code> (above) reveals it.</p>
 </tr>
 </tbody>
 </table></div>
-<p>No public address was found at all for the newer scales Body Scan (WBS08), Body Comp (WBS12), Body Pro
-(WBS09/WBS14) or BodyFit (WBS16). The <code>wbs08/wbs08_1181.bin</code> string that appears in YourOwnWeigh's
+<p>No public address was found for the newer scales Body Comp (WBS12), Body Pro (WBS09/WBS14) or
+BodyFit (WBS16). For the Body Scan (WBS08), one unit's own firmware offer (requested from
+<code>wbs08-ws.withings.net</code> with its device certificate) returned the suffixed stock image 3201; see
+<a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs08/firmware-offer.md"><code>wbs08/firmware-offer.md</code></a> and the
+<a href="/docs/research/firmware-analysis-wbs08-3201-readme">3201 analysis</a>. The random suffix is not a
+public address for other units. The <code>wbs08/wbs08_1181.bin</code> string that appears in YourOwnWeigh's
 tests is a placeholder in a unit test, not a real address (it returns 404).</p>
 <h2 id="why-the-offer-cannot-be-spoofed">Why the offer cannot be spoofed</h2>
 <p>A natural idea is to imitate one of these devices on the wire and read the suffixed address out of the

@@ -1,8 +1,9 @@
 <h1 id="bluetooth-and-the-wpp-protocol">Bluetooth and the WPP protocol</h1>
-<p>Application addresses use base <code>0x0</code>. The separate <code>bluetooth</code> section
-is a <strong>kind-14 Broadcom BCM43436S Bluetooth 5.2 coprocessor patch</strong>,
-not the kind-12 ST wireless firmware/FUS path documented for
-<a href="/docs/research/firmware-analysis-wbs13-1311-07-bluetooth-wpp">WBS13 1311</a>.</p>
+<p>Offsets are relative to the named section; the separate <code>bluetooth</code>
+section contains a <strong>kind-14 Broadcom configuration payload with a
+BCM43436S Bluetooth 5.2 banner</strong>, unlike WBS13's kind-12 section.
+The banner and markers do not establish the complete vendor tool format
+or its use by the host.</p>
 <h2 id="the-bluetooth-section">The <code>bluetooth</code> section</h2>
 <p>The section starts at container offset <code>0x13800C</code> and contains 47,924
 bytes. The record has version 0 and section CRC-32 <code>0x90FF630A</code>. The
@@ -31,11 +32,12 @@ Observed strings at section-relative offsets:</p>
 </tr>
 </tbody>
 </table></div>
-<p>The banner identifies the patch target and version; the <code>BRCMcfg</code>
-markers indicate a vendor configuration payload. Together with the
-separate <a href="/docs/research/firmware-analysis-wbs08-3201-06-wifi">WLAN image</a>, this is evidence for a Broadcom
-combo radio. The patch body is opaque here. Record version 0 is not
-the patch version: the internal packing of <code>1018.1043</code> was not traced.</p>
+<p>The banner identifies a BCM43436S target and a BT 5.2 version; the
+<code>BRCMcfg</code> markers indicate configuration metadata. Together with the
+separate <a href="/docs/research/firmware-analysis-wbs08-3201-06-wifi">WLAN image</a>, the banners give evidence for
+Broadcom radio parts, not a confirmed radio integration. The payload
+body is opaque here. Record version 0 is not the banner version:
+the internal packing of <code>1018.1043</code> was not traced.</p>
 <h2 id="lwbt-host-code">LWBT host code</h2>
 <p>The application exposes the LWBT stack and BLE host paths:</p>
 <ul>

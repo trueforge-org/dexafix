@@ -1,7 +1,6 @@
 <h1 id="weight-segmental-impedance-ecg-and-vascular-measurements">Weight, segmental impedance, ECG and vascular measurements</h1>
-<p>Application addresses use base <code>0x0</code>; the offsets below are relative to
-<code>sections/application.bin</code>. This page records static evidence. No
-measurement or console command was run.</p>
+<p>Offsets below are relative to the application section. This page
+records static evidence. No measurement or console command was run.</p>
 <h2 id="weight-path">Weight path</h2>
 <p>Strings show tare, step detection, weight limiting and user selection:</p>
 <div class="scroll"><table>
@@ -96,10 +95,7 @@ name distinct PWV (pulse wave velocity) and vascular-age results. The
 logs at <code>0xAB27D</code> and <code>0xAB2CF</code> name <code>pwv_vascular_age_centiles</code> and
 <code>vascular_age_x10</code>, suggesting an age result based on PWV centiles.
 The centile table and conversion were not traced.</p>
-<p>At the sensor-suite level WBS08 is the union: it has the BIA
-body-composition path of WBS13 Body Smart and the ECG/PWV cardio paths
-associated with WBS04 Body Cardio (see its
-<a href="/docs/research/firmware-analysis-wbs04-2231-08-measurement-display-power">measurement notes</a>).
-Segmental impedance, combined cardio acquisition, ECG/AFib and
-PWV/vascular age are what distinguish the full Body Scan suite here.
-This comparison does not imply identical algorithms across models.</p>
+<p>The image contains strings for segmental impedance, combined cardio
+acquisition, ECG/AFib and PWV/vascular age. BIA body-composition
+paths are also named, but this inventory does not establish hardware
+presence or identical algorithms across Withings models.</p>

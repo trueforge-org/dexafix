@@ -1,18 +1,17 @@
 <h1 id="tls-certificates-and-tables">TLS, certificates and tables</h1>
-<p>Application addresses and section offsets are the same (load base
-<code>0x0</code>). The findings below come from the stock image and certificate
-metadata, not a captured handshake.</p>
+<p>Offsets are relative to the application section. The findings below
+come from the stock image and certificate metadata, not a captured
+handshake.</p>
 <h2 id="tls-stack-and-algorithms">TLS stack and algorithms</h2>
 <p><code>ptls_init_ed25519_client_certificate_dynamic:</code> (<code>0xAC6AD</code>) identifies
 picotls. The application has <code>TLS 1.3, client CertificateVerify</code>
 (<code>0xBBCE4</code>) and <code>TLS 1.3, server CertificateVerify</code> (<code>0xBBD20</code>), plus
 the TLS 1.3 key-schedule labels at <code>0xBBD42</code>–<code>0xBBDB6</code>.</p>
 <ul>
-<li><strong>Signature scheme:</strong> Ed25519 is the only scheme identified in this
-path. The diagnostics include <code>[ed25519] %s</code> (<code>0xAC663</code>), and the
-compiled-in model CA uses Ed25519. The complete advertised signature
-scheme list was not traced, so the diagnostic alone does not rule
-out other paths elsewhere in the image.</li>
+<li><strong>Signature scheme:</strong> Ed25519 is identified in the client-identity
+diagnostics and the model CA uses Ed25519. The complete advertised
+signature scheme list was not traced, so this does not establish
+Ed25519 as the only supported path.</li>
 <li><strong>Cipher:</strong> <code>CHACHA20_POLY1305</code> (<code>0xAC62D</code>) and <code>CHACHA20</code>
 (<code>0xAC63F</code>) are observed algorithm labels. The negotiated suite was
 not observed on hardware.</li>
@@ -66,7 +65,7 @@ those checks for WBS08.</p>
 <tbody>
 <tr>
 <td>Location</td>
-<td>application offset and address <code>0xC84BA</code></td>
+<td>application section offset <code>0xC84BA</code></td>
 </tr>
 <tr>
 <td>Length</td>
@@ -82,8 +81,8 @@ those checks for WBS08.</p>
 Ed25519 key and signature, and critical <code>CA:TRUE</code>. The self-signed CA
 is valid from 2021-02-16 00:00:00Z to 2121-02-15 23:59:59Z. These are
 the encoded dates, not proof that the firmware enforces them. It is
-a trust anchor, not a per-device client credential. See the
-<a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs08/3201/certificates/README.md">certificate notes</a>.</p>
+a trust anchor, not a per-device client credential. See
+<a href="/docs/research/firmware-analysis-wbs08-3201-12-client-identity-extraction">client identity</a>.</p>
 <h2 id="client-identity">Client identity</h2>
 <p>The dynamic picotls initializer has <code>Client certif available</code>
 (<code>0xAC6F5</code>) and <code>Client certif not provisioned</code> (<code>0xAC71F</code>) messages.
@@ -146,7 +145,7 @@ guard in the redirect state machine. Together with the verifier's
 origin/redirect labels, they indicate a separate CA for a redirect.
 The state transitions and CA selection conditions were not traced
 end to end.</p>
-<h2 id="what-stock-checks-and-does-not-check">What stock checks and does not check</h2>
+<h2 id="evidence-limits">Evidence limits</h2>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -174,8 +173,9 @@ end to end.</p>
 </tbody>
 </table></div>
 <h2 id="consequence-for-dexafix">Consequence for DexaFix</h2>
-<p>The stock cloud client distinguishes server trust from per-device
-client identity. The model CA documents the stock origin trust path;
-it cannot stand in for the provisioned client certificate. The
-observed radio overlap with WBS13 does not establish that the two
-models share TLS verifier settings or redirect behaviour.</p>
+<p>The stock cloud client has separate code paths for server trust and
+per-device client identity. The model CA is a trust anchor; its
+private key is not in the stock image, so it cannot by itself serve
+as a client credential. The observed radio overlap with WBS13 does
+not establish that the two models share TLS verifier settings or
+redirect behaviour.</p>

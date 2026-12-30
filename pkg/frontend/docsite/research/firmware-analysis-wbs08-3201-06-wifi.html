@@ -1,12 +1,13 @@
 <h1 id="wi-fi">Wi-Fi</h1>
-<p>Wi-Fi is split between host code in the application and the separate
-<code>wifi</code> section downloaded to the combo radio. <strong>The WBS08 3201 Wi-Fi
+<p>The image contains Wi-Fi host code in the application and a separate
+<code>wifi</code> section. Host diagnostics suggest a radio download path.
+<strong>The WBS08 3201 Wi-Fi
 section is byte-identical to both the WBS13 1311 and WBS05S 171 Wi-Fi
 sections.</strong> WBS04 and WBS06 use a different blob (<code>a85fe6d9…</code>). The
 host strings identify WICED and lwIP; the section is a vendored
 Broadcom WLAN image, not the host driver.</p>
 <h2 id="host-code-in-the-application">Host code in the application</h2>
-<p>Observed strings below use application offsets (load base <code>0x0</code>):</p>
+<p>Observed strings below use application section offsets:</p>
 <ul>
 <li><strong>Driver/chip interface:</strong> <code>[MKD ASSERT]</code> (<code>0xA17A7</code>),
 <code>mhd_download_firmware</code> (<code>0xA21E4</code>), <code>Firmware downloaded</code>

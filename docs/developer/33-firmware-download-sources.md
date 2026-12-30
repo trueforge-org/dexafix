@@ -137,8 +137,12 @@ once a real unit's `lookup` (above) reveals it.
 | Body Scan 2 | WBS15 | 1781, 1811, 1831 | suffix withheld (SHA-256 of all three are published) |
 | Aura sleep dock | WSD01 | 1301 | no address published |
 
-No public address was found at all for the newer scales Body Scan (WBS08), Body Comp (WBS12), Body Pro
-(WBS09/WBS14) or BodyFit (WBS16). The `wbs08/wbs08_1181.bin` string that appears in YourOwnWeigh's
+No public address was found for the newer scales Body Comp (WBS12), Body Pro (WBS09/WBS14) or
+BodyFit (WBS16). For the Body Scan (WBS08), one unit's own firmware offer (requested from
+`wbs08-ws.withings.net` with its device certificate) returned the suffixed stock image 3201; see
+[`wbs08/firmware-offer.md`](../research/firmware-analysis/wbs08/firmware-offer.md) and the
+[3201 analysis](../research/firmware-analysis/wbs08/3201/README.md). The random suffix is not a
+public address for other units. The `wbs08/wbs08_1181.bin` string that appears in YourOwnWeigh's
 tests is a placeholder in a unit test, not a real address (it returns 404).
 
 ## Why the offer cannot be spoofed

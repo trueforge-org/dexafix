@@ -1,7 +1,6 @@
 <h1 id="display-recognition-console-and-power">Display, recognition, console and power</h1>
-<p>Application addresses use base <code>0x0</code>; the offsets below are relative to
-<code>sections/application.bin</code>. The evidence is static; no firmware or
-console command was run.</p>
+<p>Offsets below are relative to the application section. The evidence
+is static; no firmware or console command was run.</p>
 <h2 id="display-and-product-strings">Display and product strings</h2>
 <p><code>[SCALE_SCREEN] Not enough memory for partner screens</code> at <code>0xA420B</code>
 and <code>[SCREEN THREAD] Unknown screen source %d</code> at <code>0xA2AF1</code> name the
@@ -79,8 +78,9 @@ candidate wake or exit events; the exact event-to-state transitions
 were not traced. Battery help at <code>0xA9878</code> names <code>get_battery [adc]</code>.</p>
 <p><code>STANDBY</code> (<code>0xA39C1</code>) and <code>go in VLLS standby mode for X seconds</code>
 (<code>0xB3502</code>) name low-power states. VLLS (Very-Low-Leakage Stop) is a
-Kinetis mode name and a clue to the platform family, not a confirmed
-part number. Current consumption was not measured.</p>
+low-power terminology used by multiple vendors; it does not confirm
+a Kinetis part or identify which mode actually runs. Current consumption
+was not measured.</p>
 <p>The Connection Manager (CM) logs a successful session start at
 <code>0xABAA6</code> and a low-battery update refusal at <code>0xAB714</code>. Its error-name
 table includes:</p>

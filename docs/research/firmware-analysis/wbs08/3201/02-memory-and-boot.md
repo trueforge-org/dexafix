@@ -18,28 +18,30 @@ for the earlier analysis does not identify the MCU.
 
 ## Application section and link-base evidence
 
-The earlier REA application analysis used a zero base. That mapping is
-unreliable: the recorded comparison found 1,174 aligned pointer values
-resolving to printable strings with a candidate base of `0x4000`, versus
-39 at zero. This favors `0x4000` as the application link base but does
-not independently verify the live memory map. The candidate reset
-offset above is calculated from the vector word, not a result of a
-corrected decompilation.
+The first REA application pass used a zero base; that mapping is kept
+locally as superseded. A comparison of aligned pointer values resolving
+to printable strings found 1,174 with a candidate base of `0x4000`,
+versus 39 at zero. A full re-decompilation at `0x4000` then decoded the
+reset word to Thumb code at offset `0x11C98` and produced 3,319 written
+functions with no decompiler failures, against 2,328 with two failures
+at zero. This strongly favors `0x4000` as the application link base, but
+the live memory map is not independently verified.
 
-Use section-relative offsets for byte and string locations. Do not rely
-on function boundaries, cross-references or call targets derived from
-the zero-base application analysis. The application section covers
-`[0x0, 0xC92F4)` in section offsets; it does not describe SRAM,
-peripherals or the full flash layout.
+Use section-relative offsets for byte and string locations; the
+application REA pass at `0x4000` uses addresses equal to `0x4000` plus
+the section offset. The application section covers `[0x0, 0xC92F4)` in
+section offsets; it does not describe SRAM, peripherals or the full
+flash layout.
 
 ## MCU clues
 
 The application help string `go in VLLS standby mode` (section offset
 `0xB3502`) uses terminology associated with NXP Kinetis. It does not
-identify the MCU or its exact part number. The earlier analysis also
-reported references outside the mapped sections. Their destination is
-not established: the reported range can be SRAM on some Cortex-M parts
-and is not evidence of boot ROM.
+identify the MCU or its exact part number. Both decompilations also
+report an external function target outside the mapped section:
+`0x1fff0e08` in the application and `0x1fff0810` in the bootloader.
+Their destination is not established: the range can be SRAM on some
+Cortex-M parts and is not evidence of boot ROM.
 
 ## Boot path
 

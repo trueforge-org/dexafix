@@ -1,7 +1,8 @@
 # Boot and firmware update
 
 Offsets are relative to the named section unless noted otherwise.
-The link-base assumptions are discussed in [CPU and boot](02-memory-and-boot.md).
+The link-base assumptions are discussed in
+[CPU and boot](02-memory-and-boot.md).
 
 ## Bootloader
 
