@@ -11043,6 +11043,16 @@
               "level": 2
             },
             {
+              "id": "reimplementation-reference",
+              "title": "Reimplementation reference",
+              "level": 2
+            },
+            {
+              "id": "wbs13-parity",
+              "title": "WBS13 parity",
+              "level": 2
+            },
+            {
               "id": "evidence-limits",
               "title": "Evidence limits",
               "level": 2
@@ -11220,6 +11230,83 @@
             {
               "id": "what-this-means-for-a-port",
               "title": "What this means for a port",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "firmware-analysis-wbs08-3201-15-network-endpoints",
+          "title": "Network endpoints and transport",
+          "toc": [
+            {
+              "id": "hosts",
+              "title": "Hosts",
+              "level": 2
+            },
+            {
+              "id": "ports-and-scheme",
+              "title": "Ports and scheme",
+              "level": 2
+            },
+            {
+              "id": "dns-and-name-resolution",
+              "title": "DNS and name resolution",
+              "level": 2
+            },
+            {
+              "id": "cloud-endpoints-outbound",
+              "title": "Cloud endpoints (outbound)",
+              "level": 2
+            },
+            {
+              "id": "http-transport-framing",
+              "title": "HTTP transport framing",
+              "level": 2
+            },
+            {
+              "id": "local-setup-server-inbound",
+              "title": "Local setup server (inbound)",
+              "level": 2
+            },
+            {
+              "id": "reuse-summary",
+              "title": "Reuse summary",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "firmware-analysis-wbs08-3201-16-ota-firmware-update",
+          "title": "Firmware update (OTA) and URL fetch",
+          "toc": [
+            {
+              "id": "two-delivery-paths",
+              "title": "Two delivery paths",
+              "level": 2
+            },
+            {
+              "id": "network-ota-flow",
+              "title": "Network OTA flow",
+              "level": 2
+            },
+            {
+              "id": "triggers-install-and-factory-state",
+              "title": "Triggers, install and factory state",
+              "level": 2
+            },
+            {
+              "id": "wbs13-parity",
+              "title": "WBS13 parity",
+              "level": 2
+            },
+            {
+              "id": "comparison-with-the-wsm02-ota-server-matoa",
+              "title": "Comparison with the WSM02 OTA server (matoa)",
+              "level": 2
+            },
+            {
+              "id": "dexafix-reuse",
+              "title": "DexaFix reuse",
               "level": 2
             }
           ]

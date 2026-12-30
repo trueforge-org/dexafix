@@ -1,0 +1,257 @@
+<h1 id="firmware-update-ota-and-url-fetch">Firmware update (OTA) and URL fetch</h1>
+<p>How the WBS08 obtains and applies a firmware image, for future use. All
+findings are static (application link base <code>0x4000</code>); no update was run
+and no device was contacted. The bootloader side (banks, gold recovery)
+is in <a href="/docs/research/firmware-analysis-wbs08-3201-04-boot-and-firmware-update">boot and update</a>; the transport
+and TLS the fetch rides on are in <a href="/docs/research/firmware-analysis-wbs08-3201-15-network-endpoints">endpoints</a>
+and <a href="/docs/research/firmware-analysis-wbs08-3201-09-tls">TLS</a>.</p>
+<h2 id="two-delivery-paths">Two delivery paths</h2>
+<p>The image has two ways to receive a new image, both staged to flash and
+both checked by SHA-1:</p>
+<ol>
+<li><strong>Network OTA</strong> — the cloud tells the scale an update URL in the sync
+session reply, and the scale downloads it over the same HTTP(S)
+transport it uses for the cloud.</li>
+<li><strong>WPP chunked update</strong> — an image pushed over the BLE &quot;WPP&quot; link
+(<code>[WPP] Chunked update …</code>), used by a local/bridge flow rather than
+the cloud. See <a href="/docs/research/firmware-analysis-wbs08-3201-07-bluetooth-wpp">Bluetooth/WPP</a>.</li>
+</ol>
+<p>A third, separate updater handles the <strong>Wi-Fi coprocessor</strong> firmware
+(<code>[WIFIMFW] Firmware block %x : OK</code> / <code>CORRUPTED</code>), distinct from the
+main-MCU image.</p>
+<h2 id="network-ota-flow">Network OTA flow</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Evidence (offset)</th>
+<th>Function</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Session reports an update</td>
+<td><code>[WS] FW update needed at &lt;%s&gt;</code> (<code>0xB9F41</code>)</td>
+<td>session path, near <code>FUN_0004F4C0</code></td>
+</tr>
+<tr>
+<td>URL present / absent</td>
+<td><code>FW UPDATE URL %s</code> (<code>0xBA016</code>), <code>NO FW UPDATE URL</code> (<code>0xBA028</code>)</td>
+<td><code>FUN_0004F370</code></td>
+</tr>
+<tr>
+<td>Download</td>
+<td><code>mhd_download_firmware</code> (<code>0xA21E4</code>), <code>Firmware downloaded</code> (<code>0xAA549</code>)</td>
+<td><code>FUN_0000FF68</code></td>
+</tr>
+<tr>
+<td>Chunked transfer</td>
+<td><code>WsLib_FirmwareUpdateChunked retry</code> (<code>0xBA2FE</code>), <code>Process fw update, packet size: %d</code> (<code>0xB847C</code>), <code>[UPDATE] expected %d bytes, received %d bytes</code> (<code>0xB4BE0</code>)</td>
+<td><code>FUN_0004F988</code></td>
+</tr>
+<tr>
+<td>SHA-1 check</td>
+<td><code>[WPP] Chunked update different sha1 than installed, restart</code> (<code>0xB4E1D</code>), <code>… than current, reinit</code> (<code>0xB4E5A</code>)</td>
+<td>chunked updater</td>
+</tr>
+<tr>
+<td>Stage to flash</td>
+<td><code>update state: check external flash firmware block status</code> (<code>0xB50D4</code>), <code>Firmware %d addr=0x%0x:</code> (<code>0xB506D</code>), <code>[IFLASH] Erase firmware section</code></td>
+<td>update state machine</td>
+</tr>
+<tr>
+<td>Battery gate</td>
+<td><code>[CM] Battery too low for update!</code> (<code>0xAB714</code>)</td>
+<td><code>FUN_00027448</code></td>
+</tr>
+<tr>
+<td>Up to date</td>
+<td><code>Firmware uptodate</code> (<code>0xBB287</code>)</td>
+<td><code>FUN_00051AC8</code></td>
+</tr>
+<tr>
+<td>Record result</td>
+<td><code>update_stats_download_end</code> / <code>_post_update</code> / <code>_retry</code> (<code>0xB4C28</code>…)</td>
+<td>update-stats</td>
+</tr>
+</tbody>
+</table></div>
+<ol>
+<li><strong>The URL comes from the server, not the image.</strong> A sync session
+(<code>action=new</code>, <a href="/docs/research/firmware-analysis-wbs08-3201-15-network-endpoints">endpoints</a>) returns an
+update indication; the scale logs <code>FW update needed at &lt;URL&gt;</code>. There
+is no firmware host compiled in — <code>NO FW UPDATE URL</code> is the path when
+the reply offers none. This is the family's <code>syp.blc</code> (URL) /
+<code>syp.sha1</code> (digest) mechanism; the exact reply field names were not
+traced on WBS08.</li>
+<li><strong>The download uses the cloud transport.</strong> <code>mhd_download_firmware</code>
+fetches the URL over HTTP or HTTPS per its scheme, chunked, the same
+stack as the cloud requests; the TLS constraints in
+<a href="/docs/research/firmware-analysis-wbs08-3201-09-tls">TLS</a> therefore apply to the firmware host too.</li>
+<li><strong>Integrity is a SHA-1 compare.</strong> The chunked updater compares the
+image SHA-1 against the installed and current images and restarts or
+reinitialises on a mismatch; a correct image is accepted. (The
+family supplies the expected SHA-1 in the session reply.)</li>
+<li><strong>Staging and hand-off.</strong> The verified image is written to the
+inactive external-flash firmware block / bank (<code>check external flash firmware block status</code>, <code>IFLASH Erase firmware section</code>). Applying it
+reboots into the bootloader, which flashes the staged bank and falls
+back to the gold image on a CRC failure — see <a href="/docs/research/firmware-analysis-wbs08-3201-04-boot-and-firmware-update">boot and
+update</a>. <code>[RAMBKP] FW updated: Reset rambkp</code> (<code>0xA298C</code>) marks the post-update reset.</li>
+<li><strong>A battery gate</strong> blocks applying an update when the charge is too
+low.</li>
+</ol>
+<h2 id="triggers-install-and-factory-state">Triggers, install and factory state</h2>
+<p>The update reason codes are <code>user_request=0x01, device_request=0x02, firmware_update=0x03</code> (<code>0xAD19B</code>). The console exposes <code>install_mode</code>
+(<code>0xAF688</code>) and <code>factory_state</code> get/set (<code>0xAD1E4</code>, <code>0xADD81</code>): factory
+state ON means &quot;not installed yet&quot;, OFF means installed. <code>Gold status %d</code> (<code>0xAE7CA</code>) reports the recovery image. These match the probe's
+reported factory state in the
+<a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs08/bluetooth-debug-dump.md">Bluetooth debug dump</a>.</p>
+<h2 id="wbs13-parity">WBS13 parity</h2>
+<p>The OTA design is shared with WBS13 1311 at the string level:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Element</th>
+<th>WBS08</th>
+<th>WBS13 1311</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>URL from session reply</td>
+<td><code>FW UPDATE URL %s</code> / <code>NO FW UPDATE URL</code></td>
+<td>same</td>
+</tr>
+<tr>
+<td>Downloader</td>
+<td><code>mhd_download_firmware</code>, <code>WsLib_FirmwareUpdateChunked</code></td>
+<td>same</td>
+</tr>
+<tr>
+<td>Integrity</td>
+<td>SHA-1 compare (<code>[WPP] Chunked update different sha1 …</code>)</td>
+<td>same, plus explicit <code>[CHUNKED_UPDATE] chksum ok/error</code>, <code>sha ctx</code></td>
+</tr>
+<tr>
+<td>Banks / gold</td>
+<td>A/B banks, gold recovery (<a href="/docs/research/firmware-analysis-wbs08-3201-04-boot-and-firmware-update">04</a>)</td>
+<td>same; WBS13 also logs <code>fw_info_1/2.is_gold</code>, <code>fw_version</code></td>
+</tr>
+<tr>
+<td>Reason codes</td>
+<td><code>user_request/device_request/firmware_update</code></td>
+<td>identical</td>
+</tr>
+<tr>
+<td>WPP push path</td>
+<td><code>[WPP] Chunked update …</code></td>
+<td>same</td>
+</tr>
+</tbody>
+</table></div>
+<p>WBS13 exposes a little more of the verifier (named checksum/SHA strings
+and per-bank gold/version logs); WBS08 exposes the same flow through the
+WPP SHA-1 strings and the external-flash block-status path. The
+mechanism — server-named URL, same-transport download, SHA-1 check,
+stage to the inactive bank, bootloader hand-off with gold fallback — is
+the same, so one updater model covers both.</p>
+<h2 id="comparison-with-the-wsm02-ota-server-matoa">Comparison with the WSM02 OTA server (<code>matoa</code>)</h2>
+<p>DexaFix already has a working server side of this exact mechanism for
+the Sleep mat: <code>pkg/withings/wsm02/ota</code> (package <code>matoa</code>), with its wire
+contract in
+<a href="/docs/developer/wsm02-extras-protocol">38-wsm02-extras-protocol.md</a>.
+It is the counterpart to the WBS08 client fetch above, and the two match
+closely — which is good evidence the WBS08 reading is right and that one
+server model can drive both.</p>
+<p>What matoa does, beside each WBS08 observation:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Element</th>
+<th>WSM02 <code>matoa</code> (server, implemented)</th>
+<th>WBS08 (client firmware, observed)</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Offer channel</td>
+<td>the <code>syp</code> object of the <code>/session new</code> reply</td>
+<td>the session reply names the URL (<code>FW UPDATE URL</code>)</td>
+</tr>
+<tr>
+<td>URL field</td>
+<td><code>syp.blc</code> = <code>https://host:port/fw/&lt;token&gt;?v=1</code>, 16-hex token</td>
+<td><code>blc</code>-style URL logged as <code>FW update needed at &lt;%s&gt;</code></td>
+</tr>
+<tr>
+<td>Integrity field</td>
+<td><code>syp.sha1</code> = SHA-1 of the image (matoa pins its catalog image by SHA-256 internally)</td>
+<td>on-device <strong>SHA-1</strong> compare</td>
+</tr>
+<tr>
+<td>Image route</td>
+<td><code>/fw/&lt;token&gt;</code>: HEAD, GET, byte ranges, keep-alive</td>
+<td><code>mhd_download_firmware</code> HEAD/GET, chunked, keep-alive</td>
+</tr>
+<tr>
+<td>Result signal</td>
+<td>next <code>currentfw</code> → Applied / RolledBack / Retry / Exhausted</td>
+<td>reports <code>currentfw</code> in the next login</td>
+</tr>
+<tr>
+<td>Safety gate</td>
+<td>offer only with the bed empty; <code>503 Retry-After</code> otherwise</td>
+<td>battery gate (<code>Battery too low for update</code>)</td>
+</tr>
+<tr>
+<td>Offer cap / expiry</td>
+<td><code>MaxOffers</code> 3; 2 h stage with 10 min grace</td>
+<td>offered per <code>currentfw</code>; family offers until applied</td>
+</tr>
+<tr>
+<td>Signature</td>
+<td>none (bootloader checks only its own checksums)</td>
+<td>none observed (bootloader CRC + gold, <a href="/docs/research/firmware-analysis-wbs08-3201-04-boot-and-firmware-update">04</a>)</td>
+</tr>
+<tr>
+<td>Build policy</td>
+<td>patched builds only; stock is never a target</td>
+<td>any URL the reply names; a patched build in practice</td>
+</tr>
+</tbody>
+</table></div>
+<p>The only substantive adaptations for a WBS08 OTA server are the <strong>safety
+gate</strong> (a mat uses bed-empty; a scale would use a battery/idle
+predicate, which the firmware already enforces on its side) and
+supplying the <strong>SHA-1</strong> the scale checks (matoa already carries <code>sha1</code>
+in its <code>Offer</code>, separate from its SHA-256 catalog pin). The offer
+cadence, the <code>/fw/&lt;token&gt;</code> serving with ranges, and the <code>currentfw</code>
+outcome machine carry over directly. matoa takes its clock, host and
+&quot;safe to offer&quot; predicate from the caller and does no I/O, so factoring
+it (or a sibling) to serve scales is reasonable.</p>
+<p><strong>Not confirmed for WBS08:</strong> whether it issues ranged GETs (matoa
+supports them; the mat's real request shape is also unconfirmed), and
+whether it uses a status-code nudge to reopen a session the way WSM02
+sends <code>status 2555</code>.</p>
+<h2 id="dexafix-reuse">DexaFix reuse</h2>
+<p>For a DexaFix that hosts WBS08 and WBS13 from one codebase:</p>
+<ul>
+<li>The scale fetches firmware <strong>only from a URL the sync reply names</strong>,
+over the same TLS endpoint as the cloud. To push an image, a server
+returns the URL (and the expected SHA-1) in the session reply; to
+withhold updates, it returns none. DexaFix's YOW design deliberately
+<strong>clears the update offer</strong> so the scale never fetches
+(<a href="/docs/developer/yow-design">12-yow-design</a>); that choice
+applies unchanged to WBS08.</li>
+<li>The alternative is the <strong>WPP chunked push</strong> the DexaFix bridge already
+uses to flash YOW models; WBS08 has the same WPP chunked-update path,
+so the bridge mechanism is the one to extend, subject to a reviewed
+WBS08 image and recipe (none exists yet — see
+<a href="/docs/research/firmware-analysis-wbs08-3201-01-container">container</a> and the
+<a href="/docs/research/firmware-analysis-wbs08-3201-14-function-map">function map</a> port plan).</li>
+<li>Either way the image must pass the scale's <strong>SHA-1</strong> check against the
+value the server supplies; the firmware-patching that DexaFix does for
+other models would need a WBS08 container profile first.</li>
+</ul>
+<p>Nothing here was executed; the flow is read from strings and the
+functions that reference them.</p>

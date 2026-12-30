@@ -1,0 +1,243 @@
+<h1 id="network-endpoints-and-transport">Network endpoints and transport</h1>
+<p>Every network destination and path found in the WBS08 3201 application,
+how each is formed, the function that issues it, and whether WBS13 1311
+has the same. Addresses use the application link base <code>0x4000</code>
+(<a href="/docs/research/firmware-analysis-wbs08-3201-02-memory-and-boot">CPU and boot</a>); findings are static (no
+captured traffic). The HTTP(S) request assembly is traced in the
+<a href="/docs/research/firmware-analysis-wbs08-3201-14-function-map">function map</a>; TLS is in <a href="/docs/research/firmware-analysis-wbs08-3201-09-tls">TLS</a>; the
+firmware-update fetch is in <a href="/docs/research/firmware-analysis-wbs08-3201-16-ota-firmware-update">OTA</a>.</p>
+<h2 id="hosts">Hosts</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Role</th>
+<th>WBS08</th>
+<th>How formed</th>
+<th>WBS13</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cloud (owner)</td>
+<td><code>wbs08-bs%s.withings.net</code> (<code>0xB187D</code>)</td>
+<td>formatted in code by <code>FUN_0003596C</code></td>
+<td><code>ws.withings.net</code>, read from DBLIB item 2 (<code>FUN_080459CC</code>)</td>
+</tr>
+<tr>
+<td>Redirect</td>
+<td>a server-set origin, stored with its own CA</td>
+<td>MPFM redirect state machine (<a href="/docs/research/firmware-analysis-wbs08-3201-09-tls">TLS</a>)</td>
+<td>same MPFM design</td>
+</tr>
+<tr>
+<td>Firmware</td>
+<td>the URL the session reply supplies</td>
+<td>not a fixed host (<a href="/docs/research/firmware-analysis-wbs08-3201-16-ota-firmware-update">OTA</a>)</td>
+<td>same</td>
+</tr>
+</tbody>
+</table></div>
+<p>The <code>%s</code> in the WBS08 template is substituted per environment (an
+environment/region tag); the value is not established from the image.
+WBS08 builds the host in code, where WBS13 reads a stored host item —
+the one structural difference in how the destination is chosen.</p>
+<h2 id="ports-and-scheme">Ports and scheme</h2>
+<p>The request builder <code>FUN_0004D278</code> formats <code>https://%s/%s</code> (<code>0xB9481</code>)
+or <code>http://%s/%s</code> (<code>0xB948F</code>) and the scale selects the scheme; the
+login sends <code>httpslink=2</code>. No port literal is in the image; the Withings
+scale family uses 80 for HTTP and 443 for HTTPS (external constraint,
+not an image string). Plain HTTP and TLS transports are chosen from the
+URL scheme, the same split WBS13 documents.</p>
+<h2 id="dns-and-name-resolution">DNS and name resolution</h2>
+<p>Name resolution is the lwIP resolver (<code>netconn_gethostbyname</code>,
+<code>do_gethostbyname</code>, <code>dns server out of array</code>, <code>DNS response for wrong host name</code>). The Wi-Fi console <code>connect</code>/<code>set_ip</code> commands accept an
+explicit DNS server, else DHCP supplies one. No hardcoded resolver or
+NTP host was found; the clock is set from the session reply, not a
+dedicated time server (as in the WBS13/family protocol).</p>
+<h2 id="cloud-endpoints-outbound">Cloud endpoints (outbound)</h2>
+<p>Each path is a relative path appended to the host; the request carries
+<code>action=</code> and <code>sessionid=</code> form fields. &quot;Fn&quot; is the WBS08 issuing
+function. &quot;WBS13&quot; marks whether the same action/path exists in WBS13
+1311.</p>
+<!-- raw HTML omitted -->
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Purpose</th>
+<th>Path</th>
+<th>Action and key fields</th>
+<th>WBS08 fn</th>
+<th>WBS13</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Nonce</td>
+<td>(once)</td>
+<td><code>action=get</code> → <code>once</code> (<code>0xB9CA1</code>)</td>
+<td><code>FUN_0004EC94</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Reachability probe</td>
+<td>(once)</td>
+<td><code>action=probe</code> (<code>0xB9C81</code>)</td>
+<td><code>FUN_0004EC28</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Session login</td>
+<td>(session)</td>
+<td><code>action=new&amp;auth&amp;hash&amp;…&amp;hashmethod=sha256&amp;redir=1&amp;feature_mask</code> (<code>0xBA0B9</code>)</td>
+<td><code>FUN_0004F4C0</code></td>
+<td>yes, without <code>redir=1</code></td>
+</tr>
+<tr>
+<td>Session teardown</td>
+<td>(session)</td>
+<td><code>action=delete&amp;sessionid</code> (<code>0xB9FBF</code>)</td>
+<td><code>FUN_0004F370</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Upload readings</td>
+<td>(measure)</td>
+<td><code>action=batchstore&amp;sessionid&amp;macaddress&amp;devtype&amp;category=1&amp;measuregrps=…</code> (<code>0xB9A40</code>)</td>
+<td>measure cluster; entry <code>FUN_0004E160</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Poll device updates</td>
+<td><code>v2/measure</code></td>
+<td><code>action=getlastupdate&amp;objects=devices</code> (<code>0xB9C1D</code>)</td>
+<td><code>FUN_0004EB60</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Account association</td>
+<td><code>v2/association</code></td>
+<td><code>action=create&amp;sessionid&amp;sessionidaccount</code> (<code>0xB9648</code>)</td>
+<td><code>FUN_0004D5F8</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Event report</td>
+<td><code>v2/event</code></td>
+<td><code>action=fire&amp;sessionid</code> (<code>0xB96A1</code>)</td>
+<td><code>FUN_0004D700</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Per-scale summary</td>
+<td><code>v2/summary</code></td>
+<td><code>action=getforscale&amp;sessionid</code> (<code>0xBA2B0</code>)</td>
+<td><code>FUN_0004F81C</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Weather forecast</td>
+<td><code>v2/weather</code></td>
+<td><code>action=getforecast&amp;short=1&amp;enrich=t&amp;airquality=1</code> (<code>0xBA345</code>)</td>
+<td><code>FUN_00085ED2</code></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Signal (ECG) upload</td>
+<td><code>v2/signal</code></td>
+<td><code>action=store&amp;sessionid&amp;userid&amp;timestamp&amp;signaltype&amp;meta…&amp;fw&amp;grpid</code> (<code>0xBA4ED</code>)</td>
+<td><code>FUN_0004FBA4</code> / <code>FUN_0004FEC4</code></td>
+<td><strong>no (WBS08 only)</strong></td>
+</tr>
+<tr>
+<td>Generic store</td>
+<td>(store)</td>
+<td><code>action=store&amp;sessionid&amp;source&amp;type&amp;format&amp;data=</code> (<code>0xB97A1</code>)</td>
+<td><code>FUN_0004D9E8</code></td>
+<td>yes</td>
+</tr>
+</tbody>
+</table></div>
+<!-- raw HTML omitted -->
+<ul>
+<li><strong><code>v2/signal</code> is WBS08-only</strong> in this comparison: it uploads a
+recorded signal (the <code>signaltype</code>, <code>metafreq</code>, <code>metaformat</code>,
+<code>metaresolution</code>, <code>metachannel</code>, <code>metagain</code>, <code>metaduration</code> fields fit
+the ECG/cardio recording the <a href="/docs/research/firmware-analysis-wbs08-3201-10-measurement-ecg-bia">measurement</a>
+page documents). WBS13 1311 has no <code>v2/signal</code>.</li>
+<li><strong>WBS13 has endpoints WBS08 does not</strong>: <code>v2/screen</code>
+(<code>action=getbydeviceid</code> / <code>getcontentbydeviceid</code>) and a
+<code>maint?action=store</code> path. The screen-sync endpoints fit the WBS13
+slot-screen feature; they were not found in WBS08.</li>
+<li>Everything else (once, session, batchstore, getlastupdate,
+association, event, summary, weather, store) is <strong>common to both</strong>,
+with identical action names and fields apart from WBS08's <code>redir=1</code> in
+the login.</li>
+</ul>
+<h2 id="http-transport-framing">HTTP transport framing</h2>
+<p>The request builders are shared with WBS13 (same strings):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Request line</td>
+<td><code>POST %.*s?%.*s HTTP/1.1</code> (<code>0xAF3B0</code>), <code>GET …</code> (<code>0xAF4D2</code>), <code>HEAD …</code> (<code>0xAF57D</code>), or <code>HTTP/1.0 %d</code></td>
+</tr>
+<tr>
+<td>Host</td>
+<td><code>Host: %s</code></td>
+</tr>
+<tr>
+<td>User-Agent</td>
+<td><code>User-Agent: Mozilla/4.0</code> (<code>0xAF3C9</code>)</td>
+</tr>
+<tr>
+<td>Connection</td>
+<td><code>Connection: Keep-Alive</code> (<code>0xAF40C</code>)</td>
+</tr>
+<tr>
+<td>Body (forms)</td>
+<td><code>Content-Type: application/x-www-form-urlencoded; charset=utf-8</code></td>
+</tr>
+<tr>
+<td>Body (JSON)</td>
+<td><code>Content-Type: application/json; charset=utf-8</code></td>
+</tr>
+<tr>
+<td>Chunked send</td>
+<td><code>Transfer-Encoding: chunked</code> (<code>0xAF3EC</code>); <code>Write chunked data failed</code> on error</td>
+</tr>
+<tr>
+<td>Session header</td>
+<td><code>Session-Id: %s</code> (<code>0xB9954</code>)</td>
+</tr>
+<tr>
+<td>Response parse</td>
+<td><code>content-length</code> (<code>0xBBE9B</code>), <code>transfer-encoding</code> (<code>0xBBEAA</code>); <code>HPE_INVALID_FRAGMENT</code> names a chunked-parser error</td>
+</tr>
+</tbody>
+</table></div>
+<p>The client is HTTP/1.1 (with an HTTP/1.0 path), sends <code>POST</code>/<code>GET</code>/<code>HEAD</code>
+with a <code>Mozilla/4.0</code> User-Agent and keep-alive, and both reads and
+writes chunked bodies. There is no sign of HTTP/2 or ALPN <code>h2</code>. The
+framing strings are byte-for-byte the same as WBS13's, so a server (or a
+reimplementation) that serves WBS13 serves WBS08 at the HTTP layer.</p>
+<h2 id="local-setup-server-inbound">Local setup server (inbound)</h2>
+<p>While provisioning over its SoftAP, the scale <strong>serves</strong> a small HTTP
+server (the <code>[HTTPD]</code> parser); it does not connect out to these. The
+paths are <code>/cgi-bin/probe</code> (<code>0xB6C5F</code>), <code>/cgi-bin/wifi_scan</code>
+(<code>0xB6CFC</code>) and <code>/cgi-bin/wifi_connect</code> (<code>0xB6DD6</code>). This is the Wi-Fi
+onboarding surface, not a cloud destination, and is the same shape the
+other Withings scales serve.</p>
+<h2 id="reuse-summary">Reuse summary</h2>
+<p>For a DexaFix endpoint intended to receive WBS08 and WBS13 from one
+codebase: the host/port/scheme, the once/session/measure/v2 action set,
+and the HTTP framing are shared. A server that already answers the
+WBS13 actions needs only to also answer <strong><code>v2/signal</code></strong> for WBS08 (and
+may ignore <code>redir=1</code>); WBS13's <code>v2/screen</code> and <code>maint</code> paths are not
+used by WBS08. The protocol dispatch in <code>pkg/withings</code> keys on the
+action/path, so adding <code>v2/signal</code> handling is the main new surface.</p>
