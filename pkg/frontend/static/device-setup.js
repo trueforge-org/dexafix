@@ -347,6 +347,7 @@
     $("set-server").disabled = !canServer || !$("server-host").value;
     $("connect-wifi").disabled = !canServer || !canJoin;
     $("wifi-only").disabled = !canJoin;
+    $("wifi-skip").disabled = !idle || !stepDone(3); // the person says the network is set
     var canEnroll = idle && supported && !enrollUnknown && (sleep || caps.enrollment !== false);
     $("set-time").disabled = !idle || !supported || sleep || caps.setTime === false;
     $("enroll").disabled = !canEnroll || !caps.completeSetup || done.finish;
@@ -978,6 +979,11 @@
   submit("server-form", function () { chain("Setting the server.", [serverPart()]); });
   submit("wifi-form", function () { chain("Setting up Wi-Fi.", [serverPart(), wifiPart()]); });
   $("wifi-only").addEventListener("click", function () { chain("Setting up Wi-Fi.", [wifiPart()]); });
+  $("wifi-skip").addEventListener("click", function () {
+    done.wifi = true;
+    advance(4);
+    update();
+  });
 
   function clockPart(field) {
     return { name: "Setting the clock", say: "Setting the clock.", run: async function () {

@@ -212,6 +212,15 @@ async function main() {
   check(p.since(0) === "sleep.scan.start sleep.connect sleep.probe firmware.generate sleep.install sleep.disconnect sleep.scan.start sleep.connect sleep.probe " +
     "sleep.set_server sleep.wifi.join sleep.enroll sleep.complete", "order: " + p.since(0));
 
+  scenario = "a scale already on Wi-Fi";
+  p = load(adminPage);
+  p.bridge.flashed = true;
+  await p.hello();
+  await p.connect();
+  await p.click("next");
+  await p.click("wifi-skip");
+  check(p.step() === "5" && !p.names().includes("device.connect_wifi"), "skips Wi-Fi: step " + p.step());
+
   scenario = "resume at the failing part";
   p = load(adminPage);
   p.bridge.flashed = true;

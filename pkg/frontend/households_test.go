@@ -215,6 +215,7 @@ func TestEveryHouseholdChangeReachesTheBackendAndShowsItsAnswer(t *testing.T) {
 		{"remove yourself", home + "/members", v("do", "remove", "member", "1"), "POST", own + "/members", `{"remove":1}`, list, people},
 		{"make owner", home + "/members", v("do", "owner", "member", "2"), "POST", own + "/members", `{"owner":{"user_id":2,"owner":true}}`, people, people},
 		{"take owner", home + "/members", v("do", "not-owner", "member", "2"), "POST", own + "/members", `{"owner":{"user_id":2,"owner":false}}`, people, people},
+		{"give up your own owner role", home + "/members", v("do", "not-owner", "member", "1"), "POST", own + "/members", `{"owner":{"user_id":1,"owner":false}}`, home, people},
 		{"no change chosen", home + "/members", nil, "POST", own + "/members", `{}`, people, people},
 		{"accept", home + "/answer", v("action", "accept"), "POST", own + "/answer", `{"action":"accept"}`, list, list},
 		{"leave", home + "/leave", nil, "POST", own + "/leave", ``, list, home},

@@ -114,7 +114,7 @@ func TestTheOwnersSleepWizardNamesTheHouseholdAndShowsItsProgress(t *testing.T) 
 		`<option value="WSM02" id="scan-model-sleep" selected>Sleep mat (WSM02)</option>`,
 		"set up a scale instead", `href="/u/1/households/7/setup?kind=scale"`,
 		"Download the latest DexaFix bridge", "How to start and use it",
-		`id="finished"`, `href="/u/1/households/7#sleep">Sleep mats on your household page</a>`)
+		`id="finished"`, `href="/u/1/households/7#devices">Sleep mats on your household page</a>`)
 	for _, absent := range []string{`/admin/integrations`, `/admin/server`, `/admin/sleep`} {
 		if strings.Contains(page.body, absent) {
 			t.Errorf("an owner page links to %q", absent)

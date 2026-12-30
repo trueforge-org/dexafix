@@ -396,9 +396,14 @@ func parseMembers(r *http.Request) apiclient.HouseholdMembersForm {
 	return f
 }
 
-func (s *Frontend) householdMembers(_ http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
+func (s *Frontend) householdMembers(w http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
 	f := parseMembers(r)
 	res, err := s.api.HouseholdMembers(r.Context(), u.ID, hid, f)
+	// Who gave up their own owner role may no longer see the People page: go to the overview.
+	if o := f.Owner; err == nil && !res.Refused && o != nil && o.UserID == u.ID && !o.Owner {
+		s.devicesDone(w, r, householdPath(u.ID, hid), res, nil)
+		return res, false, errAnswered
+	}
 	return res, f.Remove == u.ID, err
 }
 
