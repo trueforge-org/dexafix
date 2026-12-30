@@ -279,7 +279,7 @@ YOW does the same: `YOW:server/ts/local.ts` `localListener(..., scaleOnly)` (l.9
   - no HTTP/3.
 - **Proxy headers.** The trusted-proxy and PROXY protocol settings apply as on the main listener (`pkg/shared/edge`).
 - **No redirect.** HTTP is never redirected to HTTPS; WS‑30 and WS‑50 need plain HTTP.
-- **Host header.** It is checked against the **YOW host** setting when that is set; the host names of **Device host names** (`device_hosts`) are accepted too.
+- **Host header.** It is checked against the **Default host** setting (`yow_host`) when that is set; the host names of **Device host names** (`device_hosts`) are accepted too.
 - **Certificate.** TLS uses the **YOW certificate** setting, an ECDSA P‑256 certificate and key kept separately from the main certificate. A certificate that would push a handshake record over 4096 bytes is refused when the setting is saved.
 
 ## 6. Scale protocol: wire format

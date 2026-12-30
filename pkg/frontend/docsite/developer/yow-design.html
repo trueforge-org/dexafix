@@ -772,7 +772,7 @@ bridge ─wss──────────────┤                   │
 </li>
 <li><strong>Proxy headers.</strong> The trusted-proxy and PROXY protocol settings apply as on the main listener (<code>pkg/shared/edge</code>).</li>
 <li><strong>No redirect.</strong> HTTP is never redirected to HTTPS; WS‑30 and WS‑50 need plain HTTP.</li>
-<li><strong>Host header.</strong> It is checked against the <strong>YOW host</strong> setting when that is set; the host names of <strong>Device host names</strong> (<code>device_hosts</code>) are accepted too.</li>
+<li><strong>Host header.</strong> It is checked against the <strong>Default host</strong> setting (<code>yow_host</code>) when that is set; the host names of <strong>Device host names</strong> (<code>device_hosts</code>) are accepted too.</li>
 <li><strong>Certificate.</strong> TLS uses the <strong>YOW certificate</strong> setting, an ECDSA P‑256 certificate and key kept separately from the main certificate. A certificate that would push a handshake record over 4096 bytes is refused when the setting is saved.</li>
 </ul>
 <h2 id="6-scale-protocol-wire-format">6. Scale protocol: wire format</h2>

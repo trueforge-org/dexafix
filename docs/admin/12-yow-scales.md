@@ -332,7 +332,7 @@ The gateway and the manager share a network, as in [The Compose network](#yow-pr
    - set **Trusted proxies** to every address the manager connects from. If it reaches the pages over another network than the gateway, list both networks;
    - turn on **Accept the PROXY protocol from the trusted proxies**. Without it the gateway drops the connections of step 3.
 
-   For the certificate, put `DEXAFIX_YOW_TLS_NAMES=yow.example.com` in `.env`, run `docker compose --profile yow up -d`, and turn on **Use the default self-signed certificate** on the **YOW scales** card. Set **Public origin** there to `https://yow.example.com`.
+   For the certificate, put `DEXAFIX_YOW_TLS_NAMES=yow.example.com` in `.env`, run `docker compose --profile yow up -d`, and turn on **Use the default self-signed certificate** on the **YOW scales** card. Set **Default public origin** there to `https://yow.example.com`.
 
 2. **Port 80.** Add a **Proxy Host** for `yow.example.com`: scheme `http`, forward host `yow`, port `8090`, **no certificate**, **Force SSL** off, and nothing in its custom Nginx configuration.
 
@@ -415,14 +415,15 @@ Both `tls-check` runs should end with `result:          ok`. Through a proxy wit
 
 ## Settings {#yow-settings}
 
-All of these are on the **YOW scales** card of the Admin page and apply within 30 seconds, without a restart.
+All of these are on the **YOW scales** card of the Admin page, except the device host names, which are on the **Device host names** card below it. They apply within 30 seconds, without a restart.
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | On | off | Accept scale traffic. While off, the scale route answers 404, the bridge and the set-up wizard are disconnected, and no bridge command is accepted. |
-| Host name | empty | When set, the `Host` header of a scale request must match it. |
+| Default host | empty | When set, the `Host` header of a scale request must match it or one of the **Device host names**. A model without a host name of its own uses this host. |
 | Bind codes to the client address | off | Ties a one-time login code and a session to the address that asked for it. Turn on only on a fixed network. |
-| Public origin | empty | The address of the YOW listener, such as `https://yow.example.com`, used to [set up a scale with the bridge](#yow-setup): the scale is pointed at it. Its host name must be the **Host name** above, unless that is empty. |
+| Default public origin | empty | The address of the YOW listener, such as `https://yow.example.com`, used to [set up a scale with the bridge](#yow-setup): the scale is pointed at it. Its host name must be the **Default host** above or one of the **Device host names**, unless that is empty. |
+| Device host names | empty | One host name per device model, such as `WBS13` = `wbs13.example.com`, on the **Device host names** card. Each must be a DNS name of at most 48 ASCII characters, and must differ from each other, from the **Default host** and from the **Sleep mat hostname** (`wsm02_host`). The gateway accepts them in the `Host` header, and the set-up wizard points a scale of that model at its host name. The reverse proxy presents the model's [certificate](05-reverse-proxy.md#device-certificates) on that name. A host name missing from the YOW certificate is flagged on the card. The Sleep mat keeps its own host name on the **Withings Sleep mats** card (`wsm02_host`); the list leaves `WSM02` out. |
 | Use the default self-signed certificate | on until a certificate is saved | The HTTPS listener presents the certificate `init` issued. Shown only when there is one. |
 | Your own certificate and key | empty | The ECDSA P-256 pair of the HTTPS listener while the default one is off. |
 
@@ -437,7 +438,7 @@ Flashing replaces the scale's firmware. It can leave a scale unusable, and DexaF
 Before you start:
 
 - A scale belongs to one [household](#yow-households). In the wizard you choose the household when you pair the bridge. A scale added with **No household** starts unbound: [put it in a household](#yow-bind) afterwards.
-- Turn **On** and set the **Public origin** on the [YOW scales card](#yow-settings). Without both there is no invitation. After turning it on, wait 30 seconds before pairing: until then the server may still see YOW as off.
+- Turn **On** and set the **Default public origin** on the [YOW scales card](#yow-settings). Without both there is no invitation. A scale of a model with a **Device host name** is pointed at that name instead, with the origin's `https` or `http`. After turning it on, wait 30 seconds before pairing: until then the server may still see YOW as off.
 - Get the [DexaFix bridge](#yow-bridge-program), and check that it can reach [its address](#yow-bridge-addresses).
 
 The wizard shows one step at a time, with a progress line, **Back** and **Next**, and a bar that shows what is happening, the errors, **Cancel** and, when a step can be retried, **Try again**. A button stays off while the bridge or the scale cannot do what it asks. A step that runs several commands stops at the first failure, names the part, and **Try again** goes on there. The single commands are folded under **Advanced**. After a reload or the two-step code page, the wizard works out the step from what the bridge reports, and opens the earlier one when it cannot tell.
@@ -458,10 +459,10 @@ A set-up uses two addresses of your server. They are different, and both must wo
 
 | Who connects | To | Set where |
 | --- | --- | --- |
-| The scale | the YOW listeners (ports 80 and 443) | **Public origin** on the [YOW scales card](#yow-settings) |
+| The scale | the YOW listeners (ports 80 and 443) | **Default public origin** on the [YOW scales card](#yow-settings), or the model's **Device host name** on the **Device host names** card |
 | The DexaFix bridge, and your browser | DexaFix itself, under `/api/` | **Base URL** under [Network and retention](09-the-admin-page.md#admin-network) |
 
-The **Base URL** must be `https` (`http` only for `localhost` or a loopback address, when the bridge runs on the server's own computer). Without it the page refuses to make the invitation. The computer of the bridge must trust the certificate. YOW must still be **On** with a **Public origin**, because that is where the scale is pointed.
+The **Base URL** must be `https` (`http` only for `localhost` or a loopback address, when the bridge runs on the server's own computer). Without it the page refuses to make the invitation. The computer of the bridge must trust the certificate. YOW must still be **On** with a **Default public origin**, because that is where the scale is pointed when its model has no **Device host name**.
 
 ### The DexaFix bridge {#yow-bridge-program}
 

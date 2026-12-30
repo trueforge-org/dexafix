@@ -118,7 +118,7 @@ different prerequisites:
 
 | For | What must be configured |
 | --- | --- |
-| Set-up through the bridge | **YOW scales** on with a **Public origin** ([YOW scales card](12-yow-scales.md#yow-settings)), because the current bridge needs both to pair; a **Base URL** for the invitation ([the two addresses](12-yow-scales.md#yow-bridge-addresses)); **Accept Sleep mat traffic** with a **WSM02 hostname** ([below](#wsm02-hostname)); and a current DexaFix bridge, which supports Sleep mats |
+| Set-up through the bridge | **YOW scales** on with a **Default public origin** ([YOW scales card](12-yow-scales.md#yow-settings)), because the current bridge needs both to pair; a **Base URL** for the invitation ([the two addresses](12-yow-scales.md#yow-bridge-addresses)); **Accept Sleep mat traffic** with a **WSM02 hostname** ([below](#wsm02-hostname)); and a current DexaFix bridge, which supports Sleep mats |
 | The mat's nightly traffic | **Accept Sleep mat traffic**, the **WSM02 hostname**, and the [reverse proxy](#wsm02-reverse-proxy). YOW scale traffic can be off |
 
 The browser set-up has not been tried with a real mat or Bluetooth hardware.

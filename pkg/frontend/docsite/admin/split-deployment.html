@@ -439,8 +439,8 @@ UDP port must be added in an override if you need the live stream.</p>
   --yow-listen :8090 --yow-tls-listen :8443 --health-listen 127.0.0.1:8083
 </code></pre>
 <ul>
-<li><strong>Settings.</strong> Whether YOW is on, the YOW host and the YOW certificate are Admin
-settings. The Sleep mat site has its own switch and host name
+<li><strong>Settings.</strong> Whether YOW is on, the default host, the device host names and the
+YOW certificate are Admin settings. The Sleep mat site has its own switch and host name
 (<code>wsm02_enabled</code>, <code>wsm02_host</code>) on the same poll. The gateway pulls them from
 the api process when it starts and every 30 seconds, and applies them without
 a restart (a new certificate is used by the next handshake). Until the first
