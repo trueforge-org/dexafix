@@ -38,7 +38,7 @@ const (
 	bridgeAdminOnlyMsg  = "Only an administrator can send this command."
 	bridgeUnknownMsg    = "Only an administrator can flash an unknown image."
 	bridgeUnpinnedMsg   = "Only a patched release that DexaFix knows can be installed."
-	bridgeServerHostMsg = "The server set on a scale must be the YOW public origin: its host and http or https as it has."
+	bridgeServerHostMsg = "The server set on a scale must be the YOW public origin or a device host name: its host and http or https as it has."
 )
 
 // yowBridgeRoutes mounts the routes of the bridge of the pages: those of one's own, and the
@@ -155,10 +155,26 @@ func yowOriginServer(origin, host, transport string) bool {
 	return strings.EqualFold(host, o.Hostname()) || strings.EqualFold(bare(host), bare(o.Host))
 }
 
+// yowDeviceServer reports whether a scale set to host and transport would reach one of the
+// configured device host names (device_hosts): its host name, with the transport of the YOW public
+// origin, since an owner cannot choose another. Only ASCII hosts, as in yowOriginServer.
+func yowDeviceServer(deviceHosts map[string]string, origin, host, transport string) bool {
+	o, err := url.Parse(origin)
+	if err != nil || o.Host == "" || transport != o.Scheme || strings.IndexFunc(host, func(r rune) bool { return r > unicode.MaxASCII }) >= 0 {
+		return false
+	}
+	for _, h := range deviceHosts {
+		if sameName(h, host) {
+			return true
+		}
+	}
+	return false
+}
+
 // yowOwnerRefusal says why an owner who is not an administrator may not send a command, or "". The
 // rules protect an honest owner from a mistake; someone with a computer of their own can do anything
 // to their own scale.
-func yowOwnerRefusal(c bridgeproto.Command, origin string) string {
+func yowOwnerRefusal(c bridgeproto.Command, origin string, deviceHosts map[string]string) string {
 	var p struct{ Confirmation, SHA256, Host, Transport string }
 	_ = json.Unmarshal(c.Parameters, &p) // validated by the parser
 	switch {
@@ -170,7 +186,7 @@ func yowOwnerRefusal(c bridgeproto.Command, origin string) string {
 		if _, _, kind, ok := firmwarePinned(p.SHA256); !ok || kind != yowstore.FirmwarePatched {
 			return bridgeUnpinnedMsg
 		}
-	case c.Name == bridgeproto.CmdSetServer && !yowOriginServer(origin, p.Host, p.Transport):
+	case c.Name == bridgeproto.CmdSetServer && !yowOriginServer(origin, p.Host, p.Transport) && !yowDeviceServer(deviceHosts, origin, p.Host, p.Transport):
 		return bridgeServerHostMsg
 	}
 	return ""
@@ -207,7 +223,7 @@ func (s *Backend) yowOwnerCommand(w http.ResponseWriter, r *http.Request, u mode
 		return
 	}
 	if !u.IsAdmin() {
-		if why := yowOwnerRefusal(cmd, s.cfg().yow.origin); why != "" {
+		if why := yowOwnerRefusal(cmd, s.cfg().yow.origin, s.cfg().yow.deviceHosts); why != "" {
 			internalFail(w, http.StatusForbidden, apiclient.CodeForbidden, why)
 			return
 		}

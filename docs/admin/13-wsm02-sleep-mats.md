@@ -118,7 +118,7 @@ different prerequisites:
 
 | For | What must be configured |
 | --- | --- |
-| Set-up through the bridge | **YOW scales** on with a **Public origin** ([YOW scales card](12-yow-scales.md#yow-settings)), because the current bridge needs both to pair; a **Base URL** for the invitation ([the two addresses](12-yow-scales.md#yow-bridge-addresses)); **Accept Sleep mat traffic** with a **WSM02 hostname** ([below](#wsm02-hostname)); and a current DexaFix bridge, which supports Sleep mats |
+| Set-up through the bridge | **YOW scales** on with a **Default public origin** ([YOW scales card](12-yow-scales.md#yow-settings)), because the current bridge needs both to pair; a **Base URL** for the invitation ([the two addresses](12-yow-scales.md#yow-bridge-addresses)); **Accept Sleep mat traffic** with a **WSM02 hostname** ([below](#wsm02-hostname)); and a current DexaFix bridge, which supports Sleep mats |
 | The mat's nightly traffic | **Accept Sleep mat traffic**, the **WSM02 hostname**, and the [reverse proxy](#wsm02-reverse-proxy). YOW scale traffic can be off |
 
 The browser set-up has not been tried with a real mat or Bluetooth hardware.
@@ -140,7 +140,10 @@ DEXAFIX_WSM02_TLS_NAMES=wsm02.example.com
 `init` then issues a certificate for that name from this deployment's CA to
 `./secrets/proxy/wsm02/fullchain.pem` and `privkey.pem`, next to the `web` and
 `yow` copies. It renews it like the others; run `docker compose up -d` and
-reload the proxy. See [The certificates in a reverse proxy](05-reverse-proxy.md#proxy-certificates).
+reload the proxy. For the model's own certificates instead (Ed25519 for firmware 6201 in
+`devices/wsm02`, RSA 2048 for firmware 1531 in `devices/wsm02-rsa`), put
+`DEXAFIX_DEVICE_TLS_NAMES=WSM02=wsm02.example.com` in the `.env`; see
+[certificates for devices](05-reverse-proxy.md#device-certificates). See [The certificates in a reverse proxy](05-reverse-proxy.md#proxy-certificates).
 Whether the patched mat accepts this CA-issued leaf has not been checked on a
 real mat; OpenThings reports a self-signed P-256 certificate.
 

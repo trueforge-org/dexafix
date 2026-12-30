@@ -393,8 +393,8 @@ dexafix serve yow --backend-url https://api:8081 --yow-secret-file /run/secrets/
   --yow-listen :8090 --yow-tls-listen :8443 --health-listen 127.0.0.1:8083
 ```
 
-- **Settings.** Whether YOW is on, the YOW host and the YOW certificate are Admin
-  settings. The Sleep mat site has its own switch and host name
+- **Settings.** Whether YOW is on, the default host, the device host names and the
+  YOW certificate are Admin settings. The Sleep mat site has its own switch and host name
   (`wsm02_enabled`, `wsm02_host`) on the same poll. The gateway pulls them from
   the api process when it starts and every 30 seconds, and applies them without
   a restart (a new certificate is used by the next handshake). Until the first

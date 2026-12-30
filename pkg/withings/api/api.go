@@ -82,6 +82,9 @@ type GatewayConfig struct {
 	Enabled bool `json:"enabled"`
 	// Host is the YOW host setting; when set, other Host headers get 403. May carry a port.
 	Host string `json:"host,omitempty"`
+	// DeviceHosts are the host names of each device model (device_hosts setting): other Host headers
+	// the default site answers when Host is set, sorted.
+	DeviceHosts []string `json:"device_hosts,omitempty"`
 	// TLSCert and TLSKey are the YOW certificate (PEM, ECDSA P-256) and its key.
 	TLSCert string `json:"tls_cert,omitempty"`
 	TLSKey  string `json:"tls_key,omitempty"`

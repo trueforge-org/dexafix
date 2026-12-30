@@ -195,6 +195,28 @@ func TestTheDefaultSiteHostRuleAndHostConflictsAreResolvedDeterministically(t *t
 	}
 }
 
+func TestANamedSiteDoesNotStealADeviceHost(t *testing.T) {
+	g := newSitesGateway(t, Options{}, namedSite("B", nil))
+	g.Apply(Settings{Enabled: true, Host: "scale.test", Hosts: []string{"wbs13.example.com"}, Sites: []SiteSettings{{Enabled: true, Host: "WBS13.Example.com:443"}}})
+	addr := listen(t, g, false)
+	if got := send(t, addr, sitePost("/once", "a=1", "wbs13.example.com")); !strings.HasPrefix(got, "HTTP/1.1 200 OK") || !strings.Contains(got, "POST|") || strings.Contains(got, "B|") {
+		t.Fatalf("device host went to the named site: %q", got)
+	}
+	if got := send(t, addr, sitePost("/once", "a=1", "scale.test")); !strings.Contains(got, "POST|") {
+		t.Fatalf("default host: %q", got)
+	}
+	// A named site on a host that is not a device host is still selected.
+	g.Apply(Settings{Enabled: true, Host: "scale.test", Hosts: []string{"wbs13.example.com"}, Sites: []SiteSettings{{Enabled: true, Host: "mat.test"}}})
+	if got := send(t, addr, sitePost("/once", "a=1", "mat.test")); !strings.Contains(got, "B|") {
+		t.Fatalf("named site on its own host: %q", got)
+	}
+	// The rule holds with no default Host too: the device host still belongs to the default site.
+	g.Apply(Settings{Enabled: true, Hosts: []string{"wbs13.example.com"}, Sites: []SiteSettings{{Enabled: true, Host: "wbs13.example.com"}}})
+	if got := send(t, addr, sitePost("/once", "a=1", "wbs13.example.com")); !strings.Contains(got, "POST|") || strings.Contains(got, "B|") {
+		t.Fatalf("device host without Host went to the named site: %q", got)
+	}
+}
+
 func TestSelectSiteHandlesMissingSettingsAndHosts(t *testing.T) {
 	g := newSitesGateway(t, Options{}, namedSite("B", nil))
 	if g.selectSite(nil, "device.test") != 0 {

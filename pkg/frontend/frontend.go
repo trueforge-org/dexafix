@@ -107,6 +107,7 @@ func NewFrontend(api *apiclient.Client) (*Frontend, error) {
 		"docsURL":    s.docs.url,
 		"timezones":  func() []string { return timezones.Common },
 		"asset":      s.assetURL,
+		"deviceHost": deviceHostOf,
 		"repoURL":    func() string { return repoURL },
 		"sponsorURL": func() string { return sponsorURL },
 	}

@@ -88,6 +88,9 @@ type YOWBridgeStatus struct {
 	// accepted, and the host name written into their owner target.
 	WSM02Enabled bool   `json:"wsm02Enabled"`
 	WSM02Host    string `json:"wsm02Host,omitempty"`
+	// DeviceHosts are the configured host names per device model; a scale of a model with one is
+	// pointed at its own host name.
+	DeviceHosts map[string]string `json:"deviceHosts,omitempty"`
 	// Paired are all the households the person has a bridge paired for, this one too.
 	Paired []YOWPairedBridge `json:"paired,omitempty"`
 }

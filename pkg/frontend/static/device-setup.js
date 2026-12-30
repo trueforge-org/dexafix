@@ -21,6 +21,9 @@
   var transportLocked = $("server-transport").disabled;
   var wsm02 = root.getAttribute("data-wsm02") === "true";
   var wsm02Host = root.getAttribute("data-wsm02-host") || "";
+  // The host name of each device model that has one of its own on the reverse proxy.
+  var deviceHosts = {};
+  try { deviceHosts = JSON.parse(root.getAttribute("data-device-hosts") || "{}") || {}; } catch (e) { deviceHosts = {}; }
   var sleepKind = root.getAttribute("data-kind") === "sleep";
   var owner = root.getAttribute("data-owner") === "true";
   var HTTP_ONLY = { WBS02: true, WBS03: true };
@@ -273,13 +276,19 @@
     var fits = transports.length ? transports.indexOf(originTransport) >= 0 : !(HTTP_ONLY[d.model] && originTransport === "https");
     return fits ? "" : "This scale cannot use " + originTransport.toUpperCase() + ", the address of this server, so an owner cannot set it up. Ask an administrator.";
   }
-  // syncServerFields shows the server a scale or Sleep mat should use.
+  // modelHost is the configured host name of a device model, or "" when it has none.
+  function modelHost(model) {
+    return model && Object.prototype.hasOwnProperty.call(deviceHosts, model) && typeof deviceHosts[model] === "string" ? deviceHosts[model] : "";
+  }
+  // syncServerFields shows the server a scale or Sleep mat should use: a scale of a model with a
+  // device host of its own goes to that host, with the transport of the origin.
   function syncServerFields() {
     if (isSleep()) {
       $("server-host").value = wsm02Host;
       $("server-transport").value = "https";
     } else {
-      $("server-host").value = scaleHost;
+      var d = device();
+      $("server-host").value = (d && modelHost(d.model)) || scaleHost;
       $("server-transport").value = scaleTransport;
     }
   }
@@ -569,6 +578,7 @@
       if (data.snapshot) { snapshot = data.snapshot; }
       if (data.helperId) { helperId = data.helperId; }
       if (snapshot.mat) { sleepMode = true; syncServerFields(); }
+      else if (data.snapshot && snapshot.device && !sleepKind) { sleepMode = false; syncServerFields(); }
       if (connected) {
         $("invitation").hidden = true;
         $("invitation-text").value = "";
@@ -656,6 +666,7 @@
     if (sleep) { snapshot.mat = d; snapshot.device = null; } else { snapshot.device = d; snapshot.mat = null; }
     installUnknown = false;
     enrollUnknown = false;
+    syncServerFields();
     showIdentity();
     return sleep ? "The Sleep mat is identified." : "The scale is identified.";
   }

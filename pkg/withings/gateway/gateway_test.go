@@ -355,6 +355,16 @@ func TestFetchKeepsAnErrorForEverythingThatDoesNotParse(t *testing.T) {
 	}
 }
 
+func TestFetchMapsTheDeviceHostsIntoTheDefaultSite(t *testing.T) {
+	f := newFakeAPI(t)
+	f.set(func(f *fakeAPI) { f.cfg.DeviceHosts = []string{"wbs13.example.com", "wbs04.example.com"} })
+	c, _ := scaleapi.New(f.srv.URL, nil, secret)
+	set, err := NewHandlers(c).Fetch(ctx5(t))
+	if err != nil || len(set.Hosts) != 2 || set.Hosts[0] != "wbs13.example.com" || set.Hosts[1] != "wbs04.example.com" {
+		t.Fatalf("%+v %v", set, err)
+	}
+}
+
 func TestStartRefusesAnAddressItCannotListenOn(t *testing.T) {
 	f := newFakeAPI(t)
 	c, _ := scaleapi.New(f.srv.URL, nil, secret)

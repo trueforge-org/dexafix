@@ -64,6 +64,9 @@ func (s *Frontend) householdScaleSetup(w http.ResponseWriter, r *http.Request, u
 			return
 		}
 		v.WSM02, v.WSM02Host = st.WSM02Enabled && st.WSM02Host != "", st.WSM02Host
+		if len(st.DeviceHosts) > 0 {
+			v.DeviceHosts = st.DeviceHosts
+		}
 	}
 	title := "Scale setup · DexaFix"
 	if v.Sleep {

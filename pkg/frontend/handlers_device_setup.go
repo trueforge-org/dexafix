@@ -1,6 +1,7 @@
 package frontend
 
 import (
+	"encoding/json"
 	"net"
 	"net/http"
 	"net/url"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/shared/must"
 )
 
 // The scale setup wizard, which sets a scale up through the bridge on a person's computer: Admin ->
@@ -46,7 +48,10 @@ type scaleSetupView struct {
 	// WSM02 is true when Sleep mats can be set up too; WSM02Host is their owner target host.
 	WSM02     bool
 	WSM02Host string
-	BaseURL   string // the DexaFix Base URL, which invitations need
+	// DeviceHosts are the configured host names per device model: a scale of such a model is
+	// pointed at its own host name, with the origin's transport.
+	DeviceHosts map[string]string
+	BaseURL     string // the DexaFix Base URL, which invitations need
 
 	Kind      string // "scale" or "sleep"
 	Sleep     bool   // the explicit Sleep mat wizard
@@ -74,6 +79,14 @@ func scaleSetup(y apiclient.YOWView, zone string) *scaleSetupView {
 	if y.WSM02.Enabled && y.WSM02.Host != "" {
 		v.WSM02, v.WSM02Host = true, y.WSM02.Host
 	}
+	if len(y.DeviceHosts) > 0 {
+		v.DeviceHosts = make(map[string]string, len(y.DeviceHosts))
+		for _, h := range y.DeviceHosts {
+			if h.Host != "" {
+				v.DeviceHosts[h.Model] = h.Host
+			}
+		}
+	}
 	if o, err := url.Parse(y.PublicOrigin); err == nil && o.Host != "" {
 		v.Host, v.Transport = o.Hostname(), o.Scheme
 		return v
@@ -84,6 +97,15 @@ func scaleSetup(y apiclient.YOWView, zone string) *scaleSetupView {
 	}
 	v.Host = strings.Trim(v.Host, "[]")
 	return v
+}
+
+// DeviceHostsJSON is DeviceHosts as the JSON object the wizard script reads, or empty when there
+// is none.
+func (v *scaleSetupView) DeviceHostsJSON() string {
+	if len(v.DeviceHosts) == 0 {
+		return ""
+	}
+	return string(must.Value(json.Marshal(v.DeviceHosts)))
 }
 
 func (s *Frontend) adminScaleSetup(w http.ResponseWriter, r *http.Request, u models.User) {

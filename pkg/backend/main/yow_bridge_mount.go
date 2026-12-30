@@ -426,7 +426,7 @@ func (s *Backend) yowBridgeState(ctx context.Context, userID, householdID int64)
 	matHost := s.yowSleepHost(ctx)
 	out := apiclient.YOWBridgeStatus{Enabled: y.enabled, Origin: y.origin, Connected: st.Connected, HelperID: st.HelperID, HouseholdID: st.HouseholdID, Run: st.Run,
 		LastPing: unixOrZero(st.LastPing), ExpiresAt: unixOrZero(st.ExpiresAt),
-		WSM02Enabled: matHost != "", WSM02Host: matHost}
+		WSM02Enabled: matHost != "", WSM02Host: matHost, DeviceHosts: y.deviceHosts}
 	if err != nil {
 		return out, err
 	}

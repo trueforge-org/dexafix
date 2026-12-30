@@ -164,6 +164,31 @@ func TestTheHostIsCheckedWhenConfigured(t *testing.T) {
 	}
 }
 
+func TestTheDefaultSiteAnswersTheConfiguredDeviceHostsWhenHostIsSet(t *testing.T) {
+	g := newGateway(t, Options{})
+	g.Apply(Settings{Enabled: true, Host: "Scale.Test:8080", Hosts: []string{"wbs13.example.com", "", "WBS04.Example.com:443"}})
+	addr := listen(t, g, false)
+	sendHost := func(host string) string {
+		return send(t, addr, fmt.Sprintf("POST /once HTTP/1.1\r\nHost: %s\r\nConnection: close\r\nContent-Length: 0\r\n\r\n", host))
+	}
+	for host, want := range map[string]string{
+		"scale.test": "200", "wbs13.example.com": "200", "WBS13.EXAMPLE.COM:80": "200",
+		"wbs04.example.com": "200", "wbs04.example.com:443": "200",
+		"other.test": "403", "": "403",
+	} {
+		if got := sendHost(host); !strings.HasPrefix(got, "HTTP/1.1 "+want) {
+			t.Errorf("Host %q: %q", host, got)
+		}
+	}
+	// Without Host the default site accepts any host and the device hosts are ignored.
+	g.Apply(Settings{Enabled: true, Hosts: []string{"wbs13.example.com"}})
+	for _, host := range []string{"anything.test", "wbs13.example.com"} {
+		if got := sendHost(host); !strings.HasPrefix(got, "HTTP/1.1 200") {
+			t.Errorf("Host %q without Host: %q", host, got)
+		}
+	}
+}
+
 func TestBodiesAreCappedAt128KiBAndChunkedBodiesAreAccepted(t *testing.T) {
 	g := newGateway(t, Options{})
 	g.Apply(on)

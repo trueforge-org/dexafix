@@ -199,10 +199,13 @@ services:
       - --yow-dir=/secrets/yow
       # Names or addresses (comma-separated, in .env) for the certificates of this deployment's own
       # CA: what browsers open the pages by, what scales and bridges reach the gateway by, and what
-      # the Withings Sleep mat reaches its reverse proxy by.
+      # the Withings Sleep mat reaches its reverse proxy by. Per-device names give a device model a
+      # host name of its own (format MODEL=HOST, comma-separated), such as
+      # WBS13=wbs13.example.com,WBS04=wbs04.example.com; empty leaves every model with the gateway's.
       - --web-name=${DEXAFIX_TLS_NAMES:-localhost}
       - --yow-name=${DEXAFIX_YOW_TLS_NAMES:-localhost}
       - --wsm02-name=${DEXAFIX_WSM02_TLS_NAMES:-localhost}
+      - --device-name=${DEXAFIX_DEVICE_TLS_NAMES:-}
       - --db-dir=/secrets/db
       - --dbsetup-dir=/secrets/dbsetup
       - --valkey-dir=/secrets/valkey

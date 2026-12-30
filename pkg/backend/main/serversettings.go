@@ -54,6 +54,7 @@ const (
 	settingFirmwareClientCerts      = "yow_firmware_client_certs" // stored encrypted like every setting
 	settingYowUnsupportedCalls      = "yow_unsupported_calls"
 	settingYowUnsupportedUnverified = "yow_unsupported_unverified"
+	settingDeviceHosts              = "device_hosts" // JSON object model -> host
 
 	defaultAuditDays        = 365
 	defaultUnattributedDays = 30

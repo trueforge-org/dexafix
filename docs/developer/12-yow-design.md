@@ -25,6 +25,7 @@ These goals were added while the work was under way. **Where an older section be
 17. **No password again after sign-in** (2026-12-27). No scale, bridge, firmware, household, profile, import or move action asks for the password, or for a recent sign-in. A recent second-factor code is still asked from an account that has two-step verification. Only the account-security actions (password, e-mail, two-step verification, passkeys, access tokens, provider links) still ask. It replaces the password step-up in sections 6.5, 21.3 and 24.
 18. **Only DexaFix's own bridge** (2026-12-28). Support for YOW's Python bridge is removed; `dexafix-bridge` is the only setup bridge. Gone with it: the bridge routes on the YOW gateway (`/api/bridge/exchange`, `/api/bridge/socket`, and the api's `/internal/v1/yow/bridge/*`) and the gateway's WebSocket upgrade; the `kind` of a bridge (`yow` or `dexafix`; migration `00007` deletes YOW's pairings and invitations and drops the column); and the path where a bridge builds firmware and the server reads it back (`artifact.read`). The server always downloads, patches, stores and sends the firmware: the `yow_firmware_store` switch is removed and its retention setting (`yow_firmware_days`) stays. Every invitation carries `"type":"dexafix"` and the Base URL. The `yow.bridge` v1 messages, the `bridge/` program and its door `/api/v1/bridge/*` are unchanged.
 19. **Several firmware recipes per model and per stock firmware** (2026-12-29). Any number of recipes live at `pkg/recipes/<model>/<stock version>/<id>.json` (`yow<release>.json` for YOW's own), each giving its own patched image. A recipe reference is `<stock version>/<id>`; one default per model, the one matching the pin. Administrators and household owners pick a recipe in the set-up wizard, default preselected; anything an image from a shipped recipe classifies as `known_release` may be installed with `FLASH`, including our own recipes and non-default YOW releases; a recipe marked custom or candidate shows the warning. Uploaded own images still need `FLASH UNKNOWN` (administrators only). Automatic building on stock arrival still builds only the default; others are built when chosen or with **Patch** / **Patch all**. No new recipe ships.
+20. **A host name per device type** (2026-12-30). An administrator sets one host name per device model (for example `WBS13=wbs13.example.com`, `WBS08=wbs08.example.com`) on the Admin page. Each model's certificate, which `dexafix secrets init --device-name MODEL=HOST` makes in `secrets/devices/<model>/`, carries that model's name and follows the model's own specifications in `pkg/withings/model/certificates.go`: the compact Ed25519 CA of the scales, RSA for the older firmware of the WBS04 (1751) and the Sleep mat (1531), the deployment's CA for WSD01 and SCT01, and the pinned `xmpp.withings.net` certificate for WBP01, WBP02 and the clock's XMPP entry. A reverse proxy (nginx, Nginx Proxy Manager, Caddy, Traefik) presents these certificates and forwards plain HTTP to the gateway; DexaFix's own HTTPS listener keeps one certificate. A model without a host of its own uses the default host (`yow_host`, named by `--yow-name`), as does WS-30 and WS-50 (plain HTTP only). The gateway accepts the default host and every device host in the `Host` header. A host name is an address, not an identity: the scale is still recognised by its MAC and secret, whoever the host names.
 
 Decisions that go with them:
 
@@ -278,7 +279,7 @@ YOW does the same: `YOW:server/ts/local.ts` `localListener(..., scaleOnly)` (l.9
   - no HTTP/3.
 - **Proxy headers.** The trusted-proxy and PROXY protocol settings apply as on the main listener (`pkg/shared/edge`).
 - **No redirect.** HTTP is never redirected to HTTPS; WS‑30 and WS‑50 need plain HTTP.
-- **Host header.** It is checked against the **YOW host** setting when that is set.
+- **Host header.** It is checked against the **Default host** setting (`yow_host`) when that is set; the host names of **Device host names** (`device_hosts`) are accepted too.
 - **Certificate.** TLS uses the **YOW certificate** setting, an ECDSA P‑256 certificate and key kept separately from the main certificate. A certificate that would push a handshake record over 4096 bytes is refused when the setting is saved.
 
 ## 6. Scale protocol: wire format
@@ -729,7 +730,8 @@ Stored in the database and applied without a restart.
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `yow_enabled` | off | accept scale and bridge traffic on the YOW listeners |
-| `yow_host` | empty | if set, the `Host` header must match it |
+| `yow_host` | empty | the default host: if set, the `Host` header must match it or one of the device hosts of `device_hosts` |
+| `device_hosts` | empty | JSON of the host name per device model (from `devicemodel.HostModels()`); each is accepted in the `Host` header next to `yow_host` and is meant for its model's certificate at the reverse proxy |
 | `yow_bind_address` | off | bind one-time codes and scale sessions to the client address that received them (YOW does not; turn on only on a fixed network, section 22) |
 | `yow_public_origin` | empty | the origin put in bridge invitations (e.g. `https://yow.example`) |
 | `yow_tls_default` | unset | present the certificate `secrets init` issued; unset means only while no own one is stored |

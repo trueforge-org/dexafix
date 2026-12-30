@@ -368,8 +368,9 @@ then.
 
 - **Mount the folder, not the files.** A renewed file is a new file, and a file that
   is mounted by itself stays the old one.
-- **Mount only `./secrets/proxy`**, read-only. `./secrets` itself holds the
-  encryption keys and the CA's key.
+- **Mount only `./secrets/proxy`** (and `./secrets/devices` read-only for the
+  [certificates for devices](#device-certificates)), read-only. `./secrets` itself holds the
+  encryption keys and the CA's key; `device_ca_keys` the keys of the small CAs.
 - **Reload the proxy after every `docker compose up -d` of DexaFix.** Most proxies
   read a certificate only when they start or reload, and `init` cannot reach
   yours. For Nginx in a container named `npm`:
@@ -417,21 +418,34 @@ way: it needs no reload, and it also serves a scale that sends no server name.
 
 ### Certificates for devices {#device-certificates}
 
-`init` also makes a certificate for each Withings device that could check which server
-it talks to, and the CA that such a device would have to trust. **Nothing uses them
-yet**: no firmware carries these CAs, and YOW firmware does not check the server's
-certificate. No device has been tried with them.
+`init` makes a certificate for each Withings device that could check which server it talks to, and
+the CA that such a device would have to trust. Each device model can have a host name of its own,
+such as `wbs13.example.com`, set with `--device-name MODEL=HOST` (Compose:
+`DEXAFIX_DEVICE_TLS_NAMES=WBS13=wbs13.example.com,WBS08=wbs08.example.com`), given to the server on
+the Admin page under **Device host names**, and served by the reverse proxy with the model's
+certificate. A model without a host name uses the default host of the YOW scales (`--yow-name`,
+such as `scales.example.com`) and its certificate. **No firmware carries these CAs yet**: YOW
+firmware does not check the server's certificate, and no device has been tried with them.
 
-| Devices | CA to trust | Server certificate | Based on |
-| --- | --- | --- | --- |
-| WBS04, WBS05, WBS05S, WBS06, WBS13, WSM02, WUP01 (the second CA of the Sleep mat) | A small CA of the model's own, the same layout and size as the one in the stock firmware | Ed25519 | Analysis of the firmware |
-| WBS07 to WBS12, WBS12C, WBS14 to WBS16, WPM04 to WPM08 | The same kind | Ed25519 | A guess: no firmware was analysed |
-| WBP02, and `wsd01-xmpp` for WSD01 (XMPP, up to firmware 905) | The server certificate itself: it is self-signed, as the one the firmware pins | RSA 2048, for `xmpp.withings.net`, the same key type, signature and extensions as the stock one | The certificate in the firmware |
-| WBP01 | The same kind | The same | A guess from the camera |
-| WSD01 (HTTPS), SCT01 | `ca_cert` | RSA 2048 | A guess |
+The kind of certificate differs per device model. `init` makes it from the table in
+`pkg/withings/model/certificates.go`; the host name is only the name put in it.
 
-WS-30, WS-50, WBS01 and WSM01 get none: they use plain HTTP, or nothing is known.
-A WBS04 on firmware 1751 uses RSA and is not covered.
+| Devices | Trust anchor | Server certificate | Proxy must offer | Based on |
+| --- | --- | --- | --- | --- |
+| WBS04 (2231), WBS05, WBS05S, WBS06, WBS08 (3201), WBS13, WSM02 (6201), WUP01 | A small CA of the model's own, the same layout and size as the one in the stock firmware | Ed25519, at most 480 bytes | TLS 1.3, Ed25519 | The CA found in the firmware; for WBS08 the CA was found but not the checks |
+| WBS07, WBS09 to WBS12, WBS12C, WBS14 to WBS16, WPM04 to WPM08 | The same kind | The same | The same | A guess: no firmware was analysed |
+| WBS04 (1751), WSM02 (1531) | Not known: the firmware seems to hold a server public key | RSA 2048 | TLS 1.2 or older, RSA key exchange, AES-CBC | The cipher names in the firmware: a best guess |
+| WSD01 (HTTPS), SCT01 | `ca_cert` | RSA 2048 | Not traced | A guess |
+| WBP02, WBP01, and `wsd01-xmpp` for WSD01 (XMPP, up to firmware 905) | The server certificate itself: it is self-signed, as the one the firmware pins | RSA 2048, for `xmpp.withings.net`, the same key type, signature and extensions as the stock one | Not HTTPS | The certificate in the firmware; WBP01 a guess from the camera |
+
+- **Two certificates on one host name.** WBS04 and WSM02 have two entries: the firmware version
+  decides which one a device takes. `--device-name WBS04=wbs04.example.com` puts the name in both
+  (`devices/wbs04` and `devices/wbs04-rsa`). The proxy presents both on that name, and picks by
+  what the device offers; nginx and Caddy can ([below](#device-hosts-nginx)).
+- **Pinned certificates** name only `xmpp.withings.net`. WBP01 and WBP02 have nothing else, so they
+  cannot have a host name of their own; `--device-name` refuses them.
+- The small Ed25519 certificates have room for only a few names: `init` says which ones it left out.
+- WS-30, WS-50, WBS01 and WSM01 get none: they use plain HTTP, or nothing is known.
 
 | In `./secrets` | Holds |
 | --- | --- |
@@ -440,15 +454,126 @@ A WBS04 on firmware 1751 uses RSA and is not covered.
 | `devices/<model>/fullchain.pem`, `privkey.pem` | The server certificate and its key |
 | `device_ca_keys/<model>.pem` | The private keys of the small CAs and the pinned certificates |
 
-The pinned certificates are made once, like the CAs, and name only
-`xmpp.withings.net`. The other server certificates carry the names in `DEXAFIX_YOW_TLS_NAMES` and are renewed like
-the others. A small certificate has room for only a few names: `init` says which ones it
-left out.
+`<model>` is the lower-case model; the second entry of a model that has two adds `-rsa`
+(`wbs04-rsa`, `wsm02-rsa`, and `wsd01-xmpp` for the pinned XMPP entry).
 
-A model's CA or pinned certificate is made once and never replaced, because a device's
-firmware may hold it.
-**Back up `./secrets/devices` and `./secrets/device_ca_keys`**, and keep the latter
-private.
+A model without `--device-name` carries the names in `DEXAFIX_YOW_TLS_NAMES` (the Sleep mat models
+the names in `DEXAFIX_WSM02_TLS_NAMES`) and is renewed when they change. Every device name from
+`--device-name` also goes into the YOW certificate (`./secrets/proxy/yow` and the gateway's
+default), so one HTTPS certificate covers them all. A model's CA or pinned certificate is made once
+and never replaced, because a device's firmware may hold it.
+**Back up `./secrets/devices` and `./secrets/device_ca_keys`**, and keep the latter private.
+
+#### nginx: one server block per device host {#device-hosts-nginx}
+
+Mount both folders of the host, read-only. Put `./secrets/devices` outside `/data` if a proxy
+manager shares the host:
+
+```yaml
+volumes:
+  - /path/to/dexafix/secrets/proxy:/dexafix-certs:ro
+  - /path/to/dexafix/secrets/devices:/dexafix-devices:ro
+```
+
+One `server` block for the default host (also the server for a device that sends no name or an
+unknown one), and one for each device host. The `<model>` folder is for a model with one kind of
+certificate (WBS13 below); a model with two gets two `ssl_certificate` pairs in its block (WBS04):
+
+```nginx
+server {
+    listen 443 ssl default_server;
+    server_name scales.example.com;
+
+    ssl_certificate     /dexafix-certs/yow/fullchain.pem;
+    ssl_certificate_key /dexafix-certs/yow/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+
+    location / {
+        proxy_pass http://yow:8090;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header Connection "";
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+}
+
+server {
+    listen 443 ssl;
+    server_name wbs13.example.com;
+
+    ssl_certificate     /dexafix-devices/wbs13/fullchain.pem;
+    ssl_certificate_key /dexafix-devices/wbs13/privkey.pem;
+    ssl_protocols       TLSv1.3;
+
+    location / {
+        proxy_pass http://yow:8090;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header Connection "";
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+}
+
+server {
+    listen 443 ssl;
+    server_name wbs04.example.com;
+
+    # The two certificates of WBS04. nginx presents the Ed25519 one to a client that offers
+    # Ed25519, and the RSA one to a client that offers RSA only.
+    ssl_certificate     /dexafix-devices/wbs04/fullchain.pem;
+    ssl_certificate_key /dexafix-devices/wbs04/privkey.pem;
+    ssl_certificate     /dexafix-devices/wbs04-rsa/fullchain.pem;
+    ssl_certificate_key /dexafix-devices/wbs04-rsa/privkey.pem;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    # Firmware 1751 offers RSA key exchange only. That is weak; allow the old suites here only.
+    ssl_ciphers         ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384:AES128-SHA:AES256-SHA:AES128-SHA256:AES256-SHA256;
+    ssl_prefer_server_ciphers on;
+
+    location / {
+        proxy_pass http://yow:8090;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header Connection "";
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+}
+```
+
+`wbs04.example.com` and `wbs13.example.com` are also the **Device host names** on the Admin page,
+and the names in `DEXAFIX_DEVICE_TLS_NAMES`. The Sleep mat's host needs the `server` block of
+[the Sleep mat recipe above](#wsm02-proxy-nginx) instead (HTTP/1.1 keep-alive,
+chunked uploads).
+
+**What was run (2026-12-30):** with nginx 1.28.3 as a plain binary on Linux arm64 and two
+self-signed test certificates (Ed25519 and RSA) for one name, `nginx -t` accepted the two
+`ssl_certificate` pairs in one `server` block. `openssl s_client` offering Ed25519 got the Ed25519
+certificate (TLS 1.3 and 1.2); one offering RSA only, and one with `-cipher AES128-SHA` (RSA key
+exchange), got the RSA certificate. Not run: the generated `devices/` files themselves, a device, or
+a real scale.
+
+#### Caddy, Traefik and Nginx Proxy Manager {#device-hosts-proxies}
+
+- **Caddy** 2.10.2: two `tls` lines in one site block
+  (`tls /dexafix-devices/wbs04/fullchain.pem /dexafix-devices/wbs04/privkey.pem` and
+  `tls /dexafix-devices/wbs04-rsa/fullchain.pem /dexafix-devices/wbs04-rsa/privkey.pem`) are
+  accepted and Caddy picks by what the client offers (tested with two self-signed certificates on
+  one name: Ed25519 offered, Ed25519 given; RSA offered, RSA given). Caddy offers no RSA
+  key-exchange cipher suites, so firmware that needs them (WBS04 1751) cannot reach a Caddy proxy;
+  use nginx for that model.
+- **Traefik** 3.6.2: given both certificates in the provider's certificate store for one name, it
+  presented only one (RSA in the test) whatever the client offered; the Ed25519-only handshake
+  failed. Use nginx or Caddy when a model has two certificates.
+- **Nginx Proxy Manager:** its Proxy Host form takes one certificate and sets the TLS versions and
+  ciphers itself. For device hosts, put the nginx `server` blocks above in
+  `/data/nginx/custom/http.conf` of its data volume, mount `./secrets/devices` at
+  `/dexafix-devices:ro` in its Compose file, add no Proxy Host for those names, check with
+  `nginx -t` and reload. **Not run** in Nginx Proxy Manager itself; the blocks are the ones tested
+  in nginx. With the [passthrough map](12-yow-scales.md#yow-proxy-npm-passthrough), add the
+  device names to the branch that goes to the manager's own port 443 (`127.0.0.1:443`), where
+  these blocks answer.
 
 ## Behind a CDN or caching proxy
 

@@ -115,8 +115,9 @@ type initOptions struct {
 	dbDir, dbsetupDir, valkeyDir string
 	dbHost, valkeyHost           string
 	apiNames, bodyNames          []string
-	webNames, yowNames           []string // what the certificates for browsers and for scales are for
-	wsm02Names                   []string // what the certificate for the Withings Sleep mat is for
+	webNames, yowNames           []string            // what the certificates for browsers and for scales are for
+	wsm02Names                   []string            // what the certificate for the Withings Sleep mat is for
+	deviceNames                  map[string][]string // per model, the host names its certificate is for (--device-name)
 	validity                     time.Duration
 	uid, gid                     int // owner of the files in the process directories; -1 leaves them
 	log                          io.Writer
@@ -584,18 +585,20 @@ func (o initOptions) publicCA() (*mtls.CA, string, error) {
 
 // issuePublic puts the certificates for browsers and for scales in the api directory, with the CA's
 // certificate (not its key). A certificate stays until it no longer fits or half of its validity is
-// over, so that running init often does not change fingerprints. The host directory gets a copy of
-// each for a reverse proxy, made again when it is missing or differs.
+// over, so that running init often does not change fingerprints. The YOW certificate also covers
+// every device host name given with --device-name, so that one HTTPS certificate can serve them all.
+// The host directory gets a copy of each for a reverse proxy, made again when it is missing or differs.
 func (o initOptions) issuePublic(ca *mtls.CA, caPEM string) error {
 	if err := o.share(o.apiDir, fileCACert, strings.TrimSpace(caPEM)); err != nil {
 		return err
 	}
+	yowWithDevices := append(append([]string{}, o.yowNames...), o.deviceHostNames()...)
 	for _, c := range []struct {
 		flag, cn, certFile, keyFile, proxy string
 		names                              []string
 	}{
 		{"--web-name", "DexaFix web", fileWebTLSCert, fileWebTLSKey, dirProxyWeb, o.webNames},
-		{"--yow-name", "DexaFix YOW", fileYowTLSCert, fileYowTLSKey, dirProxyYow, o.yowNames},
+		{"--yow-name", "DexaFix YOW", fileYowTLSCert, fileYowTLSKey, dirProxyYow, yowWithDevices},
 		{"--wsm02-name", "DexaFix WSM02", fileWsm02TLSCert, fileWsm02TLSKey, dirProxyWsm02, o.wsm02Names},
 	} {
 		names, err := mtls.ServerNames(c.names)
@@ -664,15 +667,17 @@ mutual TLS certificates.
                  folder, not the files, and reload the proxy after init has run. With --api-dir also, for each device
                  that could verify this server, devices/<model> (ca.pem, ca.der, ca.pub.pem,
                  fullchain.pem, privkey.pem) and device_ca_keys: the small CAs of the models that cannot
-                 use ca_cert. BACK THESE UP too. Nothing uses them yet
+                 use ca_cert. BACK THESE UP too. Nothing uses them yet. By default the devices' server
+                 certificates carry the YOW gateway's names (--yow-name), or --wsm02-name for the
+                 Sleep mat models; --device-name MODEL=HOST gives one model its own host names instead
   --api-dir      the secrets of the api process, and the source of truth for the secrets it shares:
                  service_secret, worker_secret, body_secret, body_token_key (kept once), its
                  certificates (mtls_*, and body_mtls_* for the link to the body service), and
                  valkey_url (made from valkey_password in --host-dir, for the optional Valkey server).
                  Also ca_cert and the certificates that CA issues: web_tls_* for browsers (--web-name),
-                 yow_tls_* for scales (--yow-name) and wsm02_tls_* for the Withings Sleep mat
-                 (--wsm02-name). They are issued again when a name or the CA changed, or half of their
-                 validity is over
+                 yow_tls_* for scales (--yow-name and every device host name of --device-name) and
+                 wsm02_tls_* for the Withings Sleep mat (--wsm02-name). They are issued again when a
+                 name or the CA changed, or half of their validity is over
   --web-dir      service_secret and the web process's client certificate
   --worker-dir   PROVIDER=DIR, once for each provider (withings=..., strengthlevel=..., oidc=..., mail=...): worker_secret
                  (that provider's own; the api directory holds worker_secret_<provider> for each) and
@@ -686,6 +691,11 @@ mutual TLS certificates.
                  links together, for --internal-tls-client-ca-file)
   --body-dir     body_secret, body_token_pub (the public half: it can check tokens, not make them)
                  and the body service's certificate
+  --device-name  MODEL=HOST, once for each host name a reverse proxy serves a device model of yours
+                 by, such as WBS13=wbs13.example.com (repeatable; a model may have several names).
+                 That model's certificate in devices/<model>, including its rsa entry where it has
+                 one, carries these names instead of the YOW gateway's; the pinned certificates keep
+                 the name in the firmware. Every device host name also goes into yow_tls_cert
   --db-dir       db_admin_password, for the database container
   --dbsetup-dir  admin_dsn and the two role passwords, for dexafix db provision
   --valkey-dir   valkey_password, for the optional Valkey container
@@ -743,6 +753,10 @@ dexafix secrets init --host-dir ./secrets/host --api-dir ./secrets/api --web-dir
 		o.webNames, _ = f.GetStringSlice("web-name")
 		o.yowNames, _ = f.GetStringSlice("yow-name")
 		o.wsm02Names, _ = f.GetStringSlice("wsm02-name")
+		deviceEntries, _ := f.GetStringSlice("device-name")
+		if o.deviceNames, err = parseDeviceNames(deviceEntries); err != nil {
+			return err
+		}
 		days, _ := f.GetInt("mtls-days")
 		if days < 1 {
 			return errors.New("--mtls-days must be at least 1")
@@ -774,6 +788,7 @@ func init() {
 	f.StringSlice("web-name", nil, "host name or IP address browsers open the pages by, for the web certificate (repeatable; localhost is always in it)")
 	f.StringSlice("yow-name", nil, "host name or IP address scales and bridges reach the YOW gateway by, for its certificate (repeatable; localhost is always in it)")
 	f.StringSlice("wsm02-name", nil, "host name or IP address the Withings Sleep mat reaches its reverse proxy by, for its certificate (repeatable; localhost is always in it)")
+	f.StringSlice("device-name", nil, "MODEL=HOST: host name or IP address a reverse proxy serves one device model by, for that model's certificate, such as WBS13=wbs13.example.com (repeatable; also added to the YOW certificate)")
 	f.Int("mtls-days", 397, "days the mutual TLS, web, YOW and WSM02 certificates are valid")
 	f.String("chown", "", "give the directories and files to uid:gid, such as 568:568. As root init does it; as that user it has nothing to change; as anybody else it stops and tells you to run it as root once")
 	secretsCmd.AddCommand(secretsInitCmd)

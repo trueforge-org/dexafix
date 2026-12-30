@@ -179,6 +179,24 @@ type YOWView struct {
 	DefaultCert bool
 	// FirmwareDays is how long a firmware image is kept (0: without end).
 	FirmwareDays int
+	// DeviceHosts are the configured host names per device model, sorted by model.
+	DeviceHosts []DeviceHost
+	// DeviceHostModels are the models that can have a host name of their own, in the order to show.
+	DeviceHostModels []string
+}
+
+// DeviceHost is the host name of one device model handled by the YOW gateway.
+type DeviceHost struct {
+	Model string
+	Host  string
+	// InDefaultCert says whether the YOW certificate in use (the gateway's default certificate) names
+	// this host. Informational only: the host is served even when it is not in the certificate.
+	InDefaultCert bool
+}
+
+// DeviceHostsForm is the device host names form, as typed.
+type DeviceHostsForm struct {
+	Hosts []DeviceHost
 }
 
 // YOWForm is the YOW scales form as typed. A certificate is replaced only when CertPEM is not empty
@@ -221,6 +239,11 @@ func (c *Client) AdminSaveWSM02(ctx context.Context, f WSM02Settings) (AdminResu
 // AdminSaveYOW stores the YOW scales settings.
 func (c *Client) AdminSaveYOW(ctx context.Context, f YOWForm) (AdminResult, error) {
 	return c.adminDo(ctx, http.MethodPost, "/admin/yow/settings", f)
+}
+
+// AdminSaveDeviceHosts stores the host name of each device model on the YOW gateway.
+func (c *Client) AdminSaveDeviceHosts(ctx context.Context, f DeviceHostsForm) (AdminResult, error) {
+	return c.adminDo(ctx, http.MethodPost, "/admin/yow/device-hosts", f)
 }
 
 // AdminPage fetches the page; edit is the slug of the provider to edit, or empty.

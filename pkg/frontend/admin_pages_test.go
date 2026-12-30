@@ -130,7 +130,7 @@ func TestEveryAdminChangeAnswersOnThePageItsFormIsOn(t *testing.T) {
 		"/admin/server":       {"/admin/server"},
 		"/admin/email":        {"/admin/smtp", "/admin/smtp/test"},
 		"/admin/https":        {"/admin/tls"},
-		"/admin/integrations": {"/admin/withings", "/admin/yow"},
+		"/admin/integrations": {"/admin/withings", "/admin/yow", "/admin/yow/device-hosts"},
 		"/admin/site":         {"/admin/analytics", "/admin/ads-txt"},
 	} {
 		for _, path := range paths {

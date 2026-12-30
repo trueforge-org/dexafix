@@ -135,9 +135,17 @@ Ed25519 server certificate and its model CA under <code>./secrets/devices/wbs08/
 for the WBS08 host. A TLS client that verifies against the generated model CA <code>ca.pem</code> checks the
 host name against it; the deployment CA <code>./secrets/ca_cert</code> is not its trust anchor. This generated
 CA is a replacement anchor, not the stock CA compiled into the WBS08: a firmware recipe must
-install it in the scale before the stock firmware trusts the proxy. A copy for the devices is not
-made in <code>./secrets/proxy</code>. This was checked by a loopback TLS 1.3 handshake in the tests, not with
-a real WBS08; the WBS08 still has no firmware recipe.</p>
+install it in the scale before the stock firmware trusts the proxy. The file stays in
+<code>./secrets/devices</code>; a copy for the devices is not made in <code>./secrets/proxy</code>. By default it carries
+the names in <code>DEXAFIX_YOW_TLS_NAMES</code>; <code>DEXAFIX_DEVICE_TLS_NAMES=WBS08=wbs08.example.com</code> (the
+<code>--device-name</code> flag of <code>secrets init</code>) puts the WBS08's own host name in it instead, and in the
+YOW certificate. See <a href="/docs/admin/reverse-proxy#device-certificates">certificates for devices</a> for the
+<code>server</code> block and the other models. This was checked by a loopback TLS 1.3 handshake in the tests,
+not with a real WBS08; the WBS08 still has no firmware recipe.</p>
+<p><strong>What was run for the per-device certificates (2026-12-30):</strong> nginx 1.28.3, Caddy 2.10.2 and
+Traefik 3.6.2 as plain binaries on Linux arm64 with two self-signed certificates on one name; nginx
+and Caddy presented both by what the client offered, Traefik one. Not run: Nginx Proxy Manager, a
+real device. See <a href="/docs/admin/reverse-proxy#device-certificates">certificates for devices</a>.</p>
 <p><strong>What was run.</strong> Each recipe ran in Docker on Docker Desktop (Linux, arm64) with Caddy 2.11.9, Traefik 3.8.3 and Nginx Proxy Manager 2.17.1, in front of the Compose deployment with the <code>yow</code> profile. It was checked with <code>dexafix tls-check</code> and a simulated WBS13 (<code>tools/yowsim</code>) over HTTP and HTTPS. ACME ran against <a href="https://github.com/letsencrypt/pebble">Pebble</a>, a test server. <strong>Not run:</strong> real Let's Encrypt, so also not the choice of the short ISRG Root X2 chain; a real scale; publishing the proxy's ports on a host (the test reached the proxy over a Docker network, also port 4443 of <a href="#yow-proxy-npm-passthrough">Nginx Proxy Manager's passthrough</a>).</p>
 <h3 id="yow-proxy-network">The Compose network</h3>
 <p>Put this in a <code>docker-compose.override.yaml</code>. The proxy reaches the gateway on a network of its own, and the gateway no longer publishes ports:</p>
@@ -311,7 +319,7 @@ tcp:
 <li>set <strong>Trusted proxies</strong> to every address the manager connects from. If it reaches the pages over another network than the gateway, list both networks;</li>
 <li>turn on <strong>Accept the PROXY protocol from the trusted proxies</strong>. Without it the gateway drops the connections of step 3.</li>
 </ul>
-<p>For the certificate, put <code>DEXAFIX_YOW_TLS_NAMES=yow.example.com</code> in <code>.env</code>, run <code>docker compose --profile yow up -d</code>, and turn on <strong>Use the default self-signed certificate</strong> on the <strong>YOW scales</strong> card. Set <strong>Public origin</strong> there to <code>https://yow.example.com</code>.</p>
+<p>For the certificate, put <code>DEXAFIX_YOW_TLS_NAMES=yow.example.com</code> in <code>.env</code>, run <code>docker compose --profile yow up -d</code>, and turn on <strong>Use the default self-signed certificate</strong> on the <strong>YOW scales</strong> card. Set <strong>Default public origin</strong> there to <code>https://yow.example.com</code>.</p>
 </li>
 <li>
 <p><strong>Port 80.</strong> Add a <strong>Proxy Host</strong> for <code>yow.example.com</code>: scheme <code>http</code>, forward host <code>yow</code>, port <code>8090</code>, <strong>no certificate</strong>, <strong>Force SSL</strong> off, and nothing in its custom Nginx configuration.</p>
@@ -375,7 +383,7 @@ curl -i -X POST http://yow.example.com/once -d action=get   # 200, not a redirec
 <p>Then look at the audit log on the Admin page: a sign-in and a weigh-in must have the address of the browser and the scale, not the proxy's.</p>
 <p>Both <code>tls-check</code> runs should end with <code>result:          ok</code>. Through a proxy with a certificate and intermediate, <code>chain length</code> is 2.</p>
 <h2 id="yow-settings">Settings</h2>
-<p>All of these are on the <strong>YOW scales</strong> card of the Admin page and apply within 30 seconds, without a restart.</p>
+<p>All of these are on the <strong>YOW scales</strong> card of the Admin page, except the device host names, which are on the <strong>Device host names</strong> card below it. They apply within 30 seconds, without a restart.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -391,9 +399,9 @@ curl -i -X POST http://yow.example.com/once -d action=get   # 200, not a redirec
 <td>Accept scale traffic. While off, the scale route answers 404, the bridge and the set-up wizard are disconnected, and no bridge command is accepted.</td>
 </tr>
 <tr>
-<td>Host name</td>
+<td>Default host</td>
 <td>empty</td>
-<td>When set, the <code>Host</code> header of a scale request must match it.</td>
+<td>When set, the <code>Host</code> header of a scale request must match it or one of the <strong>Device host names</strong>. A model without a host name of its own uses this host.</td>
 </tr>
 <tr>
 <td>Bind codes to the client address</td>
@@ -401,9 +409,14 @@ curl -i -X POST http://yow.example.com/once -d action=get   # 200, not a redirec
 <td>Ties a one-time login code and a session to the address that asked for it. Turn on only on a fixed network.</td>
 </tr>
 <tr>
-<td>Public origin</td>
+<td>Default public origin</td>
 <td>empty</td>
-<td>The address of the YOW listener, such as <code>https://yow.example.com</code>, used to <a href="#yow-setup">set up a scale with the bridge</a>: the scale is pointed at it. Its host name must be the <strong>Host name</strong> above, unless that is empty.</td>
+<td>The address of the YOW listener, such as <code>https://yow.example.com</code>, used to <a href="#yow-setup">set up a scale with the bridge</a>: the scale is pointed at it. Its host name must be the <strong>Default host</strong> above or one of the <strong>Device host names</strong>, unless that is empty.</td>
+</tr>
+<tr>
+<td>Device host names</td>
+<td>empty</td>
+<td>One host name per device model, such as <code>WBS13</code> = <code>wbs13.example.com</code>, on the <strong>Device host names</strong> card. Each must be a DNS name of at most 48 ASCII characters, and must differ from each other, from the <strong>Default host</strong> and from the <strong>Sleep mat hostname</strong> (<code>wsm02_host</code>). The gateway accepts them in the <code>Host</code> header, and the set-up wizard points a scale of that model at its host name. The reverse proxy presents the model's <a href="/docs/admin/reverse-proxy#device-certificates">certificate</a> on that name. A host name missing from the YOW certificate is flagged on the card. The Sleep mat keeps its own host name on the <strong>Withings Sleep mats</strong> card (<code>wsm02_host</code>); the list leaves <code>WSM02</code> out.</td>
 </tr>
 <tr>
 <td>Use the default self-signed certificate</td>
@@ -424,7 +437,7 @@ curl -i -X POST http://yow.example.com/once -d action=get   # 200, not a redirec
 <p>Before you start:</p>
 <ul>
 <li>A scale belongs to one <a href="#yow-households">household</a>. In the wizard you choose the household when you pair the bridge. A scale added with <strong>No household</strong> starts unbound: <a href="#yow-bind">put it in a household</a> afterwards.</li>
-<li>Turn <strong>On</strong> and set the <strong>Public origin</strong> on the <a href="#yow-settings">YOW scales card</a>. Without both there is no invitation. After turning it on, wait 30 seconds before pairing: until then the server may still see YOW as off.</li>
+<li>Turn <strong>On</strong> and set the <strong>Default public origin</strong> on the <a href="#yow-settings">YOW scales card</a>. Without both there is no invitation. A scale of a model with a <strong>Device host name</strong> is pointed at that name instead, with the origin's <code>https</code> or <code>http</code>. After turning it on, wait 30 seconds before pairing: until then the server may still see YOW as off.</li>
 <li>Get the <a href="#yow-bridge-program">DexaFix bridge</a>, and check that it can reach <a href="#yow-bridge-addresses">its address</a>.</li>
 </ul>
 <p>The wizard shows one step at a time, with a progress line, <strong>Back</strong> and <strong>Next</strong>, and a bar that shows what is happening, the errors, <strong>Cancel</strong> and, when a step can be retried, <strong>Try again</strong>. A button stays off while the bridge or the scale cannot do what it asks. A step that runs several commands stops at the first failure, names the part, and <strong>Try again</strong> goes on there. The single commands are folded under <strong>Advanced</strong>. After a reload or the two-step code page, the wizard works out the step from what the bridge reports, and opens the earlier one when it cannot tell.</p>
@@ -456,7 +469,7 @@ curl -i -X POST http://yow.example.com/once -d action=get   # 200, not a redirec
 <tr>
 <td>The scale</td>
 <td>the YOW listeners (ports 80 and 443)</td>
-<td><strong>Public origin</strong> on the <a href="#yow-settings">YOW scales card</a></td>
+<td><strong>Default public origin</strong> on the <a href="#yow-settings">YOW scales card</a>, or the model's <strong>Device host name</strong> on the <strong>Device host names</strong> card</td>
 </tr>
 <tr>
 <td>The DexaFix bridge, and your browser</td>
@@ -465,7 +478,7 @@ curl -i -X POST http://yow.example.com/once -d action=get   # 200, not a redirec
 </tr>
 </tbody>
 </table></div>
-<p>The <strong>Base URL</strong> must be <code>https</code> (<code>http</code> only for <code>localhost</code> or a loopback address, when the bridge runs on the server's own computer). Without it the page refuses to make the invitation. The computer of the bridge must trust the certificate. YOW must still be <strong>On</strong> with a <strong>Public origin</strong>, because that is where the scale is pointed.</p>
+<p>The <strong>Base URL</strong> must be <code>https</code> (<code>http</code> only for <code>localhost</code> or a loopback address, when the bridge runs on the server's own computer). Without it the page refuses to make the invitation. The computer of the bridge must trust the certificate. YOW must still be <strong>On</strong> with a <strong>Default public origin</strong>, because that is where the scale is pointed when its model has no <strong>Device host name</strong>.</p>
 <h3 id="yow-bridge-program">The DexaFix bridge</h3>
 <p><code>dexafix-bridge</code> is a program with one window. It talks to the scale over Bluetooth and to DexaFix over one WebSocket. You paste the invitation into it; the steps of the set-up stay in the browser.</p>
 <p><strong>Not tried on real hardware or Bluetooth.</strong> It was tested against simulated scales only. The Windows and macOS windows have never been looked at, and the macOS archive has never been built by the release. The Windows and macOS Bluetooth code has never run against a device.</p>

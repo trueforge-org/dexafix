@@ -358,7 +358,7 @@ func TestAnOwnerMayInstallAnyShippedRecipe(t *testing.T) {
 	useRecipes(t, set, []yowprofile.Firmware{def.Pin()})
 	install := func(sha, word string) string {
 		return yowOwnerRefusal(bridgeproto.Command{Name: bridgeproto.CmdFirmwareInstall,
-			Parameters: json.RawMessage(`{"artifactId":"a","sha256":"` + sha + `","confirmation":"` + word + `"}`)}, ownerOrigin)
+			Parameters: json.RawMessage(`{"artifactId":"a","sha256":"` + sha + `","confirmation":"` + word + `"}`)}, ownerOrigin, nil)
 	}
 	for _, sha := range []string{newer.Recipe.OutputSHA256, own.Recipe.OutputSHA256, def.Recipe.OutputSHA256} {
 		if why := install(sha, bridgeproto.Flash); why != "" {
@@ -387,6 +387,12 @@ func TestWhatAnOwnerMaySendToTheirBridge(t *testing.T) {
 	r.quietBridge(ann, h.ID)
 	r.quietBridge(root, h.ID)
 	p, pr := ann.panel(r.bridgeNode, h.ID), root.panel(r.bridgeNode, h.ID)
+	if code, msg := deviceHostsSave(t, r.b, apiclient.DeviceHost{Model: "WBS13", Host: "wbs13.example.com"}); code != 200 {
+		t.Fatalf("device hosts: %d %q", code, msg)
+	}
+	if r.bridgeNode.public != nil {
+		setBaseURL(t, r.b, r.bridgeNode.public.URL)
+	}
 
 	var pinned yowprofile.Firmware
 	for _, f := range yowprofile.Firmwares() {
@@ -413,6 +419,7 @@ func TestWhatAnOwnerMaySendToTheirBridge(t *testing.T) {
 		{"a stock image", "firmware.install", install(pinned.Stock.SHA256, bridgeproto.Flash), bridgeUnpinnedMsg},
 		{"another server", "device.set_server", map[string]any{"host": "evil.example", "transport": "https"}, bridgeServerHostMsg},
 		{"another port", "device.set_server", map[string]any{"host": "yow.example:8443", "transport": "https"}, bridgeServerHostMsg},
+		{"a device host on another transport", "device.set_server", map[string]any{"host": "wbs13.example.com", "transport": "http"}, bridgeServerHostMsg},
 	} {
 		if _, code, out := p.command(tc.command, tc.params, nil); code != 403 || errorText(out) != tc.why {
 			t.Errorf("%s: %d %v", tc.name, code, out)
@@ -424,6 +431,8 @@ func TestWhatAnOwnerMaySendToTheirBridge(t *testing.T) {
 	}{
 		{"firmware.install", install(pinned.Patched.SHA256, bridgeproto.Flash)},
 		{"device.set_server", map[string]any{"host": "YOW.example:443", "transport": "https"}},
+		{"device.set_server", map[string]any{"host": "wbs13.example.com", "transport": "https"}},
+		{"device.set_server", map[string]any{"host": "WBS13.Example.com", "transport": "https"}},
 		{"device.enroll", map[string]any{"approved": true}},
 	} {
 		if _, code, out := p.command(tc.command, tc.params, nil); code != 202 {
@@ -493,6 +502,33 @@ func TestTheServerAnOwnerMaySet(t *testing.T) {
 }
 
 // Design section 24.3 for the routes of the bridge.
+func TestAnOwnerMayPointAScaleAtAConfiguredDeviceHost(t *testing.T) {
+	hosts := map[string]string{"WBS13": "wbs13.example.com"}
+	for _, tc := range []struct {
+		origin, host, transport string
+		ok                      bool
+	}{
+		{"https://yow.example", "wbs13.example.com", "https", true},
+		{"https://yow.example", "WBS13.Example.com", "https", true},
+		{"http://yow.example", "wbs13.example.com", "http", true},
+		{"https://yow.example", "wbs13.example.com", "http", false},
+		{"http://yow.example", "wbs13.example.com", "https", false},
+		{"https://yow.example", "wbs04.example.com", "https", false},
+		{"https://yow.example", "wbs13.example.com:443", "https", false},
+		{"https://anything.example", "wbs13.example.com", "https", true},
+		{"", "wbs13.example.com", "https", false},
+		{"://", "wbs13.example.com", "https", false},
+		{"https://yow.example", "wbs1\u017f.example.com", "https", false}, // the long s folds to s
+	} {
+		if got := yowDeviceServer(hosts, tc.origin, tc.host, tc.transport); got != tc.ok {
+			t.Error(tc, got)
+		}
+	}
+	if yowDeviceServer(nil, "https://yow.example", "wbs13.example.com", "https") {
+		t.Error("no device hosts were configured")
+	}
+}
+
 func TestWhoMayUseTheRoutesOfTheBridge(t *testing.T) {
 	r := newOwnerRig(t, nil)
 	root := r.root()
