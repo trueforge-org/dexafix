@@ -876,3 +876,12 @@ details.fold > summary { color: var(--muted); font-size: .9rem; font-weight: 500
 details.fold > summary:hover { color: var(--fg); }
 details.fold[open] > summary { margin-bottom: .75rem; }
 details.more > summary { color: var(--muted); font-size: .875rem; cursor: pointer; }
+
+/* Set-up wizard */
+.wizard-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
+.wizard-steps { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.wizard-steps li { counter-increment: step; color: var(--muted); border-bottom: 2px solid var(--line); padding-bottom: .15rem; }
+.wizard-steps li::before { content: counter(step) ". "; }
+.wizard-steps li.done { border-color: var(--accent); }
+.wizard-steps li.done::after { content: " \2713"; }
+.wizard-steps li.current { color: var(--fg); font-weight: 600; border-color: var(--accent); }
