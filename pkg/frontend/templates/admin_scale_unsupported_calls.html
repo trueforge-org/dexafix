@@ -1,6 +1,7 @@
 {{define "content"}}
 {{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
 <div class="page-head"><h1>Unsupported scale calls</h1></div>
+{{template "subtabs" .DiagnosticsNav}}
 {{with .UnsupportedCalls}}
 <section class="card">
   <div class="card-head"><h2>Observation settings</h2></div>

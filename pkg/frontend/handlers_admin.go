@@ -21,6 +21,8 @@ const (
 	adminUsersPath        = "/admin/users"
 	adminSignInPath       = "/admin/sign-in"
 	adminServerPath       = "/admin/server"
+	adminEmailPath        = "/admin/email"
+	adminHTTPSPath        = "/admin/https"
 	adminIntegrationsPath = "/admin/integrations"
 	adminSitePath         = "/admin/site"
 )
@@ -40,7 +42,7 @@ type adminView struct {
 
 func (s *Frontend) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /admin", s.admin(s.adminHome))
-	for _, section := range []string{"users", "sign-in", "server", "integrations", "site", "audit"} {
+	for _, section := range []string{"users", "sign-in", "server", "email", "https", "integrations", "site", "audit"} {
 		mux.HandleFunc("GET /admin/"+section, s.admin(func(w http.ResponseWriter, r *http.Request, u models.User) {
 			s.renderAdmin(w, r, u, section, nil)
 		}))

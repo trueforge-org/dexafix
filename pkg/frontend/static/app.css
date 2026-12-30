@@ -609,7 +609,8 @@ form.fields.card > * + * { margin-top: 0; }
 .side a:hover { background: var(--surface-2); color: var(--fg); }
 .side a.active { background: var(--accent-soft); color: var(--accent); }
 .side a.apart { margin-top: .75rem; }
-.side a[data-sub] { margin-left: .75rem; }
+.side-group { margin: .9rem 0 .2rem; padding: 0 .75rem; color: var(--muted); font-size: .7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.side-main > .subtabs { margin: .75rem 0 0; padding: 0; }
 .side-main > .back-link + * { margin-top: 0; }
 .side-main > * + * { margin-top: 1rem; }
 .side-main > :first-child { margin-top: 0; }
@@ -854,3 +855,24 @@ td.moved { background: var(--warn-soft); color: var(--warn); font-weight: 600; }
 .setup dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem 1rem; margin: 0; }
 .setup dd { margin: 0; overflow-wrap: anywhere; }
 .setup .digest { overflow-wrap: anywhere; }
+
+/* Rows that open a page of their own: the devices and people of a household, the lists of Admin.
+   <ul class="rows"><li><div class="row-main"><strong>name</strong><small>facts</small></div>
+   <div class="row-side">state, button</div></li></ul> */
+.rows { margin: 0; padding: 0; list-style: none; }
+.rows > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; padding: .75rem 0; border-top: 1px solid var(--line); }
+.rows > li:first-child { border-top: 0; }
+.flush > .rows > li { padding-inline: 1.25rem; }
+.row-main { display: grid; gap: .1rem; min-width: 0; flex: 1 1 12rem; overflow-wrap: anywhere; }
+.row-main > strong { font-weight: 600; }
+.row-side { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.rows .button, .rows button:not(.link) { padding: .35rem .8rem; font-size: .85rem; }
+/* What a row can do, folded below it over the full width. */
+.rows > li > details { flex-basis: 100%; }
+
+/* A folded part of a card: advanced settings, long explanations, removal. */
+details.fold { padding-top: .75rem; border-top: 1px solid var(--line); }
+details.fold > summary { color: var(--muted); font-size: .9rem; font-weight: 500; cursor: pointer; }
+details.fold > summary:hover { color: var(--fg); }
+details.fold[open] > summary { margin-bottom: .75rem; }
+details.more > summary { color: var(--muted); font-size: .875rem; cursor: pointer; }

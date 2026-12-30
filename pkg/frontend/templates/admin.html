@@ -4,6 +4,8 @@
 {{if eq .Section "users"}}{{template "admin-users" .Admin}}
 {{else if eq .Section "sign-in"}}{{template "admin-sign-in" .Admin}}
 {{else if eq .Section "server"}}{{template "admin-server" .Admin}}
+{{else if eq .Section "email"}}{{template "admin-email" .Admin}}
+{{else if eq .Section "https"}}{{template "admin-https" .Admin}}
 {{else if eq .Section "integrations"}}{{template "admin-integrations" .Admin}}
 {{else if eq .Section "site"}}{{template "admin-site" .Admin}}
 {{else if eq .Section "audit"}}{{template "admin-audit" .Admin}}
@@ -28,7 +30,7 @@
   </dl>
   {{if .Key.Rekey}}<p class="notice" role="status">The database is still encrypted with a previous key. Stop the server and run <code>dexafix db rekey</code>; see <a href="{{docsURL "rotating-the-key"}}">Rotating the key</a>.</p>
   {{else if .Key.Due}}<p class="notice" role="status">The encryption key is {{.Key.AgeDays}} days old, past your reminder. Rotation is manual: see <a href="{{docsURL "rotating-the-key"}}">Rotating the key</a>.</p>{{end}}
-  {{if .TLS.ListenError}}<p class="notice error" role="alert">{{.TLS.ListenError}} See <a href="/admin/server#tls-settings">HTTPS</a>.</p>{{end}}
+  {{if .TLS.ListenError}}<p class="notice error" role="alert">{{.TLS.ListenError}} See <a href="/admin/https">HTTPS</a>.</p>{{end}}
 </section>
 {{end}}
 
@@ -194,13 +196,15 @@
     <div class="form-actions"><button type="submit">Save</button></div>
   </form>
 </section>
+{{end}}
 
+{{define "admin-email"}}
 <section class="card" id="email-settings">
   <div class="card-head">
     <h2>E-mail</h2>
     {{if .SMTP.Host}}<span class="status on">On</span>{{else}}<span class="status">Off</span>{{end}}
   </div>
-  <p class="help">An SMTP server lets people ask for a password reset link by e-mail{{if .ResetByEmail}} (on now){{else}} (needs a base URL above, and password sign-in on){{end}}. Without one you can still make a reset link for a user on the <a href="/admin/users">Users page</a>.</p>
+  <p class="help">An SMTP server lets people ask for a password reset link by e-mail{{if .ResetByEmail}} (on now){{else}} (needs a base URL on the <a href="/admin/server">Network page</a>, and password sign-in on){{end}}. Without one you can still make a reset link for a user on the <a href="/admin/users">Users page</a>.</p>
   <form method="post" action="/admin/smtp" class="fields">
     <label>Server <input type="text" name="host" value="{{.SMTP.Host}}" placeholder="smtp.example.com" autocomplete="off" spellcheck="false"><small>Empty turns e-mail off.</small></label>
     <label>Port <input type="number" name="port" min="1" max="65535" value="{{.SMTP.Port}}"></label>
@@ -220,7 +224,9 @@
   </form>
   {{if .SMTP.Host}}<form id="smtp-test" method="post" action="/admin/smtp/test"></form>{{end}}
 </section>
+{{end}}
 
+{{define "admin-https"}}
 <section class="card" id="tls-settings">
   <div class="card-head">
     <h2>HTTPS, HTTP/2 and HTTP/3</h2>
