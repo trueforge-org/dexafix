@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -230,5 +231,61 @@ func TestAnUnreadableSettingOpensNoAccountAndAcceptsNothing(t *testing.T) {
 	r.b.store = settingFault{real, settingVerifyEmail}
 	if _, err := r.api.Friends(alex.ctx, alex.ID); err == nil {
 		t.Error("the Friends page did not notice")
+	}
+}
+
+func TestAnUnconfirmedAddressSeesAndDeclinesNothing(t *testing.T) {
+	r := newShareRig(t)
+	alex, sam := r.account("alex"), r.account("sam")
+	id := r.create(alex, apiclient.ShareForm{Email: sam.Email, Metrics: []string{"bmi"}})
+	requireEmail(t, r.st)
+	f := r.friends(sam)
+	if !f.Unverified || len(f.Pending) != 0 {
+		t.Errorf("%+v", f)
+	}
+	if a, err := r.api.Attention(sam.ctx, sam.ID); err != nil || a.Shares != 0 {
+		t.Errorf("%+v %v", a, err)
+	}
+	wantShare(t, "decline unconfirmed", r.api.AnswerShare(sam.ctx, sam.ID, id, apiclient.ShareDecline), http.StatusForbidden)
+}
+
+func TestOneInvitationMakesOneAccount(t *testing.T) {
+	r, _, _, link := closedRig(t)
+	r.letIn()
+	if o := outcomeOf(t, r.do("POST", "/auth/signup", signupForm("new", "new@example.com"), link)); o.Redirect == "" {
+		t.Fatalf("%+v", o)
+	}
+	u, err := r.st.GetUserByEmail(context.Background(), "new@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The address is freed, and the same link does not give it an account again.
+	if err := r.st.UpdateUserProfile(context.Background(), u.ID, u.Username, "", "", "else@example.com", nil); err != nil {
+		t.Fatal(err)
+	}
+	if o := outcomeOf(t, r.do("POST", "/auth/signup", signupForm("again", "new@example.com"), link)); o.Status != http.StatusForbidden {
+		t.Fatalf("%+v", o)
+	}
+}
+
+func TestAResetOfAnUnconfirmedAddressRemovesTheOtherWaysIn(t *testing.T) {
+	ctx := context.Background()
+	r := newShareRig(t)
+	r.account("root") // the administrator, who is exempt
+	bob := r.account("bob")
+	requireEmail(t, r.st)
+	if err := r.st.PutIdentity(ctx, models.Identity{UserID: bob.ID, Provider: "idp", Subject: "intruder"}); err != nil {
+		t.Fatal(err)
+	}
+	u, err := r.st.GetUser(ctx, bob.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.srv.removeUnprovenSignIns(httptest.NewRequest("POST", "/", nil), u); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := r.st.ListUserIdentities(ctx, bob.ID)
+	if err != nil || len(ids) != 1 || ids[0].Provider != models.ProviderLocal {
+		t.Fatalf("%+v %v", ids, err)
 	}
 }

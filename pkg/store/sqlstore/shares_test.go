@@ -638,7 +638,7 @@ func TestDeletingAnAccountRemovesItsShares(t *testing.T) {
 			if err := s.AcceptShare(ctx, friend, sh.ID, false); err != nil {
 				t.Fatal(err)
 			}
-			if err := s.CreateEmailVerification(ctx, "v", friend, time.Now().Add(time.Hour)); err != nil {
+			if err := s.CreateEmailVerification(ctx, "v", friend, emailOf(t, s, friend), time.Now().Add(time.Hour)); err != nil {
 				t.Fatal(err)
 			}
 			id := owner
@@ -679,7 +679,7 @@ func TestAVerificationLinkProvesTheAddressOnce(t *testing.T) {
 	owner := account(t, s, "owner", "owner@example.com")
 	other := account(t, s, "other", "other@example.com")
 	for tok, id := range map[string]int64{"one": owner, "two": owner, "theirs": other} {
-		if err := s.CreateEmailVerification(ctx, tok, id, time.Now().Add(time.Hour)); err != nil {
+		if err := s.CreateEmailVerification(ctx, tok, id, emailOf(t, s, id), time.Now().Add(time.Hour)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -708,7 +708,7 @@ func TestOneOfSeveralConfirmsAtOnceWins(t *testing.T) {
 	ctx := context.Background()
 	s := concurrentStore(t)
 	id := account(t, s, "owner", "owner@example.com")
-	if err := s.CreateEmailVerification(ctx, "v", id, time.Now().Add(time.Hour)); err != nil {
+	if err := s.CreateEmailVerification(ctx, "v", id, emailOf(t, s, id), time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	var wg sync.WaitGroup
@@ -737,9 +737,9 @@ func TestVerificationLinksAreRefused(t *testing.T) {
 	s := newStore(t)
 	owner := account(t, s, "owner", "owner@example.com")
 	kid := profileOf(t, s, owner)
-	wantErr(t, "for a profile", s.CreateEmailVerification(ctx, "p", kid, time.Now().Add(time.Hour)), store.ErrNotFound)
-	wantErr(t, "for an unknown user", s.CreateEmailVerification(ctx, "u", 987654, time.Now().Add(time.Hour)), store.ErrNotFound)
-	if err := s.CreateEmailVerification(ctx, "old", owner, ago(time.Minute)); err != nil {
+	wantErr(t, "for a profile", s.CreateEmailVerification(ctx, "p", kid, "friend@example.com", time.Now().Add(time.Hour)), store.ErrNotFound)
+	wantErr(t, "for an unknown user", s.CreateEmailVerification(ctx, "u", 987654, "friend@example.com", time.Now().Add(time.Hour)), store.ErrNotFound)
+	if err := s.CreateEmailVerification(ctx, "old", owner, emailOf(t, s, owner), ago(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	_, err := s.ConfirmEmail(ctx, "old")
@@ -757,7 +757,7 @@ func TestChangingTheAddressUnverifiesIt(t *testing.T) {
 			id := account(t, s, "owner", "owner@example.com")
 			other := account(t, s, "other", "other@example.com")
 			for tok, u := range map[string]int64{"v": id, "theirs": other} {
-				if err := s.CreateEmailVerification(ctx, tok, u, time.Now().Add(time.Hour)); err != nil {
+				if err := s.CreateEmailVerification(ctx, tok, u, emailOf(t, s, u), time.Now().Add(time.Hour)); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -790,7 +790,7 @@ func TestSavingTheProfileWithTheSameAddressKeepsTheProofAndTheLink(t *testing.T)
 	if err := s.SetEmailVerified(ctx, id, "owner@example.com"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CreateEmailVerification(ctx, "v", id, time.Now().Add(time.Hour)); err != nil {
+	if err := s.CreateEmailVerification(ctx, "v", id, emailOf(t, s, id), time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	before := *verifiedAt(t, s, id)
@@ -837,7 +837,7 @@ func TestPurgeEmailVerifications(t *testing.T) {
 	s := newStore(t)
 	id := account(t, s, "owner", "owner@example.com")
 	for tok, exp := range map[string]time.Time{"old": ago(48 * time.Hour), "young": ago(time.Hour), "live": ago(-time.Hour)} {
-		if err := s.CreateEmailVerification(ctx, tok, id, exp); err != nil {
+		if err := s.CreateEmailVerification(ctx, tok, id, emailOf(t, s, id), exp); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -967,7 +967,7 @@ func TestConfirmingReportsAnAddressNoKeyOpens(t *testing.T) {
 	ctx := context.Background()
 	s := openFile(t, filepath.Join(t.TempDir(), "a.db"), WithCipher(cipherWith(t, 1)))
 	id := account(t, s, "owner", "owner@example.com")
-	if err := s.CreateEmailVerification(ctx, "v", id, time.Now().Add(time.Hour)); err != nil {
+	if err := s.CreateEmailVerification(ctx, "v", id, emailOf(t, s, id), time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.ExecForTests(ctx, "UPDATE users SET email = ?", unknownKeyValue); err != nil {
@@ -994,7 +994,7 @@ func seedShares(t *testing.T, s *Store) shareFixture {
 	if err := s.AcceptShare(ctx, f.user, f.active, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CreateEmailVerification(ctx, "v", f.user, time.Now().Add(time.Hour)); err != nil {
+	if err := s.CreateEmailVerification(ctx, "v", f.user, "friend@example.com", time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	return f
@@ -1031,7 +1031,7 @@ func TestSharesReportADatabaseFailure(t *testing.T) {
 		"MarkShareViewed": func(c context.Context, s *Store, f shareFixture) error { return s.MarkShareViewed(c, f.active) },
 		"PurgeShares":     func(c context.Context, s *Store, f shareFixture) error { return e1(s.PurgeShares(c, later())) },
 		"CreateEmailVerification": func(c context.Context, s *Store, f shareFixture) error {
-			return s.CreateEmailVerification(c, "w", f.user, later())
+			return s.CreateEmailVerification(c, "w", f.user, "friend@example.com", later())
 		},
 		"ConfirmEmail": func(c context.Context, s *Store, f shareFixture) error { return e1(s.ConfirmEmail(c, "v")) },
 		"SetEmailVerified": func(c context.Context, s *Store, f shareFixture) error {
@@ -1083,4 +1083,52 @@ func TestTheSharesMigrationGoesDownAndUpAgain(t *testing.T) {
 		t.Fatalf("the account after the upgrade: %+v %v", u, err)
 	}
 	mustShare(t, s, owner, "friend@example.com", "tok")
+}
+
+func emailOf(t *testing.T, s *Store, id int64) string {
+	t.Helper()
+	u, err := s.GetUser(context.Background(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return u.Email
+}
+
+// A link stored after the address changed, by a request that read the old one, proves nothing.
+func TestALinkProvesOnlyTheAddressItWasMailedTo(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	id := account(t, s, "owner", "attacker@example.com")
+	setEmail(t, s, id, "owner", "victim@example.com")
+	if err := s.CreateEmailVerification(ctx, "late", id, "attacker@example.com", time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.ConfirmEmail(ctx, "late")
+	wantErr(t, "a link for another address", err, store.ErrNotFound)
+	if verifiedAt(t, s, id) != nil {
+		t.Fatal("the other address was confirmed")
+	}
+	wantErr(t, "no address", s.CreateEmailVerification(ctx, "none", id, "", time.Now().Add(time.Hour)), store.ErrNotFound)
+}
+
+func TestAShareRemembersThatItsLinkMadeAnAccount(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	owner := account(t, s, "owner", "owner@example.com")
+	sh, err := s.CreateShare(ctx, models.Share{OwnerID: owner, Email: "new@example.com", Metrics: []string{"bmi"}, ExpiresAt: time.Now().Add(time.Hour)}, "tok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.MarkShareSignedUp(ctx, sh.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.ShareByToken(ctx, "tok"); err != nil || got.SignedUpAt == nil {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if err := s.RenewShare(ctx, owner, sh.ID, "tok2", time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.ShareByToken(ctx, "tok2"); err != nil || got.SignedUpAt != nil {
+		t.Fatalf("sending it again should open one account again: %+v %v", got, err)
+	}
 }

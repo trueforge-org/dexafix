@@ -235,7 +235,7 @@ func TestCopyTakesSharesAndProvenAddresses(t *testing.T) {
 	if err := src.SetEmailVerified(ctx, owner, "owner@example.com"); err != nil {
 		t.Fatal(err)
 	}
-	if err := src.CreateEmailVerification(ctx, "v", friend, time.Now().Add(time.Hour)); err != nil {
+	if err := src.CreateEmailVerification(ctx, "v", friend, "friend@example.com", time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 

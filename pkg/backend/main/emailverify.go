@@ -9,6 +9,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 	"github.com/trueforge-org/dexafix/pkg/models"
+	"github.com/trueforge-org/dexafix/pkg/store"
 )
 
 // Confirmed e-mail addresses. While an administrator requires them, somebody who proved who they are
@@ -27,6 +28,7 @@ const (
 
 	maxVerifyIP   = 10 // confirmation e-mails per client address within the failure window
 	maxVerifyAddr = 3  // confirmation e-mails per e-mail address within the failure window
+	maxVerifyDay  = 10 // confirmation e-mails one account causes in a day
 
 	auditEmailConfirmSent      = "email_confirm_sent"
 	auditEmailConfirmed        = "email_confirmed"
@@ -87,8 +89,15 @@ func (s *Backend) sendEmailConfirmation(r *http.Request, u models.User) error {
 	if !s.limiter.Attempt(ctx, "verify-ip:"+ipKey(r), maxVerifyIP) || !s.limiter.Attempt(ctx, "verify-addr:"+hashToken(u.Email), maxVerifyAddr) {
 		return errVerifyThrottled
 	}
+	// The window above is short: an account that changes its address over and over is bounded here.
+	sent := models.AuditEvent{ActorID: &u.ID, TargetID: &u.ID, Action: auditEmailConfirmSent, IP: clientIP(r)}
+	if added, err := s.store.AddAuditEventCapped(ctx, &sent, store.AuditCap{Since: time.Now().Add(-deviceDay), Max: maxVerifyDay}); err != nil {
+		return err
+	} else if !added {
+		return errVerifyThrottled
+	}
 	token := randomHex(32)
-	if err := s.store.CreateEmailVerification(ctx, hashToken(token), u.ID, time.Now().Add(emailConfirmTTL)); err != nil {
+	if err := s.store.CreateEmailVerification(ctx, hashToken(token), u.ID, u.Email, time.Now().Add(emailConfirmTTL)); err != nil {
 		log.Error().Err(err).Int64("user", u.ID).Msg("could not store the confirmation link")
 		return err
 	}
@@ -97,19 +106,17 @@ func (s *Backend) sendEmailConfirmation(r *http.Request, u models.User) error {
 	s.bg.Start(func() {
 		ctx, cancel := context.WithTimeout(s.bg.Ctx, 40*time.Second)
 		defer cancel()
-		subject, body := confirmMail(u.DisplayName(), link)
+		subject, body := confirmMail(link)
 		if err := m.Send(ctx, u.Email, subject, body); err != nil {
 			log.Warn().Err(err).Int64("user", u.ID).Msg("could not send the confirmation e-mail")
-			return
 		}
-		s.auditBackground(u.ID, auditEmailConfirmSent, "")
 	})
 	return nil
 }
 
-func confirmMail(name, link string) (subject, body string) {
+func confirmMail(link string) (subject, body string) {
 	return "Confirm your e-mail address for DexaFix",
-		"Hello " + name + ",\n\n" +
+		"Hello,\n\n" +
 			"To confirm that this e-mail address is yours, open this link within 24 hours:\n\n" + link + "\n\n" +
 			"If you did not make a DexaFix account, ignore this e-mail: somebody else may have used your address.\n"
 }
@@ -127,4 +134,37 @@ func (s *Backend) proveByProvider(ctx context.Context, u *models.User, claims ma
 	}
 	now := time.Now()
 	u.EmailVerifiedAt = &now
+}
+
+// removeUnprovenSignIns drops the passkeys and linked providers of an account whose address is not
+// confirmed, while confirmed addresses are required. An administrator is exempt from that.
+func (s *Backend) removeUnprovenSignIns(r *http.Request, u models.User) error {
+	ctx := r.Context()
+	if wait, err := s.emailBlocks(ctx, u); err != nil || !wait {
+		return err
+	}
+	passkeys, err := s.store.ListPasskeys(ctx, u.ID)
+	if err != nil {
+		return err
+	}
+	for _, p := range passkeys {
+		if err := s.store.DeletePasskey(ctx, u.ID, p.CredentialID); err != nil && !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+		s.audit(r, u.ID, auditPasskeyRemoved, "unconfirmed address")
+	}
+	identities, err := s.store.ListUserIdentities(ctx, u.ID)
+	if err != nil {
+		return err
+	}
+	for _, i := range identities {
+		if i.Provider == models.ProviderLocal {
+			continue
+		}
+		if err := s.store.DeleteIdentity(ctx, u.ID, i.Provider); err != nil {
+			return err
+		}
+		s.audit(r, u.ID, auditIdentityUnlinked, i.Provider)
+	}
+	return nil
 }

@@ -44,7 +44,7 @@ func (s *Backend) internalAttention(w http.ResponseWriter, r *http.Request, u mo
 			out.Notices++
 		}
 	}
-	shares, err := s.receivedShares(ctx, u.ID)
+	shares, err := s.receivedShares(ctx, u)
 	if err != nil {
 		internalError(w, err)
 		return

@@ -51,7 +51,7 @@ func TestTheFriendsPageOffersWhatWaitsAndListsWhatIsShared(t *testing.T) {
 	page.Unverified = true
 	fs.fail(answerJSON(t, page), "GET", friendsCall)
 	body = fs.get("/u/1/friends").body
-	contains(t, body, "must be confirmed before you can accept", `value="decline"`)
+	contains(t, body, "is not confirmed, so shares that wait", `value="decline"`)
 	if strings.Contains(body, `value="accept"`) {
 		t.Error("an unconfirmed address may accept")
 	}

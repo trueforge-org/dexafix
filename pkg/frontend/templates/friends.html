@@ -3,7 +3,7 @@
 <div class="page-head"><h1>Friends {{help "friends"}}</h1></div>
 {{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
 {{with .Friends}}
-{{if .Unverified}}<p class="notice" role="status">Your e-mail address must be confirmed before you can accept a share.</p>{{end}}
+{{if .Unverified}}<p class="notice" role="status">Your e-mail address is not confirmed, so shares that wait for your answer are not shown. Opening the link in the e-mail confirms it.</p>{{end}}
 {{$unverified := .Unverified}}
 {{range .Pending}}
 <section class="card" id="pending-{{.ID}}">

@@ -25,7 +25,9 @@ There is one share per owner and address.
 
 ## Rules
 
-- **Only an account with the invited address** can see a pending share, accept it or decline it in the app. The address is compared through its keyed hash. A forwarded link therefore gives nothing away. Declining through the link needs no account.
+- **Only an account with the invited address** can see a pending share, accept it or decline it in the app. The address is compared through its keyed hash. Declining through the link needs no account.
+- **A link is a bearer credential.** Whoever holds a forwarded one sees the sender's name, the invited address and which metrics, and can decline. It gives no data, unless the address has no account and the holder can make one with it.
+- **While verification is on**, an unconfirmed address sees no pending share and can answer none in the app.
 - **While verification is on**, accepting also needs a confirmed address, because an address can be changed during a session. While it is off, somebody who registered with another person's address can accept a share meant for that person. This is a known limitation.
 - **Opening the link** while signed in to the account with that address confirms the address.
 - **Every read checks the share again** and then asks the body service with a read token for the owner. The main backend filters before it answers, so the web process never receives a value that is not shared.
@@ -41,7 +43,8 @@ Migration `00018_shares.sql` of the main store:
 
 - `data_shares`: `id` (random), `owner_id`, `recipient_id` (set when accepted), `recipient_email` (sealed), `recipient_lookup` (the keyed hash of `users.email_lookup`), `state`, `metrics`, `since`, `ends_at`, `token_hash`, `created_at`, `expires_at`, `answered_at`, `viewed_at`. Unique on (`owner_id`, `recipient_lookup`).
 - `users.email_verified_at`, cleared by the statement that changes the address.
-- `email_verifications`: `token_hash`, `user_id`, `expires_at`.
+- `email_verifications`: `token_hash`, `user_id`, `email_lookup` (a link proves only the address it was mailed to), `expires_at`.
+- `data_shares.signed_up_at`: the link made an account, so it makes no second one until it is sent again.
 
 The list of metrics that can be shared is `pkg/models/sharemetrics.go`.
 
@@ -49,7 +52,8 @@ The list of metrics that can be shared is `pkg/models/sharemetrics.go`.
 
 | What | Limit |
 | --- | --- |
-| Invitations and resends | 10 per owner per day |
+| Invitations and resends | 10 per owner per day, 2 of them to one address |
+| Confirmation mails | 10 per account per day |
 | Pending shares | 20 per owner |
 | Mails to one address | 3 per day, over all owners |
 
@@ -65,7 +69,7 @@ It names the sender and holds the link, built from the configured base URL only.
 
 ## E-mail verification
 
-The check is in `completeSignIn`, before a session is made, so it covers passwords, providers, passkeys and password resets. Basic credentials and ID tokens of a provider on the public API are refused too. Sessions and access tokens that exist go on. An address that a sign-in provider verified counts as confirmed. An account without an address has nothing to confirm. An administrator can confirm an address by hand, and the setting can only be switched on while e-mail works.
+The check is in `completeSignIn`, before a session is made, so it covers passwords, providers, passkeys and password resets. Basic credentials and ID tokens of a provider on the public API are refused too. Sessions and access tokens that exist go on. A password reset of an unconfirmed account removes its passkeys and linked providers, which could belong to whoever typed the address. An address that a sign-in provider verified counts as confirmed. An account without an address has nothing to confirm. An administrator can confirm an address by hand, and the setting can only be switched on while e-mail works.
 
 ## Not included
 

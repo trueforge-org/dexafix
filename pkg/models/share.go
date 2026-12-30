@@ -24,6 +24,7 @@ type Share struct {
 	ExpiresAt   time.Time // when a pending one lapses
 	AnsweredAt  *time.Time
 	ViewedAt    *time.Time // when the recipient last looked
+	SignedUpAt  *time.Time // when the link was used to make an account
 }
 
 // Expired says whether nobody answered in time.

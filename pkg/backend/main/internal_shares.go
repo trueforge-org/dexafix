@@ -216,7 +216,7 @@ func (s *Backend) internalShareResend(w http.ResponseWriter, r *http.Request, u 
 // ---- the recipient ----
 
 func (s *Backend) internalFriends(w http.ResponseWriter, r *http.Request, u models.User) {
-	shares, err := s.receivedShares(r.Context(), u.ID)
+	shares, err := s.receivedShares(r.Context(), u)
 	if err != nil {
 		internalError(w, err)
 		return
@@ -273,19 +273,19 @@ func (s *Backend) internalFriendAnswer(w http.ResponseWriter, r *http.Request, u
 	if !ok {
 		return
 	}
+	proof, err := s.shareNeedsProof(r.Context())
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	if proof && u.EmailVerifiedAt == nil {
+		internalFail(w, http.StatusForbidden, apiclient.CodeForbidden, "Confirm your e-mail address before you answer a share.")
+		return
+	}
 	action := auditShareDecline
-	var err error
 	if in.Answer == apiclient.ShareAccept {
 		action = auditShareAccept
-		var proof bool
-		proof, err = s.shareNeedsProof(r.Context())
-		if err == nil && proof && u.EmailVerifiedAt == nil {
-			internalFail(w, http.StatusForbidden, apiclient.CodeForbidden, "Confirm your e-mail address before you accept a share.")
-			return
-		}
-		if err == nil {
-			err = s.store.AcceptShare(r.Context(), u.ID, id, proof)
-		}
+		err = s.store.AcceptShare(r.Context(), u.ID, id, proof)
 	} else {
 		err = s.store.DeclineShare(r.Context(), u.ID, id)
 	}
@@ -383,12 +383,12 @@ func (s *Backend) internalShareLink(w http.ResponseWriter, r *http.Request) {
 	out := apiclient.ShareInvite{Owner: owner.DisplayName(), Email: sh.Email, Metrics: sh.Metrics}
 	_, err = s.store.GetUserByEmail(ctx, sh.Email)
 	switch {
-	case errors.Is(err, store.ErrNotFound):
+	case errors.Is(err, store.ErrNotFound) && sh.SignedUpAt == nil:
 		if out.CanSignUp, err = s.shareSignupOpen(ctx); err != nil {
 			internalError(w, err)
 			return
 		}
-	case err != nil:
+	case err != nil && !errors.Is(err, store.ErrNotFound):
 		internalError(w, err)
 		return
 	}

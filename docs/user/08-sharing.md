@@ -60,8 +60,8 @@ are closed, the e-mail tells them to ask the administrator, who can also let
 - **Stop sharing** works at once. The person can no longer open anything, but
   they may have kept what they saw.
 
-You can send 10 invitations a day and have 20 waiting for an answer. One address
-gets at most 3 of these e-mails a day, whoever sends them.
+You can send 10 invitations a day and have 20 waiting for an answer. To one
+address you can send 2 a day, and it gets at most 3, whoever sends them.
 
 ## Friends: what others share with you {#friends}
 
@@ -71,6 +71,8 @@ initial tells you that a share waits for your answer.
 - **Accept** opens the data. **Decline** refuses it, and the person sees that.
 - The link in the e-mail leads to the same place. You can decline there without
   an account.
+- While your server requires confirmed addresses, shares that wait for you only
+  show once yours is confirmed. Opening the link in the e-mail confirms it.
 - A share belongs to the address it was sent to. To accept it, sign in to the
   account with that address. Forwarding the e-mail gives nobody else access.
 - The person's page shows their data in their time zone and in your units. They

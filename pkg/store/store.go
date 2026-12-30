@@ -687,11 +687,15 @@ type Store interface {
 	// LeaveShare removes an active share, by its recipient.
 	LeaveShare(ctx context.Context, userID, id int64) error
 	MarkShareViewed(ctx context.Context, id int64) error
+	// MarkShareSignedUp notes that the link was used to make an account: it makes no second one until
+	// it is sent again.
+	MarkShareSignedUp(ctx context.Context, id int64) error
 	// PurgeShares deletes the shares that expired, ended or were declined before the cutoff.
 	PurgeShares(ctx context.Context, before time.Time) (int64, error)
 
-	// CreateEmailVerification stores a link that proves the user's address of this moment.
-	CreateEmailVerification(ctx context.Context, tokenHash string, userID int64, expires time.Time) error
+	// CreateEmailVerification stores a link that proves email, the address it is mailed to. It
+	// confirms nothing once the account has another one.
+	CreateEmailVerification(ctx context.Context, tokenHash string, userID int64, email string, expires time.Time) error
 	// ConfirmEmail uses a link up and marks the address as proven. An unknown, used or expired one is
 	// ErrNotFound.
 	ConfirmEmail(ctx context.Context, tokenHash string) (models.User, error)

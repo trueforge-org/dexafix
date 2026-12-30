@@ -33,6 +33,8 @@ const (
 	maxShareMails = 10
 	// maxShareAddrMails is how many of them one address gets in a day, over all owners.
 	maxShareAddrMails = 3
+	// maxSharePairMails is how many of those one owner sends it, so that one cannot use them all up.
+	maxSharePairMails = 2
 	// shareMailWait bounds handing a message to the mailer.
 	shareMailWait = 40 * time.Second
 
@@ -77,8 +79,7 @@ const (
 	shareMailFailedMsg = "The invitation could not be sent. Try again later."
 	shareExistsMsg     = "You already share with that address, or it declined not long ago."
 	shareTooManyMsg    = "You have too many unanswered shares. Revoke one, or wait for an answer."
-	shareOwnerLimitMsg = "You can send at most 10 invitations a day."
-	shareAddrLimitMsg  = "That address got enough invitations today. Try again tomorrow."
+	shareLimitMsg      = "You cannot send more invitations to that address, or today. Try again tomorrow."
 )
 
 func shareDetail(id int64) string { return "share=" + strconv.FormatInt(id, 10) }
@@ -117,10 +118,21 @@ func (s *Backend) signupAllowed(r *http.Request, email string) (bool, error) {
 		return open, err
 	}
 	sh, ok := s.rememberedShare(r)
-	if !ok || email == "" || models.NormalizeEmail(email) != sh.Email {
+	if !ok || sh.SignedUpAt != nil || email == "" || models.NormalizeEmail(email) != sh.Email {
 		return false, nil
 	}
 	return s.shareSignupOpen(ctx)
+}
+
+// noteShareSignup records that the remembered link made an account for the address.
+func (s *Backend) noteShareSignup(r *http.Request, email string) {
+	sh, ok := s.rememberedShare(r)
+	if !ok || models.NormalizeEmail(email) != sh.Email {
+		return
+	}
+	if err := s.store.MarkShareSignedUp(r.Context(), sh.ID); err != nil {
+		log.Warn().Err(err).Msg("could not note that a share's link made an account")
+	}
 }
 
 // arriveFromShare ends the memory of a link at a sign-in. When the account has the address the link
@@ -252,23 +264,17 @@ func (s *Backend) reserveShareMail(w http.ResponseWriter, r *http.Request, userI
 	since := time.Now().Add(-deviceDay)
 	e := models.AuditEvent{ActorID: &userID, Action: auditShareMail, Detail: "to=" + s.sealMAC("share-address", email), IP: clientIP(r)}
 	added, err := s.store.AddAuditEventCapped(r.Context(), &e, store.AuditCap{Since: since, Max: maxShareMails,
-		Also: []store.AuditCap{{Since: since, Max: maxShareAddrMails, SameDetail: true, AnyActor: true}}})
-	if err == nil && added {
-		return e.ID, true
-	}
-	// Which limit it was: the owner's own has room if a record passes that one alone.
-	var own bool
-	if err == nil {
-		own, err = s.store.AddAuditEventCapped(r.Context(), &e, store.AuditCap{Since: since, Max: maxShareMails})
-	}
+		Also: []store.AuditCap{
+			{Since: since, Max: maxShareAddrMails, SameDetail: true, AnyActor: true},
+			{Since: since, Max: maxSharePairMails, SameDetail: true},
+		}})
 	switch {
 	case err != nil:
 		internalError(w, err)
-	case own:
-		s.unreserve(r.Context(), e.ID)
-		internalFail(w, http.StatusTooManyRequests, apiclient.CodeThrottled, shareAddrLimitMsg)
+	case !added:
+		internalFail(w, http.StatusTooManyRequests, apiclient.CodeThrottled, shareLimitMsg)
 	default:
-		internalFail(w, http.StatusTooManyRequests, apiclient.CodeThrottled, shareOwnerLimitMsg)
+		return e.ID, true
 	}
 	return 0, false
 }
@@ -380,14 +386,24 @@ func receivedShare(sh models.Share, owner models.User) apiclient.ReceivedShare {
 }
 
 // receivedShares lists what others share with the user and what waits for their answer.
-func (s *Backend) receivedShares(ctx context.Context, userID int64) ([]apiclient.ReceivedShare, error) {
-	shares, err := s.store.ListReceivedShares(ctx, userID)
+func (s *Backend) receivedShares(ctx context.Context, u models.User) ([]apiclient.ReceivedShare, error) {
+	shares, err := s.store.ListReceivedShares(ctx, u.ID)
 	if err != nil {
 		return nil, err
 	}
+	// While confirmed addresses are required, what waits for an address is nobody's to see or decline
+	// until they proved it is theirs.
+	proof, err := s.shareNeedsProof(ctx)
+	if err != nil {
+		return nil, err
+	}
+	hidden := proof && u.EmailVerifiedAt == nil
 	now := time.Now()
 	out := make([]apiclient.ReceivedShare, 0, len(shares))
 	for _, sh := range shares {
+		if sh.State == models.SharePending && hidden {
+			continue
+		}
 		if sh.Ended(now) { // a pending one that could not be accepted any more
 			continue
 		}

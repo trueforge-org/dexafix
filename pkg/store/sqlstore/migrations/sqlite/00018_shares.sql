@@ -18,6 +18,7 @@ CREATE TABLE data_shares (
   expires_at TIMESTAMP NOT NULL,
   answered_at TIMESTAMP,
   viewed_at TIMESTAMP,
+  signed_up_at TIMESTAMP,
   CHECK ((state = 'active') = (recipient_id IS NOT NULL))
 );
 CREATE UNIQUE INDEX idx_data_shares_pair ON data_shares(owner_id, recipient_lookup);
@@ -29,9 +30,11 @@ CREATE INDEX idx_data_shares_lookup ON data_shares(recipient_lookup);
 -- that changes the address clears it.
 ALTER TABLE users ADD COLUMN email_verified_at TIMESTAMP;
 
--- The links that prove it. They go when the address changes.
+-- The links that prove it. email_lookup is the address the link was mailed to: a link proves nothing
+-- about another one.
 CREATE TABLE email_verifications (
   token_hash TEXT PRIMARY KEY,
+  email_lookup TEXT NOT NULL,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   expires_at TIMESTAMP NOT NULL
 );

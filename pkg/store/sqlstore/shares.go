@@ -29,6 +29,7 @@ type shareRow struct {
 	ExpiresAt       time.Time  `bun:"expires_at"`
 	AnsweredAt      *time.Time `bun:"answered_at"`
 	ViewedAt        *time.Time `bun:"viewed_at"`
+	SignedUpAt      *time.Time `bun:"signed_up_at"`
 }
 
 type emailVerificationRow struct {
@@ -36,6 +37,7 @@ type emailVerificationRow struct {
 
 	TokenHash string    `bun:"token_hash,pk"`
 	UserID    int64     `bun:"user_id"`
+	Lookup    string    `bun:"email_lookup"` // of the address the link was mailed to
 	ExpiresAt time.Time `bun:"expires_at"`
 }
 
@@ -54,7 +56,7 @@ func (s *Store) shareModel(r shareRow) (models.Share, error) {
 	email, err := s.decrypt(r.RecipientEmail, shareContext(r.ID))
 	sh := models.Share{ID: r.ID, OwnerID: r.OwnerID, Email: email, State: r.State, Metrics: strings.Split(r.Metrics, ","),
 		Since: utcOrNil(r.Since), EndsAt: utcOrNil(r.EndsAt), CreatedAt: r.CreatedAt.UTC(), ExpiresAt: r.ExpiresAt.UTC(),
-		AnsweredAt: utcOrNil(r.AnsweredAt), ViewedAt: utcOrNil(r.ViewedAt)}
+		AnsweredAt: utcOrNil(r.AnsweredAt), ViewedAt: utcOrNil(r.ViewedAt), SignedUpAt: utcOrNil(r.SignedUpAt)}
 	if r.RecipientID != nil {
 		sh.RecipientID = *r.RecipientID
 	}
@@ -147,7 +149,7 @@ func (s *Store) UpdateShare(ctx context.Context, ownerID, id int64, keys []strin
 }
 
 func (s *Store) RenewShare(ctx context.Context, ownerID, id int64, tokenHash string, expires time.Time) error {
-	return affected(s.db.NewUpdate().Model((*shareRow)(nil)).Set("token_hash = ?", tokenHash).Set("expires_at = ?", expires.UTC()).
+	return affected(s.db.NewUpdate().Model((*shareRow)(nil)).Set("token_hash = ?", tokenHash).Set("expires_at = ?", expires.UTC()).Set("signed_up_at = NULL").
 		Where("id = ?", id).Where("owner_id = ?", ownerID).Where("state = 'pending'").Exec(ctx))
 }
 
@@ -222,6 +224,11 @@ func (s *Store) LeaveShare(ctx context.Context, userID, id int64) error {
 	return affected(s.db.NewDelete().Model((*shareRow)(nil)).Where("id = ?", id).Where("recipient_id = ?", userID).Where("state = 'active'").Exec(ctx))
 }
 
+func (s *Store) MarkShareSignedUp(ctx context.Context, id int64) error {
+	_, err := s.db.NewUpdate().Model((*shareRow)(nil)).Set("signed_up_at = ?", now()).Where("id = ?", id).Exec(ctx)
+	return err
+}
+
 func (s *Store) MarkShareViewed(ctx context.Context, id int64) error {
 	_, err := s.db.NewUpdate().Model((*shareRow)(nil)).Set("viewed_at = ?", now()).Where("id = ?", id).Exec(ctx)
 	return err
@@ -272,11 +279,15 @@ func (s *Store) rekeyShares(ctx context.Context, tx bun.Tx, dryRun bool, reseal 
 
 // ---- proof that an address is somebody's ----
 
-func (s *Store) CreateEmailVerification(ctx context.Context, tokenHash string, userID int64, expires time.Time) error {
+func (s *Store) CreateEmailVerification(ctx context.Context, tokenHash string, userID int64, email string, expires time.Time) error {
+	lookup := s.emailLookup(models.NormalizeEmail(email))
+	if lookup == nil {
+		return store.ErrNotFound
+	}
 	if err := accountOnly(ctx, s.db, userID); err != nil {
 		return err
 	}
-	_, err := s.db.NewInsert().Model(&emailVerificationRow{TokenHash: tokenHash, UserID: userID, ExpiresAt: expires.UTC()}).Exec(ctx)
+	_, err := s.db.NewInsert().Model(&emailVerificationRow{TokenHash: tokenHash, UserID: userID, Lookup: *lookup, ExpiresAt: expires.UTC()}).Exec(ctx)
 	if isFK(err) {
 		return store.ErrNotFound
 	}
@@ -292,7 +303,7 @@ func (s *Store) ConfirmEmail(ctx context.Context, tokenHash string) (models.User
 		}
 		// The user's row first, as UpdateUserProfile takes it: a change of address at this moment has
 		// either removed the link already, or clears what is set here.
-		if _, err := tx.NewUpdate().Model((*userRow)(nil)).Set("email_verified_at = ?", now()).Where("id = ?", v.UserID).Where("email_lookup IS NOT NULL").Exec(ctx); err != nil {
+		if err := affected(tx.NewUpdate().Model((*userRow)(nil)).Set("email_verified_at = ?", now()).Where("id = ?", v.UserID).Where("email_lookup = ?", v.Lookup).Exec(ctx)); err != nil {
 			return err
 		}
 		if err := affected(tx.NewDelete().Model((*emailVerificationRow)(nil)).Where("token_hash = ?", tokenHash).Exec(ctx)); err != nil {

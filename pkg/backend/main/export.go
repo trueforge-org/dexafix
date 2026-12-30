@@ -202,7 +202,7 @@ func (s *Backend) buildDataExport(ctx context.Context, u models.User) (dataExpor
 	if e.SharesGiven, err = s.givenShares(ctx, u.ID); err != nil {
 		return e, err
 	}
-	if e.SharesReceived, err = s.receivedShares(ctx, u.ID); err != nil {
+	if e.SharesReceived, err = s.receivedShares(ctx, u); err != nil {
 		return e, err
 	}
 	return e, nil

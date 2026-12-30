@@ -149,6 +149,7 @@ func (s *Backend) internalSignup(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 	default:
 		s.auditAs(r, u.ID, u.ID, auditSignup, models.ProviderLocal)
+		s.noteShareSignup(r, u.Email)
 		s.internalSignIn(w, r, u, models.ProviderLocal)
 	}
 }

@@ -64,6 +64,7 @@ Default: off. DexaFix then takes the address that somebody types when they sign 
 
 - Signing in stops until the person has opened the link in an e-mail. Accounts that exist are asked at their next sign-in. Sessions and access tokens that exist go on; Basic credentials and provider tokens on the API are refused.
 - Administrators are exempt, so that a broken mail server cannot lock you out. An account without an address has nothing to confirm.
+- A password reset of an account whose address was never confirmed removes its passkeys and linked providers, so that whoever set it up cannot keep a way in.
 - An address that a sign-in provider vouches for counts as confirmed, and so does one that opened the link of a share.
 - You can switch it on only while [e-mail](#admin-email) and the base URL are set up. If e-mail breaks later, the rule stays: confirm an address by hand on the user's page (**Users**), or switch the rule off.
 

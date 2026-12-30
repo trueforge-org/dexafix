@@ -145,15 +145,13 @@ func (s *Store) UpdateUserProfile(ctx context.Context, userID int64, username, f
 	lookup := s.emailLookup(email)
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		// Another address is unverified, and a link sent to the old one must not verify it.
-		if _, err := tx.NewUpdate().Model((*userRow)(nil)).Set("email_verified_at = NULL").Where("id = ?", userID).
-			Where("email_lookup IS NULL OR ? IS NULL OR email_lookup <> ?", lookup, lookup).Exec(ctx); err != nil {
-			return err
-		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM email_verifications WHERE user_id = ? AND user_id NOT IN (SELECT id FROM users WHERE email_lookup = ?)", userID, lookup); err != nil {
 			return err
 		}
 		_, err := tx.NewUpdate().Model((*userRow)(nil)).
-			Set("username = ?", username).Set("first_name = ?", firstName).Set("last_name = ?", lastName).Set("email = ?", enc).Set("email_lookup = ?", lookup).Set("height_cm = ?", heightCm).
+			Set("username = ?", username).Set("first_name = ?", firstName).Set("last_name = ?", lastName).Set("email = ?", enc).Set("email_lookup = ?", lookup).
+			// Another address is unproven. It is cleared by the same statement, so no other change fits in between.
+			Set("email_verified_at = CASE WHEN email_lookup = ? THEN email_verified_at END", lookup).Set("height_cm = ?", heightCm).
 			Set("data_version = data_version + 1").
 			Where("id = ?", userID).Exec(ctx)
 		return err

@@ -380,7 +380,7 @@ func TestLinksThatDoNotWork(t *testing.T) {
 	g := newRig(t)
 	_, _, bob := verifyRig(t, g)
 	expired := strings.Repeat("a", 64)
-	if err := g.st.CreateEmailVerification(context.Background(), hashToken(expired), bob, time.Now().Add(-time.Minute)); err != nil {
+	if err := g.st.CreateEmailVerification(context.Background(), hashToken(expired), bob, "bob@example.com", time.Now().Add(-time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	for name, token := range map[string]string{"expired": expired, "unknown": strings.Repeat("b", 64), "empty": "", "too long": strings.Repeat("c", 129)} {

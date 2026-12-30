@@ -502,7 +502,7 @@ func TestShareLimits(t *testing.T) {
 	create := func(p person, email string) error {
 		return r.api.CreateShare(p.ctx, p.ID, apiclient.ShareForm{Email: email, Metrics: []string{"bmi"}})
 	}
-	// Three mails a day to one address, over all owners and counting resends.
+	// Three mails a day to one address over all owners, two of one owner, counting resends.
 	if err := create(alex, "v@example.com"); err != nil {
 		t.Fatal(err)
 	}
@@ -510,11 +510,15 @@ func TestShareLimits(t *testing.T) {
 	if err := r.api.ResendShare(alex.ctx, alex.ID, id); err != nil {
 		t.Fatal(err)
 	}
+	// A third mail of the same owner to the same address is refused, although the address has room.
+	if err := r.api.ResendShare(alex.ctx, alex.ID, id); codeOf(err) != apiclient.CodeThrottled {
+		t.Errorf("third mail of one owner: %v", err)
+	}
 	if err := create(kim, "v@example.com"); err != nil {
 		t.Fatal(err)
 	}
 	for _, err := range []error{create(lee, "V@example.com"), r.api.ResendShare(alex.ctx, alex.ID, id)} {
-		if codeOf(err) != apiclient.CodeThrottled || !strings.Contains(err.Error(), shareAddrLimitMsg) {
+		if codeOf(err) != apiclient.CodeThrottled || !strings.Contains(err.Error(), shareLimitMsg) {
 			t.Errorf("fourth mail: %v", err)
 		}
 	}
@@ -527,7 +531,7 @@ func TestShareLimits(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := create(pat, "p99@example.com"); codeOf(err) != apiclient.CodeThrottled || !strings.Contains(err.Error(), shareOwnerLimitMsg) {
+	if err := create(pat, "p99@example.com"); codeOf(err) != apiclient.CodeThrottled || !strings.Contains(err.Error(), shareLimitMsg) {
 		t.Errorf("eleventh: %v", err)
 	}
 	// A refused share gives its place back.
