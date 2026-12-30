@@ -40,7 +40,14 @@ firmware-update fetch is in <a href="/docs/research/firmware-analysis-wbs08-3201
 <p>The <code>%s</code> in the WBS08 template is substituted per environment (an
 environment/region tag); the value is not established from the image.
 WBS08 builds the host in code, where WBS13 reads a stored host item —
-the one structural difference in how the destination is chosen.</p>
+the one structural difference in how the destination is chosen. The
+consequence: WBS08 exposes <strong>no owner-settable host item</strong>, so there is
+no BLE host-set that would point it at another server the way WBS13's
+DBLIB item does. Redirecting a WBS08 to a different origin is therefore
+either name resolution to the <code>wbs08-bs%s.withings.net</code> host, or the
+server-driven MPFM redirect (<a href="/docs/research/firmware-analysis-wbs08-3201-09-tls">TLS</a>, &quot;MPFM redirects&quot;), whose
+state transitions were not traced. This is a stock-firmware property,
+independent of any patch.</p>
 <h2 id="ports-and-scheme">Ports and scheme</h2>
 <p>The request builder <code>FUN_0004D278</code> formats <code>https://%s/%s</code> (<code>0xB9481</code>)
 or <code>http://%s/%s</code> (<code>0xB948F</code>) and the scale selects the scheme; the

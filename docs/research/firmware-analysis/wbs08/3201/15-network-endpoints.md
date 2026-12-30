@@ -19,7 +19,14 @@ firmware-update fetch is in [OTA](16-ota-firmware-update.md).
 The `%s` in the WBS08 template is substituted per environment (an
 environment/region tag); the value is not established from the image.
 WBS08 builds the host in code, where WBS13 reads a stored host item —
-the one structural difference in how the destination is chosen.
+the one structural difference in how the destination is chosen. The
+consequence: WBS08 exposes **no owner-settable host item**, so there is
+no BLE host-set that would point it at another server the way WBS13's
+DBLIB item does. Redirecting a WBS08 to a different origin is therefore
+either name resolution to the `wbs08-bs%s.withings.net` host, or the
+server-driven MPFM redirect ([TLS](09-tls.md), "MPFM redirects"), whose
+state transitions were not traced. This is a stock-firmware property,
+independent of any patch.
 
 ## Ports and scheme
 

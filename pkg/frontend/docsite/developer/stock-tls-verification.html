@@ -331,6 +331,49 @@ location (<code>0xC84BA</code>, 230 bytes) is known, so a second recipe could ke
 verification on. See the
 <a href="/docs/research/firmware-analysis-wbs08-3201-09-tls">WBS08 TLS analysis</a>
 and <a href="/docs/research/firmware-analysis-wbs08-3201-14-function-map">function map</a>.</p>
+<p><strong>Pointing a patched WBS08 at DexaFix.</strong> df1 clears only the server-cert
+verifier; it does <strong>not</strong> set the destination host, so a patched scale still
+builds the Withings host on its own and a df1 image by itself does not send the
+scale to DexaFix. This is the one place WBS08 differs operationally from WBS13:</p>
+<ul>
+<li><strong>WBS13</strong> reads its cloud host from a stored DBLIB item (item 2,
+<code>FUN_080459CC</code>), which the owner sets over the BLE owner protocol (host
+command <code>0x170</code>, section 2 of <a href="/docs/developer/yow-design">the design document</a>). You
+repoint it by setting that item — no firmware change.</li>
+<li><strong>WBS08</strong> formats its host in code from the template
+<code>wbs08-bs%s.withings.net</code> (<code>FUN_0003596C</code>; file <code>0xB1901</code>, app-relative
+<code>0xB187D</code>) and has <strong>no owner-settable host item</strong>. This DBLIB-versus-in-code
+split is a property of the two models' <strong>stock</strong> firmware, not of the patch:
+df1 leaves the host template and <code>FUN_0003596C</code> byte-identical. See the
+research catalog's <a href="/docs/research/firmware-analysis-wbs08-3201-08-cloud-protocol">cloud protocol</a>
+and <a href="/docs/research/firmware-analysis-wbs08-3201-15-network-endpoints">network endpoints</a>.</li>
+</ul>
+<p>So a df1-patched WBS08 is routed to DexaFix by one of three means, most to
+least established:</p>
+<ol>
+<li><strong>Name redirection on the owner's network</strong> (the realistic path today).
+Resolve <code>wbs08-bs*.withings.net</code> to the DexaFix gateway on the LAN (local
+DNS, or a DNS/route override). This works <strong>because</strong> df1 nulls the
+verifier: with <code>ctx+0x24</code> zero, picotls runs no server verification at all,
+so neither the certificate chain nor the server name is checked, and the
+scale accepts DexaFix's Ed25519 leaf even though the certificate name is a
+<code>withings.net</code> host the DexaFix CA did not sign. The gateway already accepts
+every configured device host in the <code>Host</code> header (section 20 of the design
+document). This is exactly the leverage the bypass buys — you no longer need
+the scale to know DexaFix's name. It is unverified on hardware.</li>
+<li><strong>The firmware's MPFM redirect</strong> (<code>redir=1</code>; the <code>origin CA</code> / <code>redir CA</code>
+and Body-Scan platform diagnostics). This is WBS08's built-in server-set
+&quot;go talk to this other origin&quot; path, but its state transitions and the CA it
+validates a redirect against were <strong>not traced</strong>
+(<a href="/docs/research/firmware-analysis-wbs08-3201-09-tls">WBS08 TLS analysis</a>,
+&quot;MPFM redirects&quot;), so DexaFix does not rely on it.</li>
+<li><strong>A future host-template patch</strong> that rewrites <code>wbs08-bs%s.withings.net</code> in
+the image. df1 deliberately does not touch the host; this would be a second
+recipe, needed only if name redirection proves insufficient.</li>
+</ol>
+<p>DexaFix's own bridge keeps WBS08 detection-only and does not serve the WBS08
+session protocol, so it does not drive setup: pointing a df1 scale is a manual
+owner step (or YOW's owner tooling) until the protocol is served.</p>
 <h2 id="what-this-does-not-establish">What this does not establish</h2>
 <p>This is static analysis of the stock images, cross-checked against YOW's
 published patches; no scale or Bluetooth hardware was involved. On WBS13 the
