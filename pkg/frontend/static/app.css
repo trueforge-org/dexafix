@@ -876,3 +876,9 @@ details.fold > summary { color: var(--muted); font-size: .9rem; font-weight: 500
 details.fold > summary:hover { color: var(--fg); }
 details.fold[open] > summary { margin-bottom: .75rem; }
 details.more > summary { color: var(--muted); font-size: .875rem; cursor: pointer; }
+
+/* Add a device: the first steps before the household's scale setup wizard (household block). */
+.wizard-head { margin: 0 0 1rem; overflow-x: auto; }
+.wizard-steps { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0; padding: 0; list-style: none; font-size: .85rem; }
+.wizard-steps li { padding: .2rem .55rem; border: 1px solid var(--line); border-radius: 99rem; color: var(--muted); white-space: nowrap; }
+.wizard-steps li.current { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }

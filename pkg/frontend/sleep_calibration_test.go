@@ -28,7 +28,7 @@ func TestTheSleepCalibrationPageStates(t *testing.T) {
 		"stored":{"enabled":true,"entry":310,"score":450,"exit_ticks":15},
 		"session":{"state":"empty","empty_frames":12,"required_frames":50,"required_seconds":10}}`)
 	contains(t, body, "not a medical diagnosis", "Stored limits", "310 (0.01 mmHg)", "Step 1 of 2",
-		"12", "Stop session", "I am lying on the mat: measure")
+		"12", "Stop session", "I am lying on the mat: measure", `href="/u/1/households/2/sleep/3">`)
 	applying := page(`{"available":true,"enrolled":true,"enabled":true,"configured":true,"supported":true,
 		"session":{"state":"applying","limits":{"enabled":true,"entry":310,"score":450,"exit_ticks":15}}}`)
 	contains(t, applying, "Waiting for the mat to confirm", "Queued: entry 310")

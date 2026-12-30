@@ -45,6 +45,7 @@ const inviteNotice = "household.invite"
 
 func (s *Frontend) deviceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /u/{id}/scales", s.user(s.devicesPage))
+	mux.HandleFunc("GET /u/{id}/devices/add", s.user(s.deviceAddPage))
 	mux.HandleFunc("POST /u/{id}/scale-notices/read", s.user(s.deviceNoticesRead))
 	mux.HandleFunc("POST /u/{id}/scale-weighins/{item}", s.user(s.deviceWeighInAnswer))
 	mux.HandleFunc("POST /u/{id}/scales/{scale}/readings/{item}/reject", s.user(s.deviceSendBack))
@@ -114,7 +115,7 @@ func (s *Frontend) devicesPage(w http.ResponseWriter, r *http.Request, u models.
 		v.Unread = v.Unread || !n.Read
 	}
 	s.render(w, "devices.html", http.StatusOK, pageData{
-		Title: u.DisplayName() + " · Scales", Tab: "scales", User: &u, Msg: flashParam(r), Timezone: u.Location().String(), MyScales: v,
+		Title: u.DisplayName() + " · My devices", Tab: "scales", User: &u, Msg: flashParam(r), Timezone: u.Location().String(), MyScales: v,
 	})
 }
 

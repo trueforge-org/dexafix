@@ -120,14 +120,14 @@ func TestTheStepsOfferWhatTheServerAndThePersonCanDo(t *testing.T) {
 		return out
 	}
 	for want, w := range map[string]*integrationView{
-		"Connect Withings,Type one in": {Configured: true},
-		"Type one in":                  {},
+		"Connect Withings,Type one in,Add a device": {Configured: true},
+		"Type one in,Add a device":                  {},
 	} {
 		if got := strings.Join(labels(w), ","); got != want {
 			t.Errorf("%q, want %q", got, want)
 		}
 	}
-	if got := strings.Join(labels(nil), ","); got != "Type one in" {
+	if got := strings.Join(labels(nil), ","); got != "Type one in,Add a device" {
 		t.Errorf("unknown Withings: %q", got)
 	}
 	u.HeightCm = &height

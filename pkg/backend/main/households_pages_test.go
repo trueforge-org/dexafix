@@ -62,7 +62,7 @@ func TestAHouseholdIsMadeJoinedAndLeftThroughThePages(t *testing.T) {
 	}
 
 	change := url.Values{"do": {"owner"}, "member": {"2"}}
-	shows(t, visitor(t, root, ts.URL, "/u/1/households/1/members", change), "The owners were saved.", "sam (owner)")
+	shows(t, visitor(t, root, ts.URL, "/u/1/households/1/members", change), "The owners were saved.", `name="do" value="not-owner"><input type="hidden" name="member" value="2">`)
 	shows(t, visitor(t, root, ts.URL, "/u/1/households/1", url.Values{"name": {"Cabin"}}), "<h1>Cabin</h1>")
 	shows(t, visitor(t, root, ts.URL, "/u/1/households/1/leave", nil), "You left the household.", "You are not in a household")
 	shows(t, visitor(t, sam, ts.URL, "/u/2/households/1/delete", nil), "The household was deleted.", "You are not in a household")
@@ -87,8 +87,11 @@ func TestAnOwnerKeepsAScaleThroughTheHouseholdPage(t *testing.T) {
 	base := "/u/" + strconv.FormatInt(alex.ID, 10) + "/households/" + strconv.FormatInt(r.house, 10)
 	scale := base + "/devices/" + strconv.FormatInt(r.scale, 10)
 
+	own := "/u/" + strconv.FormatInt(alex.ID, 10) + "/scales/" + strconv.FormatInt(r.scale, 10)
 	_, page := body(t, owner, ts.URL+base)
-	shows(t, page, "Bathroom", "Add a scale", `action="`+scale+`"`)
+	shows(t, page, "Bathroom", "Add a device", `href="`+own+`"`)
+	_, page = body(t, owner, ts.URL+own)
+	shows(t, page, "Bathroom", `action="`+scale+`"`, `action="`+scale+`/delete"`)
 	_, page = body(t, browser("sam"), ts.URL+"/u/"+strconv.FormatInt(sam.ID, 10)+"/households/"+strconv.FormatInt(r.house, 10))
 	shows(t, page, "Bathroom", "You see the owners and yourself")
 

@@ -661,14 +661,14 @@ func (s *Frontend) sleepRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /u/{id}/sleep/night/{at}", s.user(s.sleepNightPage))
 	mux.HandleFunc("GET /u/{id}/sleep/clips/{item}", s.user(s.sleepClipAudio))
 
-	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}", s.user(s.householdAction(s.householdSleepSave)))
-	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/settings", s.user(s.householdAction(s.householdSleepSettings)))
-	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/delete", s.user(s.householdAction(s.householdSleepDelete)))
-	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/sleeper", s.user(s.householdAction(s.householdSleepSleeper)))
-	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/unassigned/claim", s.user(s.householdAction(s.householdSleepClaim)))
-	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/unassigned/delete", s.user(s.householdAction(s.householdSleepDeleteUnassigned)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}", s.user(s.householdAction(backSleep, s.householdSleepSave)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/settings", s.user(s.householdAction(backSleep, s.householdSleepSettings)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/delete", s.user(s.householdAction(backSleep, s.householdSleepDelete)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/sleeper", s.user(s.householdAction(backSleep, s.householdSleepSleeper)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/unassigned/claim", s.user(s.householdAction(backSleep, s.householdSleepClaim)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/unassigned/delete", s.user(s.householdAction(backSleep, s.householdSleepDeleteUnassigned)))
 
-	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/maintenance", s.user(s.householdAction(s.householdSleepMaintenance)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/maintenance", s.user(s.householdAction(backSleep, s.householdSleepMaintenance)))
 	mux.HandleFunc("POST /admin/sleep/{id}/maintenance", s.admin(s.adminSleepMaintenance))
 	mux.HandleFunc("GET /admin/sleep", s.admin(s.adminSleepPage))
 	mux.HandleFunc("POST /admin/sleep/{id}", s.admin(s.adminSleepSave))
@@ -729,7 +729,7 @@ func (s *Frontend) householdSleepSave(w http.ResponseWriter, r *http.Request, u 
 func (s *Frontend) householdSleepSettings(w http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
 	in, msg := parseSleepIndForm(r)
 	if msg != "" {
-		return apiclient.DeviceResult{Message: msg}, true, nil
+		return apiclient.DeviceResult{Message: msg}, false, nil
 	}
 	return scaleChange(w, r, func(device int64) (apiclient.DeviceResult, error) {
 		return s.api.HouseholdSleepSettings(r.Context(), u.ID, hid, device, in)
@@ -737,9 +737,10 @@ func (s *Frontend) householdSleepSettings(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Frontend) householdSleepDelete(w http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
-	return scaleChange(w, r, func(device int64) (apiclient.DeviceResult, error) {
+	res, _, err := scaleChange(w, r, func(device int64) (apiclient.DeviceResult, error) {
 		return s.api.HouseholdSleepDelete(r.Context(), u.ID, hid, device)
 	})
+	return res, true, err
 }
 
 func (s *Frontend) householdSleepSleeper(w http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
