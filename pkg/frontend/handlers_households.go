@@ -326,6 +326,9 @@ func householdBack(w http.ResponseWriter, r *http.Request, u models.User) (back,
 	// Only these places: never an address from the request.
 	switch r.URL.Query().Get("back") {
 	case "setup":
+		if setupKind(r.URL.Query()) == setupKindSleep {
+			return back + "/setup?kind=sleep", householdVerifyPath(u.ID, hid, true) + "&kind=sleep", true
+		}
 		return back + "/setup", householdVerifyPath(u.ID, hid, true), true
 	case "import":
 		return back + "/import", importVerifyPath(u.ID, hid), true

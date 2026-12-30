@@ -21,6 +21,8 @@
   var transportLocked = $("server-transport").disabled;
   var wsm02 = root.getAttribute("data-wsm02") === "true";
   var wsm02Host = root.getAttribute("data-wsm02-host") || "";
+  var sleepKind = root.getAttribute("data-kind") === "sleep";
+  var owner = root.getAttribute("data-owner") === "true";
   var HTTP_ONLY = { WBS02: true, WBS03: true };
   var CHUNK = 32768, MAX_IMAGE = 2 * 1024 * 1024;
   var NAMES = { WSM02: "Sleep Analyzer (WSM02)", WBS06: "Body (WBS06)", WBS03: "WS-30 (WBS03)", WBS02: "WS-50 (WBS02)", WBS13: "Body Smart (WBS13)", WBS04: "Body Cardio (WBS04)", WBS05: "Body+ (WBS05)", WBS05S: "Body+ (WBS05S)" };
@@ -32,7 +34,7 @@
   var following = ""; // the firmware update seen running: only its end is news
   var moving = ""; // the server's firmware transfer that another load of the page asked for
   var pending = new Map();
-  var sleepMode = false; // the wizard is working with a Sleep mat (WSM02)
+  var sleepMode = sleepKind; // the wizard is working with a Sleep mat (WSM02)
   var step = 1, STEPS = 5;
   var done = { wifi: false, enroll: false, finish: false }; // of the scale of this connection
   var enrollUnknown = false; // as installUnknown, for adding the scale
@@ -134,7 +136,7 @@
   // action runs one step at a time. A scan may be interrupted to connect.
   async function action(label, callback, options) {
     options = options || {};
-    if (busy && !(options.interrupt && running && running.name === "device.scan.start")) { return; }
+    if (busy && !(options.interrupt && running && (running.name === "device.scan.start" || running.name === "sleep.scan.start"))) { return; }
     var mine = ++sequence;
     busy = true;
     retry = null;
@@ -247,7 +249,8 @@
   }
 
   function isUpdateName(name) { return name === "firmware.install" || name === "sleep.install"; }
-  function hasSleep() { return wsm02 && !!snapshot.sleep && snapshot.sleep.version === 1; }
+  function supportsSleep() { return !!snapshot.sleep && snapshot.sleep.version === 1; }
+  function hasSleep() { return wsm02 && supportsSleep(); }
   function device() { return snapshot.device || snapshot.mat || null; }
   function isSleep() { return sleepMode || !!snapshot.mat; }
   function linked() { return snapshot.state === "connected" || snapshot.state === "identification_required"; }
@@ -261,7 +264,10 @@
   function mayInstall(a) { return admin || a.classification === "known_release"; }
   // serverRefusal says why an owner cannot point this scale at this server, or "".
   function serverRefusal(d) {
-    if (isSleep()) { return wsm02Host ? "" : "Sleep mat setup is not configured. Ask an administrator."; }
+    if (isSleep()) {
+      if (!wsm02 || !wsm02Host) { return "Sleep mat setup is not configured. Ask an administrator."; }
+      return sleepKind && admin && !owner ? "Sleep mat enrollment needs a household you own. Choose one you own, also as an administrator." : "";
+    }
     if (admin || !d) { return ""; }
     var transports = (d.capabilities && d.capabilities.serverTransports) || [];
     var fits = transports.length ? transports.indexOf(originTransport) >= 0 : !(HTTP_ONLY[d.model] && originTransport === "https");
@@ -285,11 +291,16 @@
     var scanning = !!running && (running.name === "device.scan.start" || running.name === "sleep.scan.start");
     var generating = serverMoves(snapshot.activeOperation);
     var idle = connected && !busy && !updating && !generating;
+    var sleepUnavailable = sleepKind && !supportsSleep();
+    var sleepBlocked = sleepKind && (!wsm02 || !owner);
     var sleepOption = $("scan-model-sleep");
-    if (sleepOption) {
+    if (sleepKind) {
+      if (sleepOption) { sleepOption.disabled = false; }
+    } else if (sleepOption) {
       sleepOption.disabled = !hasSleep();
       if (!hasSleep() && $("scan-model").value === "WSM02") { $("scan-model").value = "WBS06"; }
     }
+    if ($("sleep-support")) { $("sleep-support").hidden = !(sleepUnavailable && connected); }
     $("time-form").hidden = sleep;
     if (retry && retryFor !== snapshot.connectionGeneration && !busy) { retry = null; }
 
@@ -308,10 +319,11 @@
     $("bridge-status").textContent = !clientId ? "Connecting to the server" : connected ? "Bridge connected" : "Bridge not connected";
     $("bridge-status").classList.toggle("corrected", connected);
     $("connection-warning").hidden = step === 1 || !$("connection-warning").textContent;
-    $("invite").disabled = busy;
+    $("invite").disabled = busy || sleepBlocked;
     $("revoke").hidden = !helperId;
-    $("scan").disabled = !idle || linked();
-    $("scan-model").disabled = $("scan-classic").disabled = !idle || linked();
+    $("scan").disabled = !idle || linked() || sleepUnavailable || sleepBlocked;
+    $("scan-model").disabled = sleepKind || !idle || linked();
+    $("scan-classic").disabled = sleepKind || !idle || linked();
     $("disconnect").disabled = $("finish-disconnect").disabled = !idle || !linked();
     $("probe").disabled = !idle || !linked();
     $("read-configuration").disabled = !idle || !supported || sleep || !(caps.serverRead || caps.wifiRead);
@@ -355,7 +367,7 @@
       }
     }
     var host = $("server-host").value;
-    $("server-summary").textContent = host ? "The scale will send its readings to " + $("server-transport").value + "://" + host + "." : "No server is set: enter one under Advanced.";
+    $("server-summary").textContent = host ? "The " + (sleep ? "Sleep mat" : "scale") + " will send its readings to " + $("server-transport").value + "://" + host + "." : "No server is set: enter one under Advanced.";
     Array.from($("candidates").querySelectorAll("button")).forEach(function (b) {
       b.disabled = !connected || linked() || updating || generating || (busy && !scanning);
     });
@@ -559,7 +571,10 @@
       if (connected) {
         $("invitation").hidden = true;
         $("invitation-text").value = "";
-        if (!was && !busy) { say("The bridge is connected. Scan for a scale or Sleep mat."); }
+        if (!was && !busy) {
+          if (sleepKind && !supportsSleep()) { say("This bridge does not support Sleep mats. Download the latest DexaFix bridge and pair it again."); }
+          else { say(sleepKind ? "The bridge is connected. Scan for the Sleep mat." : "The bridge is connected. Scan for a scale or Sleep mat."); }
+        }
       }
       if (!artifact && device()) {
         var mine = (snapshot.artifacts || []).filter(function (a) { return a.model === device().model; }).pop();
@@ -723,7 +738,9 @@
   // An administrator's wizard is about one household at a time: choosing another opens its own.
   if (admin) {
     $("invite-household").addEventListener("change", function () {
-      location.assign(location.pathname + "?household=" + encodeURIComponent($("invite-household").value));
+      var next = location.pathname + "?household=" + encodeURIComponent($("invite-household").value);
+      if (sleepKind) { next += "&kind=sleep"; }
+      location.assign(next);
     });
   }
   $("copy").addEventListener("click", function () {
@@ -757,9 +774,17 @@
 
   $("scan-model").addEventListener("change", function () { $("scan-classic").value = ""; });
   $("scan").addEventListener("click", function () {
-    var model = $("scan-classic").value || $("scan-model").value, sleep = model === "WSM02";
+    var model = sleepKind ? "WSM02" : ($("scan-classic").value || $("scan-model").value), sleep = sleepKind || model === "WSM02";
+    if (sleep && !supportsSleep()) {
+      complain(sleepKind ? "This bridge does not support Sleep mats. Download the latest DexaFix bridge, pair it again, or set up a scale instead." : "This bridge does not support Sleep mats. Update the DexaFix bridge.");
+      return;
+    }
     if (sleep && !hasSleep()) {
-      complain("This bridge does not support Sleep mats. Update the DexaFix bridge.");
+      complain("Sleep mat setup is not configured. Ask an administrator.");
+      return;
+    }
+    if (sleepKind && !owner) {
+      complain("Sleep mat enrollment needs a household you own.");
       return;
     }
     sleepMode = sleep;
@@ -1026,6 +1051,8 @@
     say("Turn YOW scales on to start.");
     return;
   }
+  if (sleepKind && !owner) { say("Choose a household you own to set up a Sleep mat."); }
+  else if (sleepKind && !wsm02) { say("Sleep mat setup is not configured. Ask an administrator."); }
   status();
   open();
 })();

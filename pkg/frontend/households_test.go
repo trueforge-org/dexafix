@@ -64,6 +64,24 @@ func TestTheCodeForAHouseholdChangeLeadsBackToWhereItWasAsked(t *testing.T) {
 	}
 }
 
+func TestTheCodeForASleepSetupReturnsToTheSleepWizard(t *testing.T) {
+	fs := newFaultStack(t)
+	if res := fs.get("/u/1/households/7/verify?back=setup&kind=sleep"); res.header.Get("Location") != "/u/1/households/7/setup?kind=sleep" {
+		t.Fatalf("without two-step verification: %q", res.header.Get("Location"))
+	}
+	if res := fs.get("/u/1/households/7/verify?back=setup&kind=other"); res.header.Get("Location") != "/u/1/households/7/setup" {
+		t.Fatalf("an unknown kind was kept: %q", res.header.Get("Location"))
+	}
+	fs.fail(answering(200, `{"needed":true}`), "GET", "/users/1/step-up")
+	res := fs.get("/u/1/households/7/verify?back=setup&kind=sleep")
+	contains(t, res.body, `action="/u/1/households/7/verify?back=setup&amp;kind=sleep"`)
+	fs.fail(answering(200, `{"redirect":"/u/1/households"}`), "POST", "/users/1/step-up")
+	res = fs.post("/u/1/households/7/verify?back=setup&kind=sleep", v("code", "123456"))
+	if loc := res.header.Get("Location"); !strings.HasPrefix(loc, "/u/1/households/7/setup?kind=sleep&msg=Code+accepted.") {
+		t.Fatalf("%d %q", res.code, loc)
+	}
+}
+
 // flashed says whether res redirects to the page to with a message (which carries a signature).
 func flashed(res result, to, msg string) bool {
 	return strings.HasPrefix(res.header.Get("Location"), to+"?msg="+msg+"&sig=")

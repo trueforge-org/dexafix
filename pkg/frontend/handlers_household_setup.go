@@ -8,7 +8,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 )
 
-// User -> Households -> Add a scale: the setup wizard for the owners of a household.
+// User -> Households -> Add a scale or Sleep mat: the setup wizard for the owners of a household.
 
 func (s *Frontend) householdSetupRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /u/{id}/households/{hid}/setup", s.user(s.householdScaleSetup))
@@ -35,11 +35,21 @@ func (s *Frontend) householdScaleSetup(w http.ResponseWriter, r *http.Request, u
 		return
 	}
 	if !h.Owner {
-		s.fail(w, &apiclient.Error{Status: http.StatusForbidden, Code: apiclient.CodeForbidden, Message: "Only an owner of this household can add a scale."})
+		msg := "Only an owner of this household can add a scale."
+		if setupKind(r.URL.Query()) == setupKindSleep {
+			msg = "Only an owner of this household can add a Sleep mat."
+		}
+		s.fail(w, &apiclient.Error{Status: http.StatusForbidden, Code: apiclient.CodeForbidden, Message: msg})
 		return
 	}
+	kind := setupKind(r.URL.Query())
 	v := &scaleSetupView{TimeZone: u.Timezone, HouseholdID: h.ID, HouseholdName: h.Name,
-		Back: householdPath(u.ID, hid), Verify: householdVerifyPath(u.ID, hid, true)}
+		Back: householdPath(u.ID, hid), Verify: householdVerifyPath(u.ID, hid, true),
+		Kind: kind, KindGiven: setupKindGiven(r.URL.Query()), Sleep: kind == setupKindSleep, Owner: true}
+	if v.Sleep {
+		v.Verify += "&kind=sleep"
+		v.Switch = householdPath(u.ID, hid) + "/setup?kind=scale"
+	}
 	st, err := s.api.BridgeStatus(r.Context(), h.ID)
 	switch {
 	case apiclient.IsCode(err, apiclient.CodeNotFound): // no YOW support: the api has no such route
@@ -55,5 +65,9 @@ func (s *Frontend) householdScaleSetup(w http.ResponseWriter, r *http.Request, u
 		}
 		v.WSM02, v.WSM02Host = st.WSM02Enabled && st.WSM02Host != "", st.WSM02Host
 	}
-	s.render(w, "device_setup.html", http.StatusOK, pageData{Title: "Scale setup · DexaFix", Tab: "households", User: &u, ScaleSetup: v})
+	title := "Scale setup · DexaFix"
+	if v.Sleep {
+		title = "Sleep mat setup · DexaFix"
+	}
+	s.render(w, "device_setup.html", http.StatusOK, pageData{Title: title, Tab: "households", User: &u, ScaleSetup: v})
 }

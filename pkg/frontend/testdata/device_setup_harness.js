@@ -1,12 +1,12 @@
 // Runs static/device-setup.js against a tiny fake page, server and bridge. The page is the one the
 // web process renders. Usage:
-// node device_setup_harness.js device-setup.js admin.html owner.html
+// node device_setup_harness.js device-setup.js admin.html owner.html sleep-admin.html sleep-owner.html
 "use strict";
 const fs = require("fs");
 const vm = require("vm");
 const { webcrypto } = require("crypto");
 
-const [script, adminPage, ownerPage] = process.argv.slice(2).map((f) => fs.readFileSync(f, "utf8"));
+const [script, adminPage, ownerPage, sleepAdminPage, sleepOwnerPage] = process.argv.slice(2).map((f) => fs.readFileSync(f, "utf8"));
 let failures = 0;
 let scenario = "";
 function check(cond, what) {
@@ -233,6 +233,50 @@ async function main() {
   await p.finish();
   await p.click("retry");
   check(p.since(mark) === "device.set_time device.enroll device.complete_setup device.complete_setup", "enrolled once: " + p.since(mark));
+
+  scenario = "the explicit Sleep mat wizard";
+  p = load(sleepAdminPage);
+  await p.hello();
+  check(p.step() === "2", "step " + p.step());
+  check(p.ids.activity.textContent === "The bridge is connected. Scan for the Sleep mat.", "spoken: " + p.ids.activity.textContent);
+  check(p.ids["scan-model"].value === "WSM02" && p.ids["scan-model"].disabled, "fixed to the Sleep mat choice");
+  check(p.ids["sleep-support"].hidden, "the bridge supports Sleep mats");
+  await p.connect("WSM02");
+  check(p.ids.activity.textContent === "The Sleep mat is identified.", "spoken: " + p.ids.activity.textContent);
+  await p.install();
+  await p.wifi();
+  check(p.ids["server-summary"].textContent === "The Sleep mat will send its readings to https://mat.example.", "destination: " + p.ids["server-summary"].textContent);
+  await p.finish();
+  check(p.since(0) === "sleep.scan.start sleep.connect sleep.probe firmware.generate sleep.install sleep.disconnect sleep.scan.start sleep.connect sleep.probe " +
+    "sleep.set_server sleep.wifi.join sleep.enroll sleep.complete", "Sleep mat order: " + p.since(0));
+  check(p.ids.activity.textContent === "Setup is complete. The Sleep mat may disconnect and sync over Wi-Fi.", "spoken: " + p.ids.activity.textContent);
+  check(!p.ids.finished.hidden, "the Sleep mat destination is shown");
+  p.ids["invite-household"].value = "0";
+  p.ids["invite-household"].dispatch("change");
+  check(p.bridge.assigned[0] === "/p?household=0&kind=sleep", "selector keeps the kind: " + p.bridge.assigned[0]);
+
+  scenario = "an explicit owner Sleep mat wizard";
+  p = load(sleepOwnerPage);
+  await p.hello();
+  check(p.ids.activity.textContent === "The bridge is connected. Scan for the Sleep mat.", "spoken: " + p.ids.activity.textContent);
+  await p.connect("WSM02");
+  await p.install();
+  await p.wifi();
+  await p.finish();
+  check(!p.ids.finished.hidden, "the owner Sleep mat destination is shown");
+  check(p.since(0).startsWith("sleep.scan.start sleep.connect sleep.probe") && !p.since(0).includes("device."), "owner Sleep mat order: " + p.since(0));
+
+  scenario = "an explicit Sleep mat wizard with an outdated bridge";
+  p = load(sleepAdminPage);
+  await p.hello({ sleep: null });
+  check(!p.ids["sleep-support"].hidden, "the outdated bridge warning is shown");
+  check(p.ids["scan-model"].value === "WSM02", "the scan does not fall back to scales");
+  check(p.ids.scan.disabled, "scan waits for a bridge with Sleep support");
+  check(p.ids.activity.textContent === "This bridge does not support Sleep mats. Download the latest DexaFix bridge and pair it again.",
+    "spoken: " + p.ids.activity.textContent);
+  p.ids.scan.dispatch("click");
+  await settle();
+  check(p.names().length === 0, "nothing was scanned: " + p.since(0));
 
   scenario = "the password waits for its turn";
   p = load(adminPage);
