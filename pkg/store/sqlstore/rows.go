@@ -254,6 +254,8 @@ type seriesRow struct {
 type seriesValues struct {
 	SamplingHz   float64              `json:"sampling_hz,omitempty"`
 	WearPosition *int                 `json:"wear_position,omitempty"`
+	Channel      int                  `json:"channel,omitempty"`
+	Device       *models.DeviceRef    `json:"device,omitempty"`
 	Values       map[string]float64   `json:"values,omitempty"`
 	Samples      []float64            `json:"samples,omitempty"`
 	Points       []models.SeriesPoint `json:"points,omitempty"`

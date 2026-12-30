@@ -24,6 +24,12 @@ func validSeries(x *models.Series, source string) error {
 	if err := checkMeasuredAt(x.MeasuredAt); err != nil {
 		return err
 	}
+	if x.Channel < 0 || x.Channel > models.MaxSeriesChannels {
+		return fmt.Errorf("channel must be between 0 and %d", models.MaxSeriesChannels)
+	}
+	if err := checkDevice(x.Device); err != nil {
+		return err
+	}
 	switch x.Kind {
 	case models.SeriesECG:
 		if len(x.Samples) == 0 || len(x.Samples) > models.MaxECGSamples || len(x.Points) > 0 {

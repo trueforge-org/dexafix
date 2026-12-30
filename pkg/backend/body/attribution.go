@@ -112,11 +112,14 @@ func (s *Service) moveDeviceReading(w http.ResponseWriter, r *http.Request, c, t
 // validGroup checks a group of a device the way an import is checked. A group with an untrusted time
 // is stored whatever its time is (the device would resend it forever); then only the rest is checked.
 func validGroup(g *models.UnattributedGroup, at time.Time, untrusted bool) error {
-	if g.Reading == nil && len(g.Measurements) == 0 {
-		return errors.New("a group needs a reading or a measurement")
+	if g.Reading == nil && len(g.Measurements) == 0 && len(g.Series) == 0 {
+		return errors.New("a group needs a reading, a measurement or a series")
 	}
 	if len(g.Measurements) > maxGroupMeasurements {
 		return fmt.Errorf("a group holds at most %d measurements", maxGroupMeasurements)
+	}
+	if len(g.Series) > models.MaxSeriesChannels {
+		return fmt.Errorf("a group holds at most %d series", models.MaxSeriesChannels)
 	}
 	timeOf := func(t time.Time) time.Time {
 		if untrusted {
@@ -144,6 +147,19 @@ func validGroup(g *models.UnattributedGroup, at time.Time, untrusted bool) error
 			return err
 		}
 		g.Measurements[i].Kind = models.MeasurementKind(m.Values)
+	}
+	for i := range g.Series {
+		x := g.Series[i]
+		x.MeasuredAt = timeOf(x.MeasuredAt)
+		if x.Source == "" {
+			return errors.New("a series needs a source and an external id")
+		}
+		if err := validSeries(&x, x.Source); err != nil {
+			return err
+		}
+		if x.Kind != models.SeriesECG {
+			return errors.New("a group may only hold ECG series")
+		}
 	}
 	return nil
 }

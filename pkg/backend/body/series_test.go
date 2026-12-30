@@ -157,6 +157,12 @@ func TestInvalidSeriesAreRefusedAgain(t *testing.T) {
 		"an out of range value": {mut(good, func(x *models.Series) { x.Values = map[string]float64{"ecg_heart_rate_bpm": 9000} }), "unknown or out of range"},
 		"a negative position":   {mut(good, func(x *models.Series) { x.WearPosition = pos(-1) }), "wear_position"},
 		"a huge position":       {mut(good, func(x *models.Series) { x.WearPosition = pos(1<<32 + 1) }), "wear_position"},
+		"negative channel":      {mut(good, func(x *models.Series) { x.Channel = -1 }), "channel"},
+		"large channel":         {mut(good, func(x *models.Series) { x.Channel = models.MaxSeriesChannels + 1 }), "channel"},
+		"long device id":        {mut(good, func(x *models.Series) { x.Device = &models.DeviceRef{ID: strings.Repeat("x", 129)} }), "device"},
+		"long device model":     {mut(good, func(x *models.Series) { x.Device = &models.DeviceRef{Model: strings.Repeat("x", 129)} }), "device"},
+		"negative model id":     {mut(good, func(x *models.Series) { x.Device = &models.DeviceRef{ModelID: pos(-1)} }), "model_id"},
+		"large model id":        {mut(good, func(x *models.Series) { x.Device = &models.DeviceRef{ModelID: pos(1<<32 + 1)} }), "model_id"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := r.client.Reconcile(context.Background(), r.sub(0), bodyapi.ReconcileRequest{Source: "demo", Series: []models.Series{tc.x}})

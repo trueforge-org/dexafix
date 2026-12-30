@@ -414,6 +414,48 @@ func TestAGroupThatIsNotValidIsNotStored(t *testing.T) {
 	}
 }
 
+func TestUnattributedSeriesAreValidatedAndClaimed(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	good := ecg("v1:device:100:e1", -2, 1, 2)
+	good.Source, good.Channel, good.Device = "yow", 1, &models.DeviceRef{ID: testMAC, Model: "WBS08"}
+	mut := func(f func(*models.Series)) models.UnattributedGroup {
+		x := good
+		f(&x)
+		return models.UnattributedGroup{Series: []models.Series{x}}
+	}
+	for name, group := range map[string]models.UnattributedGroup{
+		"missing source":  mut(func(x *models.Series) { x.Source = "" }),
+		"missing id":      mut(func(x *models.Series) { x.ExternalID = "" }),
+		"unknown kind":    mut(func(x *models.Series) { x.Kind = "unknown" }),
+		"intraday kind":   {Series: []models.Series{intraday("d", -2)}},
+		"no samples":      mut(func(x *models.Series) { x.Samples = nil }),
+		"invalid channel": mut(func(x *models.Series) { x.Channel = 5 }),
+		"too many":        {Series: []models.Series{good, good, good, good, good}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := r.client.AddUnattributed(ctx, testDev, bodyapi.UnattributedInput{MeasuredAt: day(-2), Group: group}); !errors.Is(err, bodyapi.ErrInvalid) {
+				t.Fatalf("got %v", err)
+			}
+		})
+	}
+	group := models.UnattributedGroup{Series: []models.Series{good}}
+	id, err := r.client.AddUnattributed(ctx, testDev, bodyapi.UnattributedInput{MeasuredAt: day(-2), Group: group})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.client.ClaimUnattributed(ctx, testDev, "wrong", id, r.sub(0)); !errors.Is(err, bodyapi.ErrNotFound) {
+		t.Fatalf("wrong device: %v", err)
+	}
+	if claimedID, err := r.client.ClaimUnattributed(ctx, testDev, testMAC, id, r.sub(0)); err != nil || claimedID != 0 {
+		t.Fatalf("series-only claim id: %d, %v", claimedID, err)
+	}
+	list, _, err := r.client.Series(ctx, r.sub(0), bodyapi.Page{})
+	if err != nil || len(list) != 1 || list[0].Channel != 1 || list[0].Device == nil || list[0].Device.ID != testMAC {
+		t.Fatalf("claimed: %+v %v", list, err)
+	}
+}
+
 func TestOldUnattributedGroupsArePurgedByTheAdminOnly(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
