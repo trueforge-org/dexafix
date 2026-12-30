@@ -38,6 +38,8 @@ func (c Checker) Inspect(data []byte) (Report, error) {
 		rep.Version, err = c.inspectWBS13(data)
 	case "WBS05S":
 		rep.Version, err = c.inspectWBS05S(data)
+	case "WBS08":
+		rep.Version, err = c.inspectWBS08Container(data)
 	default:
 		rep.Version, stock, err = c.inspectLegacy(data, h)
 	}

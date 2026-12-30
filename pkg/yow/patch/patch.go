@@ -96,7 +96,7 @@ func InspectSet(set recipe.Set, image []byte, model string) (Report, error) {
 	if err != nil {
 		return Report{}, err
 	}
-	if m.name == "WBS08" { // stock-only until a recipe exists
+	if m.name == "WBS08" && len(set.List("WBS08")) == 0 { // stock-only when no recipe is loaded
 		return inspectWBS08Stock(image)
 	}
 	var complete []recipe.Recipe

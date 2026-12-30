@@ -105,6 +105,60 @@ the exact comparison inputs and the complete chain walker were not
 traced. Whether stock checks the server hostname or X.509 validity
 dates remains open. WBS13's traced behaviour does not establish
 those checks for WBS08.</p>
+<h2 id="the-verifier-installer-and-the-df1-bypass">The verifier installer and the df1 bypass</h2>
+<p>The verifier callback is installed by <code>FUN_00029db4</code> (application VA
+<code>0x29db4</code>), the twin of WBS13's installer. Its three instructions load
+the verifier descriptor pointer (<code>0x1fff5a08</code>, a RAM slot) and the
+wrapper address (<code>0x29d41</code>, <code>FUN_00029d40 | 1</code>), then:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>VA</th>
+<th>Instruction</th>
+<th>Bytes</th>
+<th>Effect</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>0x29db8</code></td>
+<td><code>str r3,[r0,#0x24]</code></td>
+<td><code>43 62</code></td>
+<td><code>ctx-&gt;verify_certificate = descriptor</code></td>
+</tr>
+<tr>
+<td><code>0x29dba</code></td>
+<td><code>strd r2,r1,[r3]</code></td>
+<td>—</td>
+<td><code>descriptor = {wrapper, ctx_arg}</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>The wrapper <code>FUN_00029d40</code> returns <code>0x2a</code> when the certificate count is
+zero and otherwise calls the chain body <code>FUN_00029c78</code>; its diagnostics
+are the <code>[verify_cert] origin CA</code>/<code>redir CA</code> and <code>[CRTVFY]</code> strings
+above. The installer's only caller is the HTTPS-init <code>FUN_0006b524</code>
+(<code>0x6b564</code>), where <code>r1</code> is <code>0</code> (<code>0x6b55e: movs r1,#0</code>) and the next
+instruction is the client-identity initializer (<code>bl 0x7f83c</code>).</p>
+<p>picotls skips server-certificate verification when the
+<code>verify_certificate</code> slot at <code>ctx+0x24</code> is null. The <strong>df1</strong> recipe
+clears it with one in-place edit: <code>str r3,[r0,#0x24]</code> (<code>0x6243</code>) becomes
+<code>str r1,[r0,#0x24]</code> (<code>0x6241</code>), and <code>r1</code> is <code>0</code> at the sole call site,
+so <code>ctx+0x24</code> is stored as <code>0</code>. This is exactly YourOwnWeigh's WBS13
+bypass (<code>context[0x24/4] = 0</code> in <code>tls_http_read.c</code>). The edit is at
+<strong>file offset <code>0x25e3c</code></strong> (<code>0x84 + (0x29db8 - 0x4000)</code>); the recipe then
+repairs the application-section CRC (preamble <code>0x14</code> and record <code>0x3c</code>),
+the inner-header CRC (<code>0x80</code>) and the whole-file trailer CRC. Nothing
+else changes.</p>
+<p>The scheme writer and the record-reader cap are left untouched because
+DexaFix presents a single Ed25519 leaf (the model's own certificate from
+<code>secrets init</code>, well within the 4096-byte handshake-record budget): the
+Ed25519-only ClientHello negotiates, and with the verifier callback null
+the server's CertificateVerify is not checked, so the compiled-in
+<code>CN=WBS08</code> CA no longer has to sign the chain. TLS is then encrypted but
+not authenticated, as on every YourOwnWeigh HTTPS scale. This is the
+<a href="/docs/developer/stock-tls-verification"><code>WBS08/3201/df1</code></a>
+recipe; it is unverified on real hardware.</p>
 <h2 id="the-model-ca">The model CA</h2>
 <div class="scroll"><table>
 <thead>

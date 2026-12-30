@@ -286,6 +286,94 @@ bound through the private CA, not a name) and the exact chain-depth and expiry
 flags in the mbedTLS verify profile. <strong>Flashing risk:</strong> WBS04 has no UART
 recovery; its dual-slot &quot;lowest version wins&quot; scheme is the only safety net, so
 test on a WBS06 (recoverable) first.</p>
+<h2 id="wbs08-body-scan-stock-3201">WBS08 Body Scan (stock 3201)</h2>
+<p>Application base <code>0x4000</code>, file offset <code>VA - 0x4000 + 0x84</code>. WBS08 is the
+one HTTPS model where DexaFix <strong>ships a recipe</strong>, and that recipe takes
+YOW's <strong>bypass</strong>, not the CA-replacement this page recommends for the
+five models above.</p>
+<p><strong>Stock verification path.</strong> The verifier installer <code>FUN_00029db4</code>
+stores a verifier descriptor pointer into TLS context slot <code>+0x24</code> — the
+same <code>verify_certificate</code> hook YOW zeroes — with <code>str r3,[r0,#0x24]</code> at
+VA <code>0x29db8</code>, then fills the descriptor (<code>strd r2,r1,[r3]</code>) with the
+wrapper <code>FUN_00029d40</code> (<code>0x29d41</code>) and a context word. The wrapper
+returns <code>0x2a</code> when the certificate count is zero and otherwise calls the
+chain body <code>FUN_00029c78</code>; its diagnostics are <code>[verify_cert] origin CA</code>/<code>redir CA</code> and <code>[CRTVFY] …</code>. The installer's only caller is the
+HTTPS-init <code>FUN_0006b524</code> (<code>0x6b564</code>), where <code>r1</code> is <code>0</code>
+(<code>0x6b55e: movs r1,#0</code>) and the next instruction is the client-identity
+initializer (<code>bl 0x7f83c</code>). picotls skips server verification when
+<code>ctx+0x24</code> is null.</p>
+<p><strong>The model CA.</strong> Compiled in at file <code>0xC84BA</code> (app-relative
+<code>0xC84BA</code>), 230-byte DER: self-signed <code>CN=WBS08</code>, serial 10, Ed25519 key
+and signature, <code>CA:TRUE</code> (critical), valid 2021-02-16 .. 2121-02-15.
+SHA-256 <code>03c1e3947f491418d6c97452c43fd4650dd51c4ef18aa588b9eb04194e7b0ac6</code>.</p>
+<p><strong>The df1 recipe (bypass).</strong> <a href="https://github.com/trueforge-org/dexafix/blob/main/pkg/recipes/WBS08/3201/df1.json"><code>pkg/recipes/WBS08/3201/df1.json</code></a>
+clears the verifier with one in-place edit: <code>str r3,[r0,#0x24]</code> (<code>0x6243</code>)
+becomes <code>str r1,[r0,#0x24]</code> (<code>0x6241</code>), and <code>r1</code> is <code>0</code> at the sole call
+site, so <code>ctx+0x24</code> is stored as <code>0</code> — exactly YOW's WBS13
+<code>context[0x24/4] = 0</code>. The edit is at file offset <code>0x25e3c</code>; the recipe
+then repairs the application-section CRC (preamble <code>0x14</code>, section record
+<code>0x3c</code>), the inner-header CRC (<code>0x80</code>) and the whole-file trailer CRC
+(<code>n-4</code>). The scheme writer and the record-reader cap are <strong>not</strong> touched,
+because DexaFix presents a single Ed25519 leaf (the model's own
+certificate from <code>secrets init</code>) within the handshake-record budget: the
+Ed25519-only ClientHello negotiates, and with the verifier null the
+server's CertificateVerify is not checked. TLS is then encrypted but not
+authenticated, as on every YOW HTTPS scale. <code>releaseStatus</code> is
+<code>candidate</code>; it is unverified on real hardware.</p>
+<p><strong>Deviation from this page's direction.</strong> The five models above are
+analysed for CA-replacement (keep the verifier, swap the embedded CA,
+serve an Ed25519 leaf signed by it). WBS08's shipped recipe deliberately
+takes the bypass instead, to produce a <strong>fixed, install-independent</strong>
+sealed image that fits the recipe format and matches YOW's WBS13 patch.
+CA-replacement stays available as a later alternative: <code>secrets init</code>
+already issues a per-model Ed25519 CA and leaf for WBS08, and the CA
+location (<code>0xC84BA</code>, 230 bytes) is known, so a second recipe could keep
+verification on. See the
+<a href="/docs/research/firmware-analysis-wbs08-3201-09-tls">WBS08 TLS analysis</a>
+and <a href="/docs/research/firmware-analysis-wbs08-3201-14-function-map">function map</a>.</p>
+<p><strong>Pointing a patched WBS08 at DexaFix.</strong> df1 clears only the server-cert
+verifier; it does <strong>not</strong> set the destination host, so a patched scale still
+builds the Withings host on its own and a df1 image by itself does not send the
+scale to DexaFix. This is the one place WBS08 differs operationally from WBS13:</p>
+<ul>
+<li><strong>WBS13</strong> reads its cloud host from a stored DBLIB item (item 2,
+<code>FUN_080459CC</code>), which the owner sets over the BLE owner protocol (host
+command <code>0x170</code>, section 2 of <a href="/docs/developer/yow-design">the design document</a>). You
+repoint it by setting that item — no firmware change.</li>
+<li><strong>WBS08</strong> formats its host in code from the template
+<code>wbs08-bs%s.withings.net</code> (<code>FUN_0003596C</code>; file <code>0xB1901</code>, app-relative
+<code>0xB187D</code>) and has <strong>no owner-settable host item</strong>. This DBLIB-versus-in-code
+split is a property of the two models' <strong>stock</strong> firmware, not of the patch:
+df1 leaves the host template and <code>FUN_0003596C</code> byte-identical. See the
+research catalog's <a href="/docs/research/firmware-analysis-wbs08-3201-08-cloud-protocol">cloud protocol</a>
+and <a href="/docs/research/firmware-analysis-wbs08-3201-15-network-endpoints">network endpoints</a>.</li>
+</ul>
+<p>So a df1-patched WBS08 is routed to DexaFix by one of three means, most to
+least established:</p>
+<ol>
+<li><strong>Name redirection on the owner's network</strong> (the realistic path today).
+Resolve <code>wbs08-bs*.withings.net</code> to the DexaFix gateway on the LAN (local
+DNS, or a DNS/route override). This works <strong>because</strong> df1 nulls the
+verifier: with <code>ctx+0x24</code> zero, picotls runs no server verification at all,
+so neither the certificate chain nor the server name is checked, and the
+scale accepts DexaFix's Ed25519 leaf even though the certificate name is a
+<code>withings.net</code> host the DexaFix CA did not sign. The gateway already accepts
+every configured device host in the <code>Host</code> header (section 20 of the design
+document). This is exactly the leverage the bypass buys — you no longer need
+the scale to know DexaFix's name. It is unverified on hardware.</li>
+<li><strong>The firmware's MPFM redirect</strong> (<code>redir=1</code>; the <code>origin CA</code> / <code>redir CA</code>
+and Body-Scan platform diagnostics). This is WBS08's built-in server-set
+&quot;go talk to this other origin&quot; path, but its state transitions and the CA it
+validates a redirect against were <strong>not traced</strong>
+(<a href="/docs/research/firmware-analysis-wbs08-3201-09-tls">WBS08 TLS analysis</a>,
+&quot;MPFM redirects&quot;), so DexaFix does not rely on it.</li>
+<li><strong>A future host-template patch</strong> that rewrites <code>wbs08-bs%s.withings.net</code> in
+the image. df1 deliberately does not touch the host; this would be a second
+recipe, needed only if name redirection proves insufficient.</li>
+</ol>
+<p>DexaFix's own bridge keeps WBS08 detection-only and does not serve the WBS08
+session protocol, so it does not drive setup: pointing a df1 scale is a manual
+owner step (or YOW's owner tooling) until the protocol is served.</p>
 <h2 id="what-this-does-not-establish">What this does not establish</h2>
 <p>This is static analysis of the stock images, cross-checked against YOW's
 published patches; no scale or Bluetooth hardware was involved. On WBS13 the

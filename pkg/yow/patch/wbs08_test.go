@@ -2,6 +2,7 @@ package patch
 
 import (
 	"encoding/binary"
+	"encoding/hex"
 	"errors"
 	"slices"
 	"strings"
@@ -171,4 +172,121 @@ func FuzzInspectWBS08(f *testing.F) {
 		_, _ = InspectSet(recipe.Set{}, data, "WBS08")
 		_, _ = inspectWBS08(data, wbs08Stock{Version: 3201, Size: len(data), SHA256: digest(data)})
 	})
+}
+
+// changedWBS08 is the image with one application byte flipped and every CRC repaired.
+func changedWBS08(image []byte, at int) []byte {
+	d := slices.Clone(image)
+	d[at] ^= 1
+	start, size := int(u32(d, 0x0C)), int(u32(d, 0x10))
+	put32(d, 0x14, crc(d[start:start+size]))
+	sealWBS08(d)
+	return d
+}
+
+// syntheticWBS08Recipe is a recipe that turns a synthetic stock image into the returned patched one.
+func syntheticWBS08Recipe() (recipe.Recipe, []byte, []byte) {
+	stock := syntheticWBS08(3201, 12)
+	patched := changedWBS08(stock, 0x84)
+	var writes []recipe.Write
+	for i := 0; i < len(stock); i++ {
+		if stock[i] == patched[i] {
+			continue
+		}
+		j := i + 1
+		for j < len(stock) && stock[j] != patched[j] {
+			j++
+		}
+		writes = append(writes, recipe.Write{Offset: i, Length: j - i, Hex: hex.EncodeToString(patched[i:j]), BeforeSHA256: digest(stock[i:j])})
+		i = j
+	}
+	var resources []recipe.Resource
+	for i := 1; i < 4; i++ {
+		at := 0x30 + 20*i
+		start, size := u32(stock, at+4), u32(stock, at+8)
+		resources = append(resources, recipe.Resource{
+			Index: i, Type: uint32(u16(stock, at)), Size: int(size), Version: u32(stock, at+16),
+			SHA256: digest(stock[start : start+size]),
+		})
+	}
+	return recipe.Recipe{
+		Format: recipe.FormatImage, Model: "WBS08", ID: "df1", Label: "t", Description: "t",
+		Version: 3201, StockVersion: 3201, Bootloader: 12,
+		SourceSize: len(stock), OutputSize: len(patched),
+		SourceSHA256: digest(stock), OutputSHA256: digest(patched),
+		MaxSize: 1 << 21, ApplicationMaxSize: int(u32(stock, 0x10)),
+		ExpansionAt: 0x84, ExpansionSize: 0, ReleaseStatus: "candidate",
+		Resources: resources, Writes: writes,
+	}, stock, patched
+}
+
+func TestApplyWBS08PatchesInPlaceWithoutExpansion(t *testing.T) {
+	r, stock, patched := syntheticWBS08Recipe()
+	out, err := NewChecker(r).Apply(stock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(out, patched) || digest(out) != r.OutputSHA256 {
+		t.Fatal("applied image differs from the patched one")
+	}
+}
+
+func TestInspectWBS08WithARecipeClassifiesByHash(t *testing.T) {
+	r, stock, patched := syntheticWBS08Recipe()
+	for name, tc := range map[string]struct {
+		image  []byte
+		class  Class
+		status string
+	}{
+		"stock":   {stock, KnownStock, ""},
+		"release": {patched, KnownRelease, "candidate"},
+		"custom":  {changedWBS08(stock, 0x85), Custom, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			report, err := NewChecker(r).Inspect(tc.image)
+			want := Report{Model: "WBS08", Version: 3201, Size: len(tc.image), SHA256: digest(tc.image),
+				Bootloader: 12, Class: tc.class, ReleaseStatus: tc.status}
+			if err != nil || report != want {
+				t.Fatalf("report %+v, error %v; want %+v", report, err, want)
+			}
+		})
+	}
+}
+
+func TestInspectWBS08WithARecipeRefusesOtherNonApplicationSections(t *testing.T) {
+	const want = "bootloader/radio differs from model baseline"
+	for name, change := range map[string]func(*recipe.Recipe){
+		"too few resources": func(r *recipe.Recipe) { r.Resources = r.Resources[:2] },
+		"type":              func(r *recipe.Recipe) { r.Resources[0].Type++ },
+		"size":              func(r *recipe.Recipe) { r.Resources[1].Size++ },
+		"version":           func(r *recipe.Recipe) { r.Resources[0].Version++ },
+		"hash":              func(r *recipe.Recipe) { r.Resources[2].SHA256 = digest([]byte("other")) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, stock, _ := syntheticWBS08Recipe()
+			change(&r)
+			_, err := NewChecker(r).Inspect(stock)
+			wantWBS08Error(t, err, want)
+		})
+	}
+}
+
+func TestInspectWBS08WithARecipeRefusesABrokenContainer(t *testing.T) {
+	r, stock, _ := syntheticWBS08Recipe()
+	stock[len(stock)-4] ^= 1
+	_, err := NewChecker(r).Inspect(stock)
+	wantWBS08Error(t, err, "trailer CRC")
+}
+
+func TestInspectSetChecksWBS08AgainstTheEmbeddedRecipe(t *testing.T) {
+	set, err := recipe.Embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(set.List("WBS08")) == 0 {
+		t.Fatal("no embedded WBS08 recipe")
+	}
+	if _, err := InspectSet(set, syntheticWBS08(3201, 12), "WBS08"); err == nil {
+		t.Fatal("a synthetic image passed the embedded recipe")
+	}
 }

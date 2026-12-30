@@ -4080,6 +4080,11 @@
               "level": 2
             },
             {
+              "id": "wbs08-body-scan-stock-3201",
+              "title": "WBS08 Body Scan (stock 3201)",
+              "level": 2
+            },
+            {
               "id": "what-this-does-not-establish",
               "title": "What this does not establish",
               "level": 2
@@ -11023,6 +11028,11 @@
               "level": 2
             },
             {
+              "id": "the-verifier-installer-and-the-df1-bypass",
+              "title": "The verifier installer and the df1 bypass",
+              "level": 2
+            },
+            {
               "id": "the-model-ca",
               "title": "The model CA",
               "level": 2
@@ -11220,6 +11230,11 @@
             {
               "id": "tls-client-identity",
               "title": "TLS client identity",
+              "level": 2
+            },
+            {
+              "id": "tls-server-verifier",
+              "title": "TLS server verifier",
               "level": 2
             },
             {

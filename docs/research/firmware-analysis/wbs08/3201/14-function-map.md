@@ -64,6 +64,20 @@ provisioned`. See [TLS](09-tls.md) and [client
 identity](12-client-identity-extraction.md). The compiled-in model CA is
 data, not code, at application offset `0xC84BA`.
 
+## TLS server verifier
+
+`FUN_00029db4` installs the server-certificate verifier: `str
+r3,[r0,#0x24]` (VA `0x29db8`) stores the verifier descriptor into
+`ctx+0x24`, then `strd r2,r1,[r3]` fills the descriptor with the wrapper
+`FUN_00029d40` (`0x29d41`) and the context argument. The wrapper returns
+`0x2a` when the certificate count is zero and otherwise calls the chain
+body `FUN_00029c78`; it carries the `[verify_cert]` and `[CRTVFY]`
+diagnostics. The installer's only caller is the HTTPS-init
+`FUN_0006b524` (`0x6b564`), where `r1` is `0` and the following
+instruction is the client-identity initializer (`bl 0x7f83c`). The
+[df1 recipe](09-tls.md) nulls `ctx+0x24` by changing that one store from
+`r3` to `r1`. See [TLS](09-tls.md).
+
 ## WBS08 ↔ WBS13 pairing
 
 Pairs are matched by role and by the strings each function carries, not
@@ -83,6 +97,8 @@ noted.
 | getlastupdate | `FUN_0004EB60` | — | WBS08 observed; not paired |
 | Measure entry emitter | `FUN_0004E160` | within `FUN_0801361C` | same `{"value","type","unit","position"}` JSON |
 | Bioimpedance | `FUN_00012678` | WBS13 BIA path (`suizei`) | WBS08 adds ECG/PWV, see measurement |
+| TLS server verifier installer | `FUN_00029db4` (store at `0x29db8`) | `FUN_0805E670` | writes the verifier descriptor to `ctx+0x24`; df1 nulls it |
+| TLS verifier wrapper / body | `FUN_00029d40` / `FUN_00029c78` | `0x080285FC` / `0x08028534` | wrapper returns `0x2a` when no certs, else the chain body |
 | TLS client identity | `FUN_0007F83C` | `FUN_08070F1A` (getter `FUN_080298A0`) | picotls Ed25519 client cert/key from DBLIB |
 | Model CA (data) | `0xC84BA` | `0x080A9BF7` | self-signed Ed25519 `CN=<model>` |
 
@@ -107,14 +123,18 @@ so the reuse is concrete:
    list; `pkg/yow/bridge/scale` already carries the WBS08 WPP service
    pair and an identity-only path. These would move from detection to a
    served model once the flow is verified.
-4. **TLS** — a server endpoint that satisfies the WBS13 constraints
-   (Ed25519 leaf signed by the model CA within the record-size limit) is
-   the design to test; the WBS08 verifier's exact rules (hostname,
-   validity) are not established here.
-5. **Firmware container** — `pkg/yow/patch` would need a new WBS08
-   container profile: the 44-byte outer preamble, the whole-file trailer
-   CRC and section kind 14, beyond the WBS13 header
-   ([container](01-container.md)).
+4. **TLS** — the server verifier installer (`FUN_00029db4`, store at
+   `0x29db8`) is traced, so the [df1 recipe](09-tls.md) nulls `ctx+0x24`
+   and the scale accepts DexaFix's Ed25519 leaf without the model CA.
+   Server-side, a TLS 1.3 endpoint offering ChaCha20-Poly1305 with that
+   Ed25519 leaf within the record-size budget is the design to test; the
+   stock verifier's hostname and validity rules are moot once it is
+   bypassed.
+5. **Firmware container** — `pkg/yow/patch` now has the WBS08 container
+   profile (`wbs08.go`): the 44-byte outer preamble, the inner header,
+   the four section records (kinds 1/4/13/14) and the whole-file trailer
+   CRC ([container](01-container.md)). The [`WBS08/3201/df1`](09-tls.md)
+   recipe builds the patched image from the stock one.
 6. **Measure types** — the keys WBS08 would need (pulse-wave velocity,
    afib, vascular age, segmental, impedance/phase) already exist in
    `pkg/models/measuretypes.go`; verify against the codes a real WBS08
