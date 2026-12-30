@@ -95,7 +95,7 @@ func mapMeasurements(groups []measureGroup) []models.Measurement {
 		}
 		vals := map[string]float64{}
 		for _, m := range g.Measures {
-			if key, ok := models.MeasureKey(m.Type, m.Position); ok {
+			if key, ok := models.SegmentMeasureKey(m.Type, m.Position); ok {
 				vals[key] = math.Round(float64(m.Value)*math.Pow10(m.Unit)*1e6) / 1e6
 			}
 		}

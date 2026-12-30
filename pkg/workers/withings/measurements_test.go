@@ -54,6 +54,31 @@ func TestMapMeasurementsKeepsEveryFetchedValueUnderItsKey(t *testing.T) {
 	}
 }
 
+func TestMapMeasurementsKeepsEachSegmentsImpedanceUnderItsOwnKey(t *testing.T) {
+	at := ts("2026-03-01T07:00").Unix()
+	groups := []measureGroup{
+		{GrpID: 1, Category: 1, Date: at, Measures: []measure{
+			{Value: 500, Type: 177, Unit: 0, Position: pos(3)},  // left arm
+			{Value: 600, Type: 177, Unit: 0, Position: pos(10)}, // left leg
+			{Value: 700, Type: 177, Unit: 0, Position: pos(50)}, // a position without a name
+			{Value: 800, Type: 177, Unit: 0},                    // no position: the whole body
+		}},
+	}
+	got := mapMeasurements(groups)
+	if len(got) != 1 {
+		t.Fatalf("got %d measurements: %+v", len(got), got)
+	}
+	want := map[string]float64{
+		"impedance_50k_left_arm_ohm": 500,
+		"impedance_50k_left_leg_ohm": 600,
+		"impedance_50k_ohm_p50":      700,
+		"impedance_50k_ohm":          800,
+	}
+	if !reflect.DeepEqual(got[0].Values, want) {
+		t.Errorf("values = %+v, want %+v", got[0].Values, want)
+	}
+}
+
 func TestAGroupKeepsItsRawFormWithEveryFieldAndMeasure(t *testing.T) {
 	const in = `{"grpid": 5, "attrib": 0, "date": 1772348400, "category": 1, "timezone": "Europe/Amsterdam",
 		"deviceid": "d1", "model": "Body Scan", "modelid": 21, "modified": 1772348460, "brand_new": {"x": [1, 2]},
