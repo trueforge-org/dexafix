@@ -27,7 +27,7 @@
 {{end}}
 {{if and (not .Admin) (not .Sleep) (eq .Transport "https")}}<p class="notice">The WS-30 (WBS03) and WS-50 (WBS02) speak only plain HTTP, and this server's address is HTTPS. An owner cannot set them up here: ask an administrator.</p>{{end}}
 <noscript><p class="error" role="alert">This page needs JavaScript.</p></noscript>
-<div id="device-setup" class="stack setup" data-kind="{{.Kind}}" data-owner="{{.Owner}}" data-enabled="{{.Enabled}}" data-admin="{{.Admin}}" data-household="{{.HouseholdID}}" data-verify="{{.Verify}}" data-wsm02="{{.WSM02}}" data-wsm02-host="{{.WSM02Host}}" data-server-host="{{.Host}}" data-server-transport="{{.Transport}}">
+<div id="device-setup" class="stack setup" data-kind="{{.Kind}}" data-owner="{{.Owner}}" data-enabled="{{.Enabled}}" data-admin="{{.Admin}}" data-household="{{.HouseholdID}}" data-verify="{{.Verify}}" data-wsm02="{{.WSM02}}" data-wsm02-host="{{.WSM02Host}}" data-device-hosts="{{.DeviceHostsJSON}}" data-server-host="{{.Host}}" data-server-transport="{{.Transport}}">
 
 <nav class="wizard-head" aria-label="Set-up steps">
   <ol class="wizard-steps">

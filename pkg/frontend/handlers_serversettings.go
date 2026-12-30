@@ -2,6 +2,7 @@ package frontend
 
 import (
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -18,6 +19,7 @@ func (s *Frontend) adminSettingRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/smtp", s.admin(s.adminSaveSMTP))
 	mux.HandleFunc("POST /admin/smtp/test", s.admin(s.adminTestSMTP))
 	mux.HandleFunc("POST /admin/yow", s.admin(s.adminSaveYOW))
+	mux.HandleFunc("POST /admin/yow/device-hosts", s.admin(s.adminSaveDeviceHosts))
 	mux.HandleFunc("POST /admin/wsm02", s.admin(s.adminSaveWSM02))
 }
 
@@ -50,6 +52,36 @@ func (s *Frontend) adminSaveYOW(w http.ResponseWriter, r *http.Request, _ models
 		DefaultCert: r.PostFormValue("yow_default_cert") != "",
 	})
 	s.adminDone(w, r, adminIntegrationsPath, res, err)
+}
+
+// adminSaveDeviceHosts stores the host name of each device model on the YOW gateway. The inputs are
+// named device_host_<MODEL>; an empty one clears that model's host.
+func (s *Frontend) adminSaveDeviceHosts(w http.ResponseWriter, r *http.Request, _ models.User) {
+	if err := r.ParseForm(); err != nil {
+		http.Error(w, "invalid form", http.StatusBadRequest)
+		return
+	}
+	var hosts []apiclient.DeviceHost
+	for key := range r.PostForm {
+		model, ok := strings.CutPrefix(key, "device_host_")
+		if !ok {
+			continue
+		}
+		hosts = append(hosts, apiclient.DeviceHost{Model: model, Host: r.PostForm.Get(key)})
+	}
+	sort.Slice(hosts, func(i, j int) bool { return hosts[i].Model < hosts[j].Model })
+	res, err := s.api.AdminSaveDeviceHosts(r.Context(), apiclient.DeviceHostsForm{Hosts: hosts})
+	s.adminDone(w, r, adminIntegrationsPath, res, err)
+}
+
+// deviceHostOf is the configured host name of one device model, for the Device host names card.
+func deviceHostOf(hosts []apiclient.DeviceHost, model string) apiclient.DeviceHost {
+	for _, h := range hosts {
+		if h.Model == model {
+			return h
+		}
+	}
+	return apiclient.DeviceHost{}
 }
 
 func (s *Frontend) adminSaveServerSettings(w http.ResponseWriter, r *http.Request, _ models.User) {

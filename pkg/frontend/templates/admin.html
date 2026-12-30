@@ -406,18 +406,29 @@
   <p class="help">Scales that run YourOwnWeigh firmware upload to this server through the YOW gateway (<code>dexafix serve yow</code>), on ports of their own. The gateway picks these settings up within 30 seconds.</p>
   <form method="post" action="/admin/yow" class="fields">
     <label class="check"><input type="checkbox" name="yow_enabled" value="1"{{if .YOW.Enabled}} checked{{end}}> Accept scale traffic</label>
-    <label>YOW host <input type="text" name="yow_host" value="{{.YOW.Host}}" placeholder="yow.example.com" autocomplete="off" spellcheck="false">
-      <small>When set, a request whose Host header differs is refused with 403. Empty accepts any host except the Sleep mat host.</small></label>
+    <label>Default host <input type="text" name="yow_host" value="{{.YOW.Host}}" placeholder="yow.example.com" autocomplete="off" spellcheck="false">
+      <small>When set, a request whose Host header differs is refused with 403, except for the device host names below. Empty accepts any host except the named sites: the Sleep mat host and the device host names.</small></label>
     <label class="check"><input type="checkbox" name="yow_bind_address" value="1"{{if .YOW.BindAddress}} checked{{end}}> Bind logins and sessions to the scale's address
       <small>Off by default, as in YourOwnWeigh: one scale may reach this server from several addresses. Turn it on only on a fixed network.</small></label>
-    <label>Public origin <input type="text" name="yow_public_origin" value="{{.YOW.PublicOrigin}}" placeholder="https://yow.example.com" autocomplete="off" spellcheck="false">
-      <small>The origin put in bridge invitations.</small></label>
+    <label>Default public origin <input type="text" name="yow_public_origin" value="{{.YOW.PublicOrigin}}" placeholder="https://yow.example.com" autocomplete="off" spellcheck="false">
+      <small>The origin put in bridge invitations. A scale without a device host of its own is pointed at this origin's host.</small></label>
     {{if .YOW.DefaultInfo}}<label class="check"><input type="checkbox" name="yow_default_cert" value="1"{{if .YOW.DefaultCert}} checked{{end}}> Use the default self-signed certificate {{help "default-certificate"}}
       <small>{{.YOW.DefaultInfo}}. Scales accept it as it is. Turn it off to use your own below.</small></label>{{end}}
     <label>Your own certificate (PEM) <small>{{if .YOW.CertSaved}}Saved: {{.YOW.CertInfo}}. Leave both fields empty to keep it.{{else}}ECDSA P-256 only, with a short chain: the scale cannot take a handshake record over 4096 bytes.{{end}}</small>
       <textarea name="yow_tls_cert" rows="4" autocomplete="off" spellcheck="false"></textarea></label>
     <label>Private key (PEM) <textarea name="yow_tls_key" rows="4" autocomplete="off" spellcheck="false"></textarea></label>
     {{if .YOW.CertSaved}}<label class="check"><input type="checkbox" name="yow_clear_cert" value="1"> Remove the saved certificate and key</label>{{end}}
+    <div class="form-actions"><button type="submit">Save</button></div>
+  </form>
+</section>
+<section class="card" id="device-host-settings">
+  <div class="card-head"><h2>Device host names</h2></div>
+  {{$yow := .YOW}}
+  <p class="help">Each device model can have a host name of its own: the host the reverse proxy serves that model's certificate by. The gateway accepts these host names beside the default host. Leave a field empty to use the default host; the Sleep mat uses the Sleep mat hostname on the Withings Sleep mats card above.</p>
+  <form method="post" action="/admin/yow/device-hosts" class="fields">
+    {{range $model := $yow.DeviceHostModels}}{{if ne $model "WSM02"}}{{$h := deviceHost $yow.DeviceHosts $model}}
+    <label>{{$model}} host name <input type="text" name="device_host_{{$model}}" value="{{$h.Host}}" maxlength="48" placeholder="{{if $yow.Host}}{{$yow.Host}}{{else}}scales.example.com{{end}}" autocomplete="off" spellcheck="false">
+      {{if and $h.Host (not $h.InDefaultCert)}}<small>Not in the default certificate: the proxy presents another one, or the default certificate should be issued again.</small>{{end}}</label>{{end}}{{end}}
     <div class="form-actions"><button type="submit">Save</button></div>
   </form>
 </section>

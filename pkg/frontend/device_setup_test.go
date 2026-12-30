@@ -88,6 +88,33 @@ func TestTheServerSuggestedForAScale(t *testing.T) {
 			t.Error(name, v.Host, v.Transport)
 		}
 	}
+	v := scaleSetup(apiclient.YOWView{DeviceHosts: []apiclient.DeviceHost{{Model: "WBS13", Host: "wbs13.example.com"}, {Model: "WBS04"}}}, "UTC")
+	if len(v.DeviceHosts) != 1 || v.DeviceHosts["WBS13"] != "wbs13.example.com" {
+		t.Errorf("device hosts: %v", v.DeviceHosts)
+	}
+	if got := v.DeviceHostsJSON(); got != `{"WBS13":"wbs13.example.com"}` {
+		t.Errorf("device hosts JSON: %s", got)
+	}
+	if got := scaleSetup(apiclient.YOWView{}, "UTC").DeviceHostsJSON(); got != "" {
+		t.Errorf("no device hosts JSON: %q", got)
+	}
+}
+
+func TestTheAdminWizardPassesTheConfiguredDeviceHosts(t *testing.T) {
+	fs := newScalesStack(t)
+	fs.followed(fs.post("/admin/yow", v("yow_enabled", "1", "yow_public_origin", "https://yow.example.com")))
+	fs.followed(fs.post("/admin/yow/device-hosts", v("device_host_WBS13", "wbs13.example.com")))
+	page := fs.get("/admin/scales/setup")
+	contains(t, page.body, `data-device-hosts="{&#34;WBS13&#34;:&#34;wbs13.example.com&#34;}"`, `id="server-host" value="yow.example.com"`)
+	fs.followed(fs.post("/admin/yow/device-hosts", v("device_host_WBS13", "")))
+	contains(t, fs.get("/admin/scales/setup").body, `data-device-hosts=""`, `id="server-host" value="yow.example.com"`)
+}
+
+func TestAnOwnersWizardPassesTheDeviceHostsFromTheBridgeStatus(t *testing.T) {
+	fs := setupStack(t, "https://yow.example.com")
+	contains(t, fs.get(setupPage).body, `data-device-hosts=""`)
+	fs.fail(answering(200, `{"enabled":true,"origin":"https://yow.example.com","deviceHosts":{"WBS13":"wbs13.example.com"}}`), "GET", "/bridge/status")
+	contains(t, fs.get(setupPage).body, `data-device-hosts="{&#34;WBS13&#34;:&#34;wbs13.example.com&#34;}"`, `id="server-host" value="yow.example.com"`)
 }
 
 // The administrator's wizard lists the recipes the backend ships, over the network.
@@ -119,6 +146,7 @@ func TestTheWizardScriptRunsTheStepsInOrder(t *testing.T) {
 	admin := newScalesStack(t)
 	admin.followed(admin.post("/admin/yow", v("yow_enabled", "1", "yow_public_origin", "https://yow.example.com")))
 	admin.followed(admin.post("/admin/wsm02", v("wsm02_enabled", "1", "wsm02_host", "mat.example")))
+	admin.followed(admin.post("/admin/yow/device-hosts", v("device_host_WBS13", "wbs13.example.com")))
 	adminPage := admin.get("/admin/scales/setup")
 	admin.followed(admin.post("/u/1/households", v("name", "Home")))
 	sleepAdminPage := admin.get("/admin/scales/setup?kind=sleep&household=1")

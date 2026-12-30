@@ -352,6 +352,17 @@ func TestTheDeviceHostsRouteOverTheInternalApi(t *testing.T) {
 	})
 }
 
+func TestTheBridgeStatusListsTheDeviceHostsForTheWizard(t *testing.T) {
+	r := newAdminRig(t)
+	if _, err := r.api.AdminSaveDeviceHosts(r.ctx(), apiclient.DeviceHostsForm{Hosts: []apiclient.DeviceHost{{Model: "WBS13", Host: "wbs13.example.com"}}}); err != nil {
+		t.Fatal(err)
+	}
+	st, err := r.api.BridgeStatus(r.ctx(), 0)
+	if err != nil || st.DeviceHosts["WBS13"] != "wbs13.example.com" {
+		t.Fatalf("setup status: %+v %v", st, err)
+	}
+}
+
 func TestCertificateNamesCoverDeviceHosts(t *testing.T) {
 	names := []string{"wbs13.example.com", "*.wsm02.example.com", "1.2.3.4"}
 	cases := map[string]bool{

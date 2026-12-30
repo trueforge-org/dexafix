@@ -189,6 +189,9 @@ async function main() {
   check(p.step() === "2", "moves on when the bridge is connected: " + p.step());
   await p.connect();
   check(p.step() === "3" && p.ids.next.disabled, "stock firmware may not be skipped: " + p.step());
+  check(p.ids["server-host"].value === "wbs13.example.com", "the configured device host is suggested: " + p.ids["server-host"].value);
+  check(p.ids["server-summary"].textContent === "The scale will send its readings to https://wbs13.example.com.",
+    "destination: " + p.ids["server-summary"].textContent);
   await p.install();
   check(p.step() === "4", "after the update: " + p.step() + " " + p.ids["activity-error"].textContent);
   await p.wifi();
@@ -199,6 +202,9 @@ async function main() {
     "device.set_server device.connect_wifi device.set_time device.enroll device.complete_setup", "order: " + p.since(0));
   const install = p.bridge.sent.find((c) => c.name === "firmware.install");
   check(install.parameters.confirmation === "FLASH" && install.parameters.sha256 === "ab", "install parameters");
+  const setServer = p.bridge.sent.find((c) => c.name === "device.set_server");
+  check(setServer && setServer.parameters.host === "wbs13.example.com" && setServer.parameters.transport === "https",
+    "device server " + JSON.stringify(setServer && setServer.parameters));
   check(!p.ids.finished.hidden, "finished");
 
   scenario = "a Sleep mat";

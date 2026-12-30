@@ -279,7 +279,7 @@ func TestNoScalePathAcceptsTheSleepMat(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if why := yowOwnerRefusal(bridgeproto.Command{Name: bridgeproto.CmdFirmwareInstall, Parameters: params}, "https://yow.example"); why != bridgeUnpinnedMsg {
+		if why := yowOwnerRefusal(bridgeproto.Command{Name: bridgeproto.CmdFirmwareInstall, Parameters: params}, "https://yow.example", nil); why != bridgeUnpinnedMsg {
 			t.Errorf("an owner may install it: %q", why)
 		}
 	}
