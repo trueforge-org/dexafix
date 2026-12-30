@@ -12,11 +12,27 @@ import (
 
 var ErrSleepDenied = errors.New("Sleep mat command not allowed")
 
+// sleepOwner reports whether the actor may use the mats of the household; nobody may when that
+// cannot be asked.
+func (b *Broker) sleepOwner(ctx context.Context, a Actor) bool {
+	return b.cfg.SleepOwner != nil && b.cfg.SleepOwner(ctx, a.UserID, a.Household)
+}
+
+// mayPrepare refuses a firmware.generate for a mat to anybody but an owner. The command is no sleep
+// command, because the server answers it, so sleepRun does not see it.
+func (b *Broker) mayPrepare(ctx context.Context, a Actor, c bridgeproto.Command) error {
+	var p struct{ Model string }
+	_ = json.Unmarshal(c.Parameters, &p) // validated
+	if c.Name == bridgeproto.CmdFirmwareGenerate && p.Model == bridgeproto.SleepModel && !b.sleepOwner(ctx, a) {
+		return ErrSleepDenied
+	}
+	return nil
+}
+
 // Check at submission and again on the instance with the socket. A lease, ownership or
 // destination may have changed while the command was in the relay.
 func (b *Broker) sleepRun(ctx context.Context, a Actor, c bridgeproto.Command, helper string) (string, error) {
-	if b.cfg.SleepOwner == nil || !b.cfg.SleepOwner(ctx, a.UserID, a.Household) ||
-		bridgeproto.ValidateParameters(c.Name, c.Parameters) != nil {
+	if !b.sleepOwner(ctx, a) || bridgeproto.ValidateParameters(c.Name, c.Parameters) != nil {
 		return "", ErrSleepDenied
 	}
 	var p struct{ Host, Transport, ArtifactID, SHA256 string }

@@ -97,9 +97,10 @@ var commands = map[string]map[string]param{
 
 // dexafixParams are the parameters DexaFix adds to YOW's commands. They are kept apart from commands,
 // which a test holds equal to YOW's commands.json, and never reach the bridge: the server answers
-// firmware.generate itself.
+// firmware.generate itself. That is also why it may name the sleep mat, which no command to a scale may.
 var dexafixParams = map[string]map[string]param{
-	CmdFirmwareGenerate: {"recipe": {kind: "string", pattern: `^[1-9][0-9]*/(?:yow[0-9]+|[a-z0-9][a-z0-9-]{0,63})$`}},
+	CmdFirmwareGenerate: {"model": {kind: "enum", required: true, enum: append(slices.Clone(wireModels), SleepModel)},
+		"recipe": {kind: "string", pattern: `^[1-9][0-9]*/(?:yow[0-9]+|[a-z0-9][a-z0-9-]{0,63})$`}},
 }
 
 // rulesOf are the parameters of a command: one of YOW's, of the sleep mat's, or one DexaFix adds.

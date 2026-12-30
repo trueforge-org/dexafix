@@ -150,6 +150,11 @@ func (f *flow) take(name string) map[string]any {
 	if c["name"] != name {
 		f.t.Fatalf("the bridge got %v, want %s", c["name"], name)
 	}
+	// Whatever the server sends, its own commands too, must keep the contract the bridge checks.
+	raw, _ := json.Marshal(c["parameters"])
+	if err := bridgeproto.ValidateParameters(name, raw); err != nil {
+		f.t.Fatalf("the bridge would refuse %s %s: %v", name, raw, err)
+	}
 	return c
 }
 
@@ -169,7 +174,11 @@ func (f *flow) chunks() map[string]any {
 
 func (f *flow) chunksNamed(filename string) map[string]any {
 	f.t.Helper()
-	begin := f.take("artifact.begin")
+	return f.chunksOf(f.take("artifact.begin"), filename)
+}
+
+func (f *flow) chunksOf(begin map[string]any, filename string) map[string]any {
+	f.t.Helper()
 	p := begin["parameters"].(map[string]any)
 	if p["sha256"] != f.shelf.pin.SHA256 || int(p["size"].(float64)) != len(testImage) || p["filename"] != filename {
 		f.t.Fatalf("begin: %v", p)

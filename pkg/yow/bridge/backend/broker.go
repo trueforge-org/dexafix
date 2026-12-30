@@ -368,6 +368,9 @@ func (b *Broker) Command(ctx context.Context, actor Actor, c bridgeproto.Command
 	if !b.rate.Allow(clientPrefix(actor.holder())) {
 		return ErrRate
 	}
+	if err := b.mayPrepare(ctx, actor, c); err != nil {
+		return err
+	}
 	h := b.localHelper(actor.holder())
 	var helperID, run string // of a bridge on another instance
 	if h == nil {
@@ -431,6 +434,9 @@ func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) err
 	}
 	if strings.HasPrefix(c.ID, serverPrefix) || strings.HasPrefix(c.OperationID, serverPrefix) {
 		return ErrReused // those are the server's own
+	}
+	if err := b.mayPrepare(b.ctx, actor, c); err != nil { // the right may be gone since it was sent
+		return err
 	}
 	sleep := bridgeproto.IsSleepCommand(c.Name)
 	if sleep && (h.line.id != h.id || h.line.helper != h) {

@@ -142,8 +142,8 @@ func (b *Broker) duringTransfer(l *line, c bridgeproto.Command, target string) (
 		t.canceled = true
 		t.cancel()
 		return true, true, nil
-	case c.Name == bridgeproto.CmdDisconnect && t.preparing:
-		// The scale may be let go of while the server waits: that ends the wait too.
+	case (c.Name == bridgeproto.CmdDisconnect || c.Name == bridgeproto.CmdSleepDisconnect) && t.preparing:
+		// The scale or mat may be let go of while the server waits: that ends the wait too.
 		t.canceled = true
 		t.cancel()
 		return false, false, nil
@@ -360,15 +360,20 @@ func (b *Broker) awaitImage(t *transfer, actor Actor, model, ref string) (yowpro
 	return none, errStoreRead
 }
 
-// upload is artifact.begin, the chunks and artifact.finish; it returns what the panel may see of the
-// artifact.
+// upload is artifact.begin (a mat's image has a command of its own), the chunks and artifact.finish;
+// it returns what the panel may see of the artifact.
 func (b *Broker) upload(t *transfer, model, ref string, pin yowprofile.Image, image []byte) (json.RawMessage, error) {
 	filename := fmt.Sprintf("%s_yow_%d.bin", strings.ToLower(model), pin.Version)
 	if ref != "" { // another recipe includes its reference, the default keeps its name
 		filename = fmt.Sprintf("%s_%s_yow_%d.bin", strings.ToLower(model), strings.ReplaceAll(ref, "/", "-"), pin.Version)
 	}
-	e, err := b.ask(t, bridgeproto.CmdArtifactBegin, map[string]any{"model": model, "size": pin.Size, "sha256": pin.SHA256,
-		"filename": filename})
+	begin, params := bridgeproto.CmdArtifactBegin, map[string]any{"size": pin.Size, "sha256": pin.SHA256, "filename": filename}
+	if model == bridgeproto.SleepModel {
+		begin = bridgeproto.CmdSleepArtifactBegin
+	} else {
+		params["model"] = model
+	}
+	e, err := b.ask(t, begin, params)
 	if err != nil {
 		return nil, err
 	}
