@@ -141,9 +141,12 @@ No public address was found for the newer scales Body Comp (WBS12), Body Pro (WB
 BodyFit (WBS16). For the Body Scan (WBS08), one unit's own firmware offer (requested from
 `wbs08-ws.withings.net` with its device certificate) returned the suffixed stock image 3201; see
 [`wbs08/firmware-offer.md`](../research/firmware-analysis/wbs08/firmware-offer.md) and the
-[3201 analysis](../research/firmware-analysis/wbs08/3201/README.md). The random suffix is not a
-public address for other units. The `wbs08/wbs08_1181.bin` string that appears in YourOwnWeigh's
-tests is a placeholder in a unit test, not a real address (it returns 404).
+[3201 analysis](../research/firmware-analysis/wbs08/3201/README.md). The offer named the host
+`wbs08-fw.withings.net`, whose certificate does not verify; `cdnfw.withings.net` serves the same file
+with the same SHA-256, and that is the address of the recipe and of the catalogue in
+`pkg/withings/model/firmware.go`. The suffix came from one unit and is no address for any other
+unit's image. The `wbs08/wbs08_1181.bin` string that appears in YourOwnWeigh's tests is a placeholder
+in a unit test, not a real address (it returns 404).
 
 ## Why the offer cannot be spoofed
 

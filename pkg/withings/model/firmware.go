@@ -31,6 +31,11 @@ var otherFirmware = []FirmwareImage{
 		Size: 838532, SHA256: "670c1baf639130873ca74e5ce352541d8f7804e8faaedb7ab4e5f1dbb86b7c27"},
 	// No hash was published, and only HTTPS is tried for it.
 	{Device: "WS50", Label: "WS-50 (WBS02)", Version: 1701, URL: "https://cdnfw.withings.net/wbs02/wbs02_1701.bin"},
+	// The stock image of DexaFix's own WBS08 recipe. The address comes from one unit's firmware offer
+	// (docs/research/firmware-analysis/wbs08/firmware-offer.md); cdnfw serves the same bytes, which
+	// were checked against the hash.
+	{Device: "WBS08", Label: "Body Scan (WBS08)", Version: 3201, URL: "https://cdnfw.withings.net/wbs08/wbs08_3201_xtPZbO.bin",
+		Size: 1325892, SHA256: "35eb494c028cb98df81d72a12e0df1f00890d1807287b41e36993829e4e1b784"},
 	{Device: "WS50", Label: "WS-50 (WBS02)", Version: 1521, URL: "https://cdnfw.withings.net/wbs02/wbs02_1521.bin",
 		Size: 700692, SHA256: "4870fceaec43e1ed63dd16745d0cb1e94fad576718e9cba7f27a5d25ff0c2559"},
 	{Device: "WBS04", Label: "Body Cardio (WBS04)", Version: 1751, URL: "https://cdnfw.withings.net/wbs04/wbs04_1751_2NataR.bin",
