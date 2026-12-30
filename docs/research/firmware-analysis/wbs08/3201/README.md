@@ -125,8 +125,13 @@ Every written function's SHA-256 matches its decompilation journal. See
 14. [`14-function-map.md`](14-function-map.md) — the application functions
     behind each subsystem, the WBS08↔WBS13 pairing and a concrete port
     plan.
-15. [`functions.md`](functions.md) — function inventory and coverage.
-16. [`strings.md`](strings.md) — notable strings with offsets.
+15. [`15-network-endpoints.md`](15-network-endpoints.md) — every host,
+    path and action it connects to, the HTTP transport framing, and the
+    WBS13 parity.
+16. [`16-ota-firmware-update.md`](16-ota-firmware-update.md) — the OTA
+    and firmware-URL-fetch flow, with WBS13 parity and DexaFix reuse.
+17. [`functions.md`](functions.md) — function inventory and coverage.
+18. [`strings.md`](strings.md) — notable strings with offsets.
 
 ## Open questions
 

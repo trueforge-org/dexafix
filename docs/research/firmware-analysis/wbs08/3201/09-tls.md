@@ -7,17 +7,48 @@ handshake.
 ## TLS stack and algorithms
 
 `ptls_init_ed25519_client_certificate_dynamic:` (`0xAC6AD`) identifies
-picotls. The application has `TLS 1.3, client CertificateVerify`
-(`0xBBCE4`) and `TLS 1.3, server CertificateVerify` (`0xBBD20`), plus
-the TLS 1.3 key-schedule labels at `0xBBD42`–`0xBBDB6`.
+the stack as **picotls**. The application has `TLS 1.3, client
+CertificateVerify` (`0xBBCE4`), `TLS 1.3, server CertificateVerify`
+(`0xBBD20`), the HKDF-Expand-Label prefix `tls13` (with a trailing
+space, at `0xBBC67`), and the standard TLS 1.3 key-schedule secret
+labels in order:
 
-- **Signature scheme:** Ed25519 is identified in the client-identity
-  diagnostics and the model CA uses Ed25519. The complete advertised
-  signature scheme list was not traced, so this does not establish
-  Ed25519 as the only supported path.
+| Offset | Label |
+| --- | --- |
+| `0xBBD42` | `CLIENT_EARLY_TRAFFIC_SECRET` |
+| `0xBBD5E` | `CLIENT_HANDSHAKE_TRAFFIC_SECRET` |
+| `0xBBD7E` | `CLIENT_TRAFFIC_SECRET_0` |
+| `0xBBD96` | `SERVER_HANDSHAKE_TRAFFIC_SECRET` |
+| `0xBBDB6` | `SERVER_TRAFFIC_SECRET_0` |
+
+These are the names an `SSLKEYLOGFILE` records; their presence shows the
+standard TLS 1.3 key schedule (early, handshake and application
+secrets) over the `tls13` (trailing-space) HKDF label space. `EARLY_RESULT = %s`
+(`0xA281C`) and `No early result` (`0xA2DC9`) indicate early-data /
+resumption handling is present in the client, though whether a session
+ticket is used was not traced.
+
+- **Protocol version:** TLS 1.3 (the CertificateVerify and key-schedule
+  labels are 1.3-specific). No TLS 1.2 handshake labels were found.
 - **Cipher:** `CHACHA20_POLY1305` (`0xAC62D`) and `CHACHA20`
-  (`0xAC63F`) are observed algorithm labels. The negotiated suite was
-  not observed on hardware.
+  (`0xAC63F`) are the AEAD labels; no `AES-GCM` suite label was found,
+  so ChaCha20-Poly1305 is the suite seen. The negotiated suite was not
+  observed on hardware.
+- **Signature scheme:** Ed25519 — `[ed25519] %s` (`0xAC663`),
+  `id-EdDSA25519` (`0xBB544`), and the Ed25519 model CA. On WBS13 the
+  traced client writes the single scheme `0x0807` (Ed25519) and the
+  verifier accepts a 64-byte Ed25519 signature; WBS08 shows the same
+  labels but the scheme writer and the complete advertised list were
+  not traced here.
+- **Key-exchange group:** no `x25519`/`secp256r1` group label was
+  located as a discrete string; the group is not established from the
+  image. (A picotls Ed25519 build commonly pairs with X25519, but that
+  is not evidenced here.)
+- **X.509 OID table:** the application carries a parser OID table
+  (`rsaEncryption`, `sha256WithRSAEncryption`, `ecdsa-with-SHA1`,
+  `id-sha1`, `id-EdDSA25519`, …, `0xBB4EA`–`0xBB6EF`). This is the
+  certificate *parser's* algorithm table, not the TLS handshake's
+  offered set; do not read it as the negotiated parameters.
 
 ## Server verifier
 
@@ -98,6 +129,54 @@ guard in the redirect state machine. Together with the verifier's
 origin/redirect labels, they indicate a separate CA for a redirect.
 The state transitions and CA selection conditions were not traced
 end to end.
+
+## Reimplementation reference
+
+What a server endpoint — or a replacement TLS implementation on either
+side — must satisfy for the WBS08 client, with the confidence each item
+carries. "Traced on WBS13" means the item is established on WBS13 1311
+and the WBS08 strings match, so it is the baseline to confirm on WBS08
+hardware.
+
+| Parameter | WBS08 evidence | To confirm |
+| --- | --- | --- |
+| Version | TLS 1.3 (observed labels) | that 1.3 is the only version offered |
+| AEAD suite | ChaCha20-Poly1305 label present; no AES-GCM label | the exact suite list and order |
+| Key exchange | not located in the image | the offered group(s) (X25519 likely, unverified) |
+| Signature scheme | Ed25519 labels and CA; `0x0807` traced on WBS13 | the WBS08 scheme writer and list |
+| Server auth | chain verified to the compiled-in `CN=WBS08` Ed25519 CA; public-key check (`[CRTVFY]`) | whether a full chain or a pinned key is required |
+| Hostname | not established; WBS13 skips SNI/hostname in the stock path | whether WBS08 checks the name |
+| Validity dates | CA carries dates; enforcement not established (nor on WBS13) | whether notBefore/notAfter are checked |
+| Record size | not located; WBS13 caps the record reader at 534 bytes, and the family rule is a 4096-byte handshake-record ceiling | the WBS08 cap |
+| Resumption / early data | `EARLY_RESULT`/`No early result` present | whether tickets/0-RTT are used |
+| Client auth | per-device Ed25519 client certificate + key from DBLIB, provisioned via a CSR (`FUN_0007F83C`); not shipped in the image | the client-cert wire and whether the server requires it |
+| Transport over TLS | HTTP/1.1, chunked, keep-alive, `User-Agent: Mozilla/4.0` (see [endpoints](15-network-endpoints.md)) | — |
+
+The practical server rule the family imposes (from WBS13 and the YOW
+work) is an **Ed25519 (or short-chain) leaf within a 4096-byte
+handshake-record budget**, presented by a TLS 1.3 endpoint offering
+ChaCha20-Poly1305. A DexaFix TLS endpoint built to those constraints is
+the design to test against a real WBS08; the items marked "to confirm"
+are the ones a capture or a hardware test must settle before relying on
+them.
+
+## WBS13 parity
+
+The TLS stack is shared with WBS13 1311 at the string level: both carry
+`ptls_init_ed25519_client_certificate_dynamic:`, the `tls13`
+label prefix, the same five key-schedule secret labels, both CertificateVerify
+labels, `CHACHA20_POLY1305`, `id-EdDSA25519`, and the same client-cert
+provisioning diagnostics. WBS13's entry
+([WBS13 TLS](../../wbs13/1311/09-tls.md)) additionally **traced** the
+signature-scheme writer (`0x0807`), the record-reader cap (534 bytes),
+the verifier that installs a null hostname context (so the stock path
+compares no server name), and the client-identity initializer
+(`FUN_08070F1A`, DBLIB getter `FUN_080298A0`). WBS08 shows the same
+building blocks but those specifics were not re-traced, so they are the
+WBS13-derived baseline to verify on WBS08, not WBS08 findings. Covering
+both models from one TLS implementation is therefore reasonable: the
+handshake shape and trust model are the same, and only the per-model CA
+and any WBS08-specific record/scheme details differ.
 
 ## Evidence limits
 
