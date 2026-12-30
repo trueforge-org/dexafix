@@ -1,6 +1,9 @@
 package frontend
 
 import (
+	"crypto/x509"
+	"encoding/pem"
+	"errors"
 	"io"
 	"mime"
 	"net/http"
@@ -29,10 +32,14 @@ type firmwareView struct {
 	Known        []apiclient.YOWFirmwareKnown
 	Jobs         []firmwareJobRow
 	RecipeGroups []firmwareRecipeGroup
-	PatchAll     bool                 // a stock image of a recipe is stored
-	Scales       []apiclient.YOWScale // the registered scales a lookup can be made as
+	PatchAll     bool // a stock image of a recipe is stored
+	// LookupModels are the models with a saved scale identity (and its client certificate where the
+	// model needs one): the models Withings can be asked for.
+	LookupModels []firmwareLookupModel
 	Sleep        []apiclient.YOWFirmwareSleep
 }
+
+type firmwareLookupModel struct{ Model, Label, MAC string }
 
 type firmwareImageRow struct {
 	apiclient.YOWFirmwareImage
@@ -42,11 +49,13 @@ type firmwareImageRow struct {
 	LastCheck string // empty before the first check
 }
 
-// firmwareRecipeGroup is a model's recipes: the lookup and client certificate of the model, and its
-// recipes grouped by the stock image they start from.
+// firmwareRecipeGroup is a model's recipes: the lookup and saved lookup settings of the model, and
+// its recipes grouped by the stock image they start from.
 type firmwareRecipeGroup struct {
 	Model, Label                              string
 	Lookup, RequiresClientCert, ClientCertSet bool
+	DeviceSet                                 bool
+	MAC                                       string
 	Stocks                                    []firmwareStockGroup
 }
 
@@ -146,10 +155,10 @@ func (s *Frontend) adminFirmwarePage(w http.ResponseWriter, r *http.Request, u m
 	case err != nil:
 		s.fail(w, err)
 		return
-	default:
-		if v.Scales, err = s.api.AdminYOWScales(r.Context()); err != nil {
-			s.fail(w, err)
-			return
+	}
+	for _, m := range page.Models {
+		if m.Lookup && m.DeviceSet && (!m.RequiresClientCert || m.ClientCertSet) {
+			v.LookupModels = append(v.LookupModels, firmwareLookupModel{Model: m.Model, Label: m.Label, MAC: m.MAC})
 		}
 	}
 	v.Days = page.Days
@@ -208,7 +217,8 @@ func groupRecipes(all []apiclient.YOWFirmwareRecipe, models []apiclient.YOWFirmw
 				label = x.Model
 			}
 			out = append(out, firmwareRecipeGroup{Model: x.Model, Label: label, Lookup: m.Lookup,
-				RequiresClientCert: m.RequiresClientCert, ClientCertSet: m.ClientCertSet})
+				RequiresClientCert: m.RequiresClientCert, ClientCertSet: m.ClientCertSet,
+				DeviceSet: m.DeviceSet, MAC: m.MAC})
 			i = len(out) - 1
 			byModel[x.Model] = i
 		}
@@ -340,17 +350,144 @@ func (s *Frontend) adminFirmwareVerify(w http.ResponseWriter, r *http.Request, _
 	s.adminSaid(w, r, adminFirmwarePath, res.Message, err)
 }
 
-// adminFirmwareSetClientCert saves the TLS client certificate and key a lookup needs for a model
-// (apiclient.YOWFirmwareModel.RequiresClientCert). No real scale's client identity ships with
-// DexaFix: an administrator must obtain and paste one themselves.
+// adminFirmwareSetClientCert saves the lookup settings of a model: the TLS client certificate and
+// key a lookup may need (apiclient.YOWFirmwareModel.RequiresClientCert) and the MAC address and
+// secret of a scale of that model. The certificate and key may be uploaded as files or pasted as
+// PEM. No real scale's client identity ships with DexaFix: an administrator must obtain it.
 func (s *Frontend) adminFirmwareSetClientCert(w http.ResponseWriter, r *http.Request, _ models.User) {
+	form, err := readFirmwareLookupForm(r)
+	if err != nil {
+		msg := "The lookup settings could not be read."
+		if errors.Is(err, errFirmwareUploadTooLarge) {
+			msg = "A file of the lookup settings is too large."
+		}
+		s.adminSaid(w, r, adminFirmwarePath, msg, nil)
+		return
+	}
+	if len(form.CertFile) > 0 {
+		cert, err := clientCertPEM(form.CertFile)
+		if err != nil {
+			s.adminSaid(w, r, adminFirmwarePath, err.Error(), nil)
+			return
+		}
+		form.CertPEM = cert
+	}
+	if len(form.KeyFile) > 0 {
+		key, err := clientKeyPEM(form.KeyFile)
+		if err != nil {
+			s.adminSaid(w, r, adminFirmwarePath, err.Error(), nil)
+			return
+		}
+		form.KeyPEM = key
+	}
 	res, err := s.api.AdminYOWFirmwareSetClientCert(r.Context(), apiclient.YOWFirmwareClientCert{
-		Model: r.PostFormValue("model"), CertPEM: r.PostFormValue("cert_pem"), KeyPEM: r.PostFormValue("key_pem"),
+		Model: strings.TrimSpace(form.Model), CertPEM: form.CertPEM, KeyPEM: form.KeyPEM,
+		MAC: strings.TrimSpace(form.MAC), Secret: strings.TrimSpace(form.Secret),
 	})
 	s.adminSaid(w, r, adminFirmwarePath, res.Message, err)
 }
 
-// adminFirmwareClearClientCert removes a model's stored client certificate.
+// firmwareLookupUploadMax is the largest certificate or key file of the lookup settings form.
+const firmwareLookupUploadMax = 64 << 10
+
+var (
+	// errFirmwareUploadTooLarge says a part of the lookup settings form was over firmwareLookupUploadMax.
+	errFirmwareUploadTooLarge = errors.New("a part of the lookup settings form is too large")
+	errFirmwareNotCert        = errors.New("That file is not a PEM or DER certificate.")
+	errFirmwareNotKey         = errors.New("That file is not a PEM or DER private key (or a 32-byte Ed25519 seed).")
+	// ed25519PKCS8 is the start of an RFC 8410 PKCS#8 container of an Ed25519 private key: the seed
+	// of 32 bytes follows.
+	ed25519PKCS8 = []byte{0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20}
+)
+
+// firmwareLookupForm is what the lookup settings form carries: the model, the MAC address and
+// secret of the scale, and its certificate and key, either pasted or uploaded as files.
+type firmwareLookupForm struct {
+	Model, MAC, Secret, CertPEM, KeyPEM string
+	CertFile, KeyFile                   []byte
+}
+
+// readFirmwareLookupForm reads the lookup settings form, urlencoded or multipart. The uploaded
+// files are held in memory only, and each part is at most firmwareLookupUploadMax bytes.
+func readFirmwareLookupForm(r *http.Request) (firmwareLookupForm, error) {
+	if !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		return firmwareLookupForm{Model: r.PostFormValue("model"), MAC: r.PostFormValue("mac"), Secret: r.PostFormValue("secret"),
+			CertPEM: r.PostFormValue("cert_pem"), KeyPEM: r.PostFormValue("key_pem")}, nil
+	}
+	var f firmwareLookupForm
+	parts, err := r.MultipartReader()
+	if err != nil {
+		return f, err
+	}
+	for {
+		part, err := parts.NextPart()
+		if errors.Is(err, io.EOF) {
+			return f, nil
+		}
+		if err != nil {
+			return f, err
+		}
+		data, err := io.ReadAll(io.LimitReader(part, firmwareLookupUploadMax+1))
+		if err != nil {
+			return f, err
+		}
+		if len(data) > firmwareLookupUploadMax {
+			return f, errFirmwareUploadTooLarge
+		}
+		switch part.FormName() {
+		case "model":
+			f.Model = string(data)
+		case "mac":
+			f.MAC = string(data)
+		case "secret":
+			f.Secret = string(data)
+		case "cert_pem":
+			f.CertPEM = string(data)
+		case "key_pem":
+			f.KeyPEM = string(data)
+		case "cert_file":
+			f.CertFile = data
+		case "key_file":
+			f.KeyFile = data
+		}
+	}
+}
+
+// clientCertPEM turns an uploaded certificate file into PEM: a PEM certificate as it is, or DER.
+func clientCertPEM(data []byte) (string, error) {
+	if block, _ := pem.Decode(data); block != nil {
+		if block.Type != "CERTIFICATE" {
+			return "", errFirmwareNotCert
+		}
+		return string(pem.EncodeToMemory(block)), nil
+	}
+	if _, err := x509.ParseCertificate(data); err != nil {
+		return "", errFirmwareNotCert
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: data})), nil
+}
+
+// clientKeyPEM turns an uploaded private key file into PEM: a PEM key as it is, a PKCS#8 DER key,
+// or the 32-byte Ed25519 seed of a scale's DBLIB item 0x12C, wrapped in PKCS#8.
+func clientKeyPEM(data []byte) (string, error) {
+	if block, _ := pem.Decode(data); block != nil {
+		switch block.Type {
+		case "PRIVATE KEY", "EC PRIVATE KEY", "RSA PRIVATE KEY":
+			return string(pem.EncodeToMemory(block)), nil
+		}
+		return "", errFirmwareNotKey
+	}
+	if _, err := x509.ParsePKCS8PrivateKey(data); err == nil {
+		return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: data})), nil
+	}
+	if len(data) == 32 {
+		der := append(append([]byte{}, ed25519PKCS8...), data...)
+		return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})), nil
+	}
+	return "", errFirmwareNotKey
+}
+
+// adminFirmwareClearClientCert removes a model's stored lookup settings.
 func (s *Frontend) adminFirmwareClearClientCert(w http.ResponseWriter, r *http.Request, _ models.User) {
 	res, err := s.api.AdminYOWFirmwareClearClientCert(r.Context(), r.PathValue("model"))
 	s.adminSaid(w, r, adminFirmwarePath, res.Message, err)

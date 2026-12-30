@@ -16586,6 +16586,7 @@
     "yow-firmware-images": "admin/yow-scales",
     "yow-firmware-internals": "developer/yow-internals",
     "yow-firmware-known": "admin/yow-scales",
+    "yow-firmware-lookup": "admin/yow-scales",
     "yow-firmware-own": "admin/yow-scales",
     "yow-firmware-own-recipes": "developer/yow-firmware-patching",
     "yow-firmware-patch": "admin/yow-scales",

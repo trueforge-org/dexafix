@@ -185,10 +185,11 @@ worker (yow-patch) ──worker secret──&gt; api /internal/v1/worker   (call
 <h3 id="yow-lookup-client-certificate">Client certificate of a lookup</h3>
 <p>A model with <code>yowprofile.Profile.RequiresClientCert</code> (today the WBS13) is asked for a TLS client certificate by <code>scalews.withings.net</code>. The repository ships none.</p>
 <ul>
-<li>An administrator gives a certificate and key per model. <code>bridgeapi.ValidClientIdentity</code> refuses a pair that does not match and a certificate authority. They are kept in the setting <code>yow_firmware_client_certs</code>, encrypted like every setting when the server has an encryption key.</li>
-<li>Without one, the api refuses to queue a lookup of such a model.</li>
+<li>An administrator gives per model a certificate and key, the MAC address and secret of a real scale of that model, or both. <code>bridgeapi.ValidClientIdentity</code> refuses a pair that does not match and a certificate authority. Everything is kept in the setting <code>yow_firmware_client_certs</code>, encrypted like every setting when the server has an encryption key; what is not given on a save keeps what is stored.</li>
+<li>Without a certificate, the api refuses to queue a lookup of a model that needs one. A lookup that names only the model uses the stored MAC address and secret.</li>
 <li>The lease of a <code>lookup</code> job carries <code>client_cert_pem</code> and <code>client_key_pem</code>, as it carries the scale's secret. They are not in the job's stored payload.</li>
 <li>The worker clones its transport for that job, adds the certificate and keeps no connection open. A TLS certificate alert then means &quot;not accepted&quot;; without a certificate it means &quot;asks for one&quot;.</li>
+<li>The admin page uploads the certificate and key as files (PEM or DER, and the raw 32-byte Ed25519 seed) and converts them to PEM in the frontend; pasting PEM still works.</li>
 </ul>
 <p>The identity comes from the scale's DBLIB items <code>0x12B</code> and <code>0x12C</code>; <a href="/docs/research/firmware-analysis-wbs13-1311-12-client-identity-extraction">extracting the WBS13 client identity</a> has the item format and the conversion. It has been run against test servers only, not against Withings.</p>
 <h3 id="yow-patch-internals">Patching and checking</h3>
