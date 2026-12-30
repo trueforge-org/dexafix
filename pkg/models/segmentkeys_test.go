@@ -15,7 +15,10 @@ func TestImpedanceKeysNameTheSegmentOnlyWhenAsked(t *testing.T) {
 		{203, pos(10), "phase_250k_mrad", "phase_250k_left_leg_mrad"},
 		{176, pos(11), "impedance_type176_ohm", "impedance_type176_right_leg_ohm"},
 		{177, nil, "impedance_50k_ohm", "impedance_50k_ohm"},
-		{177, pos(7), "impedance_50k_ohm", "impedance_50k_ohm"}, // a position without a name
+		{177, pos(7), "impedance_50k_ohm", "impedance_50k_ohm_p7"},
+		{177, pos(15), "impedance_50k_ohm", "impedance_50k_ohm_p15"},
+		{203, pos(7), "phase_250k_mrad", "phase_250k_mrad_p7"},
+		{203, pos(15), "phase_250k_mrad", "phase_250k_mrad_p15"},
 		{174, pos(12), "fat_mass_trunk_kg", "fat_mass_trunk_kg"},
 		{1, pos(3), "weight_kg", "weight_kg"},
 	} {
@@ -35,5 +38,35 @@ func TestImpedanceKeysNameTheSegmentOnlyWhenAsked(t *testing.T) {
 	}
 	if _, renamed := CanonicalMeasureKey(key); renamed {
 		t.Error("a segment key is renamed")
+	}
+}
+
+func TestUnnamedImpedancePositionsHaveTheirOwnRangeUnitAndLabel(t *testing.T) {
+	for _, tc := range []struct {
+		key, unit, label string
+		lo, hi           float64
+	}{
+		{"impedance_50k_ohm_p7", "Ω", "Impedance at 50 kHz · position 7", 0, 1e5},
+		{"impedance_50k_ohm_p15", "Ω", "Impedance at 50 kHz · position 15", 0, 1e5},
+		{"phase_250k_mrad_p7", "mrad", "Phase at 250 kHz · position 7", -1e4, 1e4},
+		{"phase_250k_mrad_p15", "mrad", "Phase at 250 kHz · position 15", -1e4, 1e4},
+	} {
+		t.Run(tc.key, func(t *testing.T) {
+			lo, hi, ok := MeasureRange(tc.key)
+			if !ok || lo != tc.lo || hi != tc.hi || MeasureUnit(tc.key) != tc.unit || MeasureLabel(tc.key) != tc.label {
+				t.Errorf("%q: range %v %v %v, unit %q, label %q", tc.key, lo, hi, ok, MeasureUnit(tc.key), MeasureLabel(tc.key))
+			}
+			if _, renamed := CanonicalMeasureKey(tc.key); renamed {
+				t.Errorf("%q is renamed", tc.key)
+			}
+		})
+	}
+	for _, key := range []string{"impedance_50k_ohm_p3", "impedance_50k_ohm_p07", "phase_250k_mrad_px", "weight_kg_p15"} {
+		if _, _, ok := MeasureRange(key); ok || MeasureUnit(key) != "" || MeasureLabel(key) != key {
+			t.Errorf("%q unexpectedly accepted", key)
+		}
+	}
+	if got, ok := CanonicalMeasureKey("withings_type_177_p7"); !ok || got != "impedance_50k_ohm" {
+		t.Errorf("canonical cloud key = %q, %v", got, ok)
 	}
 }

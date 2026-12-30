@@ -289,13 +289,14 @@ func MeasureKey(code int, position *int) (string, bool) {
 	return t.Key, true
 }
 
-// SegmentMeasureKey is MeasureKey for a device that sends impedance and phase per body segment: with a
-// position that has a name, those are kept under a key that names the segment.
+// SegmentMeasureKey is MeasureKey for a device that sends impedance and phase per body segment:
+// a named position is kept under its name, and an unnamed position under its number.
 func SegmentMeasureKey(code int, position *int) (string, bool) {
 	if impedanceTypes[code] && position != nil {
 		if p, named := positionByCode[*position]; named {
 			return segmentName(typeByCode[code], p), true
 		}
+		return typeByCode[code].Key + "_p" + strconv.Itoa(*position), true
 	}
 	return MeasureKey(code, position)
 }
@@ -312,7 +313,8 @@ func positionSuffix(key string) (base string, n int, ok bool) {
 }
 
 // MeasureRange is the allowed range of a key. A segmental key is accepted with a named position
-// (fat_mass_trunk_kg) or, for a position without a name, with the number appended (fat_mass_segment_p7).
+// (fat_mass_trunk_kg) or, for a position without a name, with the number appended
+// (fat_mass_segment_p7 or impedance_50k_ohm_p7).
 func MeasureRange(key string) (lo, hi float64, ok bool) {
 	if t, found := typeByKey[key]; found {
 		return t.Min, t.Max, true
@@ -333,7 +335,7 @@ func MeasureRange(key string) (lo, hi float64, ok bool) {
 		return 0, 0, false
 	}
 	if base, n, found := positionSuffix(key); found {
-		if t, known := typeByKey[base]; known && t.Segmental {
+		if t, known := typeByKey[base]; known && (t.Segmental || impedanceTypes[t.Code]) {
 			if _, named := positionByCode[n]; !named {
 				return t.Min, t.Max, true
 			}
