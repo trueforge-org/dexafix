@@ -1,14 +1,13 @@
 # Notable strings
 
-A curated selection of strings from the application section, with their file
-offsets (load base
-`0x0`, so offset == virtual address). This is not the full inventory (3,224
-defined application
-strings); it is the evidence cited by the other pages. The complete offset
-lists are kept locally
-under `evidence/` (ignored by git). Colour escape prefixes (`\x1b[3Nm`) that
-wrap many log strings
-are omitted here.
+A curated selection of strings from the application section, with their
+section offsets. (The application's favored link base is `0x4000`, so a
+virtual address would be `0x4000` plus the offset; the base is not
+independently proven, see [CPU and boot](02-memory-and-boot.md).) This is
+not the full inventory; it is the evidence cited by the other pages. The
+complete offset lists are kept locally under `evidence/` (ignored by
+git). Colour escape prefixes (`\x1b[3Nm`) that wrap many log strings are
+omitted here.
 
 ## Identity and build
 
