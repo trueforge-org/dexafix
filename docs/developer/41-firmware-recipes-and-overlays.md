@@ -48,16 +48,24 @@ the image file that the recipe gives:
 | WBS13 | `yow103` | `CN=WBS13` | `0xA1C4F` | `0x7B5F0` |
 | WBS08 | `df1` | `CN=WBS08` | `0xC853E` | `0x926E0` |
 | WSM02 | `ot105`, `ot129` | `CN=WSM02` | `0x78EF5` | `0x5BC90` |
+| WSM02 | `ot105`, `ot129` | `CN=WUP01` | `0x6A9C0` | `0x59AE0` |
 
-In each image the CA is referred to from one place and fills 230 bytes with other data right behind
-it, so a replacement has at most 230 bytes. The CA that `dexafix secrets init` makes for the model
-fits. The Sleep mat's image holds a second CA, `CN=WUP01`, with a reference of its own; what uses it
-is not known, and the plans leave it alone.
+Each CA is referred to from one place and fills 230 bytes with other data right behind it, so a
+replacement has at most 230 bytes.
+
+The Sleep mat's image holds two CAs. Each has a plan of its own (`<recipe id>-ca` and
+`<recipe id>-ca-wup01`), so each can be on or off without the other. What the mat uses `CN=WUP01` for
+is not known.
+
+The content for these plans is the CA that `dexafix secrets init` already made for this deployment:
+`devices/<model>/ca.pem` in the host directory, with `devices/wup01/ca.pem` for the mat's second CA.
+Its server certificate is next to it. Nothing new is generated. `TestEachCAOfARealImageIsReplacedOnItsOwn`
+runs `secrets init`, takes those files and tries every combination of the plans of a recipe.
 
 `TestTheRealImagesTakeOurCA` (set `DEXAFIX_TEST_FIRMWARE_DIR` to a directory with the stock images as
 `<sha256>.bin`) builds each recipe, replaces the CA and finds that only the certificate, its length
 and the container's checksums changed, and that the image passes inspection. It skips without the
 images, so CI does not run it.
 
-The administrator library and the selection in set-up are still to come, and no real scale has
-tried a replaced CA.
+Handing the CA files of `secrets init` to the api process, the administrator page and the selection in
+set-up are still to come, and no real device has tried a replaced CA.

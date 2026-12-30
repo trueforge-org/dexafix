@@ -82,15 +82,27 @@ the image file that the recipe gives:</p>
 <td><code>0x78EF5</code></td>
 <td><code>0x5BC90</code></td>
 </tr>
+<tr>
+<td>WSM02</td>
+<td><code>ot105</code>, <code>ot129</code></td>
+<td><code>CN=WUP01</code></td>
+<td><code>0x6A9C0</code></td>
+<td><code>0x59AE0</code></td>
+</tr>
 </tbody>
 </table></div>
-<p>In each image the CA is referred to from one place and fills 230 bytes with other data right behind
-it, so a replacement has at most 230 bytes. The CA that <code>dexafix secrets init</code> makes for the model
-fits. The Sleep mat's image holds a second CA, <code>CN=WUP01</code>, with a reference of its own; what uses it
-is not known, and the plans leave it alone.</p>
+<p>Each CA is referred to from one place and fills 230 bytes with other data right behind it, so a
+replacement has at most 230 bytes.</p>
+<p>The Sleep mat's image holds two CAs. Each has a plan of its own (<code>&lt;recipe id&gt;-ca</code> and
+<code>&lt;recipe id&gt;-ca-wup01</code>), so each can be on or off without the other. What the mat uses <code>CN=WUP01</code> for
+is not known.</p>
+<p>The content for these plans is the CA that <code>dexafix secrets init</code> already made for this deployment:
+<code>devices/&lt;model&gt;/ca.pem</code> in the host directory, with <code>devices/wup01/ca.pem</code> for the mat's second CA.
+Its server certificate is next to it. Nothing new is generated. <code>TestEachCAOfARealImageIsReplacedOnItsOwn</code>
+runs <code>secrets init</code>, takes those files and tries every combination of the plans of a recipe.</p>
 <p><code>TestTheRealImagesTakeOurCA</code> (set <code>DEXAFIX_TEST_FIRMWARE_DIR</code> to a directory with the stock images as
 <code>&lt;sha256&gt;.bin</code>) builds each recipe, replaces the CA and finds that only the certificate, its length
 and the container's checksums changed, and that the image passes inspection. It skips without the
 images, so CI does not run it.</p>
-<p>The administrator library and the selection in set-up are still to come, and no real scale has
-tried a replaced CA.</p>
+<p>Handing the CA files of <code>secrets init</code> to the api process, the administrator page and the selection in
+set-up are still to come, and no real device has tried a replaced CA.</p>
