@@ -46,8 +46,8 @@ var navAreas = []navArea{
 // "true" for the area that holds it, empty otherwise.
 type navLink struct {
 	Label, Href, Current string
-	Apart                bool // in a side list: leads out of the section, set apart from the rest
-	Add                  bool // the "Add data" button of the bar
+	Apart                bool   // in a side list: leads out of the section, set apart from the rest
+	Add                  bool   // the "Add data" button of the bar
 	Group                string // in a side list: the heading above this entry, on the first of a group
 }
 
