@@ -87,9 +87,11 @@ model-level preparation only, recording what is known and what is still unknown.
 
 ## Extracted certificates
 
-The certificates and keys that were recovered from images and devices are in
-the repository's [`certificates/`](../../../certificates/README.md) folder, sorted by type. The
-README of each type lists the files, their hashes and where they come from.
+The certificates and keys that were recovered from images and devices are
+described here and were kept in the repository's [`certificates/`](../../../certificates/README.md)
+folder. Only what is useful for future work remains there: one scale's TLS
+client identity (kept locally, not in git) and the firmware-signing public
+keys. The public certificates were removed as they need no keeping.
 The scale and mat images hold a compiled-in self-signed Ed25519 model CA (the
 stock TLS trust anchor); the Linux images (Aura dock, Home camera) hold server
 certificates, firmware-signing public keys and a public-CA trust bundle. No
@@ -97,8 +99,8 @@ private keys were found in any image.
 
 | Type | From |
 | --- | --- |
-| [Model CAs](../../../certificates/model-ca/README.md) | WBS04 2231, WBS05 1651, WBS05S 171, WBS06 1181, WBS08 3201, WBS13 1311, WSM02 6201 |
-| [Device client identities](../../../certificates/device-client/README.md) | one WBS08 scale, not an image |
-| [Server certificates](../../../certificates/server/README.md) | WBP02 168, WSD01 905, and the WBS08's live server |
-| [Public CAs](../../../certificates/public-ca/README.md) | WSD01 905, 1008 and 1206 |
+| Model CAs (not kept) | WBS04 2231, WBS05 1651, WBS05S 171, WBS06 1181, WBS08 3201, WBS13 1311, WSM02 6201 |
+| [Device client identities](../../../certificates/device-client/README.md) | one WBS08 scale, not an image; kept locally, not in git |
+| Server certificates (not kept) | WBP02 168, WSD01 905, and the WBS08's live server |
+| Public CAs (not kept) | WSD01 905, 1008 and 1206 |
 | [Signing keys](../../../certificates/signing-keys/README.md) | WBP02 168, WSD01 607, 905, 1008 and 1206 |

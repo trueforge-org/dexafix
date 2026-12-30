@@ -131,7 +131,8 @@ decompile"). All analysis above is static; nothing in this image was executed.
 
 ## Extracted certificates
 
-What was recovered from this image is in the repository's
-[`certificates/`](../../../../../certificates/README.md) folder:
+What was recovered from this image is described in its research pages. The
+public certificates are no longer kept in the repository; see
+[`certificates/README.md`](../../../../../certificates/README.md) for what is.
 
-- [model CA](../../../../../certificates/model-ca/README.md)
+- model CA (not kept)

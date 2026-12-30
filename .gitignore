@@ -30,3 +30,7 @@ dexafix-userdata.json
 
 # The host key of the Mac that ios/scripts/remote-mac.sh uses
 /ios/.mac_known_hosts
+
+# one real scale's TLS client certificate and private key (DBLIB 0x12B/0x12C): a per-device
+# credential, kept locally, never committed
+/certificates/device-client/wbs08/

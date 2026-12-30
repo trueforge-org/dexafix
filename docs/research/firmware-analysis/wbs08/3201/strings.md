@@ -94,5 +94,4 @@ banner
 | `0xb396a` | `Firmware version: %i. Plugin compatible with %ld.` |
 
 The model CA certificate (`CN=WBS08`, Ed25519) is at application offset
-`0xc84ba`; see
-[`certificates/model-ca/`](../../../../../certificates/model-ca/README.md).
+`0xc84ba` (its file is not kept in the repository).

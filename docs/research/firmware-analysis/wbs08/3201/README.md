@@ -78,8 +78,7 @@ pulse-wave-velocity / vascular-age** estimation.
 - **TLS**: picotls with Ed25519 diagnostics, TLS 1.3 key-schedule
   labels, a `[CRTVFY]` chain verifier and one compiled-in self-signed
   `CN=WBS08` Ed25519 model CA (230-byte DER at application offset
-  `0xc84ba`, SHA-256 `03c1e394…`) ([TLS](09-tls.md),
-  [certificates](../../../../../certificates/model-ca/README.md)).
+  `0xc84ba`, SHA-256 `03c1e394…`) ([TLS](09-tls.md)).
 
 ## Coverage
 
@@ -174,9 +173,10 @@ the local inventory procedure and artifact policy, see
 
 ## Extracted certificates
 
-What was recovered from this image is in the repository's
-[`certificates/`](../../../../../certificates/README.md) folder:
+What was recovered from this image is described in its research pages. The
+public certificates are no longer kept in the repository; see
+[`certificates/README.md`](../../../../../certificates/README.md) for what is.
 
-- [model CA](../../../../../certificates/model-ca/README.md)
+- model CA (not kept)
 
 [Back to the firmware catalog](../../README.md).
