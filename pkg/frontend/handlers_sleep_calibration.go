@@ -1,7 +1,6 @@
 package frontend
 
 import (
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -77,7 +76,7 @@ func (s *Frontend) sleepCalibrationPage(w http.ResponseWriter, r *http.Request, 
 		s.fail(w, err)
 		return
 	}
-	back := householdPath(u.ID, hid) + fmt.Sprintf("#sleep-%d", device)
+	back, _ := householdReturn(u.ID, hid, backSleep, device)
 	v := calibrationView(state, back, sleepCalibrationHouseholdPagePath(u.ID, hid, device))
 	s.render(w, "sleep_calibration.html", http.StatusOK, pageData{
 		Title: "Sleep mat calibration", Tab: "households", Section: "", User: &u, Msg: flashParam(r),
@@ -114,7 +113,7 @@ func (s *Frontend) adminSleepCalibrationPage(w http.ResponseWriter, r *http.Requ
 		s.fail(w, err)
 		return
 	}
-	v := calibrationView(state, "/admin/sleep#sleep-"+strconv.FormatInt(id, 10), sleepCalibrationAdminPagePath(id))
+	v := calibrationView(state, adminMatPath(id), sleepCalibrationAdminPagePath(id))
 	s.render(w, "sleep_calibration.html", http.StatusOK, pageData{
 		Title: "Sleep mat calibration · DexaFix", Tab: "admin", Section: "sleep", User: &u, Msg: flashParam(r),
 		Timezone: u.Location().String(), SleepCalibration: v,

@@ -152,5 +152,5 @@ func (s *Frontend) adminSleepSettings(w http.ResponseWriter, r *http.Request, _ 
 		return
 	}
 	res, err := s.api.AdminSleepSettings(r.Context(), id, in)
-	s.adminSaid(w, r, "/admin/sleep", res.Message, err)
+	s.adminSaid(w, r, adminMatPath(id), res.Message, err)
 }

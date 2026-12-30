@@ -3,6 +3,7 @@ package frontend
 import (
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -38,6 +39,21 @@ type householdView struct {
 	WaitingPager pager
 }
 
+// The pages a change of a household can come back to. A form or the code page names one of them;
+// the address is always built here, never taken from the request.
+const (
+	backOverview = ""
+	backPeople   = "people"
+	backDevices  = "devices"
+	backSettings = "settings"
+	backScale    = "scale" // the page of one scale
+	backSleep    = "sleep" // the page of one Sleep mat
+	backSetup    = "setup"
+	backImport   = "import"
+)
+
+const householdNotOwner = "Only an owner of this household can do that."
+
 type householdWeighInRow struct {
 	ID, DeviceID                  int64
 	Scale, When, Weight, Fat, Why string
@@ -68,18 +84,22 @@ const householdAsksCode = "Changing a household or one of its scales asks for yo
 func (s *Frontend) householdRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /u/{id}/households", s.user(s.householdsPage))
 	mux.HandleFunc("POST /u/{id}/households", s.user(s.householdCreate))
-	mux.HandleFunc("GET /u/{id}/households/{hid}", s.user(s.householdPage))
-	mux.HandleFunc("POST /u/{id}/households/{hid}", s.user(s.householdAction(s.householdRename)))
-	mux.HandleFunc("POST /u/{id}/households/{hid}/delete", s.user(s.householdAction(s.householdDelete)))
-	mux.HandleFunc("POST /u/{id}/households/{hid}/members", s.user(s.householdAction(s.householdMembers)))
-	mux.HandleFunc("POST /u/{id}/households/{hid}/answer", s.user(s.householdAction(s.householdAnswer)))
-	mux.HandleFunc("POST /u/{id}/households/{hid}/leave", s.user(s.householdAction(s.householdLeave)))
-	mux.HandleFunc("POST /u/{id}/households/{hid}/devices/{device}", s.user(s.householdAction(s.householdScaleSave)))
-	mux.HandleFunc("POST /u/{id}/households/{hid}/devices/{device}/delete", s.user(s.householdAction(s.householdScaleDelete)))
-	mux.HandleFunc("POST /u/{id}/households/{hid}/devices/{device}/capture", s.user(s.householdAction(s.householdCapture)))
-	mux.HandleFunc("POST /u/{id}/households/{hid}/devices/{device}/assign/{item}", s.user(s.householdAction(s.householdAssign)))
+	mux.HandleFunc("GET /u/{id}/households/{hid}", s.user(s.householdOverviewPage))
+	mux.HandleFunc("GET /u/{id}/households/{hid}/people", s.user(s.householdPeoplePage))
+	mux.HandleFunc("GET /u/{id}/households/{hid}/devices", s.user(s.householdDevicesPage))
+	mux.HandleFunc("GET /u/{id}/households/{hid}/settings", s.user(s.householdSettingsPage))
+	mux.HandleFunc("GET /u/{id}/households/{hid}/sleep/{device}", s.user(s.householdSleepPage))
+	mux.HandleFunc("POST /u/{id}/households/{hid}", s.user(s.householdAction(backSettings, s.householdRename)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/delete", s.user(s.householdAction(backSettings, s.householdDelete)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/members", s.user(s.householdAction(backPeople, s.householdMembers)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/answer", s.user(s.householdAction(backOverview, s.householdAnswer)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/leave", s.user(s.householdAction(backOverview, s.householdLeave)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/devices/{device}", s.user(s.householdAction(backScale, s.householdScaleSave)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/devices/{device}/delete", s.user(s.householdAction(backScale, s.householdScaleDelete)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/devices/{device}/capture", s.user(s.householdAction(backScale, s.householdCapture)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/devices/{device}/assign/{item}", s.user(s.householdAction(backOverview, s.householdAssign)))
 	s.importRoutes(mux)
-	mux.HandleFunc("POST /u/{id}/households/{hid}/devices/{device}/unassigned/{item}/delete", s.user(s.householdAction(s.householdDiscard)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/devices/{device}/unassigned/{item}/delete", s.user(s.householdAction(backOverview, s.householdDiscard)))
 	mux.HandleFunc("GET /u/{id}/households/{hid}/verify", s.user(s.householdVerifyPage))
 	mux.HandleFunc("POST /u/{id}/households/{hid}/verify", s.user(s.householdVerify))
 }
@@ -91,11 +111,37 @@ func householdPath(userID, householdID int64) string {
 // householdVerifyPath is where a change of a household that the backend answers with CodeStepUp goes.
 // With setup, a good code leads back to the scale setup wizard instead of the household's page.
 func householdVerifyPath(userID, householdID int64, setup bool) string {
-	p := householdPath(userID, householdID) + "/verify"
+	name := backOverview
 	if setup {
-		p += "?back=setup"
+		name = backSetup
 	}
-	return p
+	_, verify := householdReturn(userID, householdID, name, 0)
+	return verify
+}
+
+// householdReturn is the page called name of a household, and the code page that leads back to it.
+// device names the scale or mat of backScale and backSleep. Any other name is the overview.
+func householdReturn(userID, householdID int64, name string, device int64) (page, verify string) {
+	page = householdPath(userID, householdID)
+	verify = page + "/verify"
+	query := "?back=" + name
+	switch name {
+	case backPeople, backDevices, backSettings, backSetup, backImport:
+		page += "/" + name
+	case backScale, backSleep:
+		if device <= 0 {
+			return page, verify
+		}
+		query += "&device=" + strconv.FormatInt(device, 10)
+		if name == backScale {
+			page = ownerScalePath(userID, device)
+		} else {
+			page += "/sleep/" + strconv.FormatInt(device, 10)
+		}
+	default:
+		return page, verify
+	}
+	return page, verify + query
 }
 
 func (s *Frontend) householdsPage(w http.ResponseWriter, r *http.Request, u models.User) {
@@ -118,27 +164,55 @@ func (s *Frontend) householdsPage(w http.ResponseWriter, r *http.Request, u mode
 	})
 }
 
-func (s *Frontend) householdPage(w http.ResponseWriter, r *http.Request, u models.User) {
+// householdFor loads the household of the path for one of its pages. ownerOnly refuses another
+// member as the backend refuses them.
+func (s *Frontend) householdFor(w http.ResponseWriter, r *http.Request, u models.User, ownerOnly bool) (*householdView, bool) {
 	hid, ok := pathNumber(w, r, "hid")
 	if !ok {
-		return
+		return nil, false
 	}
 	h, err := s.api.Household(r.Context(), u.ID, hid)
 	if err != nil {
 		s.fail(w, err)
-		return
+		return nil, false
+	}
+	if ownerOnly && !h.Owner {
+		s.fail(w, &apiclient.Error{Status: http.StatusForbidden, Code: apiclient.CodeForbidden, Message: householdNotOwner})
+		return nil, false
 	}
 	v := &householdView{ID: h.ID, Name: h.Name, Owner: h.Owner, Self: u.ID, Members: h.Members}
 	for _, x := range h.Scales {
-		row := householdScaleRow{HouseholdScale: x}
-		if x.LastSeenAt != nil {
-			row.LastSeen = whenIn(*x.LastSeenAt, u)
-		}
-		v.Scales = append(v.Scales, row)
+		v.Scales = append(v.Scales, scaleRow(x, u))
 	}
-	if h.Owner {
+	return v, true
+}
+
+func scaleRow(x apiclient.HouseholdScale, u models.User) householdScaleRow {
+	row := householdScaleRow{HouseholdScale: x}
+	if x.LastSeenAt != nil {
+		row.LastSeen = whenIn(*x.LastSeenAt, u)
+	}
+	return row
+}
+
+func (s *Frontend) renderHousehold(w http.ResponseWriter, r *http.Request, u models.User, section string, v *householdView, sleep *sleepDevicesView) {
+	s.render(w, "household.html", http.StatusOK, pageData{
+		Title: u.DisplayName() + " · " + v.Name, Tab: "households", Section: section, User: &u, Msg: flashParam(r),
+		Timezone: u.Location().String(), Household: v, HouseholdSleep: sleep,
+	})
+}
+
+// householdOverviewPage is what needs doing in a household; a member who does not own it has only
+// this page.
+func (s *Frontend) householdOverviewPage(w http.ResponseWriter, r *http.Request, u models.User) {
+	v, ok := s.householdFor(w, r, u, false)
+	if !ok {
+		return
+	}
+	var sleep *sleepDevicesView
+	if v.Owner {
 		before := r.URL.Query().Get("waiting")
-		p, err := s.api.HouseholdWaiting(r.Context(), u.ID, hid, before)
+		p, err := s.api.HouseholdWaiting(r.Context(), u.ID, v.ID, before)
 		if err != nil {
 			s.fail(w, err)
 			return
@@ -148,35 +222,108 @@ func (s *Frontend) householdPage(w http.ResponseWriter, r *http.Request, u model
 			v.Waiting = append(v.Waiting, householdWeighInRow{ID: x.ID, DeviceID: x.DeviceID, Scale: x.Label, When: whenIn(x.MeasuredAt, u),
 				Weight: weighInWeight(x.WeightKg, u), Fat: optionalNumber(x.FatRatioPct), Why: whyUnassigned(x.Reason)})
 		}
-	}
-	var sleep *sleepDevicesView
-	if h.Owner {
-		if sleep, err = s.householdSleepFor(r, u, hid); err != nil {
+		if sleep, err = s.householdSleepFor(r, u, v.ID); err != nil {
 			s.fail(w, err)
 			return
 		}
 	}
+	s.renderHousehold(w, r, u, backOverview, v, sleep)
+}
+
+func (s *Frontend) householdPeoplePage(w http.ResponseWriter, r *http.Request, u models.User) {
+	if v, ok := s.householdFor(w, r, u, true); ok {
+		s.renderHousehold(w, r, u, backPeople, v, nil)
+	}
+}
+
+func (s *Frontend) householdDevicesPage(w http.ResponseWriter, r *http.Request, u models.User) {
+	v, ok := s.householdFor(w, r, u, true)
+	if !ok {
+		return
+	}
+	sleep, err := s.householdSleepFor(r, u, v.ID)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.renderHousehold(w, r, u, backDevices, v, sleep)
+}
+
+func (s *Frontend) householdSettingsPage(w http.ResponseWriter, r *http.Request, u models.User) {
+	if v, ok := s.householdFor(w, r, u, true); ok {
+		s.renderHousehold(w, r, u, backSettings, v, nil)
+	}
+}
+
+// householdSleepPage is the page of one Sleep mat of a household.
+func (s *Frontend) householdSleepPage(w http.ResponseWriter, r *http.Request, u models.User) {
+	v, ok := s.householdFor(w, r, u, true)
+	if !ok {
+		return
+	}
+	device, ok := pathNumber(w, r, "device")
+	if !ok {
+		return
+	}
+	if device <= 0 {
+		http.NotFound(w, r)
+		return
+	}
+	sleep, err := s.householdSleepFor(r, u, v.ID)
+	if err == nil && sleep.Error != "" { // a refused range must not hide the mat
+		plain := r.Clone(r.Context())
+		plain.URL.RawQuery = ""
+		refused := sleep.Error
+		if sleep, err = s.householdSleepFor(plain, u, v.ID); err == nil {
+			sleep.Error = refused
+		}
+	}
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	sleep.Devices = slices.DeleteFunc(sleep.Devices, func(d sleepDeviceRow) bool { return d.DeviceID != device })
+	// Without the mat there is only something to show when the backend says why it is not there.
+	title := v.Name
+	switch {
+	case len(sleep.Devices) > 0:
+		title = sleep.Devices[0].Label
+	case sleep.Error == "":
+		http.NotFound(w, r)
+		return
+	}
 	s.render(w, "household.html", http.StatusOK, pageData{
-		Title: u.DisplayName() + " · " + h.Name, Tab: "households", User: &u, Msg: flashParam(r), Timezone: u.Location().String(), Household: v, HouseholdSleep: sleep,
+		Title: u.DisplayName() + " · " + title, Tab: "households", Section: backDevices, User: &u, Msg: flashParam(r),
+		Timezone: u.Location().String(), Household: v, HouseholdSleep: sleep, HouseholdMat: device,
 	})
 }
 
 func (s *Frontend) householdCreate(w http.ResponseWriter, r *http.Request, u models.User) {
 	res, err := s.api.CreateHousehold(r.Context(), u.ID, r.PostFormValue("name"))
+	// The form of "Add a device" goes on to the wizard, and shows a refusal where it was typed.
+	setup := r.PostFormValue("next") == backSetup
+	kind := deviceKind(r.PostFormValue("kind"))
 	to := userPath(u.ID, "households")
+	if setup {
+		to = deviceAddStepPath(u.ID, kind, 0)
+	}
 	if err == nil && !res.Refused {
 		to = householdPath(u.ID, res.ID)
+		if setup {
+			to = deviceSetupPath(u.ID, res.ID, kind)
+		}
 	}
 	s.devicesDone(w, r, to, apiclient.DeviceResult{Message: res.Message}, err)
 }
 
-// householdChange is one change of a household: what the backend answered, and whether the person
-// is out of the household's page after it (they left, or it is gone).
+// householdChange is one change of a household: what the backend answered, and whether what the
+// form was about is gone after it (they left, the household or the device was removed).
 type householdChange func(w http.ResponseWriter, r *http.Request, u models.User, hid int64) (res apiclient.DeviceResult, gone bool, err error)
 
 // householdAction answers a change: the code page when the backend asks for a code, and otherwise
-// the backend's message on the household's page, or on the list when the change took the page away.
-func (s *Frontend) householdAction(change householdChange) func(http.ResponseWriter, *http.Request, models.User) {
+// the backend's message on the page the form was on (from, unless the form names another page of
+// the household). When the change took that page away, it goes one level up.
+func (s *Frontend) householdAction(from string, change householdChange) func(http.ResponseWriter, *http.Request, models.User) {
 	return func(w http.ResponseWriter, r *http.Request, u models.User) {
 		hid, ok := pathNumber(w, r, "hid")
 		if !ok {
@@ -186,13 +333,22 @@ func (s *Frontend) householdAction(change householdChange) func(http.ResponseWri
 		if errors.Is(err, errAnswered) {
 			return
 		}
+		name := from
+		switch back := r.PostFormValue("back"); back {
+		case backPeople, backDevices, backSettings:
+			name = back
+		}
+		device, _ := strconv.ParseInt(r.PathValue("device"), 10, 64) // 0 where the path has none
+		to, verify := householdReturn(u.ID, hid, name, device)
 		if apiclient.IsCode(err, apiclient.CodeStepUp) {
-			http.Redirect(w, r, householdVerifyPath(u.ID, hid, false), http.StatusSeeOther)
+			http.Redirect(w, r, verify, http.StatusSeeOther)
 			return
 		}
-		to := householdPath(u.ID, hid)
 		if gone && err == nil && !res.Refused {
 			to = userPath(u.ID, "households")
+			if name == backScale || name == backSleep {
+				to, _ = householdReturn(u.ID, hid, backDevices, 0)
+			}
 		}
 		s.devicesDone(w, r, to, res, err)
 	}
@@ -240,9 +396,14 @@ func parseMembers(r *http.Request) apiclient.HouseholdMembersForm {
 	return f
 }
 
-func (s *Frontend) householdMembers(_ http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
+func (s *Frontend) householdMembers(w http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
 	f := parseMembers(r)
 	res, err := s.api.HouseholdMembers(r.Context(), u.ID, hid, f)
+	// Who gave up their own owner role may no longer see the People page: go to the overview.
+	if o := f.Owner; err == nil && !res.Refused && o != nil && o.UserID == u.ID && !o.Owner {
+		s.devicesDone(w, r, householdPath(u.ID, hid), res, nil)
+		return res, false, errAnswered
+	}
 	return res, f.Remove == u.ID, err
 }
 
@@ -278,9 +439,10 @@ func (s *Frontend) householdScaleSave(w http.ResponseWriter, r *http.Request, u 
 }
 
 func (s *Frontend) householdScaleDelete(w http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
-	return scaleChange(w, r, func(device int64) (apiclient.DeviceResult, error) {
+	res, _, err := scaleChange(w, r, func(device int64) (apiclient.DeviceResult, error) {
 		return s.api.HouseholdDeleteScale(r.Context(), u.ID, hid, device)
 	})
+	return res, true, err
 }
 
 func (s *Frontend) householdCapture(w http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
@@ -315,22 +477,21 @@ func (s *Frontend) householdDiscard(w http.ResponseWriter, r *http.Request, u mo
 	})
 }
 
-// householdBack is the household of the path, where the code page leads back to, and the path of the
-// code page itself.
+// householdBack is the page of the household of the path that the code page leads back to, and the
+// path of the code page itself.
 func householdBack(w http.ResponseWriter, r *http.Request, u models.User) (back, verify string, ok bool) {
 	hid, ok := pathNumber(w, r, "hid")
 	if !ok {
 		return "", "", false
 	}
-	back = householdPath(u.ID, hid)
-	// Only these places: never an address from the request.
-	switch r.URL.Query().Get("back") {
-	case "setup":
-		return back + "/setup", householdVerifyPath(u.ID, hid, true), true
-	case "import":
-		return back + "/import", importVerifyPath(u.ID, hid), true
+	// Only the places householdReturn knows: never an address from the request.
+	q := r.URL.Query()
+	device, _ := strconv.ParseInt(q.Get("device"), 10, 64) // 0 is no device
+	back, verify = householdReturn(u.ID, hid, q.Get("back"), device)
+	if q.Get("back") == backSetup && setupKind(q) == setupKindSleep {
+		back, verify = back+"?kind=sleep", verify+"&kind=sleep"
 	}
-	return back, householdVerifyPath(u.ID, hid, false), true
+	return back, verify, true
 }
 
 // householdVerifyPage asks for the two-step code that a risky change of a household needs.

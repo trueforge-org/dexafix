@@ -225,7 +225,7 @@ func homeSteps(u models.User, hasReading, hasScan bool, withings *integrationVie
 				links = append(links, homeLink{"Connect Withings", userPath(u.ID, "integrations/withings/connect")})
 			}
 		}
-		links = append(links, homeLink{"Type one in", userPath(u.ID, "add/reading")})
+		links = append(links, homeLink{"Type one in", userPath(u.ID, "add/reading")}, homeLink{"Add a device", addDevicePath(u.ID)})
 		if withings != nil && !withings.Configured && u.IsAdmin() {
 			links = append(links, homeLink{"Set up Withings", "/admin/integrations#withings"})
 		}

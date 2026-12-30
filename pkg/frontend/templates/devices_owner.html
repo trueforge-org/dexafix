@@ -2,10 +2,14 @@
 {{$uid := .User.ID}}
 {{with .OwnerScale}}
 <div class="page-head"><h1>{{.Label}}</h1></div>
-<p><a href="/u/{{$uid}}/scales">&larr; Your scales</a> · <a href="/u/{{$uid}}/households">Households</a></p>
+<p><a href="/u/{{$uid}}/scales">&larr; My devices</a> · {{if .Scale}}<a href="/u/{{$uid}}/households/{{.HouseholdID}}/devices">Devices of {{.HouseholdName}}</a>{{else}}<a href="/u/{{$uid}}/households">Households</a>{{end}}</p>
 {{if $.Msg}}<p class="notice" role="status">{{$.Msg}}</p>{{end}}
 {{$base := printf "/u/%d/scales/%d" $uid .DeviceID}}
 {{$members := .Members}}
+{{with .Scale}}
+<p class="help">Last seen: {{if .LastSeen}}{{.LastSeen}}{{else}}never{{end}}.{{if .Battery}} Battery {{.Battery}} %.{{end}} {{.PlacesTaken}} of 8 places taken.{{if .CaptureState}} Capture: {{.CaptureState}}.{{end}}</p>
+{{if .CaptureError}}<p class="notice" role="alert">The last capture failed: {{.CaptureError}}</p>{{end}}
+{{end}}
 
 <section class="card flush" id="members">
   <div class="card-head"><h2>Members {{help "yow-scale-owners"}}</h2></div>
@@ -67,5 +71,33 @@
     {{if .Waiting.Next}}<a href="{{$base}}?waiting={{.Waiting.Next}}#unassigned">Older weigh-ins</a>{{end}}
   </nav>{{end}}
 </section>{{end}}
+
+{{with .Scale}}
+{{$house := printf "/u/%d/households/%d" $uid $.OwnerScale.HouseholdID}}
+<section class="card" id="settings">
+  <h2>Name and sync</h2>
+  <p class="help">Times are in {{$.Timezone}}.</p>
+  <form method="post" action="{{$house}}/devices/{{.DeviceID}}" class="stack">
+    <div class="form-row">
+      <label>Label <input type="text" name="label" value="{{.Label}}" maxlength="64" required></label>
+      <label>Time zone <input type="text" name="time_zone" value="{{.TimeZone}}" maxlength="64" list="timezones" placeholder="Europe/Amsterdam"></label>
+      <label class="check"><input type="checkbox" name="enabled" value="1"{{if .Enabled}} checked{{end}}> The scale may sync</label>
+    </div>
+    <div class="form-actions">
+      {{if .CanCapture}}<button type="submit" class="secondary start" form="capture-{{.DeviceID}}">Recapture settings</button>{{end}}
+      <button type="submit">Save</button>
+    </div>
+  </form>
+  {{if .CanCapture}}<form method="post" action="{{$house}}/devices/{{.DeviceID}}/capture" id="capture-{{.DeviceID}}"></form>{{end}}
+  <datalist id="timezones">{{range timezones}}<option value="{{.}}">{{end}}</datalist>
+  <details class="fold">
+    <summary>Remove this scale</summary>
+    <form method="post" action="{{$house}}/devices/{{.DeviceID}}/delete" class="stack" data-confirm="Remove {{.Label}}? This cannot be undone.">
+      <p class="help">The scale stops syncing, and its slots and unclaimed weigh-ins go. The readings it uploaded stay with their owners.</p>
+      <div class="form-actions"><button class="danger" type="submit">Remove {{.Label}}</button></div>
+    </form>
+  </details>
+</section>
+{{end}}
 {{end}}
 {{end}}

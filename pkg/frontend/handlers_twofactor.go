@@ -105,7 +105,7 @@ func (s *Frontend) adminRemoveTwoFactor(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	res, err := s.api.AdminRemoveTwoFactor(r.Context(), id)
-	s.adminDone(w, r, adminUsersPath, res, err)
+	s.adminDone(w, r, adminUserPath(id), res, err)
 }
 
 // ---- settings ----

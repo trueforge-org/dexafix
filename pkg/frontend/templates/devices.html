@@ -1,5 +1,5 @@
 {{define "content"}}
-<div class="page-head"><h1>Scales</h1></div>
+<div class="page-head"><h1>My devices</h1><a class="button" href="/u/{{.User.ID}}/devices/add">Add a device</a></div>
 <p><a href="/u/{{.User.ID}}/households">Households, members and invitations</a></p>
 {{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
 {{$uid := .User.ID}}

@@ -109,7 +109,7 @@ func (s *Frontend) adminResumeSchedule(w http.ResponseWriter, r *http.Request, _
 	s.workersDone(w, r, res, err)
 }
 
-// adminSetPriority is on the table of the Users page, so it answers there.
+// adminSetPriority is on the page of a user, so it answers there.
 func (s *Frontend) adminSetPriority(w http.ResponseWriter, r *http.Request, _ models.User) {
 	id, ok := targetID(w, r)
 	if !ok {
@@ -117,9 +117,9 @@ func (s *Frontend) adminSetPriority(w http.ResponseWriter, r *http.Request, _ mo
 	}
 	n, good := wholeNumber(r, "priority")
 	if !good {
-		adminRedirect(w, r, adminUsersPath, "The priority must be a whole number from 1 to 100.")
+		adminRedirect(w, r, adminUserPath(id), "The priority must be a whole number from 1 to 100.")
 		return
 	}
 	res, err := s.api.AdminSetJobPriority(r.Context(), id, n)
-	s.adminDone(w, r, adminUsersPath, res, err)
+	s.adminDone(w, r, adminUserPath(id), res, err)
 }

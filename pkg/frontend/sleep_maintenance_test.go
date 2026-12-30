@@ -12,7 +12,7 @@ const sleepMaintenancePageJSON = `{"devices":[{"device_id":3,"mac":"001122AABBCC
 func TestTheSleepDevicePageShowsMaintenanceStatusAndForms(t *testing.T) {
 	fs := newFaultStack(t)
 	fs.fail(answering(http.StatusOK, sleepMaintenancePageJSON), "GET", "/admin/sleep")
-	res := fs.get("/admin/sleep")
+	res := fs.get("/admin/sleep/3")
 	if res.code != http.StatusOK {
 		t.Fatalf("page: %d %s", res.code, res.body)
 	}
@@ -36,12 +36,12 @@ func TestHouseholdSleepMaintenanceRefusesStepUpAndRedirects(t *testing.T) {
 	path := "/u/1/households/2/sleep/3/maintenance"
 	fs.fail(answering(http.StatusOK, `{"message":"Bluetooth key rotation queued."}`), "POST", "/users/1/households/2/sleep/3/maintenance")
 	res := fs.post(path, url.Values{"action": {"rekey"}})
-	if res.code != http.StatusSeeOther || !strings.Contains(res.header.Get("Location"), "/u/1/households/2") {
+	if res.code != http.StatusSeeOther || !strings.HasPrefix(res.header.Get("Location"), "/u/1/households/2/sleep/3?msg=") {
 		t.Fatalf("maintenance redirect: %d %s %v", res.code, res.header.Get("Location"), res)
 	}
 	fs.fail(answering(http.StatusForbidden, `{"code":"step_up_required","message":"enter a verification code first"}`), "POST", "/users/1/households/2/sleep/3/maintenance")
 	res = fs.post(path, url.Values{"action": {"rekey"}})
-	if res.code != http.StatusSeeOther || !strings.Contains(res.header.Get("Location"), "/verify") {
+	if res.code != http.StatusSeeOther || res.header.Get("Location") != "/u/1/households/2/verify?back=sleep&device=3" {
 		t.Fatalf("step-up redirect: %d %v", res.code, res.header.Get("Location"))
 	}
 }

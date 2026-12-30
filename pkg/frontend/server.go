@@ -25,7 +25,7 @@ import (
 //go:embed templates static
 var assets embed.FS
 
-var pages = []string{"index.html", "home.html", "dexa.html", "scale.html", "add.html", "heart.html", "ecg.html", "sleep.html", "sleep_night.html", "sleep_live.html", "sleep_calibration.html", "wellbeing.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "yow_scales.html", "admin_sleep.html", "device_setup.html", "devices.html", "devices_owner.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html", "households.html", "household.html", "household_import.html", "household_profile.html", "admin_households.html", "admin_firmware.html", "admin_scale_observations.html", "admin_scale_unsupported_calls.html"}
+var pages = []string{"index.html", "home.html", "dexa.html", "scale.html", "add.html", "heart.html", "ecg.html", "sleep.html", "sleep_night.html", "sleep_live.html", "sleep_calibration.html", "wellbeing.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "yow_scales.html", "admin_sleep.html", "device_setup.html", "devices.html", "devices_owner.html", "devices_add.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html", "households.html", "household.html", "household_import.html", "household_profile.html", "admin_households.html", "admin_firmware.html", "admin_scale_observations.html", "admin_scale_unsupported_calls.html"}
 
 // assetURL returns the cache-busting URL of an embedded static file.
 func (s *Frontend) assetURL(name string) string {
@@ -243,6 +243,10 @@ type pageData struct {
 	AdminSleep *sleepDevicesView
 	// HouseholdSleep are the Sleep mats and unassigned nights of a household, for owners.
 	HouseholdSleep *sleepDevicesView
+	// HouseholdMat is the Sleep mat whose page of its household is shown, 0 on the other pages.
+	HouseholdMat int64
+	// DeviceAdd is the page that starts adding a device.
+	DeviceAdd *deviceAddView
 	// Import is the import of a YourOwnWeigh backup into a household.
 	Import *importView
 	// Profile is a guest or child profile of a household.

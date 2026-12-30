@@ -7,6 +7,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -597,12 +598,12 @@ func sleepDevicesViewOf(page apiclient.SleepDevicesPage, base string, admin bool
 			})
 		}
 		if admin {
-			row.SetupURL = "/admin/scales/setup"
+			row.SetupURL = "/admin/scales/setup?kind=sleep"
 			if d.HouseholdID > 0 {
-				row.SetupURL += "?household=" + strconv.FormatInt(d.HouseholdID, 10)
+				row.SetupURL += "&household=" + strconv.FormatInt(d.HouseholdID, 10)
 			}
 		} else {
-			row.SetupURL = householdPath(u.ID, d.HouseholdID) + "/setup"
+			row.SetupURL = householdPath(u.ID, d.HouseholdID) + "/setup?kind=sleep"
 		}
 		row.HasUnassigned = len(row.Unassigned) > 0
 		v.Devices = append(v.Devices, row)
@@ -661,16 +662,17 @@ func (s *Frontend) sleepRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /u/{id}/sleep/night/{at}", s.user(s.sleepNightPage))
 	mux.HandleFunc("GET /u/{id}/sleep/clips/{item}", s.user(s.sleepClipAudio))
 
-	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}", s.user(s.householdAction(s.householdSleepSave)))
-	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/settings", s.user(s.householdAction(s.householdSleepSettings)))
-	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/delete", s.user(s.householdAction(s.householdSleepDelete)))
-	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/sleeper", s.user(s.householdAction(s.householdSleepSleeper)))
-	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/unassigned/claim", s.user(s.householdAction(s.householdSleepClaim)))
-	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/unassigned/delete", s.user(s.householdAction(s.householdSleepDeleteUnassigned)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}", s.user(s.householdAction(backSleep, s.householdSleepSave)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/settings", s.user(s.householdAction(backSleep, s.householdSleepSettings)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/delete", s.user(s.householdAction(backSleep, s.householdSleepDelete)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/sleeper", s.user(s.householdAction(backSleep, s.householdSleepSleeper)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/unassigned/claim", s.user(s.householdAction(backSleep, s.householdSleepClaim)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/unassigned/delete", s.user(s.householdAction(backSleep, s.householdSleepDeleteUnassigned)))
 
-	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/maintenance", s.user(s.householdAction(s.householdSleepMaintenance)))
+	mux.HandleFunc("POST /u/{id}/households/{hid}/sleep/{device}/maintenance", s.user(s.householdAction(backSleep, s.householdSleepMaintenance)))
 	mux.HandleFunc("POST /admin/sleep/{id}/maintenance", s.admin(s.adminSleepMaintenance))
-	mux.HandleFunc("GET /admin/sleep", s.admin(s.adminSleepPage))
+	mux.HandleFunc("GET /admin/sleep", s.admin(s.adminSleepList))
+	mux.HandleFunc("GET /admin/sleep/{id}", s.admin(s.adminSleepPage))
 	mux.HandleFunc("POST /admin/sleep/{id}", s.admin(s.adminSleepSave))
 	mux.HandleFunc("POST /admin/sleep/{id}/settings", s.admin(s.adminSleepSettings))
 	mux.HandleFunc("POST /admin/sleep/{id}/delete", s.admin(s.adminSleepDelete))
@@ -729,7 +731,7 @@ func (s *Frontend) householdSleepSave(w http.ResponseWriter, r *http.Request, u 
 func (s *Frontend) householdSleepSettings(w http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
 	in, msg := parseSleepIndForm(r)
 	if msg != "" {
-		return apiclient.DeviceResult{Message: msg}, true, nil
+		return apiclient.DeviceResult{Message: msg}, false, nil
 	}
 	return scaleChange(w, r, func(device int64) (apiclient.DeviceResult, error) {
 		return s.api.HouseholdSleepSettings(r.Context(), u.ID, hid, device, in)
@@ -737,9 +739,10 @@ func (s *Frontend) householdSleepSettings(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Frontend) householdSleepDelete(w http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
-	return scaleChange(w, r, func(device int64) (apiclient.DeviceResult, error) {
+	res, _, err := scaleChange(w, r, func(device int64) (apiclient.DeviceResult, error) {
 		return s.api.HouseholdSleepDelete(r.Context(), u.ID, hid, device)
 	})
+	return res, true, err
 }
 
 func (s *Frontend) householdSleepSleeper(w http.ResponseWriter, r *http.Request, u models.User, hid int64) (apiclient.DeviceResult, bool, error) {
@@ -780,24 +783,54 @@ func (s *Frontend) householdSleepDeleteUnassigned(w http.ResponseWriter, r *http
 	})
 }
 
-// ---- Admin -> Sleep devices ----
+// ---- Admin -> Scales and mats: the Sleep mats ----
 
-func (s *Frontend) adminSleepPage(w http.ResponseWriter, r *http.Request, u models.User) {
-	v := &sleepDevicesView{Available: true, Base: "/admin/sleep", IsAdmin: true}
+// adminMats are all Sleep mats; a server without them says so through Available.
+func (s *Frontend) adminMats(r *http.Request, u models.User) (*sleepDevicesView, error) {
 	page, err := s.api.AdminSleep(r.Context())
 	switch {
 	case apiclient.IsCode(err, apiclient.CodeNotFound):
-		v.Available = false
+		return &sleepDevicesView{Base: adminSleepBase, IsAdmin: true}, nil
 	case err != nil:
+		return nil, err
+	}
+	return sleepDevicesViewOf(page, adminSleepBase, true, u), nil
+}
+
+const adminSleepBase = "/admin/sleep"
+
+// adminMatPath is the page of one Sleep mat.
+func adminMatPath(id int64) string { return adminSleepBase + "/" + strconv.FormatInt(id, 10) }
+
+// adminSleepList is the old address of the list of mats, which is with the scales now. The query
+// carries the message of a change.
+func (s *Frontend) adminSleepList(w http.ResponseWriter, r *http.Request, _ models.User) {
+	to := adminScalesPath
+	if r.URL.RawQuery != "" {
+		to += "?" + r.URL.RawQuery
+	}
+	http.Redirect(w, r, to, http.StatusSeeOther)
+}
+
+func (s *Frontend) adminSleepPage(w http.ResponseWriter, r *http.Request, u models.User) {
+	id, ok := pathNumber(w, r, "id")
+	if !ok {
+		return
+	}
+	page, err := s.api.AdminSleep(r.Context())
+	if err != nil {
 		s.fail(w, err)
 		return
-	default:
-		v = sleepDevicesViewOf(page, "/admin/sleep", true, u)
-		v.Available = true
 	}
+	i := slices.IndexFunc(page.Devices, func(d apiclient.SleepDevice) bool { return d.DeviceID == id })
+	if i < 0 {
+		http.NotFound(w, r)
+		return
+	}
+	page.Devices = page.Devices[i : i+1]
 	s.render(w, "admin_sleep.html", http.StatusOK, pageData{
 		Title: "Sleep devices · DexaFix", Tab: "admin", Section: "sleep", User: &u, Msg: flashParam(r),
-		Timezone: u.Location().String(), AdminSleep: v,
+		Timezone: u.Location().String(), AdminSleep: sleepDevicesViewOf(page, adminSleepBase, true, u),
 	})
 }
 
@@ -810,7 +843,7 @@ func (s *Frontend) adminSleepSave(w http.ResponseWriter, r *http.Request, _ mode
 		Label: r.PostFormValue("label"), TimeZone: r.PostFormValue("time_zone"), Enabled: r.PostFormValue("enabled") == "1",
 		SnoringClips: r.PostFormValue("snoring_clips") == "1",
 	})
-	s.adminSaid(w, r, "/admin/sleep", res.Message, err)
+	s.adminSaid(w, r, adminMatPath(id), res.Message, err)
 }
 
 func (s *Frontend) adminSleepDelete(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -819,7 +852,7 @@ func (s *Frontend) adminSleepDelete(w http.ResponseWriter, r *http.Request, _ mo
 		return
 	}
 	res, err := s.api.AdminSleepDelete(r.Context(), id)
-	s.adminSaid(w, r, "/admin/sleep", res.Message, err)
+	s.adminSaid(w, r, adminScalesPath, res.Message, err)
 }
 
 func (s *Frontend) adminSleepSleeper(w http.ResponseWriter, r *http.Request, u models.User) {
@@ -829,16 +862,16 @@ func (s *Frontend) adminSleepSleeper(w http.ResponseWriter, r *http.Request, u m
 	}
 	member, ok := parseSleepMember(r)
 	if !ok {
-		s.adminSaid(w, r, "/admin/sleep", "Choose an active member of the mat's household, or no sleeper.", nil)
+		s.adminSaid(w, r, adminMatPath(id), "Choose an active member of the mat's household, or no sleeper.", nil)
 		return
 	}
 	from, ok := sleepLocalTime(r.PostFormValue("from"), u)
 	if !ok {
-		s.adminSaid(w, r, "/admin/sleep", "Enter the start time in YYYY-MM-DD HH:MM or leave it empty.", nil)
+		s.adminSaid(w, r, adminMatPath(id), "Enter the start time in YYYY-MM-DD HH:MM or leave it empty.", nil)
 		return
 	}
 	res, err := s.api.AdminSleepSleeper(r.Context(), id, apiclient.SleepSleeperForm{UserID: member, From: from})
-	s.adminSaid(w, r, "/admin/sleep", res.Message, err)
+	s.adminSaid(w, r, adminMatPath(id), res.Message, err)
 }
 
 func (s *Frontend) adminSleepClaim(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -848,16 +881,16 @@ func (s *Frontend) adminSleepClaim(w http.ResponseWriter, r *http.Request, _ mod
 	}
 	from, to, msg := parseSleepWindowForm(r)
 	if msg != "" {
-		s.adminSaid(w, r, "/admin/sleep", msg, nil)
+		s.adminSaid(w, r, adminMatPath(id), msg, nil)
 		return
 	}
 	member, ok := parseSleepMember(r)
 	if !ok || member == 0 {
-		s.adminSaid(w, r, "/admin/sleep", "Choose the person the nights belong to.", nil)
+		s.adminSaid(w, r, adminMatPath(id), "Choose the person the nights belong to.", nil)
 		return
 	}
 	res, err := s.api.AdminSleepClaim(r.Context(), id, apiclient.SleepUnassignedForm{From: from, To: to, ToUserID: member})
-	s.adminSaid(w, r, "/admin/sleep", res.Message, err)
+	s.adminSaid(w, r, adminMatPath(id), res.Message, err)
 }
 
 func (s *Frontend) adminSleepDeleteUnassigned(w http.ResponseWriter, r *http.Request, _ models.User) {
@@ -867,11 +900,11 @@ func (s *Frontend) adminSleepDeleteUnassigned(w http.ResponseWriter, r *http.Req
 	}
 	from, to, msg := parseSleepWindowForm(r)
 	if msg != "" {
-		s.adminSaid(w, r, "/admin/sleep", msg, nil)
+		s.adminSaid(w, r, adminMatPath(id), msg, nil)
 		return
 	}
 	res, err := s.api.AdminSleepDeleteUnassigned(r.Context(), id, apiclient.SleepUnassignedForm{From: from, To: to})
-	s.adminSaid(w, r, "/admin/sleep", res.Message, err)
+	s.adminSaid(w, r, adminMatPath(id), res.Message, err)
 }
 
 func sleepMaintenanceStatus(state string, code int, bluetooth bool) string {
@@ -913,5 +946,5 @@ func (s *Frontend) adminSleepMaintenance(w http.ResponseWriter, r *http.Request,
 		return
 	}
 	res, err := s.api.AdminSleepMaintenance(r.Context(), id, sleepMaintenanceForm(r))
-	s.adminSaid(w, r, "/admin/sleep", res.Message, err)
+	s.adminSaid(w, r, adminMatPath(id), res.Message, err)
 }

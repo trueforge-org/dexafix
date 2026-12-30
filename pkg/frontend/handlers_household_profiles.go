@@ -32,10 +32,10 @@ type profileReadingRow struct {
 
 func (s *Frontend) householdProfileRoutes(mux *http.ServeMux) {
 	const p = "/u/{id}/households/{hid}/profiles"
-	mux.HandleFunc("POST "+p, s.user(s.householdAction(s.profileCreate)))
+	mux.HandleFunc("POST "+p, s.user(s.householdAction(backPeople, s.profileCreate)))
 	mux.HandleFunc("GET "+p+"/{pid}", s.user(s.profilePage))
 	mux.HandleFunc("POST "+p+"/{pid}", s.user(s.profileAction(s.profileSave)))
-	mux.HandleFunc("POST "+p+"/{pid}/delete", s.user(s.householdAction(s.profileDelete)))
+	mux.HandleFunc("POST "+p+"/{pid}/delete", s.user(s.householdAction(backPeople, s.profileDelete)))
 	mux.HandleFunc("POST "+p+"/{pid}/readings/{rid}/delete", s.user(s.profileAction(s.profileReadingDelete)))
 }
 

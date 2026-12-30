@@ -178,6 +178,11 @@
 </tr>
 <tr>
 <td>new</td>
+<td>simpler household, device and Admin pages; one <strong>Add a device</strong> flow and a five-step wizard, also for Sleep mats (<a href="/docs/developer/ui-structure-plan">UI structure plan</a>)</td>
+<td>done; simulators only</td>
+</tr>
+<tr>
+<td>new</td>
 <td>only DexaFix's bridge: YOW's Python bridge, its gateway routes, the bridge kind and the firmware store switch removed (goal 18)</td>
 <td>done</td>
 </tr>
@@ -1971,9 +1976,9 @@ bridge ─wss──────────────┤                   │
 </thead>
 <tbody>
 <tr>
-<td>Admin → Scales</td>
-<td><code>GET /admin/scales</code></td>
-<td>a table of scales (model, label, firmware, transport, time zone, last seen, capture state); per scale: edit the label and time zone, enable or disable, <strong>Recapture</strong>, delete (with step-up); the slot editor (≤8 rows: user, short name, screens); the settings card (section 10) with help on the certificate, ports 80/443 and plain HTTP on the LAN for WS‑30 and WS‑50; <strong>Paste enrolment record</strong></td>
+<td>Admin → Scales and mats</td>
+<td><code>GET /admin/scales</code>, <code>GET /admin/scales/{id}</code></td>
+<td>a list of scales and Sleep mats, and a page per scale: edit the label and time zone, enable or disable, <strong>Recapture</strong>, delete (with step-up); the slot editor (≤8 rows: user, short name, screens); the settings card (section 10) with help on the certificate, ports 80/443 and plain HTTP on the LAN for WS‑30 and WS‑50; <strong>Paste enrolment record</strong></td>
 </tr>
 <tr>
 <td>Admin → Scale unsupported calls</td>
@@ -1981,19 +1986,19 @@ bridge ─wss──────────────┤                   │
 <td>two observation switches (off by default; the second disabled while the first is off), verified and unverified aggregated patterns with claimed-versus-confirmed model and firmware, bounded request detail and <strong>Clear observations</strong></td>
 </tr>
 <tr>
-<td>Admin → Scale setup</td>
-<td><code>GET /admin/scales/setup</code></td>
-<td>the bridge wizard: (1) pair (invitation JSON with a copy button; status light from the pings), (2) scan and pick a model, (3) connect and probe, (4) generate, inspect and flash the firmware (the user types <code>FLASH</code>; progress bar), (5) set the server (host and transport from <code>yow_public_origin</code>), (6) Wi-Fi, (7) set the time, (8) enroll (queues the capture), (9) complete setup. Each step shows <code>progress</code>, <code>error</code> and <code>retryable</code> events live, with a <strong>Cancel</strong> button</td>
+<td>Admin → Set-up</td>
+<td><code>GET /admin/scales/setup</code> (<code>?kind=sleep</code> for a Sleep mat)</td>
+<td>the bridge wizard, one step at a time: (1) Bridge (invitation JSON with a copy button; status from the pings), (2) Find (scan, connect, probe), (3) Firmware (<strong>Install firmware</strong>, the user types <code>FLASH</code>, <strong>Confirm and install</strong>; progress bar; then scan, connect and probe again by itself), (4) Wi-Fi (set the server from <code>yow_public_origin</code>, then join), (5) Name (set the clock, enroll, which queues the capture, and complete setup). A failed part is named and <strong>Try again</strong> resumes there; single commands are under <strong>Advanced</strong>; <strong>Cancel</strong> stops a running one</td>
 </tr>
 <tr>
-<td>User → Scales</td>
+<td>User → My devices</td>
 <td><code>GET /u/{id}/scales</code></td>
 <td>the scales and slots the user is on, with an <strong>Owner</strong> badge; unassigned weigh-ins with <strong>This was me</strong> and <strong>Not me</strong>; readings moved to them, with <strong>Not me</strong>. Households, invitations and leaving are on the Households pages (section 24.9)</td>
 </tr>
 <tr>
 <td>Owner → Scale</td>
 <td><code>GET /u/{id}/scales/{scale}</code> (only for owners of that scale's household)</td>
-<td>the members (name, short name, owner, edit slot); the scale's readings for all members over the last 90 days in one list, each row with a <strong>Move to</strong> member dropdown (step-up when needed); the unassigned list with <strong>Assign to</strong>; the recent moves, with <strong>Undo</strong></td>
+<td>the scale's only page: name, sync, recapture and remove; the members (name, short name, owner, edit slot); the scale's readings for all members over the last 90 days in one list, each row with a <strong>Move to</strong> member dropdown (step-up when needed); the unassigned list with <strong>Assign to</strong>; the recent moves, with <strong>Undo</strong></td>
 </tr>
 <tr>
 <td>Estimates and readings</td>
@@ -2005,7 +2010,7 @@ bridge ─wss──────────────┤                   │
 <p>The frontend handlers follow <code>pkg/frontend/handlers_withings_details.go</code>: a route, then the apiclient, then a flash message and redirect. The pages are <strong>our frontend code</strong>, in <code>pkg/frontend</code>, not in the YOW tree (section 16):</p>
 <ul>
 <li><code>handlers_yow_scales.go</code>, <code>handlers_devices_user.go</code>, <code>handlers_devices_owner.go</code>, <code>handlers_households.go</code>, <code>handlers_admin_households.go</code> and <code>handlers_admin_firmware.go</code>, for scales, households, readings to attribute and firmware;</li>
-<li><code>handlers_household_setup.go</code> and <code>handlers_yow_bridge.go</code>, for the setup wizard;</li>
+<li><code>handlers_devices_add.go</code>, <code>handlers_household_setup.go</code>, <code>handlers_device_setup.go</code> and <code>handlers_yow_bridge.go</code>, for adding a device and the setup wizard;</li>
 <li>templates <code>devices*.html</code> and <code>device_setup.html</code>, and <code>static/device-setup.js</code>.</li>
 </ul>
 <p>They talk only to our internal API. The YOW bridge vocabulary (command names, parameters) stays behind the API.</p>
@@ -4352,11 +4357,23 @@ bridge ─wss──────────────┤                   │
 </tr>
 <tr>
 <td><code>/u/{id}/households/{hid}</code></td>
-<td>new: members, roles, scales, &quot;Add a scale&quot;; for owners the unassigned weigh-ins of all its scales</td>
+<td>Overview: for owners the unassigned weigh-ins of all its scales, problems, devices and people; a member who is not an owner has this page only</td>
+</tr>
+<tr>
+<td><code>…/{hid}/people</code>, <code>…/devices</code>, <code>…/settings</code></td>
+<td>owners: members, invitations and profiles; one row per scale or mat and the YOW import; rename, leave, delete</td>
+</tr>
+<tr>
+<td><code>…/{hid}/sleep/{device}</code></td>
+<td>owners: the page of one Sleep mat</td>
+</tr>
+<tr>
+<td><code>/u/{id}/devices/add</code></td>
+<td>the one way to add a device: what (scale or Sleep mat), where (household, or create one), then the wizard</td>
 </tr>
 <tr>
 <td><code>/u/{id}/households/{hid}/setup</code></td>
-<td>the wizard for owners</td>
+<td>the wizard for owners (<code>?kind=sleep</code> for a Sleep mat)</td>
 </tr>
 <tr>
 <td><code>/admin/scales/setup</code></td>
@@ -4367,12 +4384,12 @@ bridge ─wss──────────────┤                   │
 <td>keep readings and slots; lose invitations and members</td>
 </tr>
 <tr>
-<td><code>/admin/households</code></td>
-<td>new: all households, owners, &quot;no owner&quot; warning</td>
+<td><code>/admin/households</code>, <code>/admin/households/{hid}</code></td>
+<td>all households, owners, &quot;no owner&quot; warning; a page per household</td>
 </tr>
 <tr>
-<td><code>/admin/scales</code></td>
-<td>household column, bind an unbound scale, live bridges</td>
+<td><code>/admin/scales</code>, <code>/admin/scales/{id}</code>, <code>/admin/sleep/{id}</code></td>
+<td>scales and mats with their household, live bridges; a page per device, where an unbound scale is bound (<code>/admin/sleep</code> redirects to the list)</td>
 </tr>
 <tr>
 <td><code>/admin/firmware</code></td>

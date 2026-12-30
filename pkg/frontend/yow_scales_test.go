@@ -132,12 +132,14 @@ func TestAnAdministratorEnrolsAScaleAndManagesIt(t *testing.T) {
 	}
 	rec := strings.Replace(scaleRecord, "%d", itoa(nowUnix()-5), 1)
 	page = fs.followed(fs.post("/admin/scales/enroll", enrolForm(rec)))
-	for _, want := range []string{"The scale was added", "Bathroom", "Body Smart (WBS13)", "020000000021", "Bluetooth", "Europe/Amsterdam", "not needed"} {
-		if !strings.Contains(page.body, want) {
+	contains(t, page.body, "The scale was added", `href="/admin/scales/1">Bathroom</a>`)
+	detail := fs.get("/admin/scales/1").body
+	for _, want := range []string{"Bathroom", "Body Smart (WBS13)", "020000000021", "Bluetooth", "Europe/Amsterdam", "not needed"} {
+		if !strings.Contains(detail, want) {
 			t.Errorf("the page lacks %q", want)
 		}
 	}
-	if strings.Contains(page.body, "0123456789abcdef") {
+	if strings.Contains(page.body+detail, "0123456789abcdef") {
 		t.Fatal("the secret is on the page")
 	}
 	// The slot editor takes members of the scale's household; a blank row is skipped.
@@ -166,7 +168,7 @@ func TestAnAdministratorEnrolsAScaleAndManagesIt(t *testing.T) {
 		t.Fatal("a bad slot number was not reported")
 	}
 	page = fs.followed(fs.post("/admin/scales/1", v("label", "Kitchen", "time_zone", "Europe/Berlin")))
-	if !strings.Contains(page.body, "saved") || !strings.Contains(page.body, "Kitchen") || !strings.Contains(page.body, "<td>Off</td>") {
+	if !strings.Contains(page.body, "saved") || !strings.Contains(page.body, "Kitchen") || !strings.Contains(page.body, "<dt>State</dt><dd>Off</dd>") {
 		t.Fatalf("%s", page.body)
 	}
 	// The model keeps its own list of people: it has no capture button, and asking says so.
@@ -176,7 +178,7 @@ func TestAnAdministratorEnrolsAScaleAndManagesIt(t *testing.T) {
 	if page = fs.followed(fs.post("/admin/scales/1/capture", nil)); !strings.Contains(page.body, "nothing to capture") {
 		t.Fatal("capture", page.body)
 	}
-	contains(t, fs.get("/admin/scales").body, `data-confirm="Remove Kitchen? This cannot be undone."`)
+	contains(t, fs.get("/admin/scales/1").body, `data-confirm="Remove Kitchen? This cannot be undone."`)
 	page = fs.followed(fs.post("/admin/scales/1/delete", nil))
 	if !strings.Contains(page.body, "removed") || strings.Contains(page.body, "Kitchen") {
 		t.Fatalf("%s", page.body)
@@ -201,6 +203,7 @@ func TestEnrolmentFormsAreCheckedBeforeTheBackendIsAsked(t *testing.T) {
 func TestEveryScalesCallSaysTheBackendIsUnavailableWhenItFails(t *testing.T) {
 	calls := []pageCall{
 		{"the page", "GET", "/admin/scales", nil},
+		{"a scale", "GET", "/admin/scales/1", nil},
 		{"enrolling", "POST", "/admin/scales/enroll", enrolForm(`{"a":1}`)},
 		{"saving", "POST", "/admin/scales/1", v("label", "x")},
 		{"deleting", "POST", "/admin/scales/1/delete", nil},
@@ -234,6 +237,9 @@ func TestALongMessageOfTheBackendIsCutOnTheScalesPage(t *testing.T) {
 	fs := newScalesStack(t)
 	fs.followed(fs.post("/admin/scales/enroll", enrolForm(strings.Replace(scaleRecord, "%d", itoa(nowUnix()-5), 1))))
 	res := fs.post("/admin/scales/1/slots", url.Values{"slot_user": {strings.Repeat("x", 2*maxFlashLen)}, "slot_short": {"x"}})
+	if !strings.HasPrefix(res.header.Get("Location"), "/admin/scales/1?") {
+		t.Errorf("%q", res.header.Get("Location"))
+	}
 	if res.code != http.StatusSeeOther || len(res.header.Get("Location")) > 4*maxFlashLen {
 		t.Fatalf("%d %d", res.code, len(res.header.Get("Location")))
 	}

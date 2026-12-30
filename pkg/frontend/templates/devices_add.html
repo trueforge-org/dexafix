@@ -1,0 +1,76 @@
+{{define "content"}}
+{{$uid := .User.ID}}
+<div class="page-head"><h1>Add a device {{help "households"}}</h1></div>
+<p><a href="/u/{{$uid}}/scales">&larr; My devices</a></p>
+{{if .Msg}}<p class="notice" role="status">{{$.Msg}}</p>{{end}}
+{{with .DeviceAdd}}
+<div class="wizard-head">
+  <ol class="wizard-steps" aria-label="Add a device">
+    <li{{if eq .Step "what"}} class="current" aria-current="step"{{else}} class="done"{{end}}>What</li>
+    <li{{if eq .Step "where"}} class="current" aria-current="step"{{end}}>Where</li>
+    <li>Bridge</li>
+    <li>Find</li>
+    <li>Firmware</li>
+    <li>Wi-Fi</li>
+    <li>Name</li>
+  </ol>
+</div>
+{{if .Notice}}<p class="notice error" role="alert">{{.Notice}}</p>{{end}}
+
+{{if eq .Step "what"}}
+<section class="card" id="what">
+  <h2>What are you adding?</h2>
+  <p class="help">A scale on YOW firmware or a Sleep mat. The next step picks its household, then the bridge and device set-up follows.</p>
+  <div class="form-actions">
+    <a class="button secondary start" href="{{.SleepHref}}">Sleep mat</a>
+    <a class="button" href="{{.ScaleHref}}">Scale</a>
+  </div>
+</section>
+{{else}}
+{{$selected := .Selected}}
+{{range .Invites}}<section class="card" id="invitation-{{.ID}}">
+  <h2>Invitation to {{.Name}}</h2>
+  <p>{{if .InvitedBy}}{{.InvitedBy}} invited you{{else}}You were invited{{end}} on {{.At}}. Read what joining means and answer it first.</p>
+  <div class="form-actions"><a class="button" href="/u/{{$uid}}/households">Answer the invitation</a></div>
+</section>{{end}}
+
+{{if .Owned}}<section class="card" id="where">
+  <h2>Which household is the {{if eq .Kind "sleep"}}Sleep mat{{else}}scale{{end}} for?</h2>
+  <form method="get" action="/u/{{$uid}}/devices/add" class="stack">
+    <input type="hidden" name="kind" value="{{.Kind}}">
+    <input type="hidden" name="step" value="where">
+    <label>Household <select name="hid" required>
+      <option value=""{{if not $selected}} selected{{end}}>Choose a household</option>
+      {{range .Owned}}<option value="{{.ID}}"{{if eq .ID $selected}} selected{{end}}>{{.Name}}</option>{{end}}
+    </select></label>
+    <div class="form-actions"><button type="submit">Continue</button></div>
+  </form>
+</section>{{end}}
+
+{{if .CanCreate}}<section class="card" id="create">
+  <h2>Create a new household</h2>
+  <p class="help">A device belongs to a household, the group of people who share it. You become its owner.</p>
+  <form method="post" action="/u/{{$uid}}/households" class="stack">
+    <input type="hidden" name="next" value="setup">
+    <input type="hidden" name="kind" value="{{.Kind}}">
+    <label>Name <input type="text" name="name" maxlength="64" required></label>
+    <div class="form-actions"><button type="submit">Create and continue</button></div>
+  </form>
+</section>{{end}}
+
+{{if .Member}}<section class="card" id="ask">
+  <h2>Ask an owner</h2>
+  <p class="help">Only an owner of a household can add a device to it.</p>
+  <ul class="rows">{{range .Member}}<li>
+    <div class="row-main"><strong>{{.Name}}</strong><small>Ask {{range $i, $n := .Owners}}{{if $i}} or {{end}}{{$n}}{{else}}an owner{{end}} to add the device.</small></div>
+    <div class="row-side"><a href="/u/{{$uid}}/households/{{.ID}}">Open<span class="sr-only"> {{.Name}}</span></a></div>
+  </li>{{end}}</ul>
+</section>{{end}}
+
+{{if and (not .Owned) (not .CanCreate) (not .Member)}}<section class="card" id="ask">
+  <h2>Ask an administrator</h2>
+  <p class="help">A device belongs to a household, and you cannot create one. Ask an administrator of this server to create one for you, or ask an owner of a household to invite you.</p>
+</section>{{end}}
+{{end}}
+{{end}}
+{{end}}

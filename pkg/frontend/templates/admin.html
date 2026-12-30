@@ -1,9 +1,11 @@
 {{define "content"}}
 <div class="page-head"><h1>Admin settings</h1></div>
 {{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
-{{if eq .Section "users"}}{{template "admin-users" .Admin}}
+{{if eq .Section "users"}}{{if .Admin.Target}}{{template "admin-user" .Admin}}{{else}}{{template "admin-users" .Admin}}{{end}}
 {{else if eq .Section "sign-in"}}{{template "admin-sign-in" .Admin}}
 {{else if eq .Section "server"}}{{template "admin-server" .Admin}}
+{{else if eq .Section "email"}}{{template "admin-email" .Admin}}
+{{else if eq .Section "https"}}{{template "admin-https" .Admin}}
 {{else if eq .Section "integrations"}}{{template "admin-integrations" .Admin}}
 {{else if eq .Section "site"}}{{template "admin-site" .Admin}}
 {{else if eq .Section "audit"}}{{template "admin-audit" .Admin}}
@@ -11,6 +13,15 @@
 {{end}}
 
 {{define "admin-overview"}}
+{{if or .Ownerless .Unbound .Unchecked .Key.Rekey .Key.Due .TLS.ListenError}}<section class="card" id="attention">
+  <h2>Needs attention</h2>
+  {{if .TLS.ListenError}}<p class="notice error" role="alert">{{.TLS.ListenError}} See <a href="/admin/https">HTTPS</a>.</p>{{end}}
+  {{if .Key.Rekey}}<p class="notice" role="status">The database is still encrypted with a previous key. Stop the server and run <code>dexafix db rekey</code>; see <a href="{{docsURL "rotating-the-key"}}">Rotating the key</a>.</p>
+  {{else if .Key.Due}}<p class="notice" role="status">The encryption key is {{.Key.AgeDays}} days old, past your reminder. Rotation is manual: see <a href="{{docsURL "rotating-the-key"}}">Rotating the key</a>.</p>{{end}}
+  {{range .Ownerless}}<p class="notice error" role="alert"><a href="/admin/households/{{.ID}}">{{.Name}}</a> has no owner. Nobody can manage it until you make a member an owner.</p>{{end}}
+  {{range .Unbound}}<p class="notice" role="status">The scale <a href="/admin/scales/{{.ID}}">{{.Label}}</a> is in no household, so nobody can be on it.</p>{{end}}
+  {{if .Unchecked}}<p class="notice" role="status">Households or scales could not be checked. Reload the page to try again.</p>{{end}}
+</section>{{end}}
 <section class="card" id="status">
   <h2>Server status {{help "admin-status"}}</h2>
   <dl class="stats">
@@ -26,65 +37,146 @@
     <div><dt>Access tokens</dt><dd>{{.Status.AccessTokens}}</dd></div>
     <div><dt>Withings</dt><dd>{{if .Withings.Configured}}Configured{{else}}Not set up{{end}}</dd></div>
   </dl>
-  {{if .Key.Rekey}}<p class="notice" role="status">The database is still encrypted with a previous key. Stop the server and run <code>dexafix db rekey</code>; see <a href="{{docsURL "rotating-the-key"}}">Rotating the key</a>.</p>
-  {{else if .Key.Due}}<p class="notice" role="status">The encryption key is {{.Key.AgeDays}} days old, past your reminder. Rotation is manual: see <a href="{{docsURL "rotating-the-key"}}">Rotating the key</a>.</p>{{end}}
-  {{if .TLS.ListenError}}<p class="notice error" role="alert">{{.TLS.ListenError}} See <a href="/admin/server#tls-settings">HTTPS</a>.</p>{{end}}
 </section>
 {{end}}
 
 {{define "admin-users"}}
+<section class="card flush" id="users">
+  <div class="card-head"><h2>Users {{help "admin-users"}}</h2></div>
+  <ul class="rows">{{range .Users}}<li>
+    <div class="row-main">
+      <strong>{{.Username}}{{if .Self}} <small>you</small>{{end}}</strong>
+      <small>{{.FirstName}} {{.LastName}} · {{.Email}}</small>
+      <small>Sign-in: <span>{{.SignIn}}</span> · Two-step: {{if .TwoFactor}}On{{else}}Off{{end}} · Created: {{.Created}}</small>
+    </div>
+    <div class="row-side">
+      {{if .Admin}}<span class="status on">Admin</span>{{else}}<span class="status">User</span>{{end}}
+      <a class="button secondary" href="/admin/users/{{.ID}}">Open<span class="sr-only"> {{.Username}}</span></a>
+    </div>
+  </li>{{end}}</ul>
+  <details class="fold admin-inset">
+    <summary>Add a user</summary>
+    <form method="post" action="/admin/users" class="stack">
+      <div class="form-row">
+        <label>Username <small>(2-32 letters, digits, . _ -)</small> <input type="text" name="username" minlength="2" maxlength="32" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]*" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <label>E-mail <input type="email" name="email" maxlength="254" required autocomplete="off"></label>
+        <label>Password <input type="password" name="password" minlength="8" maxlength="72" required autocomplete="new-password"></label>
+      </div>
+      <div class="form-actions"><button type="submit">Add user</button></div>
+    </form>
+  </details>
+</section>
+{{end}}
+
+{{define "admin-user"}}
+<p><a href="/admin/users">All users</a></p>
 {{with .ResetLink}}<section class="card" id="reset-link">
   <h2>Password reset link for {{.For}}</h2>
   <div class="notice" role="status"><strong>Copy this link now.</strong> It will not be shown again, works once and expires {{.Expires}}. Anyone who has it can set {{.For}}'s password.<br><code class="token">{{.URL}}</code></div>
   {{if .Emailed}}<p class="help">It was also sent to their e-mail address.</p>{{end}}
-  {{if .Warning}}<p class="notice">This link was built from the address you are using now. Set the base URL on the <a href="/admin/server">Server page</a> so links never depend on it.</p>{{end}}
+  {{if .Warning}}<p class="notice">This link was built from the address you are using now. Set the base URL on the <a href="/admin/server">Network page</a> so links never depend on it.</p>{{end}}
 </section>{{end}}
-<section class="card flush" id="users">
-  <div class="card-head"><h2>Users {{help "admin-users"}}</h2></div>
-  <div class="scroll" tabindex="0" role="region" aria-label="Users"><table>
-    <thead><tr><th>Username</th><th>Name</th><th>E-mail</th><th>Role</th><th>Sign-in</th><th>Two-step</th><th>Created</th><th>Actions</th></tr></thead>
-    <tbody>{{range .Users}}<tr>
-      <td>{{.Username}}{{if .Self}} <small>you</small>{{end}}</td>
-      <td>{{.FirstName}} {{.LastName}}</td>
-      <td>{{.Email}}</td>
-      <td>{{if .Admin}}<span class="status on">Admin</span>{{else}}<span class="status">User</span>{{end}}</td>
-      <td>{{.SignIn}}</td>
-      <td>{{if .TwoFactor}}On{{else}}Off{{end}}</td>
-      <td>{{.Created}}</td>
-      <td><details class="manage"><summary>Manage<span class="sr-only"> {{.Username}}</span></summary>
-      <dl class="stats phone-only">
-        <div><dt>Name</dt><dd>{{.FirstName}} {{.LastName}}</dd></div>
-        <div><dt>E-mail</dt><dd>{{.Email}}</dd></div>
-        <div><dt>Sign-in</dt><dd>{{.SignIn}}</dd></div>
-        <div><dt>Two-step</dt><dd>{{if .TwoFactor}}On{{else}}Off{{end}}</dd></div>
-        <div><dt>Created</dt><dd>{{.Created}}</dd></div>
-      </dl>
-      <div class="row-actions">
-        {{if .Admin}}<span>Job priority: first</span>{{else}}<form method="post" action="/admin/users/{{.ID}}/priority"><label>Job priority <input type="number" name="priority" value="{{.JobPriority}}" min="1" max="100" required style="width:4.5rem" aria-label="Job priority of {{.Username}}" title="1 to 100: a higher number goes first. Administrators always go before everyone."></label><button class="secondary" type="submit">Set</button></form>{{end}}
-        <form method="post" action="/admin/users/{{.ID}}/role"><input type="hidden" name="role" value="{{if .Admin}}user{{else}}admin{{end}}"><button class="secondary" type="submit">{{if .Admin}}Remove admin{{else}}Make admin{{end}}</button></form>
-        <form method="post" action="/admin/users/{{.ID}}/strengthlevel"><input type="hidden" name="enabled" value="{{if .StrengthLevel}}0{{else}}1{{end}}"><button class="secondary" type="submit" title="Lets this user store their Strength Level login and sync body readings to it automatically">{{if .StrengthLevel}}Disable Strength Level sync{{else}}Enable Strength Level sync{{end}}</button></form>
-        {{if .StrengthLevel}}<form method="post" action="/admin/users/{{.ID}}/strengthlevel-bulk"><input type="hidden" name="enabled" value="{{if .StrengthLevelBulk}}0{{else}}1{{end}}"><button class="secondary" type="submit" title="Lets this user run the sync of many days (adding and optionally updating) from their Add data page">{{if .StrengthLevelBulk}}Disallow multi-day sync{{else}}Allow multi-day sync{{end}}</button></form>{{end}}
-        <form method="post" action="/admin/users/{{.ID}}/withings-auto"><input type="hidden" name="enabled" value="{{if .WithingsAuto}}0{{else}}1{{end}}"><button class="secondary" type="submit" title="Lets this user switch on a daily sync of their last two days from Withings. It stays off until they switch it on on the Add data page.">{{if .WithingsAuto}}Disallow daily Withings sync{{else}}Allow daily Withings sync{{end}}</button></form>
-        <form method="post" action="/admin/users/{{.ID}}/withings-verbose"><input type="hidden" name="enabled" value="{{if .WithingsVerbose}}0{{else}}1{{end}}"><button class="secondary" type="submit" title="Lets this user switch on the Withings details: every value and the raw data of each Withings measurement. They stay off until the user switches them on on the Add data page.">{{if .WithingsVerbose}}Disallow Withings details{{else}}Allow Withings details{{end}}</button></form>
-        {{if .StrengthLevel}}<form method="post" action="/admin/users/{{.ID}}/strengthlevel-push"><input type="hidden" name="enabled" value="{{if .StrengthLevelPush}}0{{else}}1{{end}}"><button class="secondary" type="submit" title="Lets this user switch on sending their last 7 days to Strength Level (overwriting) whenever new scale data arrives. It stays off until they switch it on on the Add data page.">{{if .StrengthLevelPush}}Disallow automatic Strength Level send{{else}}Allow automatic Strength Level send{{end}}</button></form>{{end}}
-        {{if $.PasswordEnabled}}<form method="post" action="/admin/users/{{.ID}}/reset-link"><button class="secondary" type="submit" title="Makes a one-time link that lets {{.Username}} choose a new password">Reset link</button>{{if $.ResetByEmail}}{{if .Email}} <label class="check"><input type="checkbox" name="email" value="1"> E-mail it</label>{{end}}{{end}}</form>{{end}}
-        <form method="post" action="/admin/users/{{.ID}}/password"><input type="password" name="password" minlength="8" maxlength="72" required placeholder="New password" aria-label="New password for {{.Username}}" autocomplete="new-password"><button class="secondary" type="submit">Set</button></form>
-        {{if .TwoFactor}}<form method="post" action="/admin/users/{{.ID}}/2fa/delete" data-confirm="Remove two-step verification for {{.Username}}? They lose their recovery codes too."><button class="secondary" type="submit">Remove two-step</button></form>{{end}}
-        {{if not .Self}}<form method="post" action="/admin/users/{{.ID}}/delete" data-confirm="Delete {{.Username}} and all their data? This cannot be undone."><button class="link" type="submit">Delete</button></form>{{end}}
-      </div></details></td>
-    </tr>{{end}}</tbody>
-  </table></div>
-  <form method="post" action="/admin/users" class="add-user section">
-    <h3>Add a user</h3>
-    <div class="form-row">
-      <label>Username <small>(2-32 letters, digits, . _ -)</small> <input type="text" name="username" minlength="2" maxlength="32" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]*" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-      <label>E-mail <input type="email" name="email" maxlength="254" required autocomplete="off"></label>
-      <label>Password <input type="password" name="password" minlength="8" maxlength="72" required autocomplete="new-password"></label>
-    </div>
-    <div class="form-actions"><button type="submit">Add user</button></div>
-  </form>
+{{with .Target}}
+<section class="card" id="user">
+  <h2>{{.Username}}{{if .Self}} <small>you</small>{{end}} {{help "admin-users"}}</h2>
+  <dl class="stats">
+    <div><dt>Name</dt><dd>{{.FirstName}} {{.LastName}}</dd></div>
+    <div><dt>E-mail</dt><dd>{{.Email}}</dd></div>
+    <div><dt>Role</dt><dd>{{if .Admin}}Admin{{else}}User{{end}}</dd></div>
+    <div><dt>Sign-in</dt><dd>{{.SignIn}}</dd></div>
+    <div><dt>Two-step</dt><dd>{{if .TwoFactor}}On{{else}}Off{{end}}</dd></div>
+    <div><dt>Created</dt><dd>{{.Created}}</dd></div>
+  </dl>
+  <div class="section">
+    <h3>Jobs</h3>
+    {{if .Admin}}<p class="help">Job priority: first</p>{{else}}<form method="post" action="/admin/users/{{.ID}}/priority" class="stack">
+      <label>Job priority <input type="number" name="priority" value="{{.JobPriority}}" min="1" max="100" required class="narrow" aria-label="Job priority of {{.Username}}"></label>
+      <p class="help">1 to 100: a higher number goes first. Administrators always go before everyone.</p>
+      <div class="form-actions"><button class="secondary" type="submit">Set</button></div>
+    </form>{{end}}
+  </div>
+</section>
+
+<section class="card" id="permissions">
+  <h2>Permissions</h2>
+  <div class="section">
+    <h3>Sign-in</h3>
+    <ul class="rows">
+      <li>
+        <div class="row-main"><strong>Administrator</strong><small>May open the Admin pages and change everything on them.</small></div>
+        <div class="row-side">{{template "admin-onoff" .Admin}}
+          <form method="post" action="/admin/users/{{.ID}}/role"><input type="hidden" name="role" value="{{if .Admin}}user{{else}}admin{{end}}"><button class="secondary" type="submit">{{if .Admin}}Remove admin{{else}}Make admin{{end}}</button></form>
+        </div>
+      </li>
+      <li>
+        <div class="row-main"><strong>Two-step verification</strong><small>A code from an authenticator app. The user sets it up.</small></div>
+        <div class="row-side">{{template "admin-onoff" .TwoFactor}}
+          {{if .TwoFactor}}<form method="post" action="/admin/users/{{.ID}}/2fa/delete" data-confirm="Remove two-step verification for {{.Username}}? They lose their recovery codes too."><button class="secondary" type="submit">Remove two-step</button></form>{{end}}
+        </div>
+      </li>
+    </ul>
+    {{if $.PasswordEnabled}}<form method="post" action="/admin/users/{{.ID}}/reset-link" class="stack">
+      <p class="help">A one-time link that lets {{.Username}} choose a new password.</p>
+      {{if $.ResetByEmail}}{{if .Email}}<label class="check"><input type="checkbox" name="email" value="1"> E-mail it</label>{{end}}{{end}}
+      <div class="form-actions"><button class="secondary" type="submit">Reset link</button></div>
+    </form>{{end}}
+    <form method="post" action="/admin/users/{{.ID}}/password" class="stack">
+      <label>New password <input type="password" name="password" minlength="8" maxlength="72" required aria-label="New password for {{.Username}}" autocomplete="new-password"></label>
+      <div class="form-actions"><button class="secondary" type="submit">Set</button></div>
+    </form>
+  </div>
+  <div class="section">
+    <h3>Withings</h3>
+    <ul class="rows">
+      <li>
+        <div class="row-main"><strong>Daily Withings sync</strong><small>Lets this user switch on a daily sync of their last two days from Withings. It stays off until they switch it on on the Add data page.</small></div>
+        <div class="row-side">{{template "admin-onoff" .WithingsAuto}}
+          <form method="post" action="/admin/users/{{.ID}}/withings-auto"><input type="hidden" name="enabled" value="{{if .WithingsAuto}}0{{else}}1{{end}}"><button class="secondary" type="submit">{{if .WithingsAuto}}Disallow daily Withings sync{{else}}Allow daily Withings sync{{end}}</button></form>
+        </div>
+      </li>
+      <li>
+        <div class="row-main"><strong>Withings details</strong><small>Lets this user switch on the Withings details: every value and the raw data of each Withings measurement. They stay off until the user switches them on on the Add data page.</small></div>
+        <div class="row-side">{{template "admin-onoff" .WithingsVerbose}}
+          <form method="post" action="/admin/users/{{.ID}}/withings-verbose"><input type="hidden" name="enabled" value="{{if .WithingsVerbose}}0{{else}}1{{end}}"><button class="secondary" type="submit">{{if .WithingsVerbose}}Disallow Withings details{{else}}Allow Withings details{{end}}</button></form>
+        </div>
+      </li>
+    </ul>
+  </div>
+  <div class="section">
+    <h3>Strength Level</h3>
+    <ul class="rows">
+      <li>
+        <div class="row-main"><strong>Strength Level sync</strong><small>Lets this user store their Strength Level login and sync body readings to it automatically</small></div>
+        <div class="row-side">{{template "admin-onoff" .StrengthLevel}}
+          <form method="post" action="/admin/users/{{.ID}}/strengthlevel"><input type="hidden" name="enabled" value="{{if .StrengthLevel}}0{{else}}1{{end}}"><button class="secondary" type="submit">{{if .StrengthLevel}}Disable Strength Level sync{{else}}Enable Strength Level sync{{end}}</button></form>
+        </div>
+      </li>
+      {{if .StrengthLevel}}<li>
+        <div class="row-main"><strong>Multi-day sync</strong><small>Lets this user run the sync of many days (adding and optionally updating) from their Add data page</small></div>
+        <div class="row-side">{{template "admin-onoff" .StrengthLevelBulk}}
+          <form method="post" action="/admin/users/{{.ID}}/strengthlevel-bulk"><input type="hidden" name="enabled" value="{{if .StrengthLevelBulk}}0{{else}}1{{end}}"><button class="secondary" type="submit">{{if .StrengthLevelBulk}}Disallow multi-day sync{{else}}Allow multi-day sync{{end}}</button></form>
+        </div>
+      </li>
+      <li>
+        <div class="row-main"><strong>Automatic send</strong><small>Lets this user switch on sending their last 7 days to Strength Level (overwriting) whenever new scale data arrives. It stays off until they switch it on on the Add data page.</small></div>
+        <div class="row-side">{{template "admin-onoff" .StrengthLevelPush}}
+          <form method="post" action="/admin/users/{{.ID}}/strengthlevel-push"><input type="hidden" name="enabled" value="{{if .StrengthLevelPush}}0{{else}}1{{end}}"><button class="secondary" type="submit">{{if .StrengthLevelPush}}Disallow automatic Strength Level send{{else}}Allow automatic Strength Level send{{end}}</button></form>
+        </div>
+      </li>{{end}}
+    </ul>
+  </div>
+  {{if not .Self}}<details class="fold">
+    <summary>Delete this user</summary>
+    <form method="post" action="/admin/users/{{.ID}}/delete" class="stack" data-confirm="Delete {{.Username}} and all their data? This cannot be undone.">
+      <p class="help">Removes {{.Username}} and all their data.</p>
+      <div class="form-actions"><button class="danger" type="submit">Delete {{.Username}}</button></div>
+    </form>
+  </details>{{end}}
 </section>
 {{end}}
+{{end}}
+
+{{define "admin-onoff"}}{{if .}}<span class="status on">On</span>{{else}}<span class="status">Off</span>{{end}}{{end}}
 
 {{define "admin-sign-in"}}
 <section class="card" id="sign-in-rules">
@@ -102,7 +194,8 @@
       <h3>Two-step verification</h3>
       {{if eq .Require2FA "everyone"}}<span class="status on">Required for everyone</span>{{else if eq .Require2FA "admins"}}<span class="status on">Required for administrators</span>{{else}}<span class="status">Optional</span>{{end}}
     </div>
-    <p class="help">Users can always turn on a 6-digit code from an authenticator app for signing in with a password. When required, people without one set it up at their next password sign-in. Providers and passkeys are not asked: enforce multi-factor at the provider. Users who have it on, or must, can no longer call the API with their password; they use access tokens.</p>
+    <details class="more"><summary>More about this</summary><p class="help">Users can always turn on a 6-digit code from an authenticator app for signing in with a password. When required, people without one set it up at their next password sign-in. Providers and passkeys are not asked: enforce multi-factor at the provider.</p></details>
+    <p class="help">Users who have it on, or must, can no longer call the API with their password; they use access tokens.</p>
     <form method="post" action="/admin/two-factor" class="stack">
       <div class="form-row">
         <label>Require for <select name="require">
@@ -173,7 +266,7 @@
 {{define "admin-server"}}
 <section class="card" id="server-settings">
   <div class="card-head"><h2>Network and retention</h2></div>
-  <p class="help">These apply as soon as you save. Behind a reverse proxy or load balancer, set the <strong>base URL</strong> (the public address, which also decides that cookies are Secure) and the <strong>trusted proxies</strong> (their addresses or ranges, <code>loopback</code> and <code>private</code> also work), so that visitors keep their own address in the audit log and the rate limits.</p>
+  <details class="more"><summary>More about this</summary><p class="help">These apply as soon as you save. Behind a reverse proxy or load balancer, set the <strong>base URL</strong> (the public address, which also decides that cookies are Secure) and the <strong>trusted proxies</strong> (their addresses or ranges, <code>loopback</code> and <code>private</code> also work), so that visitors keep their own address in the audit log and the rate limits.</p></details>
   <form method="post" action="/admin/server" class="fields">
     <label>Base URL <input type="text" name="base_url" value="{{.Server.BaseURL}}" placeholder="https://dexa.example.com" autocomplete="off" spellcheck="false">
       <small>Save it while you use that address; otherwise you could lock yourself out.</small></label>
@@ -194,13 +287,15 @@
     <div class="form-actions"><button type="submit">Save</button></div>
   </form>
 </section>
+{{end}}
 
+{{define "admin-email"}}
 <section class="card" id="email-settings">
   <div class="card-head">
     <h2>E-mail</h2>
     {{if .SMTP.Host}}<span class="status on">On</span>{{else}}<span class="status">Off</span>{{end}}
   </div>
-  <p class="help">An SMTP server lets people ask for a password reset link by e-mail{{if .ResetByEmail}} (on now){{else}} (needs a base URL above, and password sign-in on){{end}}. Without one you can still make a reset link for a user on the <a href="/admin/users">Users page</a>.</p>
+  <p class="help">An SMTP server lets people ask for a password reset link by e-mail{{if .ResetByEmail}} (on now){{else}} (needs a base URL on the <a href="/admin/server">Network page</a>, and password sign-in on){{end}}. Without one you can still make a reset link for a user on the <a href="/admin/users">Users page</a>.</p>
   <form method="post" action="/admin/smtp" class="fields">
     <label>Server <input type="text" name="host" value="{{.SMTP.Host}}" placeholder="smtp.example.com" autocomplete="off" spellcheck="false"><small>Empty turns e-mail off.</small></label>
     <label>Port <input type="number" name="port" min="1" max="65535" value="{{.SMTP.Port}}"></label>
@@ -220,13 +315,16 @@
   </form>
   {{if .SMTP.Host}}<form id="smtp-test" method="post" action="/admin/smtp/test"></form>{{end}}
 </section>
+{{end}}
 
+{{define "admin-https"}}
 <section class="card" id="tls-settings">
   <div class="card-head">
     <h2>HTTPS, HTTP/2 and HTTP/3</h2>
     {{if .TLS.Active}}<span class="status on">HTTPS on</span>{{else}}<span class="status">HTTPS off</span>{{end}}
   </div>
-  <p class="help">Plain HTTP stays on the port the server was started with; it speaks HTTP/1.1 and HTTP/2 (also without TLS, for proxies that use it). With a certificate the server also listens for HTTPS on <strong>its own port</strong> (HTTP/2 and HTTP/1.1), and optionally for HTTP/3 on the UDP port with the same number. A wrong certificate or port cannot lock you out of the plain port. When the web and api parts run as two processes, the web process serves these listeners. Behind a reverse proxy you usually leave this off and let the proxy do TLS.</p>
+  <p class="help">A wrong certificate or port cannot lock you out of the plain port.</p>
+  <details class="more"><summary>More about this</summary><p class="help">Plain HTTP stays on the port the server was started with; it speaks HTTP/1.1 and HTTP/2 (also without TLS, for proxies that use it). With a certificate the server also listens for HTTPS on <strong>its own port</strong> (HTTP/2 and HTTP/1.1), and optionally for HTTP/3 on the UDP port with the same number. When the web and api parts run as two processes, the web process serves these listeners. Behind a reverse proxy you usually leave this off and let the proxy do TLS.</p></details>
   {{if .TLS.ListenError}}<p class="notice error" role="alert">{{.TLS.ListenError}}</p>{{end}}
   {{if .TLS.Active}}<dl class="stats">
     <div><dt>Certificate for</dt><dd>{{.TLS.CertNames}}</dd></div>
@@ -329,7 +427,8 @@
 {{define "admin-site"}}
 <section class="card" id="analytics-settings">
   <div class="card-head"><h2>Analytics and ads</h2></div>
-  <p class="help">Off while the fields are empty. When you fill one in, visitors who are <strong>not signed in</strong> are asked, on the sign-in page, the documentation, the status page and the terms and privacy pages, whether they accept it; nothing is loaded before they do, and signed-in people never get it. The <a href="/privacy#analytics">privacy policy</a> says so. Ads need a looser content security policy on those pages (inline scripts and images from any HTTPS address), so use them only if you accept that.</p>
+  <p class="help">Off while the fields are empty. Ads need a looser content security policy on the pages for visitors who are not signed in (inline scripts and images from any HTTPS address), so use them only if you accept that.</p>
+  <details class="more"><summary>More about this</summary><p class="help">When you fill one in, visitors who are <strong>not signed in</strong> are asked, on the sign-in page, the documentation, the status page and the terms and privacy pages, whether they accept it; nothing is loaded before they do, and signed-in people never get it. The <a href="/privacy#analytics">privacy policy</a> says so.</p></details>
   <form method="post" action="/admin/analytics" class="fields">
     <label>Scarf pixel ID <input type="text" name="scarf_pixel_id" value="{{.Analytics.ScarfPixelID}}" placeholder="123e4567-e89b-12d3-a456-426614174000" autocomplete="off" spellcheck="false">
       <small>From scarf.sh. A small image counts visits.</small></label>

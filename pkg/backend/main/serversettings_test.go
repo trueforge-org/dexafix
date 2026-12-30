@@ -15,10 +15,16 @@ import (
 
 // adminPageOf is the Admin page a change posted to path is answered on.
 func adminPageOf(path string) string {
+	// A change of one user is answered on that user's page, a deletion on the list.
+	if rest, ok := strings.CutPrefix(path, "/admin/users/"); ok {
+		if id, action, _ := strings.Cut(rest, "/"); action != "delete" {
+			return "/admin/users/" + id
+		}
+	}
 	for prefix, page := range map[string]string{
 		"/admin/users": "/admin/users", "/admin/signup": "/admin/sign-in", "/admin/password-login": "/admin/sign-in",
 		"/admin/two-factor": "/admin/sign-in", "/admin/providers": "/admin/sign-in", "/admin/server": "/admin/server",
-		"/admin/smtp": "/admin/server", "/admin/tls": "/admin/server", "/admin/withings": "/admin/integrations",
+		"/admin/smtp": "/admin/email", "/admin/tls": "/admin/https", "/admin/withings": "/admin/integrations",
 		"/admin/yow": "/admin/integrations", "/admin/analytics": "/admin/site", "/admin/ads-txt": "/admin/site",
 		"/admin/workers": "/admin/workers",
 	} {
@@ -290,7 +296,7 @@ func TestAdminSavesSMTP(t *testing.T) {
 	}
 
 	// the password is never sent back to the browser
-	code, page := body(t, root, ts.URL+"/admin/server")
+	code, page := body(t, root, ts.URL+"/admin/email")
 	if code != 200 {
 		t.Fatalf("admin page: %d", code)
 	}
@@ -356,13 +362,13 @@ func TestAdminSavesSMTP(t *testing.T) {
 func TestAdminPageShowsSettingSections(t *testing.T) {
 	ts, root, _ := newAuthServer(t)
 	signup(t, ts, root, "root")
-	code, page := body(t, root, ts.URL+"/admin/server")
-	if code != 200 {
-		t.Fatalf("admin page: %d", code)
-	}
-	for _, want := range []string{"Network and retention", "E-mail"} {
+	for path, want := range map[string]string{"/admin/server": "Network and retention", "/admin/email": "E-mail"} {
+		code, page := body(t, root, ts.URL+path)
+		if code != 200 {
+			t.Fatalf("%s: %d", path, code)
+		}
 		if !strings.Contains(page, want) {
-			t.Errorf("admin page has no %q", want)
+			t.Errorf("%s has no %q", path, want)
 		}
 	}
 }

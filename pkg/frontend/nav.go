@@ -46,9 +46,9 @@ var navAreas = []navArea{
 // "true" for the area that holds it, empty otherwise.
 type navLink struct {
 	Label, Href, Current string
-	Apart                bool // in a side list: leads out of the section, set apart from the rest
-	Add                  bool // the "Add data" button of the bar
-	Sub                  bool // in a side list: a page below the entry above it
+	Apart                bool   // in a side list: leads out of the section, set apart from the rest
+	Add                  bool   // the "Add data" button of the bar
+	Group                string // in a side list: the heading above this entry, on the first of a group
 }
 
 type subNav struct {
@@ -77,8 +77,11 @@ func (d pageData) Nav() []navLink {
 }
 
 // SubNav are the sub-tabs of the area of the page shown, nil outside the areas and for an area of one
-// page.
+// page. The pages of a household have tabs of their own.
 func (d pageData) SubNav() *subNav {
+	if d.Tab == "households" && d.Household != nil {
+		return d.householdNav()
+	}
 	for _, a := range navAreas {
 		if d.User == nil || !a.holds(d.Tab) || len(a.Tabs) == 1 {
 			continue
@@ -122,26 +125,53 @@ func (d pageData) SideList() subNav {
 	return v
 }
 
+// householdSections are the pages of one household, as tabs. A member who is not an owner has the
+// overview only, and so no tabs.
+var householdSections = []struct{ Section, Label, Path string }{
+	{"", "Overview", ""},
+	{"people", "People", "/people"},
+	{"devices", "Devices", "/devices"},
+	{"settings", "Settings", "/settings"},
+}
+
+// householdNav are the tabs of the household shown, nil for who does not own it.
+func (d pageData) householdNav() *subNav {
+	if !d.Household.Owner {
+		return nil
+	}
+	v := &subNav{Label: d.Household.Name}
+	for _, s := range householdSections {
+		l := navLink{Label: s.Label, Href: householdPath(d.User.ID, d.Household.ID) + s.Path}
+		if d.Section == s.Section {
+			l.Current = "page"
+		}
+		v.Tabs = append(v.Tabs, l)
+	}
+	return v
+}
+
 // adminSections are the pages of Admin, in the order of the side list. Section is pageData.Section;
-// the overview has none. The Withings model is a page of its own, apart from Body and calibration.
+// the overview has none. Group is the heading above the first entry of a group. Also are the pages
+// that belong to an entry and have none of their own. The Withings model is a page of its own, apart
+// from Body and calibration.
 var adminSections = []struct {
-	Section, Label, Path string
-	Sub                  bool
+	Group, Section, Label, Path string
+	Also                        []string
 }{
 	{Label: "Overview", Path: "/admin"},
-	{Section: "users", Label: "Users", Path: adminUsersPath},
+	{Group: "People", Section: "users", Label: "Users", Path: adminUsersPath},
+	{Section: "households", Label: "Households", Path: adminHouseholdsPath},
 	{Section: "sign-in", Label: "Sign-in", Path: adminSignInPath},
-	{Section: "server", Label: "Server", Path: adminServerPath},
+	{Group: "Devices", Section: "scales", Label: "Scales and mats", Path: "/admin/scales", Also: []string{"sleep"}},
+	{Section: "setup", Label: "Set-up", Path: "/admin/scales/setup"},
+	{Section: "firmware", Label: "Firmware", Path: adminFirmwarePath},
+	{Section: "scale-observations", Label: "Diagnostics", Path: "/admin/scale-observations", Also: []string{"scale-unsupported-calls"}},
+	{Group: "Server", Section: "server", Label: "Network", Path: adminServerPath},
+	{Section: "email", Label: "E-mail", Path: adminEmailPath},
+	{Section: "https", Label: "HTTPS", Path: adminHTTPSPath},
 	{Section: "integrations", Label: "Integrations", Path: adminIntegrationsPath},
-	{Section: "site", Label: "Site", Path: adminSitePath},
-	{Section: "workers", Label: "Workers", Path: "/admin/workers"},
-	{Section: "scales", Label: "Scales", Path: "/admin/scales"},
-	{Section: "sleep", Label: "Sleep devices", Path: "/admin/sleep"},
-	{Section: "households", Label: "Households", Path: adminHouseholdsPath, Sub: true},
-	{Section: "firmware", Label: "Firmware", Path: adminFirmwarePath, Sub: true},
-	{Section: "setup", Label: "Setup wizard", Path: "/admin/scales/setup", Sub: true},
-	{Section: "scale-observations", Label: "Scale observations", Path: "/admin/scale-observations", Sub: true},
-	{Section: "scale-unsupported-calls", Label: "Scale unsupported calls", Path: "/admin/scale-unsupported-calls", Sub: true},
+	{Section: "site", Label: "Analytics", Path: adminSitePath},
+	{Group: "System", Section: "workers", Label: "Workers", Path: "/admin/workers"},
 	{Section: "withings-model", Label: "Withings model", Path: "/admin/withings-model"},
 	{Section: "audit", Label: "Audit log", Path: "/admin/audit"},
 	{Section: "status", Label: "Status", Path: "/admin/status"},
@@ -151,11 +181,28 @@ var adminSections = []struct {
 func (d pageData) AdminList() subNav {
 	v := subNav{Label: "Admin"}
 	for _, s := range adminSections {
-		l := navLink{Label: s.Label, Href: s.Path, Sub: s.Sub}
-		if d.Section == s.Section {
+		l := navLink{Label: s.Label, Href: s.Path, Group: s.Group}
+		switch {
+		case d.Section == s.Section:
 			l.Current = "page"
+		case slices.Contains(s.Also, d.Section):
+			l.Current = "true"
 		}
 		v.Tabs = append(v.Tabs, l)
 	}
+	return v
+}
+
+// DiagnosticsNav are the two pages of Admin -> Diagnostics.
+func (d pageData) DiagnosticsNav() *subNav {
+	v := &subNav{Label: "Diagnostics", Tabs: []navLink{
+		{Label: "Scales seen", Href: "/admin/scale-observations"},
+		{Label: "Unsupported calls", Href: "/admin/scale-unsupported-calls"},
+	}}
+	i := 0
+	if d.Section == "scale-unsupported-calls" {
+		i = 1
+	}
+	v.Tabs[i].Current = "page"
 	return v
 }

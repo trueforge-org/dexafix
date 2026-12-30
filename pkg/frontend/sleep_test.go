@@ -134,30 +134,79 @@ func TestTheSleepDevicePagesManageMatsSleepersAndUnassignedNights(t *testing.T) 
 		`"sleepers":[{"wire_id":1,"user_id":1,"name":"root","valid_from":"2026-02-01T00:00:00Z"}],` +
 		`"unassigned":[{"from":"2026-02-28T22:00:00Z","to":"2026-03-01T05:00:00Z","minutes":420}]}]}`
 	fs.fail(answering(200, page), "GET", "/admin/sleep")
-	res := fs.get("/admin/sleep")
+	if res := fs.get("/admin/sleep?msg=Saved."); res.code != http.StatusSeeOther || res.header.Get("Location") != "/admin/scales?msg=Saved." {
+		t.Fatalf("the old address: %d %q", res.code, res.header.Get("Location"))
+	}
+	contains(t, fs.get("/admin/scales").body, `href="/admin/sleep/5">`, "Bed", "Enrolled Sleep mats", "129 / bootloader 6", "Active", "TLS")
+	for _, p := range []string{"/admin/sleep/6", "/admin/sleep/x"} {
+		if res := fs.get(p); res.code != http.StatusNotFound {
+			t.Errorf("%s: %d", p, res.code)
+		}
+	}
+	// A household lists its mats among its scales: their number leads on to the mat.
+	if res := fs.get("/admin/scales/5"); res.code != http.StatusSeeOther || res.header.Get("Location") != "/admin/sleep/5" {
+		t.Errorf("a mat by its scale address: %d %q", res.code, res.header.Get("Location"))
+	}
+	res := fs.get("/admin/sleep/5")
 	if res.code != http.StatusOK {
 		t.Fatalf("admin sleep: %d %s", res.code, res.body)
 	}
-	contains(t, res.body, "Sleep devices", `href="/admin/sleep"`, "Bed", "129 / bootloader 6", "Active", "TLS",
+	contains(t, res.body, "Sleep devices", `href="/admin/scales"`, "Bed", "129 / bootloader 6", "Active", "TLS",
 		"Sleeper mapping", `action="/admin/sleep/5/sleeper"`, "Unassigned nights", `action="/admin/sleep/5/unassigned/claim"`,
 		`action="/admin/sleep/5/unassigned/delete"`, `action="/admin/sleep/5/delete"`)
 	fs.fail(answering(404, `{"code":"not_found","message":"not found"}`), "GET", "/admin/sleep")
-	contains(t, fs.get("/admin/sleep").body, "without support for Withings Sleep mats")
+	contains(t, fs.get("/admin/scales").body, "without support for Withings Sleep mats")
+	if res := fs.get("/admin/sleep/5"); res.code != http.StatusNotFound {
+		t.Errorf("a mat without mats: %d", res.code)
+	}
 
 	fs.fail(answering(200, ownedHouseholdJSON), "GET", "/users/1/households/7")
 	fs.fail(answering(200, `{"weigh_ins":[]}`), "GET", "/users/1/households/7/unassigned")
 	fs.fail(answering(200, page), "GET", "/users/1/households/7/sleep")
-	res = fs.get("/u/1/households/7")
+	contains(t, fs.get("/u/1/households/7").body, "Bed", "Has unassigned nights", `href="/u/1/households/7/sleep/5"`)
+	contains(t, fs.get("/u/1/households/7/devices").body, "Sleep mat", "Bed", `href="/u/1/households/7/sleep/5"`)
+	res = fs.get("/u/1/households/7/sleep/5")
 	if res.code != http.StatusOK {
-		t.Fatalf("household page: %d %s", res.code, res.body)
+		t.Fatalf("mat page: %d %s", res.code, res.body)
 	}
-	contains(t, res.body, "Sleep mats", "Bed", "Sleeper mapping", `action="/u/1/households/7/sleep/5/sleeper"`,
+	contains(t, res.body, "Sleep data is sensitive health data", "Bed", "Sleeper mapping", `action="/u/1/households/7/sleep/5/sleeper"`,
 		"Unassigned nights", `action="/u/1/households/7/sleep/5/unassigned/claim"`,
-		`action="/u/1/households/7/sleep/5/unassigned/delete"`, `name="sleep_from"`, `name="sleep_to"`)
-	res = fs.get("/u/1/households/7?sleep_from=2026-03-02&sleep_to=2026-01-01")
-	contains(t, res.body, "The start date must be before or on the end date.")
-	res = fs.get("/u/1/households/7?sleep_from=2026-01-01&sleep_to=2026-03-01")
-	contains(t, res.body, "The range can cover at most 31 days.")
+		`action="/u/1/households/7/sleep/5/unassigned/delete"`, `action="/u/1/households/7/sleep/5"`, `name="sleep_from"`, `name="sleep_to"`)
+	// A refused range is said on the mat's page, which stays.
+	res = fs.get("/u/1/households/7/sleep/5?sleep_from=2026-03-02&sleep_to=2026-01-01")
+	contains(t, res.body, "The start date must be before or on the end date.", "Sleeper mapping")
+	res = fs.get("/u/1/households/7/sleep/5?sleep_from=2026-01-01&sleep_to=2026-03-01")
+	contains(t, res.body, "The range can cover at most 31 days.", "Sleeper mapping")
+	for _, p := range []string{"/u/1/households/7/sleep/6", "/u/1/households/7/sleep/0", "/u/1/households/7/sleep/-1", "/u/1/households/7/sleep/x", "/u/2/households/7/sleep/5"} {
+		if res := fs.get(p); res.code != http.StatusNotFound {
+			t.Errorf("%s: %d", p, res.code)
+		}
+	}
+	// A mistake in the settings stays on the mat's page, and so does every other change but removal.
+	const mat = "/u/1/households/7/sleep/5"
+	if res = fs.post(mat+"/settings", v("mm", "maybe")); !strings.HasPrefix(res.header.Get("Location"), mat+"?msg=") {
+		t.Errorf("settings mistake: %d %q", res.code, res.header.Get("Location"))
+	}
+	fs.fail(answering(200, `{"message":"Done it."}`), "DELETE", "/users/1/households/7/sleep/5")
+	if res = fs.post(mat+"/delete", nil); !flashed(res, "/u/1/households/7/devices", "Done+it.") {
+		t.Errorf("removed mat: %d %q", res.code, res.header.Get("Location"))
+	}
+	fs.fail(answering(200, `{"refused":true,"message":"Not so."}`), "DELETE", "/users/1/households/7/sleep/5")
+	if res = fs.post(mat+"/delete", nil); !flashed(res, mat, "Not+so.") {
+		t.Errorf("refused removal: %d %q", res.code, res.header.Get("Location"))
+	}
+	fs.fail(answering(403, `{"code":"step_up_required","error":"enter a verification code first"}`), "DELETE", "/users/1/households/7/sleep/5")
+	if res = fs.post(mat+"/delete", nil); res.header.Get("Location") != "/u/1/households/7/verify?back=sleep&device=5" {
+		t.Errorf("step-up: %d %q", res.code, res.header.Get("Location"))
+	}
+	fs.fail(serverError, "GET", "/users/1/households/7/sleep")
+	for _, p := range []string{mat, "/u/1/households/7", "/u/1/households/7/devices"} {
+		if res := fs.get(p); res.code != http.StatusServiceUnavailable {
+			t.Errorf("%s: %d", p, res.code)
+		}
+	}
+	fs.fail(answering(400, `{"code":"invalid","error":"Sleep is off."}`), "GET", "/users/1/households/7/sleep")
+	contains(t, fs.get(mat).body, "Sleep is off.")
 }
 
 func TestTheSleepPagesPlayTheSnoringClips(t *testing.T) {

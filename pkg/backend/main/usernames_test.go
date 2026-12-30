@@ -38,8 +38,8 @@ func TestFirstAndLastNameAreKeptShownAndExported(t *testing.T) {
 			t.Errorf("settings page lacks %s", want)
 		}
 	}
-	if _, admin := body(t, c, ts.URL+"/admin/users"); !strings.Contains(admin, "<td>Alicia Wonderland</td>") {
-		t.Errorf("the admin table does not show the full name")
+	if _, admin := body(t, c, ts.URL+"/admin/users/1"); !strings.Contains(admin, "<dd>Alicia Wonderland</dd>") {
+		t.Errorf("the admin user page does not show the full name")
 	}
 	_, export := body(t, c, ts.URL+"/u/1/export/profile")
 	var tagged struct {

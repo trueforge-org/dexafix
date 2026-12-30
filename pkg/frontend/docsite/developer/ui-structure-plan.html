@@ -649,6 +649,145 @@ admin links where Scales is linked today; phase 6 moves them to the side
 list.</li>
 <li>The wizard template is shared by admins and owners; change its layout once.</li>
 </ol>
+<h2 id="simpler-households-devices-and-admin-2026-12-30">Simpler households, devices and Admin (2026-12-30)</h2>
+<p><strong>Status: implemented</strong> (tested with simulators only; no real scale, mat or Bluetooth).</p>
+<p>The second round, for the three parts that grew the most. It replaces the
+&quot;Household&quot; and &quot;Admin&quot; layouts above where they differ. Permissions, defaults,
+<code>POST</code> addresses, the internal API and the store do not change.</p>
+<h4 id="1-households-uidhouseholdshid">1. Households (<code>/u/{id}/households/{hid}</code>)</h4>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Page</th>
+<th>Address</th>
+<th>Contents</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Overview</td>
+<td>same as today</td>
+<td>weigh-ins to assign, problems (failed capture, person with missing profile data), short lists of devices and people, <strong>Add a device</strong></td>
+</tr>
+<tr>
+<td>People</td>
+<td><code>.../people</code></td>
+<td>one row per person with a folded <strong>Manage</strong> (make/remove owner, remove); invite and withdraw; guest and child profiles</td>
+</tr>
+<tr>
+<td>Devices</td>
+<td><code>.../devices</code></td>
+<td>one row per scale or mat (last seen, battery, state), <strong>Open</strong>; YOW history import</td>
+</tr>
+<tr>
+<td>Settings</td>
+<td><code>.../settings</code></td>
+<td>rename, leave, delete</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>A page per device.</strong> <code>/u/{id}/scales/{scale}</code> becomes the scale's only page: people on it, readings, unassigned, and (moved here) name, time zone, sync, recapture, remove. Mats get <code>.../sleep/{device}</code>, drawn by the existing <code>sleepdevices</code> template with one device.</li>
+<li>A member who is not an owner sees Overview (with Leave) only; the owner pages answer as the backend does today.</li>
+<li>After a change, go back to the page the form was on. The return page is picked by the server from a fixed list, never from the request (as <code>householdBack</code> does); the two-step code page follows the same list.</li>
+<li>The invitation's consent text stays word for word. Pending invitations stay invisible to owners (the neutral reply is a security rule), so &quot;Withdraw&quot; keeps asking for a name.</li>
+<li>Menu: &quot;My scales&quot; becomes &quot;My devices&quot; (same address).</li>
+</ul>
+<h4 id="2-adding-a-device">2. Adding a device</h4>
+<ul>
+<li><strong>One entry:</strong> <code>GET /u/{id}/devices/add</code>, linked from Add data, My devices, Home's &quot;add scale readings&quot; step and the household.</li>
+<li><strong>One Add device wizard:</strong> first <strong>What</strong> (scale or Sleep mat) and <strong>Where</strong> (household) on that page, then the household's setup page (<code>?kind=sleep</code> for a mat) with the five steps below.
+<ul>
+<li>owner of one household: it is preselected, <strong>Continue</strong>; of several: choose one</li>
+<li>none, may create: name it, <strong>Create and continue</strong> (existing create route with a fixed <code>next=setup</code> value)</li>
+<li>none, may not create, or only a member: says who to ask; an open invitation is shown first</li>
+</ul>
+</li>
+<li><strong>Wizard, 5 steps</strong>, one visible at a time, with a progress line, Back and Next, and the sticky activity bar:</li>
+</ul>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Person does</th>
+<th>Page sends, in today's order</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1 Bridge</td>
+<td>download, copy the invitation</td>
+<td>moves on when connected</td>
+</tr>
+<tr>
+<td>2 Find</td>
+<td>pick scale or mat, Scan, Connect</td>
+<td>connect, probe</td>
+</tr>
+<tr>
+<td>3 Firmware</td>
+<td>Install, type <code>FLASH</code>; or continue when it already runs YOW firmware</td>
+<td>generate, install, probe again after reconnect</td>
+</tr>
+<tr>
+<td>4 Wi-Fi</td>
+<td>network and password</td>
+<td>set server, then connect Wi-Fi</td>
+</tr>
+<tr>
+<td>5 Name</td>
+<td>name and time zone (filled in)</td>
+<td>set clock (not for a mat), enrol, complete</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li>A chained step stops at the first error, says which part failed, and <strong>Try again resumes at that part</strong>. Enrol and install are never re-sent when the outcome is unknown. The Wi-Fi password is taken from the field only when it is sent.</li>
+<li><strong>Advanced</strong> (folded, per step): Classic models, read configuration, probe, recipe choice, own image, server host and transport (administrators), single-command buttons. Any custom or candidate recipe and any unknown image still shows its warning outside the fold.</li>
+<li>After a reload or the code page, the step is worked out from the bridge's snapshot. If that is not certain (for example whether Wi-Fi was set), it opens the earlier step.</li>
+<li>&quot;Already runs YOW firmware&quot; uses what the bridge reports (check <code>capabilities</code> and version in <code>pkg/yow/bridge/agent</code> first); when unknown, do not suggest skipping.</li>
+<li>Same page for administrators (household choice in step 1). <code>/bridge/*</code> and its messages are untouched.</li>
+</ul>
+<h4 id="3-admin">3. Admin</h4>
+<p>Side list with headings (<code>adminSections</code> in <code>nav.go</code> gets a group):</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Group</th>
+<th>Entries</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>(top)</td>
+<td>Overview, which also lists what needs attention (ownerless households, unbound scales, key, TLS) with links</td>
+</tr>
+<tr>
+<td>People</td>
+<td>Users, Households, Sign-in</td>
+</tr>
+<tr>
+<td>Devices</td>
+<td>Scales and mats, Set-up, Firmware, Diagnostics</td>
+</tr>
+<tr>
+<td>Server</td>
+<td>Network (<code>/admin/server</code>), E-mail (new <code>/admin/email</code>), HTTPS (new <code>/admin/https</code>), Integrations, Analytics (<code>/admin/site</code>)</td>
+</tr>
+<tr>
+<td>System</td>
+<td>Workers, Withings model, Audit log, Status</td>
+</tr>
+</tbody>
+</table></div>
+<ul>
+<li><strong>Lists with detail pages:</strong> <code>/admin/users/{id}</code>, <code>/admin/households/{hid}</code>, <code>/admin/scales/{id}</code>, <code>/admin/sleep/{id}</code>. Handlers pick the item from the list call that exists; unknown is 404.</li>
+<li>User permissions become labelled on/off rows (sign-in, Withings, Strength Level) instead of a stack of buttons; same forms.</li>
+<li><code>/admin/scales</code> lists scales and mats; <code>/admin/sleep</code> redirects there with its query. Paired bridges and &quot;Paste an enrolment record&quot; move below, folded.</li>
+<li>Diagnostics joins observations and unsupported calls under one entry with two tabs; addresses stay.</li>
+<li>Long explanations fold behind &quot;More about this&quot; or move to the docs through <code>{{help}}</code>; lock-out and security warnings stay visible.</li>
+<li><code>/admin/withings-versions</code> stays hidden. The Withings model stays its own entry.</li>
+</ul>
 <h2 id="open-questions">Open questions</h2>
 <div class="scroll"><table>
 <thead>

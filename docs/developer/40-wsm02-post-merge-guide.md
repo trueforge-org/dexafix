@@ -54,7 +54,7 @@ when a mat is on the bench; nothing is "supported" before its hardware check.
 
 | Phase | What | Depends on |
 | --- | --- | --- |
-| 8 | Full sleep dashboard and device management: night state and scores, hypnogram and timeline charts, night detail, shared-bed view, Admin → Sleep devices with settings edit, diagnostics summary, BLE re-flash and Wi-Fi actions, wizard polish | core (PR #124) |
+| 8 | Full sleep dashboard and device management: night state and scores, hypnogram and timeline charts, night detail, shared-bed view, a page per mat with settings edit, diagnostics summary, BLE re-flash and Wi-Fi actions, wizard polish | core (PR #124) |
 | 9a | Sleep-state push: handle `/v2/event` types 76/77, derive minute-accurate Away/In bed/Falling asleep/Asleep, store as state transitions | 8 |
 | 9b | Command channel, Bluetooth wake, key rotation: `X-Yow-Cmd` headers (reboot, ble, live, offers), UDP wake to the mat's last address, rekey the Bluetooth login key on `-6` | 9a |
 | 9c | Wi-Fi change over the encrypted check-in: sealed `X-Yow-Wifi` offer, signed `YWFS` report on type 9 `/maint`, confirm/rollback, bed-empty check, UI form | 9b |

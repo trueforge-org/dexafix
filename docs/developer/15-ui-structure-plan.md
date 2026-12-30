@@ -427,6 +427,71 @@ as today and a smaller template shows part of it.
    list.
 6. The wizard template is shared by admins and owners; change its layout once.
 
+## Simpler households, devices and Admin (2026-12-30)
+
+**Status: implemented** (tested with simulators only; no real scale, mat or Bluetooth).
+
+The second round, for the three parts that grew the most. It replaces the
+"Household" and "Admin" layouts above where they differ. Permissions, defaults,
+`POST` addresses, the internal API and the store do not change.
+
+#### 1. Households (`/u/{id}/households/{hid}`)
+
+| Page | Address | Contents |
+| --- | --- | --- |
+| Overview | same as today | weigh-ins to assign, problems (failed capture, person with missing profile data), short lists of devices and people, **Add a device** |
+| People | `.../people` | one row per person with a folded **Manage** (make/remove owner, remove); invite and withdraw; guest and child profiles |
+| Devices | `.../devices` | one row per scale or mat (last seen, battery, state), **Open**; YOW history import |
+| Settings | `.../settings` | rename, leave, delete |
+
+- **A page per device.** `/u/{id}/scales/{scale}` becomes the scale's only page: people on it, readings, unassigned, and (moved here) name, time zone, sync, recapture, remove. Mats get `.../sleep/{device}`, drawn by the existing `sleepdevices` template with one device.
+- A member who is not an owner sees Overview (with Leave) only; the owner pages answer as the backend does today.
+- After a change, go back to the page the form was on. The return page is picked by the server from a fixed list, never from the request (as `householdBack` does); the two-step code page follows the same list.
+- The invitation's consent text stays word for word. Pending invitations stay invisible to owners (the neutral reply is a security rule), so "Withdraw" keeps asking for a name.
+- Menu: "My scales" becomes "My devices" (same address).
+
+#### 2. Adding a device
+
+- **One entry:** `GET /u/{id}/devices/add`, linked from Add data, My devices, Home's "add scale readings" step and the household.
+- **One Add device wizard:** first **What** (scale or Sleep mat) and **Where** (household) on that page, then the household's setup page (`?kind=sleep` for a mat) with the five steps below.
+  - owner of one household: it is preselected, **Continue**; of several: choose one
+  - none, may create: name it, **Create and continue** (existing create route with a fixed `next=setup` value)
+  - none, may not create, or only a member: says who to ask; an open invitation is shown first
+- **Wizard, 5 steps**, one visible at a time, with a progress line, Back and Next, and the sticky activity bar:
+
+| Step | Person does | Page sends, in today's order |
+| --- | --- | --- |
+| 1 Bridge | download, copy the invitation | moves on when connected |
+| 2 Find | pick scale or mat, Scan, Connect | connect, probe |
+| 3 Firmware | Install, type `FLASH`; or continue when it already runs YOW firmware | generate, install, probe again after reconnect |
+| 4 Wi-Fi | network and password | set server, then connect Wi-Fi |
+| 5 Name | name and time zone (filled in) | set clock (not for a mat), enrol, complete |
+
+- A chained step stops at the first error, says which part failed, and **Try again resumes at that part**. Enrol and install are never re-sent when the outcome is unknown. The Wi-Fi password is taken from the field only when it is sent.
+- **Advanced** (folded, per step): Classic models, read configuration, probe, recipe choice, own image, server host and transport (administrators), single-command buttons. Any custom or candidate recipe and any unknown image still shows its warning outside the fold.
+- After a reload or the code page, the step is worked out from the bridge's snapshot. If that is not certain (for example whether Wi-Fi was set), it opens the earlier step.
+- "Already runs YOW firmware" uses what the bridge reports (check `capabilities` and version in `pkg/yow/bridge/agent` first); when unknown, do not suggest skipping.
+- Same page for administrators (household choice in step 1). `/bridge/*` and its messages are untouched.
+
+#### 3. Admin
+
+Side list with headings (`adminSections` in `nav.go` gets a group):
+
+| Group | Entries |
+| --- | --- |
+| (top) | Overview, which also lists what needs attention (ownerless households, unbound scales, key, TLS) with links |
+| People | Users, Households, Sign-in |
+| Devices | Scales and mats, Set-up, Firmware, Diagnostics |
+| Server | Network (`/admin/server`), E-mail (new `/admin/email`), HTTPS (new `/admin/https`), Integrations, Analytics (`/admin/site`) |
+| System | Workers, Withings model, Audit log, Status |
+
+- **Lists with detail pages:** `/admin/users/{id}`, `/admin/households/{hid}`, `/admin/scales/{id}`, `/admin/sleep/{id}`. Handlers pick the item from the list call that exists; unknown is 404.
+- User permissions become labelled on/off rows (sign-in, Withings, Strength Level) instead of a stack of buttons; same forms.
+- `/admin/scales` lists scales and mats; `/admin/sleep` redirects there with its query. Paired bridges and "Paste an enrolment record" move below, folded.
+- Diagnostics joins observations and unsupported calls under one entry with two tabs; addresses stay.
+- Long explanations fold behind "More about this" or move to the docs through `{{help}}`; lock-out and security warnings stay visible.
+- `/admin/withings-versions` stays hidden. The Withings model stays its own entry.
+
 ## Open questions
 
 | # | Question | Recommended answer |
