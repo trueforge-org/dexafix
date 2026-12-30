@@ -113,5 +113,8 @@ ubireader_extract_files -k -o out rootfs.ubifs                    # ubi_reader v
 
 ## Extracted certificates
 
-Certificates and public keys recovered from this image are collected in
-[`certificates/`](certificates/README.md).
+What was recovered from this image is in the repository's
+[`certificates/`](../../../../../certificates/README.md) folder:
+
+- [server certificates](../../../../../certificates/server/README.md)
+- [signing keys](../../../../../certificates/signing-keys/README.md)

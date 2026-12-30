@@ -106,5 +106,7 @@ All evidence JSON referenced above is under
 
 ## Extracted certificates
 
-Certificates and public keys recovered from this image are collected in
-[`certificates/`](certificates/README.md).
+What was recovered from this image is in the repository's
+[`certificates/`](../../../../../certificates/README.md) folder:
+
+- [model CA](../../../../../certificates/model-ca/README.md)

@@ -41,7 +41,7 @@ only read when the certificate was there. A scale may therefore hold
 no identity at all.</li>
 <li>The item ids are 16-bit values passed to <code>FUN_080298A0</code>, which is why
 the string <code>DBLIB_IE_TLS_CLIENT_KEYS</code> covers both items.</li>
-<li>The public model CA in <a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs13/1311/certificates/README.md"><code>certificates/</code></a> is a
+<li>The public model CA in <a href="https://github.com/trueforge-org/dexafix/blob/main/certificates/model-ca/README.md"><code>certificates/model-ca/</code></a> is a
 different thing: it is a <code>CA:TRUE</code> trust anchor the scale uses to
 verify <strong>Withings'</strong> server chain, has no private key, and is not a
 client identity.</li>

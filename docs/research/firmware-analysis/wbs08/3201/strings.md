@@ -95,4 +95,4 @@ banner
 
 The model CA certificate (`CN=WBS08`, Ed25519) is at application offset
 `0xc84ba`; see
-[`certificates/`](certificates/README.md).
+[`certificates/model-ca/`](../../../../../certificates/model-ca/README.md).

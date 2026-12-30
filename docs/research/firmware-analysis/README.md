@@ -87,24 +87,18 @@ model-level preparation only, recording what is known and what is still unknown.
 
 ## Extracted certificates
 
-Images where certificate material was located carry a committed
-`certificates/` folder with the recovered bytes and an index. The scale/mat
-MCU images hold a compiled-in self-signed Ed25519 model CA (the stock TLS
-trust anchor); the Linux images (Aura dock, Home camera) hold server
+The certificates and keys that were recovered from images and devices are in
+the repository's [`certificates/`](../../../certificates/README.md) folder, sorted by type. The
+README of each type lists the files, their hashes and where they come from.
+The scale and mat images hold a compiled-in self-signed Ed25519 model CA (the
+stock TLS trust anchor); the Linux images (Aura dock, Home camera) hold server
 certificates, firmware-signing public keys and a public-CA trust bundle. No
 private keys were found in any image.
 
-| Device | Firmware | What is in `certificates/` |
-| --- | --- | --- |
-| WBS04 | [2231](wbs04/2231/certificates/README.md) | model CA `CN=WBS04` |
-| WBS05 | [1651](wbs05/1651/certificates/README.md) | model CA `CN=WBS05` |
-| WBS05S | [171](wbs05s/171/certificates/README.md) | model CA `CN=WBS05s` |
-| WBS06 | [1181](wbs06/1181/certificates/README.md) | model CA `CN=WBS06` |
-| WBS08 | [3201](wbs08/3201/certificates/README.md) | model CA `CN=WBS08` |
-| WBS13 | [1311](wbs13/1311/certificates/README.md) | model CA `CN=WBS13` |
-| WSM02 | [6201](wsm02/6201/certificates/README.md) | model CAs `CN=WUP01`, `CN=WSM02` |
-| WBP02 | [168](wbp02/168/certificates/README.md) | pubkey, `xmpp.withings.net` cert |
-| WSD01 | [607](wsd01/607/certificates/README.md) | firmware-signing pubkey |
-| WSD01 | [905](wsd01/905/certificates/README.md) | pubkeys, Withings/USERTRUST certs, CA bundle |
-| WSD01 | [1008](wsd01/1008/certificates/README.md) | pubkeys, CA bundle |
-| WSD01 | [1206](wsd01/1206/certificates/README.md) | pubkeys, CA bundle |
+| Type | From |
+| --- | --- |
+| [Model CAs](../../../certificates/model-ca/README.md) | WBS04 2231, WBS05 1651, WBS05S 171, WBS06 1181, WBS08 3201, WBS13 1311, WSM02 6201 |
+| [Device client identities](../../../certificates/device-client/README.md) | one WBS08 scale, not an image |
+| [Server certificates](../../../certificates/server/README.md) | WBP02 168, WSD01 905, and the WBS08's live server |
+| [Public CAs](../../../certificates/public-ca/README.md) | WSD01 905, 1008 and 1206 |
+| [Signing keys](../../../certificates/signing-keys/README.md) | WBP02 168, WSD01 607, 905, 1008 and 1206 |

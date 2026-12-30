@@ -64,6 +64,7 @@ worker (pkg/workers, no database) ──worker API /internal/v1/worker, worker s
 | `tools/yowfirmware/` | Developer tool: inspects and patches firmware image files with the recipes, and seals a new own recipe. |
 | `tools/docsgen/` | Build-time generator for the in-app docs (goldmark lives only here; the binary imports no markdown library). |
 | `deploy/` | The recommended Docker Compose deployment (web, api, body, workers, PostgreSQL from ContainerForge). One Compose file with PostgreSQL and Valkey. Its `init` container is `dexafix secrets init` (`cmd/secrets_init.go`), which makes every secret and the mutual TLS certificates into volumes, and its `db-setup` container is `dexafix db provision` (`sqlstore.Provision`), which makes the database roles and the schema `body`. |
+| `certificates/` | Certificates and keys recovered from Withings firmware and devices, in a folder for each type (`model-ca`, `device-client`, `server`, `public-ca`, `signing-keys`), each with a README that lists every file and where it comes from. Research only: no code reads them. |
 | `docs/` | Documentation in three folders, `user/`, `admin/` and `developer/`, with an `index.md`, and `research/`: copies of research by others, which are never edited. It is rendered at build time by `tools/docsgen` into `pkg/frontend/docsite/` and served in the app at `/docs` (run `go generate ./pkg/frontend` after a change). |
 
 The dependency rules are enforced by tests (`go list -deps`), see [`shared.instructions.md`](.github/instructions/shared.instructions.md): the frontend and `pkg/shared` never import the backend, the store, a database library or anything that talks to the outside; the backend never imports the frontend, the workers or the body service (it uses `pkg/shared/bodyapi`); the body service never imports the backend, the frontend, the workers, the mailer or a sign-in library; the workers never import the backend, the frontend, the store or a database library. The YOW gateway
@@ -136,7 +137,7 @@ except to fix a link.
 8. **Keep behaviour, strings and status codes** when you move or refactor code: tests and users depend on them.
 9. **Keep the documentation true.** A change to a flag, setting, route, cookie, header or deployment step updates `docs/` (the right folder for its reader; then `go generate ./pkg/frontend` for the in-app copy) and, if it changes how agents should work, these instructions. Document only what you ran.
 10. **Do not change CI workflows, release config or repository-wide tooling** unless the task is about them.
-11. **Never commit secrets,** real credentials, private keys or certificates. The `deploy/secrets` directory is created locally and must stay out of git.
+11. **Never commit secrets,** real credentials, private keys or certificates of ours or of a user's server. (The recovered Withings material in `certificates/` is research, and protects nothing of ours.) The `deploy/secrets` directory is created locally and must stay out of git.
 
 ## Build, test, validate
 

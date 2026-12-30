@@ -26,7 +26,7 @@ DBLIB getter `FUN_080298A0(item, buffer, maximum)` twice:
   no identity at all.
 - The item ids are 16-bit values passed to `FUN_080298A0`, which is why
   the string `DBLIB_IE_TLS_CLIENT_KEYS` covers both items.
-- The public model CA in [`certificates/`](certificates/README.md) is a
+- The public model CA in [`certificates/model-ca/`](../../../../../certificates/model-ca/README.md) is a
   different thing: it is a `CA:TRUE` trust anchor the scale uses to
   verify **Withings'** server chain, has no private key, and is not a
   client identity.

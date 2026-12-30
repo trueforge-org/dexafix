@@ -16,9 +16,8 @@ counts of generated files, not proof that the disassembler discovered all code.
 For historical context on the Aura dock, see
 <a href="https://courk.cc/reverse-engineering-exploitation-connected-clock">the published Aura study</a>.</p>
 <h2 id="local-files-and-repeatable-inventory">Local files and repeatable inventory</h2>
-<p>Where certificate material was located, the recovered bytes are committed in a
-<code>certificates/</code> folder beside the image entry (model CAs, server certificates
-and firmware-signing public keys; no private keys); see the catalog's
+<p>Recovered certificates and keys are committed in the repository's
+<a href="https://github.com/trueforge-org/dexafix/blob/main/certificates/README.md"><code>certificates/</code></a> folder, sorted by type; see the catalog's
 <a href="/docs/research/firmware-analysis-readme#extracted-certificates">Extracted certificates</a>
 summary.</p>
 <p>The catalog is committed and rendered in the app. Keep local research beside

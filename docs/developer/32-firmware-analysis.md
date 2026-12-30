@@ -22,9 +22,8 @@ For historical context on the Aura dock, see
 
 ## Local files and repeatable inventory
 
-Where certificate material was located, the recovered bytes are committed in a
-`certificates/` folder beside the image entry (model CAs, server certificates
-and firmware-signing public keys; no private keys); see the catalog's
+Recovered certificates and keys are committed in the repository's
+[`certificates/`](../../certificates/README.md) folder, sorted by type; see the catalog's
 [Extracted certificates](../research/firmware-analysis/README.md#extracted-certificates)
 summary.
 

@@ -79,7 +79,7 @@ pulse-wave-velocity / vascular-age** estimation.
   labels, a `[CRTVFY]` chain verifier and one compiled-in self-signed
   `CN=WBS08` Ed25519 model CA (230-byte DER at application offset
   `0xc84ba`, SHA-256 `03c1e394…`) ([TLS](09-tls.md),
-  [certificates](certificates/README.md)).
+  [certificates](../../../../../certificates/model-ca/README.md)).
 
 ## Coverage
 
@@ -163,7 +163,9 @@ the local inventory procedure and artifact policy, see
 
 ## Extracted certificates
 
-Certificates and public keys recovered from this image are collected in
-[`certificates/`](certificates/README.md).
+What was recovered from this image is in the repository's
+[`certificates/`](../../../../../certificates/README.md) folder:
+
+- [model CA](../../../../../certificates/model-ca/README.md)
 
 [Back to the firmware catalog](../../README.md).

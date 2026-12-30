@@ -3,7 +3,7 @@
 Obtained with `tools/probe_withings_firmware.py --model WBS13 --host
 wbs08-ws.withings.net`, using this unit's own MAC, DBLIB-derived `mfgid`
 (item `0x0B`, see `bluetooth-debug-dump.md`), and its device client
-certificate/key (`bank-12-cert/`). `--insecure` was used (no server
+certificate/key ([`certificates/device-client/`](../../../../certificates/device-client/README.md)). `--insecure` was used (no server
 certificate verification), so the server identity itself was not
 cryptographically confirmed; the URL matches the firmware-path pattern
 predicted in `bluetooth-debug-dump.md` (`wbs08/wbs08_3201_<suffix>.bin`).

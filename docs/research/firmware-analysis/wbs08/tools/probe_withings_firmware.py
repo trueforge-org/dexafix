@@ -43,7 +43,8 @@ STOCK_VERSIONS = {"WBS03": 921, "WBS06": 1181, "WBS13": 1311}
 # Device families observed to require their own factory host instead of
 # DEFAULT_HOST, keyed by the actual device model (not the --model request
 # profile it sends). WBS08 uses the WBS13 request form but this host; seen
-# in a TLS handshake capture against a real unit (see ../wbs08-chain.txt)
+# in a TLS handshake capture against a real unit (see
+# certificates/server/wbs08-ws.withings.net/wbs08-chain.txt)
 # and confirmed end to end with a successful /session firmware offer.
 FACTORY_HOSTS = {"WBS08": "wbs08-ws.withings.net"}
 MAX_RESPONSE = 2_000_000
