@@ -1,0 +1,24 @@
+{
+  "format": "DexaFix-overlay-plan-v1",
+  "id": "wbs13-1311-yow103-ca",
+  "version": 1,
+  "adapter": "x509-anchor-v1",
+  "recipe": {
+    "model": "WBS13",
+    "stockVersion": 1311,
+    "id": "yow103",
+    "outputSha256": "c04427e3ce4278334ae8ef34874c4e69b8936917add8f6f5dc0255df6edf45e4"
+  },
+  "config": {
+    "pointer": { "offset": 505328, "width": 4 },
+    "pointerBase": 134250408,
+    "length": { "offset": 505332, "width": 4 },
+    "certificate": {
+      "offset": 662607,
+      "length": 230,
+      "sha256": "cda443d1c928135dccb8c98b0e486dc07111f3d7b050b5b00a6d233316605eab"
+    },
+    "algorithm": "Ed25519",
+    "maxCertificateLength": 230
+  }
+}

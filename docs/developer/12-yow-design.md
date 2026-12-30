@@ -1084,7 +1084,7 @@ Each tree is split by **our process layer**, so the existing layer rules apply i
 | `pkg/yow/bridge/firmware` | `bridgefirmware` | worker rules | the `yow-firmware` worker |
 | `pkg/yow/recipe` | `recipe` | pure | YOW's and our own firmware recipes, loaded strictly; which image each must give |
 | `pkg/recipes` | `recipes` | pure | the tree of firmware recipes, `<model>/<stock version>/<id>.json` (`yow<release>.json` for YOW's own), read-only; YOW's own are copied unchanged (`tools/yowsync`) |
-| `pkg/yow/patch` | `patch` | pure; worker and tools only | `Apply`, `Inspect`, `Repair` of firmware images |
+| `pkg/yow/patch` | `patch` | pure; worker and tools only | `Apply`, `Inspect`, `Repair` of firmware images, and `ApplyOverlays` (over the equally pure `pkg/overlay`, see [recipes and overlays](41-firmware-recipes-and-overlays.md)) |
 | `pkg/yow/patchworker` | `patchworker` | worker rules | the `yow-patch` worker |
 | `pkg/yow/yowtest/bridgesim` | `bridgesim` | test support | a simulated bridge program on the api's bridge door (section 23) |
 | **Withings** | | | |

@@ -249,7 +249,9 @@ func TestThePurePackagesStayPure(t *testing.T) {
 		"yow/bridge/api":            {"yow/profile"},
 		"recipes":                   nil,
 		"yow/recipe":                {"recipes", "yow/profile"},
-		"yow/patch":                 {"yow/profile", "yow/recipe"},
+		"overlay":                   nil,
+		"overlay/x509anchor":        {"overlay"},
+		"yow/patch":                 {"yow/profile", "yow/recipe", "overlay"},
 		"withings/model":            {"yow/profile"},
 		"withings/proto":            {"withings/model", "yow/profile", "yow/upstream"},
 		// The sleep mat's live UDP frames and command headers: standard library only.

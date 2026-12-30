@@ -20,7 +20,9 @@ Plans do not change an image by themselves. Selecting an overlay for a build doe
 
 The analysed stock HTTPS scales have one self-signed Ed25519 CA certificate, not a general certificate store. The application refers to it with a pointer and a length. An overlay can replace that certificate and update the reference. This is practical because no code has to move.
 
-The plan records the reference, the existing certificate's digest and the model verifier's limits. The replacement must be a CA certificate the verifier accepts. The stock verifiers accept Ed25519 and use small TLS record buffers, so a public RSA CA is not interchangeable with the embedded one. A plan belongs only to a recipe that keeps certificate verification: disabling the verifier leaves nothing to replace.
+The plan records the reference, the existing certificate's digest and the model verifier's limits. The replacement must be a CA certificate the verifier accepts. The stock verifiers accept Ed25519 and use small TLS record buffers, so a public RSA CA is not interchangeable with the embedded one.
+
+An overlay replaces the CA and nothing else. Whether the scale checks certificates is the recipe's business, and the overlay leaves it as the recipe has it. YOW's recipes switch the check off when an own server is set, so with `yow103` the scale carries our CA but **does not check the server against it**. Do not present this overlay as protection against an impostor server.
 
 If a certificate is shorter or the same size as the original, it can occupy the original bytes. A longer one needs a checked, unused and loaded part of the image; appending beyond the part the firmware loads would make the pointer invalid. Repairing enclosing checksums and reading the changed reference back are part of the replacement.
 
@@ -36,5 +38,26 @@ digest, and supports only an Ed25519 self-signed CA in place or in a declared re
 whose original bytes have a recorded digest.
 
 Applying overlays through `pkg/yow/patch` recomputes the container checksums and hashes the repaired
-image. That path is tested on the synthetic container. The administrator library, selection in
-set-up and real model plans are still to come, and no real scale has tried a replaced anchor.
+image.
+
+The plans are `pkg/overlay/catalog/plans/<model>/<stock version>/<recipe id>-ca.json`. Offsets are in
+the image file that the recipe gives:
+
+| Model | Recipe | CA | Certificate at | Pointer and length at |
+| --- | --- | --- | --- | --- |
+| WBS13 | `yow103` | `CN=WBS13` | `0xA1C4F` | `0x7B5F0` |
+| WBS08 | `df1` | `CN=WBS08` | `0xC853E` | `0x926E0` |
+| WSM02 | `ot105`, `ot129` | `CN=WSM02` | `0x78EF5` | `0x5BC90` |
+
+In each image the CA is referred to from one place and fills 230 bytes with other data right behind
+it, so a replacement has at most 230 bytes. The CA that `dexafix secrets init` makes for the model
+fits. The Sleep mat's image holds a second CA, `CN=WUP01`, with a reference of its own; what uses it
+is not known, and the plans leave it alone.
+
+`TestTheRealImagesTakeOurCA` (set `DEXAFIX_TEST_FIRMWARE_DIR` to a directory with the stock images as
+`<sha256>.bin`) builds each recipe, replaces the CA and finds that only the certificate, its length
+and the container's checksums changed, and that the image passes inspection. It skips without the
+images, so CI does not run it.
+
+The administrator library and the selection in set-up are still to come, and no real scale has
+tried a replaced CA.
