@@ -267,3 +267,15 @@ refused, negative offsets are rejected (no real recipe has either), and the repo
 <p>The CI job <code>yow</code> (<a href="https://github.com/trueforge-org/dexafix/blob/main/tools/yowcheck/run.sh"><code>tools/yowcheck/run.sh</code></a>) compares the two on the real stock
 images of all seven recipes, inside its container: the patched bytes must be identical, and both
 checkers must agree on a fixed list of changed images. No image is committed.</p>
+<h3 id="yow-firmware-stock-only">Stock-only inspection (WBS08)</h3>
+<p>The Body Scan (WBS08) has no recipe and cannot be patched, built or repaired by <code>pkg/yow/patch</code>.
+Its listed stock image, version 3201 (1,325,892 bytes), with SHA-256
+<code>35eb494c028cb98df81d72a12e0df1f00890d1807287b41e36993829e4e1b784</code>, is recognised read-only as
+<code>known_stock</code> with bootloader 12. Any other WBS08 image is refused:</p>
+<pre><code class="language-bash">go run ./tools/yowfirmware inspect --model WBS08 wbs08_3201_stock.bin
+</code></pre>
+<p>The WBS08 container has a 44-byte preamble and four tagged sections (application, bootloader,
+Wi-Fi, Bluetooth); the inspector checks their bounds, CRCs and accounting before requiring the
+exact size and SHA-256. The stock image is not committed: keep it outside the repository and pass
+its path to the command. A recipe is still needed before a WBS08 can be flashed through the
+set-up flow.</p>

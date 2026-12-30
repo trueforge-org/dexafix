@@ -2,8 +2,13 @@ package cmd
 
 import (
 	"bytes"
+	"crypto/tls"
 	"crypto/x509"
+	"io"
 	"io/fs"
+	"log"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -147,6 +152,89 @@ func TestSecretsInitMakesACertificateForEveryDevice(t *testing.T) {
 	for _, name := range got {
 		if base := filepath.Base(name); base != fileProxyCert && base != fileProxyKey {
 			t.Errorf("another name changed %s", name)
+		}
+	}
+}
+
+func TestSecretsInitWBS08Ed25519CertificateCompletesVerifiedTLS13Handshake(t *testing.T) {
+	o, d := testInit(t)
+	o.yowNames = []string{"yow.example.com"}
+	if err := o.run(); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(d["host"], dirDevices, "wbs08")
+	pair, err := tls.X509KeyPair([]byte(readFile(t, dir, fileProxyCert)), []byte(readFile(t, dir, fileProxyKey)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pair.Leaf.PublicKeyAlgorithm != x509.Ed25519 {
+		t.Fatalf("WBS08 certificate has a %v key, want Ed25519", pair.Leaf.PublicKeyAlgorithm)
+	}
+	pool := x509.NewCertPool()
+	if !pool.AppendCertsFromPEM([]byte(readFile(t, dir, fileDeviceCA))) {
+		t.Fatal("the generated WBS08 CA is not a certificate")
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tlsLn := tls.NewListener(ln, &tls.Config{
+		Certificates: []tls.Certificate{pair},
+		MinVersion:   tls.VersionTLS13,
+		MaxVersion:   tls.VersionTLS13,
+	})
+	srv := &http.Server{
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte("ok"))
+		}),
+		ErrorLog: log.New(io.Discard, "", 0),
+	}
+	go func() { _ = srv.Serve(tlsLn) }()
+	t.Cleanup(func() { _ = srv.Close() })
+
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{
+		RootCAs:    pool,
+		ServerName: "yow.example.com",
+		MinVersion: tls.VersionTLS13,
+		MaxVersion: tls.VersionTLS13,
+	}}}
+	resp, err := client.Get("https://" + ln.Addr().String() + "/cgi-bin/once")
+	if err != nil {
+		t.Fatalf("verified loopback handshake: %v", err)
+	}
+	body, err := io.ReadAll(resp.Body)
+	_ = resp.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK || string(body) != "ok" {
+		t.Fatalf("got status %d and body %q", resp.StatusCode, body)
+	}
+	if resp.TLS == nil || resp.TLS.Version != tls.VersionTLS13 || !resp.TLS.HandshakeComplete || len(resp.TLS.VerifiedChains) == 0 {
+		t.Fatalf("verified TLS 1.3 state missing: %+v", resp.TLS)
+	}
+
+	for name, roots := range map[string]*x509.CertPool{
+		"another name": func() *x509.CertPool {
+			p := x509.NewCertPool()
+			p.AppendCertsFromPEM([]byte(readFile(t, dir, fileDeviceCA)))
+			return p
+		}(),
+		"deployment CA": func() *x509.CertPool {
+			p := x509.NewCertPool()
+			p.AppendCertsFromPEM([]byte(readFile(t, d["host"], fileCACert)))
+			return p
+		}(),
+	} {
+		serverName := "yow.example.com"
+		if name == "another name" {
+			serverName = "other.example.com"
+		}
+		bad := &tls.Config{RootCAs: roots, ServerName: serverName, MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13}
+		conn, err := tls.DialWithDialer(&net.Dialer{}, "tcp", ln.Addr().String(), bad)
+		if err == nil {
+			_ = conn.Close()
+			t.Errorf("%s verified the WBS08 certificate", name)
 		}
 	}
 }

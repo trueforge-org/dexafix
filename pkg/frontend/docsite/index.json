@@ -1026,6 +1026,11 @@
               "level": 2
             },
             {
+              "id": "yow-proxy-trust",
+              "title": "Proxy paths and certificate trust",
+              "level": 3
+            },
+            {
               "id": "yow-proxy-network",
               "title": "The Compose network",
               "level": 3
@@ -3343,6 +3348,11 @@
             {
               "id": "yow-firmware-own-recipes",
               "title": "Own recipes",
+              "level": 3
+            },
+            {
+              "id": "yow-firmware-stock-only",
+              "title": "Stock-only inspection (WBS08)",
               "level": 3
             }
           ]
@@ -16370,6 +16380,7 @@
     "yow-firmware-own": "admin/yow-scales",
     "yow-firmware-own-recipes": "developer/yow-firmware-patching",
     "yow-firmware-patch": "admin/yow-scales",
+    "yow-firmware-stock-only": "developer/yow-firmware-patching",
     "yow-firmware-store": "admin/yow-scales",
     "yow-firmware-verify": "admin/yow-scales",
     "yow-fm": "developer/yow-protocol",
@@ -16414,6 +16425,7 @@
     "yow-proxy-npm-passthrough": "admin/yow-scales",
     "yow-proxy-passthrough": "admin/yow-scales",
     "yow-proxy-traefik": "admin/yow-scales",
+    "yow-proxy-trust": "admin/yow-scales",
     "yow-readings": "user/yow-scales",
     "yow-received": "user/yow-scales",
     "yow-record": "developer/yow-protocol",
