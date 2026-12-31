@@ -647,6 +647,8 @@ form.fields.card > * + * { margin-top: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
+  .work[open], .work::backdrop { animation: none !important; }
+  .work-spinner { animation-duration: 4s !important; }
 }
 
 .measure input::placeholder { color: var(--muted); opacity: .8; }
@@ -841,9 +843,30 @@ td.moved { background: var(--warn-soft); color: var(--warn); font-weight: 600; }
 .facts dd { margin: 0; font-weight: 600; }
 .day-picker { margin-bottom: .5rem; }
 
-/* The scale setup wizard: what is happening stays in sight while the steps scroll. */
-.setup-activity { position: sticky; bottom: .5rem; z-index: 5; box-shadow: 0 2px 12px rgb(0 0 0 / .2); }
-.setup-activity progress { width: 100%; }
+/* The scale setup wizard: the last result, and a dialog over the page while the bridge works. */
+.setup-result { display: grid; gap: .5rem; }
+.setup-result p { margin: 0; }
+.setup-problems ul { margin: .35rem 0 0; padding-left: 1.2rem; }
+.work { margin: auto; width: min(28rem, calc(100vw - 2rem)); padding: 1.5rem; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--fg); box-shadow: 0 12px 40px rgb(0 0 0 / .3); }
+.work[open] { display: grid; gap: .9rem; animation: work-in .15s ease-out .2s both; }
+.work::backdrop { background: rgb(9 14 20 / .55); animation: work-in .15s ease-out .2s both; }
+.work p, .work h2 { margin: 0; }
+.work h2 { font-size: 1.15rem; }
+.work progress { width: 100%; }
+.work-head { display: flex; align-items: center; gap: .75rem; }
+.work-spinner { flex: none; width: 1.35rem; height: 1.35rem; border: 3px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: work-spin .9s linear infinite; }
+.work-spinner[hidden] { display: none; }
+.work-parts { display: grid; gap: .4rem; margin: 0; padding: 0; list-style: none; }
+.work-parts[hidden] { display: none; }
+.work-parts li { display: flex; align-items: center; gap: .6rem; color: var(--muted); }
+.work-parts li::before { content: ""; flex: none; display: grid; place-items: center; width: 1.1rem; height: 1.1rem; border: 2px solid var(--line); border-radius: 50%; font-size: .7rem; }
+.work-parts li.current { color: var(--fg); font-weight: 600; }
+.work-parts li.current::before { border-color: var(--accent); }
+.work-parts li.done::before { content: "\2713"; border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.work-parts li.failed { color: var(--err); }
+.work-parts li.failed::before { content: "!"; border-color: var(--err); }
+@keyframes work-in { from { opacity: 0; } }
+@keyframes work-spin { to { transform: rotate(1turn); } }
 .setup dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem 1rem; margin: 0; }
 .setup dd { margin: 0; overflow-wrap: anywhere; }
 .setup .digest { overflow-wrap: anywhere; }
@@ -869,14 +892,27 @@ details.fold > summary:hover { color: var(--fg); }
 details.fold[open] > summary { margin-bottom: .75rem; }
 details.more > summary { color: var(--muted); font-size: .875rem; cursor: pointer; }
 
-/* Set-up wizard */
-.wizard-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
-.wizard-steps { display: flex; flex-wrap: wrap; gap: .25rem 1rem; margin: 0; padding: 0; list-style: none; counter-reset: step; }
-.wizard-steps li { counter-increment: step; color: var(--muted); border-bottom: 2px solid var(--line); padding-bottom: .15rem; }
-.wizard-steps li::before { content: counter(step) ". "; }
-.wizard-steps li.done { border-color: var(--accent); }
-.wizard-steps li.done::after { content: " \2713"; }
-.wizard-steps li.current { color: var(--fg); font-weight: 600; border-color: var(--accent); }
+/* Set-up wizard: numbered circles joined by a line. A line belongs to the step it leads to. */
+.wizard-head { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; margin-bottom: .5rem; }
+.wizard-steps { display: flex; flex: 1 1 30rem; margin: 0; padding: 0; list-style: none; counter-reset: step; }
+.wizard-steps li { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: .4rem; counter-increment: step; color: var(--muted); font-size: .85rem; line-height: 1.2; text-align: center; }
+.wizard-steps li::before { content: counter(step); position: relative; z-index: 1; display: grid; place-items: center; box-sizing: border-box; width: 2rem; height: 2rem; border: 2px solid var(--line); border-radius: 50%; background: var(--surface); font-size: .85rem; font-weight: 600; line-height: 1; }
+.wizard-steps li:not(:first-child)::after { content: ""; position: absolute; top: calc(1rem - 1px); left: calc(-50% + 1.35rem); right: calc(50% + 1.35rem); height: 2px; border-radius: 1px; background: var(--line); }
+.wizard-steps li.done::before { content: "\2713"; border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.wizard-steps li.current { color: var(--fg); font-weight: 600; }
+.wizard-steps li.current::before { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+.wizard-steps li.done::after, .wizard-steps li.current::after { background: var(--accent); }
+.wizard-steps a { color: inherit; text-decoration: none; }
+.wizard-steps a:hover { color: var(--accent); text-decoration: underline; }
+.bridge-state { display: inline-flex; align-items: center; gap: .45rem; }
+.bridge-state::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: var(--muted); }
+.bridge-state.corrected::before { background: var(--accent); }
+@media (max-width: 640px) {
+  /* The circles, and the name of the current step only. */
+  .wizard-steps { flex-basis: 100%; }
+  .wizard-steps li:not(.current) { font-size: 0; }
+  .wizard-steps li.current { white-space: nowrap; }
+}
 
 /* Admin */
 .card > details.fold:first-child { padding-top: 0; border-top: 0; }

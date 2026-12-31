@@ -457,7 +457,7 @@ The second round, for the three parts that grew the most. It replaces the
   - owner of one household: it is preselected, **Continue**; of several: choose one
   - none, may create: name it, **Create and continue** (existing create route with a fixed `next=setup` value)
   - none, may not create, or only a member: says who to ask; an open invitation is shown first
-- **Wizard, 5 steps**, one visible at a time, with a progress line, Back and Next, and the sticky activity bar:
+- **Wizard, 5 steps**, one visible at a time, with a progress line, Back and Next, and a dialog over the page while the bridge works (first built as a sticky activity bar):
 
 | Step | Person does | Page sends, in today's order |
 | --- | --- | --- |

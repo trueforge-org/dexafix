@@ -99,6 +99,13 @@ func scaleSetup(y apiclient.YOWView, zone string) *scaleSetupView {
 	return v
 }
 
+// Problems reports whether something that is missing keeps the set-up from working. The page names
+// only what is missing.
+func (v *scaleSetupView) Problems() bool {
+	return !v.Enabled || v.Origin == "" || v.BaseURL == "" ||
+		v.Sleep && (!v.WSM02 || v.Admin && (v.HouseholdID == 0 || !v.Owner))
+}
+
 // DeviceHostsJSON is DeviceHosts as the JSON object the wizard script reads, or empty when there
 // is none.
 func (v *scaleSetupView) DeviceHostsJSON() string {

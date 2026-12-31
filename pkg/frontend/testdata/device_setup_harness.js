@@ -64,7 +64,11 @@ class Element {
   querySelectorAll() { const out = []; const walk = (e) => { if (e.tagName === "button") { out.push(e); } e.children.forEach(walk); }; this.children.forEach(walk); return out; }
   insertRow() { const row = new Element("tr", {}); row.insertCell = () => { const c = new Element("td", {}); row.children.push(c); return c; }; this.children.push(row); return row; }
   select() {}
+  showModal() { if (this.open) { throw new Error("the dialog is open already"); } this.open = true; }
+  close() { this.open = false; this.dispatch("close"); }
 }
+// The buttons of the dialog; the rest of the page cannot be used while it is open.
+const DIALOG = ["cancel", "stop-waiting", "work-close", "retry"];
 
 // parse makes an element for each tag with an id, and the options of each select.
 function parse(html) {
@@ -175,11 +179,13 @@ function load(page, options = {}) {
     step: () => [1, 2, 3, 4, 5].filter((n) => !ids["step-" + n].hidden).join(),
     async click(id) {
       check(!ids[id].disabled && !ids[id].hidden, id + " cannot be clicked");
+      check(ids.work.open === DIALOG.includes(id), id + " is clicked while the dialog is " + (ids.work.open ? "open" : "closed"));
       if (!ids[id].disabled) { ids[id].dispatch("click"); }
       await settle();
     },
     async submit(form, button) {
       check(!ids[button].disabled, button + " is disabled");
+      check(!ids.work.open, form + " is sent under the dialog");
       ids[form].dispatch("submit");
       await settle();
     },
@@ -272,10 +278,13 @@ async function main() {
   await p.wifi();
   check(p.step() === "4" && p.since(mark) === "device.set_server device.connect_wifi", "stops: " + p.since(mark));
   check(p.ids["activity-error"].textContent.startsWith("Connecting to Wi-Fi failed. no network"), "names the part: " + p.ids["activity-error"].textContent);
+  check(p.ids.work.open && p.ids["work-title"].textContent === "That did not work" && p.ids["work-spinner"].hidden, "the dialog says that it failed");
+  check(p.ids.retry.hidden, "the password is gone, so Wi-Fi is not tried again from the dialog");
+  await p.click("work-close");
+  check(p.ids["page-error"].textContent.startsWith("Connecting to Wi-Fi failed."), "the page keeps the reason");
   mark = p.bridge.sent.length;
-  p.ids["wifi-password"].value = "again";
-  await p.click("retry");
-  check(p.since(mark) === "device.connect_wifi", "resumes at Wi-Fi: " + p.since(mark));
+  await p.wifi("again");
+  check(p.since(mark) === "device.set_server device.connect_wifi" && p.step() === "5", "Wi-Fi again: " + p.since(mark));
   p.bridge.answers["device.complete_setup"] = [{ code: "X", message: "busy", retryable: true }];
   mark = p.bridge.sent.length;
   await p.finish();
@@ -440,6 +449,66 @@ async function main() {
     await p.click("cancel");
     check(p.since(0) === prefix + ".scan.start " + prefix + ".scan.stop", "scan cancellation: " + p.since(0));
   }
+
+  scenario = "the dialog covers a scan and its connection";
+  p = load(sleepAdminPage);
+  await p.hello();
+  check(!p.ids.work.open, "nothing runs, no dialog");
+  p.bridge.held.add("sleep.scan.start");
+  await p.click("scan");
+  check(p.ids.work.open && p.ids["work-title"].textContent === "Searching for Sleep mats", "title: " + p.ids["work-title"].textContent);
+  check(p.ids.cancel.textContent === "Stop searching" && !p.ids["work-spinner"].hidden && p.ids["work-close"].hidden, "a scan can be stopped");
+  check(p.ids["work-hint"].textContent.includes("Sleep mat in setup mode"), "hint: " + p.ids["work-hint"].textContent);
+  const scanCommand = p.bridge.sent[0];
+  const sayStage = (stage) => p.bridge.emit({ kind: "accepted", id: scanCommand.id, name: scanCommand.name, operationId: scanCommand.operationId, progress: { operationId: scanCommand.operationId, name: scanCommand.name, state: "running", stage } });
+  sayStage("accepted");
+  sayStage("something_new");
+  check(!/accepted|Working|something/.test(p.ids.activity.textContent + p.ids["work-text"].textContent), "no words of the bridge: " + p.ids.activity.textContent);
+  const seen = (id) => ({ deviceId: id, name: "WSM02", rssi: -40, modelCandidate: "WSM02" });
+  p.bridge.emit({ kind: "candidate", candidate: seen("dev1") });
+  check(p.ids["work-text"].textContent === "1 device found so far.", "count: " + p.ids["work-text"].textContent);
+  p.bridge.emit({ kind: "candidate", candidate: seen("dev2") });
+  check(p.ids["work-text"].textContent === "2 devices found so far.", "count: " + p.ids["work-text"].textContent);
+  const candidateButton = () => p.ids.candidates.tBodies[0].children[0].children[3].children[0];
+  check(candidateButton().disabled, "no device can be chosen during the scan");
+  candidateButton().dispatch("click");
+  await settle();
+  check(p.since(0) === "sleep.scan.start", "a click during the scan sends nothing: " + p.since(0));
+  await p.click("cancel");
+  p.bridge.emit({ kind: "result", id: scanCommand.id, name: scanCommand.name, operationId: scanCommand.operationId, result: { candidates: [seen("dev1"), seen("dev2")] } });
+  await settle();
+  check(!p.ids.work.open && p.ids.candidates.tBodies[0].children.length === 2 && !candidateButton().disabled, "the devices found are kept");
+  p.bridge.sleep = true;
+  p.bridge.held.add("sleep.connect");
+  const connectButton = candidateButton();
+  for (let i = 0; i < 4; i++) { connectButton.dispatch("click"); }
+  await settle();
+  check(p.names().filter((n) => n === "sleep.connect").length === 1, "one connection: " + p.since(0));
+  check(p.ids["work-parts"].children.length === 2 && p.ids["work-parts"].children[0].classList.contains("current"), "the parts are listed");
+
+  scenario = "a lost connection does not trap the page";
+  p.ids.work.dispatch("cancel");
+  check(p.ids.work.open, "Escape does not close it while it runs");
+  p.ids.work.close();
+  check(p.ids.work.open, "nor does a browser that closes it anyway");
+  check(p.ids["stop-waiting"].hidden, "the bridge is there");
+  p.bridge.emit({ kind: "connection", connected: false, helperId: "h" });
+  await settle();
+  check(p.ids.work.open && !p.ids["stop-waiting"].hidden && p.ids.cancel.hidden, "waiting can be given up");
+  await p.click("stop-waiting");
+  check(p.ids.work.open && !p.ids["work-close"].hidden && p.ids["activity-error"].textContent.includes("connection was lost"), "says why: " + p.ids["activity-error"].textContent);
+  p.ids.work.dispatch("cancel");
+  check(!p.ids.work.open, "Escape closes what failed");
+
+  scenario = "an update that runs after a reload";
+  p = load(adminPage);
+  await p.hello({ state: "connected", deviceId: "dev1", connectionGeneration: 1,
+    activeOperation: { operationId: "o", name: "sleep.install", state: "running", stage: "transferring", bytesDone: 1, bytesTotal: 4 } });
+  check(p.ids.work.open && p.ids["work-title"].textContent === "Updating the firmware", "title: " + p.ids["work-title"].textContent);
+  check(p.ids["work-text"].textContent === "Sending the firmware over Bluetooth. 25% done." && p.ids.progress.value === 0.25, "text: " + p.ids["work-text"].textContent);
+  check(p.ids["work-hint"].textContent.startsWith("This takes a few minutes. Do not switch off"), "hint: " + p.ids["work-hint"].textContent);
+  p.bridge.emit({ kind: "operation", operation: { operationId: "o", name: "sleep.install", state: "complete", result: {} } });
+  check(!p.ids.work.open, "closes when it ends");
 
   scenario = "cancel reading the scale configuration";
   p = load(adminPage);

@@ -1,7 +1,7 @@
 // The scale setup wizard (Admin, Scale setup, and the page of a household for its owners): commands go to the bridge as JSON, its events come
 // back on a WebSocket. No Bluetooth and no firmware logic lives here: the bridge's capabilities
 // decide what can be done. Everything the bridge says is put on the page as text, never as HTML.
-// The handling of commands and their timeouts, of a scan that is interrupted to connect and of a
+// The handling of commands and their timeouts and of a
 // lost connection during a firmware update is adapted from YourOwnWeigh's
 // server/static/firmware.js (MIT).
 (function () {
@@ -44,6 +44,9 @@
   var scanned = "WBS06"; // the model of the last scan, to find the scale again
   var autoLabel = ""; // the name this page filled in
   var retryFor; // the connection that "Try again" is about
+  var task = "", spoken = ""; // what the dialog is about, and what it says of it
+  var parts = [], partAt = 0; // the parts of a step, and the one that runs
+  var failed = false; // the last step failed and the dialog still says why
 
   function uuid() {
     var b = crypto.getRandomValues(new Uint8Array(16)); // randomUUID needs HTTPS
@@ -51,8 +54,9 @@
   }
   function sleep(ms) { return new Promise(function (done) { setTimeout(done, ms); }); }
 
-  function say(text) { $("activity").textContent = text; }
-  function complain(text) { $("activity-error").textContent = text; }
+  // The dialog covers the page while something runs, so everything is said in both places.
+  function say(text) { $("activity").textContent = spoken = text; }
+  function complain(text) { $("activity-error").textContent = $("page-error").textContent = text; }
   function bar(value) {
     $("progress").hidden = value === null;
     if (value !== null) { $("progress").value = value; }
@@ -125,7 +129,7 @@
         entry.settle(unsure("No final answer. Check the bridge's terminal."));
       }, install ? 30 * 60 * 1000 : name === "firmware.generate" ? 10 * 60 * 1000 : 180000); // the server may move the image too
       pending.set(id, entry);
-      if (name !== "operation.cancel" && name !== "device.scan.stop") { running = entry; }
+      if (name !== "operation.cancel" && name !== "device.scan.stop" && name !== "sleep.scan.stop") { running = entry; }
       update();
       var body = {
         id: id, operationId: operationId, name: name, parameters: parameters || {}, replyTo: clientId,
@@ -136,12 +140,15 @@
     });
   }
 
-  // action runs one step at a time. A scan may be interrupted to connect.
+  // action runs one step at a time, under the dialog.
   async function action(label, callback, options) {
     options = options || {};
-    if (busy && !(options.interrupt && running && (running.name === "device.scan.start" || running.name === "sleep.scan.start"))) { return; }
+    if (busy) { return; }
     var mine = ++sequence;
     busy = true;
+    failed = false;
+    task = label.replace(/\.$/, "");
+    if (!options.parts) { parts = []; }
     retry = null;
     complain("");
     bar(null);
@@ -154,6 +161,7 @@
       if (mine === sequence) {
         say("Stopped.");
         complain(error.message);
+        failed = true;
         if (options.resume) {
           retry = options.resume(error);
         } else if (error.retryable && !options.once) {
@@ -162,7 +170,7 @@
         retryFor = snapshot.connectionGeneration;
       }
     } finally {
-      // A scan that was interrupted ends while the next step runs: it changes nothing.
+      // A step that ended after the pairing was ended changes nothing.
       if (mine === sequence) {
         busy = false;
         bar(null);
@@ -174,31 +182,90 @@
   // chain runs the parts of a step in order and stops at the first that fails; "Try again" goes on
   // at that part. A part with again false is never offered again, one with again "known" only when
   // its outcome is known.
-  function chain(label, parts, options) {
+  function chain(label, list) {
     var at = 0;
     var run = function () {
+      if (busy) { return; }
+      parts = list;
+      partAt = at;
       action(label, async function () {
         var message, mine = sequence;
-        // Connecting interrupts a scan: a chain that was interrupted sends nothing more.
-        for (; at < parts.length && mine === sequence; at++) {
-          if (parts[at].say) { say(parts[at].say); }
+        for (; at < list.length && mine === sequence; at++) {
+          partAt = at;
+          if (list[at].say) { say(list[at].say); }
+          update();
           try {
-            message = (await parts[at].run()) || message;
+            message = (await list[at].run()) || message;
           } catch (error) {
-            error.part = parts[at];
-            error.message = parts[at].name + " failed. " + error.message;
+            error.part = list[at];
+            error.message = list[at].name + " failed. " + error.message;
             throw error;
           }
         }
         return message;
-      }, Object.assign({
+      }, {
+        parts: true,
         resume: function (error) {
           var part = error.part;
           return !part || part.again === false || (part.again === "known" && error.unknown) ? null : run;
         },
-      }, options || {}));
+      });
     };
     run();
+  }
+
+  // HINTS say what to do, or not to do, while a command runs.
+  var NEARBY = "Keep the {what} in setup mode and close to this computer.";
+  var HINTS = {
+    "scan.start": NEARBY, "connect": NEARBY, "probe": NEARBY,
+    "firmware.generate": "The server gets the firmware and sends it to the bridge. The first time, this can take a few minutes.",
+    "install": "This takes a few minutes. Do not switch off the {what}, the bridge or this computer.",
+    "set_server": "The {what} learns which server it sends its measurements to.",
+    "wifi.join": "This can take a minute. The {what} tries the network before it keeps it.",
+    "connect_wifi": "This can take a minute. The {what} tries the network before it keeps it.",
+    "complete": "The {what} ends its setup mode and restarts.",
+    "complete_setup": "The {what} ends its setup mode and restarts.",
+  };
+  function hint(name) {
+    var text = HINTS[name] || HINTS[String(name).replace(/^(device|sleep|firmware)\./, "")] || "";
+    return text.replace("{what}", isSleep() ? "Sleep mat" : "scale");
+  }
+
+  function dismiss() {
+    failed = false;
+    retry = null;
+    update();
+  }
+
+  // showWork opens the dialog while something runs, keeps it when that failed and closes it
+  // otherwise. following is a firmware update or transfer that this page only watches.
+  function showWork(following, scanning) {
+    var dialog = $("work"), active = busy || following, op = snapshot.activeOperation || {};
+    var name = running ? running.name : following ? op.name : "";
+    var title = busy || failed ? task : isUpdateName(op.name) ? "Updating the firmware" : "Preparing the firmware";
+    $("work-title").textContent = active ? title : "That did not work";
+    $("work-spinner").hidden = !active;
+    // The title says it already when nothing more is known.
+    $("work-text").textContent = active && spoken !== title + "." ? spoken : "";
+    $("work-hint").textContent = active ? hint(name) : "";
+    var list = busy || failed ? parts : [];
+    $("work-parts").hidden = list.length < 2;
+    $("work-parts").replaceChildren.apply($("work-parts"), list.length < 2 ? [] : list.map(function (part, i) {
+      var item = document.createElement("li");
+      item.textContent = part.name;
+      if (i < partAt) { item.classList.add("done"); }
+      if (i === partAt) { item.classList.add(active ? "current" : "failed"); }
+      return item;
+    }));
+    $("cancel").hidden = !(active && connected && (running || following));
+    $("cancel").textContent = scanning ? "Stop searching" : "Cancel";
+    // The bridge or the server is gone: its answer may never come.
+    $("stop-waiting").hidden = !(busy && !connected && pending.size);
+    $("work-close").hidden = active;
+    $("retry").hidden = active || !retry;
+    var open = active || failed;
+    if (open && !dialog.open) { dialog.showModal(); }
+    if (!open && dialog.open) { dialog.close(); }
   }
 
   // yowReady is what the bridge says of the firmware: only YOW's can be given a server. A scale or
@@ -251,6 +318,7 @@
     return /set_server$|wifi/.test(op.name || "") ? 4 : 3;
   }
 
+  function isScan(name) { return name === "device.scan.start" || name === "sleep.scan.start"; }
   function isUpdateName(name) { return name === "firmware.install" || name === "sleep.install"; }
   function supportsSleep() { return !!snapshot.sleep && snapshot.sleep.version === 1; }
   function hasSleep() { return wsm02 && supportsSleep(); }
@@ -297,7 +365,7 @@
     var d = device(), caps = (d && d.capabilities) || {}, supported = !!d && d.supported !== false;
     var sleep = isSleep();
     var updating = !!snapshot.activeOperation && snapshot.activeOperation.state === "running" && isUpdateName(snapshot.activeOperation.name);
-    var scanning = !!running && (running.name === "device.scan.start" || running.name === "sleep.scan.start");
+    var scanning = !!running && isScan(running.name);
     var generating = serverMoves(snapshot.activeOperation);
     var idle = connected && !busy && !updating && !generating;
     var sleepUnavailable = sleepKind && !supportsSleep();
@@ -379,10 +447,9 @@
     var host = $("server-host").value;
     $("server-summary").textContent = host ? "The " + (sleep ? "Sleep mat" : "scale") + " will send its readings to " + $("server-transport").value + "://" + host + "." : "No server is set: enter one under Advanced.";
     Array.from($("candidates").querySelectorAll("button")).forEach(function (b) {
-      b.disabled = !connected || linked() || updating || generating || (busy && !scanning);
+      b.disabled = !idle || linked();
     });
-    $("cancel").hidden = !(connected && (running || updating || generating));
-    $("retry").hidden = !retry || busy;
+    showWork(connected && (updating || generating), scanning);
   }
 
   // firmwareState says whether the firmware has to be installed. Only what the bridge reports
@@ -522,6 +589,12 @@
     }
   }
 
+  // UPDATING are the stages of a firmware update in plain words.
+  var UPDATING = {
+    transferring: "Sending the firmware over Bluetooth.",
+    transfer_complete: "The firmware was sent. Waiting for the restart.",
+  };
+
   // operation shows a firmware update, which the bridge reports to every open page.
   function operation(op) {
     if (serverMoves(op) && !waiting(op.operationId)) {
@@ -533,7 +606,7 @@
     if (op.state === "running") {
       following = op.operationId;
       var part = total ? done / total : null;
-      say("Updating the firmware: " + String(op.stage || "starting").replace(/_/g, " ") + (total ? ", " + Math.round(part * 100) + "%" : "") + ". Do not switch off the scale, Sleep mat or bridge.");
+      say((UPDATING[op.stage] || "Getting ready.") + (total && op.stage === "transferring" ? " " + Math.round(part * 100) + "% done." : ""));
       bar(part);
       return;
     }
@@ -550,7 +623,8 @@
     }
   }
 
-  // stage shows how far a command is. The server's own transfers of a firmware image are named.
+  // stage shows how far a command is. The server's own transfers of a firmware image are named; the
+  // bridge's own words for its other stages say nothing to a person.
   function stage(p) {
     var share = p.bytesTotal ? (p.bytesDone || 0) / p.bytesTotal : null;
     var percent = share === null ? "" : ", " + Math.round(share * 100) + "%";
@@ -560,8 +634,6 @@
       say("The server is downloading the stock firmware. This can take a few minutes.");
     } else if (p.stage === "Waiting for the server to patch the firmware") {
       say("The server is patching the firmware. This can take a few minutes.");
-    } else if (p.stage) {
-      say("Working: " + String(p.stage).replace(/_/g, " "));
     }
     bar(share);
   }
@@ -604,6 +676,7 @@
       var list = (snapshot.candidates || []).filter(function (c) { return c.deviceId !== data.candidate.deviceId; });
       list.push(data.candidate);
       snapshot.candidates = list;
+      if (running && isScan(running.name)) { say(list.length === 1 ? "1 device found so far." : list.length + " devices found so far."); }
       showCandidates();
     } else if ((data.kind === "progress" || data.kind === "accepted") && !isUpdateName(data.name) && data.progress && (running || data.operationId === moving)) {
       stage(data.progress);
@@ -696,7 +769,7 @@
         advance(2);
         return message;
       } },
-    ], { interrupt: true });
+    ]);
   }
 
   function forget() {
@@ -764,7 +837,6 @@
     navigator.clipboard.writeText($("invitation-text").value).then(function () { say("The invitation is copied."); }, fallback);
   });
   $("revoke").addEventListener("click", function () {
-    busy = false; // ending the pairing is always possible
     action("Ending the pairing.", async function () {
       await request("revoke", {});
       Array.from(pending.values()).forEach(function (entry) { entry.settle(new Error("The pairing was ended.")); });
@@ -802,7 +874,7 @@
     sleepMode = sleep;
     scanned = model;
     syncServerFields();
-    action("Scanning for 15 seconds.", async function () {
+    action(sleep ? "Searching for Sleep mats." : "Searching for scales.", async function () {
       var found = await scan(model);
       if (found.length) { return sleep ? "Choose the Sleep mat and connect." : "Choose the scale and connect."; }
       return sleep ? "No Sleep mat found. Check that it is in setup mode and that the computer may use Bluetooth." : "No scale found. Check that it is in setup mode and that the computer may use Bluetooth.";
@@ -967,7 +1039,8 @@
   // wifiPart reads the password only when it sends it, and empties the field.
   function wifiPart() {
     var sleep = isSleep();
-    return { name: "Connecting to Wi-Fi", say: sleep ? "Connecting the Sleep mat to Wi-Fi. This can take a minute." : "Connecting the scale to Wi-Fi. This can take a minute.", run: async function () {
+    // Not tried again by itself: the password was sent and is gone from the page.
+    return { name: "Connecting to Wi-Fi", again: false, say: sleep ? "Connecting the Sleep mat to Wi-Fi. This can take a minute." : "Connecting the scale to Wi-Fi. This can take a minute.", run: async function () {
       var ssid = $("wifi-ssid").value, password = take("wifi-password");
       if (!password) { throw new Error("Enter the password of the network."); }
       if (sleep) {
@@ -1044,6 +1117,17 @@
   $("complete-known").addEventListener("click", complete);
 
   $("retry").addEventListener("click", function () { if (retry) { retry(); } });
+  $("work-close").addEventListener("click", dismiss);
+  $("work").addEventListener("cancel", function (event) { // Escape
+    event.preventDefault();
+    if (failed && !busy) { dismiss(); }
+  });
+  $("work").addEventListener("close", function () { update(); }); // a browser may close it anyway
+  $("stop-waiting").addEventListener("click", function () {
+    Array.from(pending.values()).forEach(function (entry) {
+      entry.settle(unsure("The connection was lost before the bridge answered. Wait for the bridge, then check the device again."));
+    });
+  });
   $("cancel").addEventListener("click", async function () {
     var target = running || snapshot.activeOperation;
     if (!target) { return; }

@@ -8,23 +8,15 @@
   <p class="notice" role="status">This server was started without support for {{if .Sleep}}Sleep mats{{else}}scales that run YOW firmware{{end}}.</p>
 </section>
 {{else}}
-{{if .Sleep}}
-<section class="card" id="sleep-prepare" aria-labelledby="h-sleep-prepare">
-  <h2 id="h-sleep-prepare">Before you set up a Sleep mat</h2>
+{{if .Problems}}<div id="setup-problems" class="notice setup-problems" role="alert">
+  <strong>{{if .Admin}}Do this first{{else}}Not ready yet{{end}}</strong>
   <ul>
-    <li>The current DexaFix bridge needs YOW scales turned on and a YOW public origin. {{if .Admin}}Configure them under <a href="/admin/integrations#yow-settings">Integrations: YOW scales</a>.{{else}}Ask your administrator to turn YOW scales on and set their public origin.{{end}}</li>
-    <li>Sleep mat setup also needs Sleep mat traffic turned on and a Sleep mat hostname. {{if .Admin}}Configure them under <a href="/admin/integrations#wsm02-settings">Integrations: Withings Sleep mats</a>.{{else}}Ask your administrator to turn on Sleep mat traffic and set the Sleep mat hostname.{{end}}</li>
-    <li>An invitation needs a usable DexaFix Base URL. {{if .Admin}}Set it under <a href="/admin/server#server-settings">Network</a>.{{else}}Ask your administrator to configure it.{{end}}</li>
-    <li>Enrolling a Sleep mat needs a household the person owns, also for administrators. {{if not .Admin}}This wizard adds it to {{.HouseholdName}}.{{end}}</li>
+    {{if or (not .Enabled) (not .Origin)}}<li>{{if .Admin}}{{if and (not .Enabled) (not .Origin)}}Turn YOW scales on and set the {{if .Sleep}}YOW {{end}}public origin{{else if .Enabled}}Set the YOW public origin{{else}}Turn YOW scales on{{end}} under <a href="/admin/integrations#yow-settings">Integrations: YOW scales</a>. The bridge needs {{if and (not .Enabled) (not .Origin)}}them{{else}}it{{end}} to pair.{{else}}{{if .Sleep}}A Sleep mat{{else}}Scales{{end}} cannot be set up now: YOW scales {{if .Enabled}}have no public address{{else}}are off{{end}}. Ask your administrator to {{if .Enabled}}set the public origin{{else}}turn YOW scales on{{end}}.{{end}}</li>{{end}}
+    {{if and .Sleep (not .WSM02)}}<li>Sleep mat setup is not configured: {{if .Admin}}turn on <a href="/admin/integrations#wsm02-settings">Accept Sleep mat traffic</a> and set a Sleep mat hostname.{{else}}Sleep mat traffic is off or no Sleep mat hostname is set. Ask your administrator to configure it.{{end}}</li>{{end}}
+    {{if not .BaseURL}}<li>No DexaFix Base URL is set, so making an invitation will fail. {{if .Admin}}Set it under <a href="/admin/server#server-settings">Network</a>.{{else}}Ask your administrator to set it.{{end}}</li>{{end}}
+    {{if and .Sleep .Admin}}{{if not .HouseholdID}}<li>Choose a household you own below. A Sleep mat needs one, also for administrators.</li>{{else if not .Owner}}<li>You do not own {{.HouseholdName}}. Choose a household you own below. A Sleep mat needs one, also for administrators.</li>{{end}}{{end}}
   </ul>
-  {{if and .Admin (not .BaseURL)}}<p class="notice" role="alert">No DexaFix Base URL is set: making an invitation will fail until you set it under <a href="/admin/server#server-settings">Network</a>.</p>{{end}}
-</section>
-{{end}}
-{{if or (not .Enabled) (not .Origin)}}<p class="notice" role="alert">{{if .Admin}}{{if .Sleep}}Turn YOW scales on and set the YOW public origin under <a href="/admin/integrations#yow-settings">Integrations</a> first: the current bridge needs them to pair.{{else}}Turn YOW scales on and set the public origin on the <a href="/admin/integrations#yow-settings">Admin page</a> first: the bridge and the scale connect to it.{{end}}{{else}}{{if .Sleep}}A Sleep mat cannot be set up now: YOW scales are off or have no public address. Ask your administrator to turn YOW scales on and set the public origin.{{else}}Scales cannot be set up now: YOW scales are off or have no public address. Ask your administrator.{{end}}{{end}}</p>{{end}}
-{{if .Sleep}}
-  {{if not .WSM02}}<p class="notice" role="alert">Sleep mat setup is not configured: {{if .Admin}}turn on <a href="/admin/integrations#wsm02-settings">Accept Sleep mat traffic</a> and set a Sleep mat hostname under <a href="/admin/integrations#wsm02-settings">Withings Sleep mats</a>.{{else}}Sleep mat traffic is off or no Sleep mat hostname is set. Ask your administrator to configure it.{{end}}</p>{{end}}
-  {{if .Admin}}{{if not .HouseholdID}}<p class="notice" role="alert">Choose a household you own below. A Sleep mat needs one, also for administrators.</p>{{else if not .Owner}}<p class="notice" role="alert">You do not own {{.HouseholdName}}. Sleep mat enrollment needs a household you own, also for administrators. Choose one you own.</p>{{end}}{{end}}
-{{end}}
+</div>{{end}}
 {{if and (not .Admin) (not .Sleep) (eq .Transport "https")}}<p class="notice">The WS-30 (WBS03) and WS-50 (WBS02) speak only plain HTTP, and this server's address is HTTPS. An owner cannot set them up here: ask an administrator.</p>{{end}}
 <noscript><p class="error" role="alert">This page needs JavaScript.</p></noscript>
 <div id="device-setup" class="stack setup" data-kind="{{.Kind}}" data-owner="{{.Owner}}" data-enabled="{{.Enabled}}" data-admin="{{.Admin}}" data-household="{{.HouseholdID}}" data-verify="{{.Verify}}" data-wsm02="{{.WSM02}}" data-wsm02-host="{{.WSM02Host}}" data-device-hosts="{{.DeviceHostsJSON}}" data-server-host="{{.Host}}" data-server-transport="{{.Transport}}">
@@ -38,7 +30,7 @@
     <li id="step-item-4">Wi-Fi</li>
     <li id="step-item-5">Name</li>
   </ol>
-  <span id="bridge-status" class="badge" role="status">Connecting to the server</span>
+  <span id="bridge-status" class="badge bridge-state" role="status">Connecting to the server</span>
 </nav>
 <p id="connection-warning" class="notice" role="alert" hidden></p>
 
@@ -181,15 +173,25 @@
   <button type="button" id="next">Next</button>
 </div>
 
-<section class="card setup-activity" aria-label="Activity">
-  <p id="activity" role="status">Ready.</p>
-  <p id="activity-error" class="error" role="alert"></p>
+<div class="setup-result">
+  <p id="activity" class="help" role="status">Ready.</p>
+  <p id="page-error" class="error" role="alert"></p>
+</div>
+
+<dialog id="work" class="work" aria-labelledby="work-title" aria-describedby="work-text work-hint">
+  <div class="work-head"><span id="work-spinner" class="work-spinner" aria-hidden="true"></span><h2 id="work-title">Working</h2></div>
+  <ol id="work-parts" class="work-parts" hidden></ol>
+  <p id="work-text" role="status"></p>
   <progress id="progress" max="1" aria-label="Progress" hidden></progress>
+  <p id="activity-error" class="error" role="alert"></p>
+  <p id="work-hint" class="help"></p>
   <div class="form-actions">
-    <button type="button" id="retry" class="secondary" hidden>Try again</button>
-    <button type="button" id="cancel" class="danger" hidden>Cancel</button>
+    <button type="button" id="cancel" class="secondary" hidden>Cancel</button>
+    <button type="button" id="stop-waiting" class="secondary" hidden>Stop waiting</button>
+    <button type="button" id="work-close" class="secondary" hidden>Close</button>
+    <button type="button" id="retry" hidden>Try again</button>
   </div>
-</section>
+</dialog>
 </div>
 <script src="{{asset "device-setup.js"}}" defer></script>
 {{end}}

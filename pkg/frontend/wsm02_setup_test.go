@@ -80,7 +80,7 @@ func TestTheAdministratorsSleepWizardExplainsItsPrerequisites(t *testing.T) {
 	page := fs.get("/admin/scales/setup?kind=sleep")
 	contains(t, page.body, "Sleep mat setup", `data-kind="sleep"`, `data-owner="false"`,
 		`<li class="done">What</li>`, `<option value="WSM02" id="scan-model-sleep" selected>Sleep mat (WSM02)</option>`,
-		"Before you set up a Sleep mat", `/admin/integrations#yow-settings`, `/admin/integrations#wsm02-settings`,
+		`id="setup-problems"`, `/admin/integrations#yow-settings`, `/admin/integrations#wsm02-settings`,
 		`href="/admin/server#server-settings"`, "No DexaFix Base URL is set", "Turn YOW scales on and set the YOW public origin",
 		"Sleep mat setup is not configured", "Accept Sleep mat traffic", "Choose a household you own below", "also for administrators",
 		`href="/admin/scales/setup?kind=scale"`, "set up a scale instead", "Download the latest DexaFix bridge",
@@ -90,9 +90,33 @@ func TestTheAdministratorsSleepWizardExplainsItsPrerequisites(t *testing.T) {
 	}
 	contains(t, fs.get("/admin/scales/setup?kind=scale").body, `<li class="done">What</li>`)
 
+	// What is set is not asked for again.
+	lacks := func(body string, absent ...string) {
+		t.Helper()
+		for _, x := range absent {
+			if strings.Contains(body, x) {
+				t.Errorf("the page still says %q", x)
+			}
+		}
+	}
+	fs.followed(fs.post("/admin/yow", v("yow_enabled", "1")))
+	body := fs.get("/admin/scales/setup?kind=sleep").body
+	contains(t, body, "Set the YOW public origin")
+	lacks(body, "Turn YOW scales on")
+	fs.followed(fs.post("/admin/yow", v("yow_public_origin", "https://yow.example.com")))
+	body = fs.get("/admin/scales/setup?kind=sleep").body
+	contains(t, body, "Turn YOW scales on under")
+	lacks(body, "public origin under")
 	fs.followed(fs.post("/admin/yow", v("yow_enabled", "1", "yow_public_origin", "https://yow.example.com")))
-	contains(t, fs.get("/admin/scales/setup?kind=sleep").body, "Sleep mat setup is not configured")
+	body = fs.get("/admin/scales/setup?kind=sleep").body
+	contains(t, body, "Sleep mat setup is not configured")
+	lacks(body, "Integrations: YOW scales")
 	fs.followed(fs.post("/admin/wsm02", v("wsm02_enabled", "1", "wsm02_host", "mat.example")))
+	body = fs.get("/admin/scales/setup?kind=sleep&household=1").body
+	contains(t, body, "No DexaFix Base URL is set")
+	lacks(body, "Sleep mat setup is not configured", "Integrations: YOW scales", "Choose a household you own")
+	fs.followed(fs.post("/admin/server", v("base_url", fs.web.URL)))
+	lacks(fs.get("/admin/scales/setup?kind=sleep&household=1").body, "setup-problems", "Base URL", "Before you set up")
 	contains(t, fs.get("/admin/scales/setup?kind=sleep&household=1").body, `data-owner="true"`, `<option value="1" selected>Home</option>`)
 	// An administrator is not an owner of another household just by being an administrator.
 	fs.fail(answering(200, `{"households":[{"id":1,"name":"Theirs","members":[{"user_id":1,"username":"root","name":"root","owner":false,"state":"active"},{"user_id":2,"username":"sam","name":"Sam","owner":true,"state":"active"}]}],"creation":"admins"}`), "GET", "/admin/households")
@@ -108,22 +132,26 @@ func TestTheOwnersSleepWizardNamesTheHouseholdAndShowsItsProgress(t *testing.T) 
 		`<li class="done"><a href="/u/1/devices/add?kind=sleep">Where</a></li>`,
 		`id="adding-to"`, "Adding to Home.", `href="/u/1/devices/add?kind=sleep">Change</a>`,
 		`data-verify="/u/1/households/7/verify?back=setup&amp;kind=sleep"`,
-		"Before you set up a Sleep mat", "Ask your administrator to turn YOW scales on and set their public origin",
-		"Ask your administrator to turn on Sleep mat traffic and set the Sleep mat hostname",
-		"Ask your administrator to configure it",
+		"No DexaFix Base URL is set", "Ask your administrator to set it.",
 		`<option value="WSM02" id="scan-model-sleep" selected>Sleep mat (WSM02)</option>`,
 		"set up a scale instead", `href="/u/1/households/7/setup?kind=scale"`,
 		"Download the latest DexaFix bridge", "How to start and use it",
 		`id="finished"`, `href="/u/1/households/7#devices">Sleep mats on your household page</a>`)
-	for _, absent := range []string{`/admin/integrations`, `/admin/server`, `/admin/sleep`} {
+	for _, absent := range []string{`/admin/integrations`, `/admin/server`, `/admin/sleep`, "Before you set up", "cannot be set up now", "is not configured"} {
 		if strings.Contains(page.body, absent) {
 			t.Errorf("an owner page links to %q", absent)
 		}
 	}
+	fs.followed(fs.post("/admin/server", v("base_url", fs.web.URL)))
+	if strings.Contains(fs.get(setupPage+"?kind=sleep").body, "setup-problems") {
+		t.Error("a warning although everything is set")
+	}
 	fs.fail(answering(200, `{"enabled":true,"origin":"https://yow.example.com"}`), "GET", "/bridge/status")
 	contains(t, fs.get(setupPage+"?kind=sleep").body, "Sleep mat setup is not configured: Sleep mat traffic is off or no Sleep mat hostname is set")
 	fs.withOrigin("")
-	contains(t, fs.get(setupPage+"?kind=sleep").body, "A Sleep mat cannot be set up now")
+	contains(t, fs.get(setupPage+"?kind=sleep").body, "A Sleep mat cannot be set up now: YOW scales have no public address. Ask your administrator to set the public origin.")
+	fs.fail(answering(200, `{"enabled":false}`), "GET", "/bridge/status")
+	contains(t, fs.get(setupPage+"?kind=sleep").body, "A Sleep mat cannot be set up now: YOW scales are off. Ask your administrator to turn YOW scales on.")
 	fs.fail(answering(200, memberHouseholdJSON), "GET", "/users/1/households/7")
 	if res := fs.get(setupPage + "?kind=sleep"); res.code != http.StatusForbidden || !strings.Contains(res.body, "Only an owner of this household can add a Sleep mat.") {
 		t.Fatalf("a member: %d %s", res.code, res.body)

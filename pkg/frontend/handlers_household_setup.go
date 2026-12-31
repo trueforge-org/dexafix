@@ -46,6 +46,9 @@ func (s *Frontend) householdScaleSetup(w http.ResponseWriter, r *http.Request, u
 	v := &scaleSetupView{TimeZone: u.Timezone, HouseholdID: h.ID, HouseholdName: h.Name,
 		Back: householdPath(u.ID, hid), Verify: householdVerifyPath(u.ID, hid, true),
 		Kind: kind, KindGiven: setupKindGiven(r.URL.Query()), Sleep: kind == setupKindSleep, Owner: true}
+	if base := s.cfg().baseURL; base != nil {
+		v.BaseURL = base.String()
+	}
 	if v.Sleep {
 		v.Verify += "&kind=sleep"
 		v.Switch = householdPath(u.ID, hid) + "/setup?kind=scale"
