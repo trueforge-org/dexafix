@@ -28,7 +28,8 @@ words have the Thumb bit set.</p>
 </tr>
 </tbody>
 </table></div>
-<p>The stack word does not establish SRAM size. The bootloader link base
+<p>The stack word alone does not establish the SRAM size; see <a href="#ram-range">RAM
+range</a>. The bootloader link base
 was assumed, not independently verified. The <code>armv7e-m</code> profile selected
 for the earlier analysis does not identify the MCU.</p>
 <h2 id="application-section-and-link-base-evidence">Application section and link-base evidence</h2>
@@ -45,14 +46,37 @@ application REA pass at <code>0x4000</code> uses addresses equal to <code>0x4000
 the section offset. The application section covers <code>[0x0, 0xC92F4)</code> in
 section offsets; it does not describe SRAM, peripherals or the full
 flash layout.</p>
+<h2 id="ram-range">RAM range</h2>
+<p>The application uses one continuous RAM range of 256 KB, from
+<code>0x1FFF0000</code> to <code>0x20030000</code>:</p>
+<ul>
+<li>the start-up function <code>FUN_00017584</code> copies initialised data from
+section offset <code>0xC88AC</code> to <code>0x1FFF04E8</code> up to <code>0x1FFF0EF0</code>;</li>
+<li>2,434 words of the image hold an address between <code>0x1FFF0000</code> and
+<code>0x20000000</code>, and 1,091 one between there and <code>0x20030000</code>;</li>
+<li>the initial stack word is <code>0x20030000</code>, the end of the range.</li>
+</ul>
+<p>Some of those words can be coincidence, and the free part was not
+measured. A
+<a href="https://github.com/rworne/withings-ble-protocol-study/blob/main/docs/WBS08_VS_WBS15_COMPARISON.md">third-party study</a>
+(read on 2026-12-31) gives 192 KB, which counts only the part above
+<code>0x20000000</code>.</p>
 <h2 id="mcu-clues">MCU clues</h2>
 <p>The application help string <code>go in VLLS standby mode</code> (section offset
 <code>0xB3502</code>) uses terminology associated with NXP Kinetis. It does not
-identify the MCU or its exact part number. Both decompilations also
-report an external function target outside the mapped section:
-<code>0x1fff0e08</code> in the application and <code>0x1fff0810</code> in the bootloader.
-Their destination is not established: the range can be SRAM on some
-Cortex-M parts and is not evidence of boot ROM.</p>
+identify the MCU or its exact part number.</p>
+<p>The peripheral addresses point the same way. The image refers to
+<code>0x4003E000</code> (26 words), <code>0x40048000</code> to <code>0x4004803C</code> (28), <code>0x4007C000</code>,
+<code>0x4007E000</code>, <code>0x40064000</code> and <code>0x40052000</code>. On a Kinetis K part these
+are the VBAT registers, SIM, LLWU, SMC, MCG and the watchdog. RAM that
+starts at <code>0x1FFF0000</code> and continues above <code>0x20000000</code> is also a Kinetis
+layout. The study above likewise calls the part non-STM32. The exact part
+is still not established.</p>
+<p>Both decompilations report an external function target outside the
+mapped section: <code>0x1fff0e08</code> in the application and <code>0x1fff0810</code> in the
+bootloader. The first lies inside the initialised data, so it is a
+function that runs from RAM; its bytes are at section offset <code>0xC91CC</code>.
+The second is in the same RAM range but was not traced.</p>
 <h2 id="boot-path">Boot path</h2>
 <p>The bootloader strings include <code>BOOTHELLO</code> at offset <code>0x2FBE</code>,
 <code>UPDATE BOOT 1</code> and <code>UPDATE BOOT 2</code> at <code>0x3069</code> and <code>0x308A</code>, and

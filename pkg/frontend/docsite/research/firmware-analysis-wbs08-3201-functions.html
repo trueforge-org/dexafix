@@ -43,7 +43,7 @@ coverage.</p>
 <ul>
 <li>The application's one external destination is <code>EXT_FUN_1fff0e08</code> and
 the bootloader's is <code>EXT_FUN_1fff0810</code>. Both lie outside the mapped
-sections. Their meaning is not established (see <a href="/docs/research/firmware-analysis-wbs08-3201-02-memory-and-boot">CPU and
+sections. The first is a function that runs from RAM (see <a href="/docs/research/firmware-analysis-wbs08-3201-02-memory-and-boot#mcu-clues">CPU and
 boot</a>).</li>
 <li>The earlier application pass ran at base <code>0x0</code> and is kept locally as
 <code>decompiled/application-zero-base/</code>. It decoded the reset word into the
@@ -108,6 +108,67 @@ body is 59 bytes and 134 bodies exceed 1 KiB. Some ranges are
 non-contiguous, a known Ghidra artifact where a terminal call ends the
 flow model; the largest non-contiguous range is not evidence of one
 large function.</p>
+<h2 id="impedance-functions">Impedance functions</h2>
+<p>Traced for the <a href="/docs/research/firmware-analysis-wbs08-3201-18-wbs15-comparison">WBS15 comparison</a>. The names are
+descriptions, not symbols.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Function</th>
+<th>Role</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>FUN_00012678</code></td>
+<td>the sweep, 11 frequencies over 7 paths</td>
+</tr>
+<tr>
+<td><code>FUN_000124F4</code></td>
+<td>verification sweep, the first 4 frequencies over 7 paths</td>
+</tr>
+<tr>
+<td><code>FUN_00078EAA</code></td>
+<td>whether a frequency index is kept (<code>0xC4C8</code>)</td>
+</tr>
+<tr>
+<td><code>FUN_0004CAF4</code></td>
+<td>one measurement: path, frequency, measure</td>
+</tr>
+<tr>
+<td><code>FUN_0004CA30</code></td>
+<td>driver index to Hz</td>
+</tr>
+<tr>
+<td><code>FUN_00033EE4</code></td>
+<td>high and low current measurement, raw record <code>0xAC</code></td>
+</tr>
+<tr>
+<td><code>FUN_00033C7C</code></td>
+<td>calibration per frequency, last four kept</td>
+</tr>
+<tr>
+<td><code>FUN_00032974</code></td>
+<td>clock settings for a frequency</td>
+</tr>
+<tr>
+<td><code>FUN_0001173C</code></td>
+<td>checks the results and starts body composition</td>
+</tr>
+<tr>
+<td><code>FUN_00014B18</code></td>
+<td>body-composition inputs, and the records per path</td>
+</tr>
+<tr>
+<td><code>FUN_00014A98</code>, <code>FUN_00014AB8</code>, <code>FUN_00014AD8</code></td>
+<td>measure type of a magnitude, of a phase, and the position</td>
+</tr>
+<tr>
+<td><code>FUN_00034890</code></td>
+<td>one console measurement at a given Hz</td>
+</tr>
+</tbody>
+</table></div>
 <h2 id="coverage-notes">Coverage notes</h2>
 <p>The Ghidra indices are not complete code coverage. Code the decompiler
 disassembled without creating a function is absent from the index, and

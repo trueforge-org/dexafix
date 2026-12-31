@@ -51,7 +51,8 @@ pulse-wave-velocity / vascular-age</strong> estimation.</p>
 (<a href="/docs/research/firmware-analysis-wbs08-3201-01-container">container</a>); a 44-byte outer preamble (size,
 version, app start/size/CRC and its own CRC-32) wraps a WBS13-style
 four-record TLV header, with a whole-file trailer CRC. A new variant,
-not recognised by DexaFix's <code>yowfirmware</code> (no WBS08 recipe exists).</li>
+which DexaFix's <code>yowfirmware</code> recognises since the
+<a href="/docs/research/firmware-analysis-wbs08-3201-09-tls"><code>WBS08/3201/df1</code></a> recipe.</li>
 <li><strong>Link base</strong>: the reset and string-pointer evidence favors <code>0x4000</code>;
 the earlier zero-base pass is kept locally as superseded. A full
 re-decompilation at <code>0x4000</code> yielded 3,319 functions with no failures
@@ -67,6 +68,10 @@ section the WBS13 carries (<a href="/docs/research/firmware-analysis-wbs08-3201-
 <li><strong>Full Body-Scan sensor suite</strong>: the MAX30009 driver, ECG lead
 detection and afib, PWV and vascular age, and segmental BIA are all
 present (<a href="/docs/research/firmware-analysis-wbs08-3201-10-measurement-ecg-bia">measurement</a>).</li>
+<li><strong>Impedance frequencies</strong>: a weigh-in measures 11 frequencies up to
+250 kHz and keeps four. The driver also knows the 500 and 800 kHz of
+the Body Scan 2, and a stock console command measures them; a weigh-in
+does not (<a href="/docs/research/firmware-analysis-wbs08-3201-18-wbs15-comparison">comparison with the WBS15</a>).</li>
 <li><strong>Shared code with WBS13</strong>: 123 of 1,123 eligible WBS13 function
 bodies match byte-for-byte (11.49% of eligible bytes), and 77.43% of
 printable strings of 8 characters or more are shared
@@ -167,18 +172,24 @@ function-level trace of the ECG result (<code>/measure action=store</code>)
 and signal (<code>/v2/signal</code>) requests: exact reply shape, deletion
 behaviour on every outcome including a <code>503</code>, the signal's wire
 layout, and where two independent passes still disagree.</li>
+<li><a href="/docs/research/firmware-analysis-wbs08-3201-18-wbs15-comparison"><code>18-wbs15-comparison.md</code></a> — the differences
+from the Body Scan 2, and whether its extra impedance frequencies
+can be enabled.</li>
 <li><a href="/docs/research/firmware-analysis-wbs08-3201-functions"><code>functions.md</code></a> — function inventory and coverage.</li>
 <li><a href="/docs/research/firmware-analysis-wbs08-3201-strings"><code>strings.md</code></a> — notable strings with offsets.</li>
 </ol>
 <h2 id="open-questions">Open questions</h2>
 <ul>
-<li>The exact MCU and flash size are not established; the <code>VLLS</code> help
-string and the <code>0x1fff0000</code>-range external targets are only clues.</li>
+<li>The exact MCU and flash size are not established; the register
+addresses and the RAM range point to an NXP Kinetis K part (<a href="/docs/research/firmware-analysis-wbs08-3201-02-memory-and-boot#mcu-clues">MCU
+clues</a>).</li>
+<li>The accuracy and drive current of the impedance front end above
+250 kHz (<a href="/docs/research/firmware-analysis-wbs08-3201-18-wbs15-comparison#before-anyone-builds-it">what to test
+first</a>).</li>
 <li>The bootloader's true link base (<code>0x0</code> is the standard flash-window
 default, not independently verified), and how the boot path maps the
 application at <code>0x4000</code>.</li>
-<li>The meaning of the <code>0x1fff0e08</code> (application) and <code>0x1fff0810</code>
-(bootloader) external targets.</li>
+<li>The meaning of the bootloader's external target <code>0x1fff0810</code>.</li>
 <li>The exact <code>/once</code>/<code>/session</code> login-hash field assembly (named from
 strings, not traced to a single function).</li>
 <li>The internal version packing of the Bluetooth blob's <code>1018.1043</code>, and

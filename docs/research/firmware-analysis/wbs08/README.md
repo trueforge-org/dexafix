@@ -22,6 +22,7 @@ including decoded records, field layouts and how to repeat the capture with
 | Cloud import | Supported via the public Withings API | [`developer/21-more-withings-devices-plan.md`](../../../developer/21-more-withings-devices-plan.md) |
 | Bridge / wire protocol | **Not supported.** DexaFix refuses the scale ("This is a Body Scan (WBS08), which is not supported …") | [`developer/21-more-withings-devices-plan.md`](../../../developer/21-more-withings-devices-plan.md); [`admin/12-yow-scales.md`](../../../admin/12-yow-scales.md) |
 | Stock firmware | Version **3201** analysed | [3201 entry](3201/README.md), [`firmware-offer.md`](firmware-offer.md) |
+| Impedance frequencies | 5, 6.25, 50 and 250 kHz are kept; whether the WBS15's 1, 500 and 800 kHz can be added | [comparison with the WBS15](3201/18-wbs15-comparison.md) |
 | Main MCU | ARM Cortex-M, NXP Kinetis (inferred) | [3201 memory and boot](3201/02-memory-and-boot.md) |
 | `wbs08/wbs08_1181.bin` | Placeholder fixture in YourOwnWeigh's tests; not a real release | [`developer/33-firmware-download-sources.md`](../../../developer/33-firmware-download-sources.md) |
 

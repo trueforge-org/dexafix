@@ -50,18 +50,71 @@ for the DBLIB roster evidence.</p>
 the BIA path. The diagnostics label acquisition stages <code>BIA_START</code>
 (<code>0xA2BBA</code>), <code>BIA VERIF STOP</code> (<code>0xA2BC4</code>) and <code>BIA_STOP</code> (<code>0xA2CA3</code>).</p>
 <p>The segmental impedance magnitudes are logged as <code>meas.bia.mod_z[%d][%d]</code>
-at <code>0xA14CE</code> and <code>meas-&gt;bia.mod_z[%d][%d]</code> at <code>0xA2C73</code>. The two
-indices are observed; their mapping to segments and frequencies was not
-traced. The value format is
+at <code>0xA14CE</code> and <code>meas-&gt;bia.mod_z[%d][%d]</code> at <code>0xA2C73</code>. The first
+index is the frequency row and the second the body path; see <a href="#frequency-sweep">the
+frequency sweep</a>. The value format is
 <code>Z = %ld dOhm P = %ld centideg. ret=0x%x</code> at <code>0xA2BFE</code>. The labels
 <code>dOhm</code> and <code>centideg</code> are literal. Reading those labels as deci-ohms
 (tenths of an ohm) and hundredths of a degree is derived from the unit
 prefixes, not a separate calibration check.</p>
 <p>The string <code>bia segmental metrics not computable</code> at <code>0xA2A43</code> identifies
-a segmental computation failure path. The body-composition formulas,
-calibration and measure type codes were not traced for WBS08; the
+a segmental computation failure path. It is reached when one of the six
+body paths has no value at 5, 50 or 250 kHz (<code>FUN_0001173C</code>). The
+body-composition formulas were not traced for WBS08; the
 <a href="/docs/research/firmware-analysis-wbs13-1311-10-measurement-body-composition">WBS13 BIA computation</a>
 is a comparison, not a mapping of the WBS08 outputs.</p>
+<h3 id="frequency-sweep">Frequency sweep</h3>
+<p><code>FUN_00012678</code> measures 11 frequencies over 7 body paths, but keeps the
+results of four frequencies only:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th style="text-align:right">Row</th>
+<th>Frequency</th>
+<th style="text-align:right">Magnitude type</th>
+<th style="text-align:right">Phase type</th>
+<th>Used for body composition</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align:right">0</td>
+<td>5 kHz</td>
+<td style="text-align:right">176</td>
+<td style="text-align:right">200</td>
+<td>magnitude</td>
+</tr>
+<tr>
+<td style="text-align:right">1</td>
+<td>50 kHz</td>
+<td style="text-align:right">177</td>
+<td style="text-align:right">202</td>
+<td>magnitude</td>
+</tr>
+<tr>
+<td style="text-align:right">2</td>
+<td>250 kHz</td>
+<td style="text-align:right">178</td>
+<td style="text-align:right">203</td>
+<td>magnitude</td>
+</tr>
+<tr>
+<td style="text-align:right">3</td>
+<td>6.25 kHz</td>
+<td style="text-align:right">189</td>
+<td style="text-align:right">201</td>
+<td>not seen in the traced functions</td>
+</tr>
+</tbody>
+</table></div>
+<p>The paths 0 to 6 are between the legs, right body, right arm, right leg,
+left body, left arm and left leg. They are recorded with the <code>position</code>
+values 6, 9, 2, 11, 8, 3 and 10.</p>
+<p>The other seven (10, 20, 30, 40, 100, 150 and 200 kHz) end up only in a
+raw record. The driver also knows 500 and 800 kHz, which the sweep does
+not use. The tables, the code behind this and what it would take to
+enable more frequencies are in the <a href="/docs/research/firmware-analysis-wbs08-3201-18-wbs15-comparison#how-the-wbs08-measures-impedance">comparison with the
+WBS15</a>.</p>
 <h2 id="combined-ipg-bcg-and-ecg-acquisition">Combined IPG, BCG and ECG acquisition</h2>
 <p>The console help at <code>0xA1647</code> describes a combined acquisition:</p>
 <pre><code class="language-text">ipgbcgecg &lt;acq_time&gt; &lt;stab_time&gt; &lt;mux_id&gt; &lt;mux afe&gt; &lt;bcg_ipg_en&gt; &lt;ecg_short&gt;
@@ -108,8 +161,9 @@ with the standard Withings <code>batchstore</code> request: <code>FUN_0004E160</
 each <code>{&quot;value&quot;:%d,&quot;type&quot;:%d,&quot;unit&quot;:%d,&quot;position&quot;:%d}</code> entry (<code>0x4E18C</code>)
 into the <code>{&quot;measuregrps&quot;:[{&quot;meastime&quot;:…,&quot;algo&quot;:…,&quot;measures&quot;:[…]}]}</code> body
 built around the pointer table at <code>0x4E430</code>. The numeric type codes are
-set by the measurement modules at runtime, so the exact set this model
-emits is not enumerable from the static image. See the <a href="/docs/research/firmware-analysis-wbs08-3201-14-function-map">function
+set by the measurement modules at runtime, so the full set this model
+emits is not known; the impedance types are <a href="#frequency-sweep">listed
+above</a>. See the <a href="/docs/research/firmware-analysis-wbs08-3201-14-function-map">function
 map</a> for the WBS13 pairing (the emitter sits inside
 WBS13's <code>FUN_0801361C</code>).</p>
 <p><strong>ECG results and signals go over two different requests, not

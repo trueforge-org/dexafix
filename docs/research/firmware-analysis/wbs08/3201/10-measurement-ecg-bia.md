@@ -29,19 +29,42 @@ the BIA path. The diagnostics label acquisition stages `BIA_START`
 (`0xA2BBA`), `BIA VERIF STOP` (`0xA2BC4`) and `BIA_STOP` (`0xA2CA3`).
 
 The segmental impedance magnitudes are logged as `meas.bia.mod_z[%d][%d]`
-at `0xA14CE` and `meas->bia.mod_z[%d][%d]` at `0xA2C73`. The two
-indices are observed; their mapping to segments and frequencies was not
-traced. The value format is
+at `0xA14CE` and `meas->bia.mod_z[%d][%d]` at `0xA2C73`. The first
+index is the frequency row and the second the body path; see [the
+frequency sweep](#frequency-sweep). The value format is
 `Z = %ld dOhm P = %ld centideg. ret=0x%x` at `0xA2BFE`. The labels
 `dOhm` and `centideg` are literal. Reading those labels as deci-ohms
 (tenths of an ohm) and hundredths of a degree is derived from the unit
 prefixes, not a separate calibration check.
 
 The string `bia segmental metrics not computable` at `0xA2A43` identifies
-a segmental computation failure path. The body-composition formulas,
-calibration and measure type codes were not traced for WBS08; the
+a segmental computation failure path. It is reached when one of the six
+body paths has no value at 5, 50 or 250 kHz (`FUN_0001173C`). The
+body-composition formulas were not traced for WBS08; the
 [WBS13 BIA computation](../../wbs13/1311/10-measurement-body-composition.md)
 is a comparison, not a mapping of the WBS08 outputs.
+
+### Frequency sweep
+
+`FUN_00012678` measures 11 frequencies over 7 body paths, but keeps the
+results of four frequencies only:
+
+| Row | Frequency | Magnitude type | Phase type | Used for body composition |
+| ---: | --- | ---: | ---: | --- |
+| 0 | 5 kHz | 176 | 200 | magnitude |
+| 1 | 50 kHz | 177 | 202 | magnitude |
+| 2 | 250 kHz | 178 | 203 | magnitude |
+| 3 | 6.25 kHz | 189 | 201 | not seen in the traced functions |
+
+The paths 0 to 6 are between the legs, right body, right arm, right leg,
+left body, left arm and left leg. They are recorded with the `position`
+values 6, 9, 2, 11, 8, 3 and 10.
+
+The other seven (10, 20, 30, 40, 100, 150 and 200 kHz) end up only in a
+raw record. The driver also knows 500 and 800 kHz, which the sweep does
+not use. The tables, the code behind this and what it would take to
+enable more frequencies are in the [comparison with the
+WBS15](18-wbs15-comparison.md#how-the-wbs08-measures-impedance).
 
 ## Combined IPG, BCG and ECG acquisition
 
@@ -98,8 +121,9 @@ with the standard Withings `batchstore` request: `FUN_0004E160` appends
 each `{"value":%d,"type":%d,"unit":%d,"position":%d}` entry (`0x4E18C`)
 into the `{"measuregrps":[{"meastime":…,"algo":…,"measures":[…]}]}` body
 built around the pointer table at `0x4E430`. The numeric type codes are
-set by the measurement modules at runtime, so the exact set this model
-emits is not enumerable from the static image. See the [function
+set by the measurement modules at runtime, so the full set this model
+emits is not known; the impedance types are [listed
+above](#frequency-sweep). See the [function
 map](14-function-map.md) for the WBS13 pairing (the emitter sits inside
 WBS13's `FUN_0801361C`).
 

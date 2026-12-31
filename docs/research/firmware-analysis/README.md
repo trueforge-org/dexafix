@@ -70,6 +70,8 @@ The stock image is the [3201 entry](wbs08/3201/README.md) above. These pages hol
 model-level and on-device research for the WBS08:
 
 - [Preparation notes](wbs08/README.md): model-level background and the read-only intake checklist.
+- [Comparison with the Body Scan 2 (WBS15)](wbs08/3201/18-wbs15-comparison.md): the differences,
+  and whether its extra impedance frequencies can be enabled on the WBS08.
 - [Bluetooth debug dump](wbs08/bluetooth-debug-dump.md): observed WBS08
   debug-dump container, decoded records, field layouts and capture procedure.
 

@@ -189,7 +189,8 @@ The section contains <code>BRCMcfgS</code> at <code>0x07</code> and the short ba
 <code>BCM43436S 26MHz Withings BT5.2 [Version: 1018.1043]</code> at <code>0x63</code>.
 The internal packing of the banner version is not established.</li>
 </ul>
-<p>Running <code>go run ./tools/yowfirmware inspect --model WBS08</code> on this
-image reports <code>Unsupported scale model or recipe</code>. DexaFix has a
-WBS08 detection-only BLE profile, but no WBS08 firmware recipe or
-parser profile for this container.</p>
+<p>Running <code>go run ./tools/yowfirmware inspect --model WBS08</code> on this image
+reports version 3201, bootloader 12 and the classification
+<code>known_stock</code>. DexaFix has one recipe for it, the
+<a href="/docs/research/firmware-analysis-wbs08-3201-09-tls"><code>WBS08/3201/df1</code></a> TLS bypass, which is not tested on
+hardware.</p>

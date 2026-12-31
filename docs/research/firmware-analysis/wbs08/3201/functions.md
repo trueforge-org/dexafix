@@ -16,8 +16,8 @@ coverage.
 
 - The application's one external destination is `EXT_FUN_1fff0e08` and
   the bootloader's is `EXT_FUN_1fff0810`. Both lie outside the mapped
-  sections. Their meaning is not established (see [CPU and
-  boot](02-memory-and-boot.md)).
+  sections. The first is a function that runs from RAM (see [CPU and
+  boot](02-memory-and-boot.md#mcu-clues)).
 - The earlier application pass ran at base `0x0` and is kept locally as
   `decompiled/application-zero-base/`. It decoded the reset word into the
   wrong place and is superseded by the `0x4000` pass; its counts (2,328
@@ -49,6 +49,26 @@ body is 59 bytes and 134 bodies exceed 1 KiB. Some ranges are
 non-contiguous, a known Ghidra artifact where a terminal call ends the
 flow model; the largest non-contiguous range is not evidence of one
 large function.
+
+## Impedance functions
+
+Traced for the [WBS15 comparison](18-wbs15-comparison.md). The names are
+descriptions, not symbols.
+
+| Function | Role |
+| --- | --- |
+| `FUN_00012678` | the sweep, 11 frequencies over 7 paths |
+| `FUN_000124F4` | verification sweep, the first 4 frequencies over 7 paths |
+| `FUN_00078EAA` | whether a frequency index is kept (`0xC4C8`) |
+| `FUN_0004CAF4` | one measurement: path, frequency, measure |
+| `FUN_0004CA30` | driver index to Hz |
+| `FUN_00033EE4` | high and low current measurement, raw record `0xAC` |
+| `FUN_00033C7C` | calibration per frequency, last four kept |
+| `FUN_00032974` | clock settings for a frequency |
+| `FUN_0001173C` | checks the results and starts body composition |
+| `FUN_00014B18` | body-composition inputs, and the records per path |
+| `FUN_00014A98`, `FUN_00014AB8`, `FUN_00014AD8` | measure type of a magnitude, of a phase, and the position |
+| `FUN_00034890` | one console measurement at a given Hz |
 
 ## Coverage notes
 
