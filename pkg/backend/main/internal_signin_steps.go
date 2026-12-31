@@ -346,6 +346,12 @@ func (s *Backend) internalReset(w http.ResponseWriter, r *http.Request) {
 		internalError(w, err)
 		return
 	}
+	// Somebody who never proved the address may have set up other ways in: the reset proves it for
+	// whoever reads the mailbox, so those go too.
+	if err := s.removeUnprovenSignIns(r, u); err != nil {
+		internalError(w, err)
+		return
+	}
 	// A sign-in with the old password between the delete above and the reset must not survive.
 	if err := s.endUserAccess(ctx, u.ID); err != nil {
 		internalError(w, err)
@@ -475,10 +481,11 @@ func (s *Backend) internalProviderCallback(w http.ResponseWriter, r *http.Reques
 			internalError(w, err)
 			return
 		}
+		s.proveByProvider(ctx, &u, claims)
 		s.internalSignIn(w, r, u, slug)
 		return
 	}
-	open, err := s.signupOpen(ctx)
+	open, err := s.signupAllowed(r, verifiedEmail(claims))
 	if err != nil {
 		internalError(w, err)
 		return
@@ -490,6 +497,7 @@ func (s *Backend) internalProviderCallback(w http.ResponseWriter, r *http.Reques
 	u, err := s.createProviderUser(ctx, p, subject, claims)
 	if err == nil {
 		s.auditAs(r, u.ID, u.ID, auditSignup, slug)
+		s.noteShareSignup(r, u.Email)
 	}
 	if errors.Is(err, store.ErrExists) { // never linked automatically: the provider may not own that address
 		signInFail(w, "An account with that e-mail address already exists. Sign in and link "+p.Label+" in Settings.", http.StatusConflict)
@@ -499,6 +507,7 @@ func (s *Backend) internalProviderCallback(w http.ResponseWriter, r *http.Reques
 		internalError(w, err)
 		return
 	}
+	s.proveByProvider(ctx, &u, claims)
 	s.internalSignIn(w, r, u, slug)
 }
 

@@ -10,6 +10,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 	"github.com/trueforge-org/dexafix/pkg/models"
+	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/units"
 	"github.com/trueforge-org/dexafix/pkg/store"
 )
@@ -21,16 +22,18 @@ type profileExport struct {
 	FormatVersion int       `json:"format_version"`
 	ExportedAt    time.Time `json:"exported_at"`
 	Account       struct {
-		ID        int64     `json:"id"`
-		Username  string    `json:"username"`
-		FirstName string    `json:"first_name"`
-		LastName  string    `json:"last_name"`
-		Email     string    `json:"email"`
-		Role      string    `json:"role"`
-		HeightCm  *float64  `json:"height_cm"`
-		BirthDate *string   `json:"birth_date"`
-		Sex       *string   `json:"sex"`
-		CreatedAt time.Time `json:"created_at"`
+		ID        int64  `json:"id"`
+		Username  string `json:"username"`
+		FirstName string `json:"first_name"`
+		LastName  string `json:"last_name"`
+		Email     string `json:"email"`
+		// EmailConfirmedAt is when the address was shown to be the person's, null when it was not.
+		EmailConfirmedAt *time.Time `json:"email_confirmed_at"`
+		Role             string     `json:"role"`
+		HeightCm         *float64   `json:"height_cm"`
+		BirthDate        *string    `json:"birth_date"`
+		Sex              *string    `json:"sex"`
+		CreatedAt        time.Time  `json:"created_at"`
 	} `json:"account"`
 	Settings struct {
 		AthleteDefault bool     `json:"athlete_default"`
@@ -112,6 +115,9 @@ type dataExport struct {
 	// the readings that were moved between users, where this user lost one, got one or did the move.
 	HouseholdMemberships []models.HouseholdMember `json:"household_memberships"`
 	DeviceMoves          []models.DeviceMove      `json:"device_moves"`
+	// SharesGiven are what the user shares with others, SharesReceived what others share with them.
+	SharesGiven    []apiclient.Share         `json:"shares_given"`
+	SharesReceived []apiclient.ReceivedShare `json:"shares_received"`
 }
 
 func (s *Backend) buildProfileExport(r *http.Request, u models.User) (profileExport, error) {
@@ -120,6 +126,7 @@ func (s *Backend) buildProfileExport(r *http.Request, u models.User) (profileExp
 	e.FormatVersion, e.ExportedAt = exportFormatVersion, time.Now().UTC()
 	e.Account.ID, e.Account.Username, e.Account.Email, e.Account.Role = u.ID, u.Username, u.Email, u.Role
 	e.Account.FirstName, e.Account.LastName = u.FirstName, u.LastName
+	e.Account.EmailConfirmedAt = u.EmailVerifiedAt
 	e.Account.HeightCm, e.Account.CreatedAt = u.HeightCm, u.CreatedAt
 	if u.BirthDate != nil {
 		day := u.BirthDate.Format("2006-01-02")
@@ -190,6 +197,12 @@ func (s *Backend) buildDataExport(ctx context.Context, u models.User) (dataExpor
 		return e, err
 	}
 	if e.DeviceMoves, err = s.store.ListUserDeviceMoves(ctx, u.ID); err != nil {
+		return e, err
+	}
+	if e.SharesGiven, err = s.givenShares(ctx, u.ID); err != nil {
+		return e, err
+	}
+	if e.SharesReceived, err = s.receivedShares(ctx, u); err != nil {
 		return e, err
 	}
 	return e, nil

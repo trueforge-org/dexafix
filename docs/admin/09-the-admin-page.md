@@ -11,7 +11,7 @@ A list beside every Admin page leads to the others, under the headings below. On
 | | Overview | `/admin` | What [needs attention](#admin-status) and the server status |
 | People | Users | `/admin/users` | [Users](#admin-users); each opens `/admin/users/{id}` with their permissions and reset link |
 | People | Households | `/admin/households` | [Households](12-yow-scales.md#yow-households); each opens `/admin/households/{hid}` |
-| People | Sign-in | `/admin/sign-in` | [New accounts](#admin-signup), [two-step](#admin-two-step), [password sign-in](#admin-password-login) and [providers](#providers) |
+| People | Sign-in | `/admin/sign-in` | [New accounts](#admin-signup), [confirmed addresses](#admin-verify-email), [two-step](#admin-two-step), [password sign-in](#admin-password-login) and [providers](#providers) |
 | Devices | Scales and mats | `/admin/scales` | [Scales](12-yow-scales.md) and [Sleep mats](#admin-sleep); each opens its own page (`/admin/scales/{id}`, `/admin/sleep/{id}`) |
 | Devices | Set-up | `/admin/scales/setup` | [Setting up a scale](12-yow-scales.md#yow-setup) or a Sleep mat |
 | Devices | Firmware | `/admin/firmware` | [The firmware store](12-yow-scales.md#yow-firmware-store) |
@@ -53,6 +53,22 @@ The list has one row per user, with the name, e-mail, sign-in methods, two-step 
 ## New accounts {#admin-signup}
 
 Default: closed. Only the very first account on an empty server can be created without an invitation. After that nobody can create their own account, with a password or on first sign-in through a provider, until you open **New accounts**. When it is closed, administrators still add users above. Existing accounts keep working. This keeps a server that is reachable from the internet from handing out accounts by accident.
+
+### Invitations of shares {#admin-share-signup}
+
+Default: off. A user can [share health data](../user/08-sharing.md) with an address that has no account. While new accounts are closed, that person cannot join by themselves, and the e-mail tells them to ask you. Switch on **Let share invitations open an account** to let them make one with the link of the invitation. It works only for the invited address, only while the share waits for an answer, and with a password or with a provider that may create accounts and vouches for that address (not with Sign in with Apple, whose answer does not carry the invitation). Any user of the server can then bring in new people, at most 10 invitations a day each.
+
+## Confirmed e-mail addresses {#admin-verify-email}
+
+Default: off. DexaFix then takes the address that somebody types when they sign up as it is. Switch on **Require confirmed e-mail addresses** to make everybody prove that the address is theirs:
+
+- Signing in stops until the person has opened the link in an e-mail. Accounts that exist are asked at their next sign-in. Sessions and access tokens that exist go on; Basic credentials and provider tokens on the API are refused.
+- Administrators are exempt, so that a broken mail server cannot lock you out. An account without an address has nothing to confirm.
+- A password reset of an account whose address was never confirmed removes its passkeys and linked providers, so that whoever set it up cannot keep a way in.
+- An address that a sign-in provider vouches for counts as confirmed, and so does one that opened the link of a share.
+- You can switch it on only while [e-mail](#admin-email) and the base URL are set up. If e-mail breaks later, the rule stays: confirm an address by hand on the user's page (**Users**), or switch the rule off.
+
+**While it is off, somebody can sign up with another person's address and accept a [share](../user/08-sharing.md) meant for that person.** Switch it on if people you do not know can make an account.
 
 ## Password sign-in {#admin-password-login}
 

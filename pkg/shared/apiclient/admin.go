@@ -66,10 +66,12 @@ type AdminUser struct {
 	FirstName string
 	LastName  string
 	Email     string
-	Admin     bool
-	Self      bool
-	Created   string
-	SignIn    string
+	// EmailConfirmed is whether the address was shown to be the person's.
+	EmailConfirmed bool
+	Admin          bool
+	Self           bool
+	Created        string
+	SignIn         string
 	// StrengthLevel is whether the user may sync to Strength Level automatically.
 	StrengthLevel bool
 	// StrengthLevelBulk is whether the user may also run the multi-day sync on Add data.
@@ -144,6 +146,8 @@ type AdminPage struct {
 	PasswordEnabled bool
 	PasswordForced  bool
 	SignupOpen      bool
+	ShareSignup     bool // the invitation of a share opens an account while SignupOpen is off
+	VerifyEmail     bool // confirmed e-mail addresses are required
 	Providers       []AdminProvider
 	Form            AdminProvider // the add or edit form
 	Editing         bool
@@ -316,6 +320,11 @@ func (c *Client) AdminPasswordLogin(ctx context.Context, on bool) (AdminResult, 
 
 func (c *Client) AdminSignup(ctx context.Context, open bool) (AdminResult, error) {
 	return c.adminDo(ctx, http.MethodPost, "/admin/signup", map[string]bool{"enabled": open})
+}
+
+// AdminShareSignup lets the invitation of a share open an account while new accounts are closed.
+func (c *Client) AdminShareSignup(ctx context.Context, on bool) (AdminResult, error) {
+	return c.adminDo(ctx, http.MethodPost, "/admin/share-signup", map[string]bool{"enabled": on})
 }
 
 // AdminTwoFactorPolicy sets who must use two-step verification: off, admins or everyone.

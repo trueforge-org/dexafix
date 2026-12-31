@@ -23,6 +23,7 @@ const (
 	sectionProfile  = ""
 	sectionBody     = "body"
 	sectionSecurity = "security"
+	sectionShares   = "shares"
 )
 
 func (s *Frontend) settingsPage(w http.ResponseWriter, r *http.Request, u models.User, section, errMsg, saved string, status int) {

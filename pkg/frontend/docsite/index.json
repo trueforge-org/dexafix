@@ -55,6 +55,11 @@
               "level": 3
             },
             {
+              "id": "shares-settings",
+              "title": "Shares",
+              "level": 3
+            },
+            {
               "id": "recent-account-activity",
               "title": "Recent account activity",
               "level": 3
@@ -78,6 +83,11 @@
             {
               "id": "registration",
               "title": "Signing up",
+              "level": 2
+            },
+            {
+              "id": "confirm-email",
+              "title": "Confirming your e-mail address",
               "level": 2
             },
             {
@@ -431,6 +441,32 @@
             {
               "id": "yow-help",
               "title": "Troubleshooting",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "sharing",
+          "title": "Sharing your health data",
+          "toc": [
+            {
+              "id": "sharing-new",
+              "title": "Share something",
+              "level": 2
+            },
+            {
+              "id": "sharing-invite",
+              "title": "People without an account",
+              "level": 2
+            },
+            {
+              "id": "sharing-manage",
+              "title": "Change or stop a share",
+              "level": 2
+            },
+            {
+              "id": "friends",
+              "title": "Friends: what others share with you",
               "level": 2
             }
           ]
@@ -882,6 +918,16 @@
             {
               "id": "admin-signup",
               "title": "New accounts",
+              "level": 2
+            },
+            {
+              "id": "admin-share-signup",
+              "title": "Invitations of shares",
+              "level": 3
+            },
+            {
+              "id": "admin-verify-email",
+              "title": "Confirmed e-mail addresses",
               "level": 2
             },
             {
@@ -4657,6 +4703,57 @@
             {
               "id": "state-of-the-implementation",
               "title": "State of the implementation",
+              "level": 2
+            }
+          ]
+        },
+        {
+          "slug": "sharing-design",
+          "title": "Sharing health metrics: design",
+          "toc": [
+            {
+              "id": "decisions",
+              "title": "Decisions",
+              "level": 2
+            },
+            {
+              "id": "states-of-a-share",
+              "title": "States of a share",
+              "level": 2
+            },
+            {
+              "id": "rules",
+              "title": "Rules",
+              "level": 2
+            },
+            {
+              "id": "data",
+              "title": "Data",
+              "level": 2
+            },
+            {
+              "id": "limits",
+              "title": "Limits",
+              "level": 2
+            },
+            {
+              "id": "the-link-of-a-signed-out-visitor",
+              "title": "The link of a signed-out visitor",
+              "level": 2
+            },
+            {
+              "id": "the-e-mail",
+              "title": "The e-mail",
+              "level": 2
+            },
+            {
+              "id": "e-mail-verification",
+              "title": "E-mail verification",
+              "level": 2
+            },
+            {
+              "id": "not-included",
+              "title": "Not included",
               "level": 2
             }
           ]
@@ -16425,12 +16522,14 @@
     "admin-pages": "admin/the-admin-page",
     "admin-password-login": "admin/the-admin-page",
     "admin-providers": "admin/the-admin-page",
+    "admin-share-signup": "admin/the-admin-page",
     "admin-signup": "admin/the-admin-page",
     "admin-sleep": "admin/the-admin-page",
     "admin-status": "admin/the-admin-page",
     "admin-tls": "admin/the-admin-page",
     "admin-two-step": "admin/the-admin-page",
     "admin-users": "admin/the-admin-page",
+    "admin-verify-email": "admin/the-admin-page",
     "admin-workers": "admin/the-admin-page",
     "admin-wsm02-updates": "admin/the-admin-page",
     "admin-yow": "admin/the-admin-page",
@@ -16465,6 +16564,7 @@
     "calibration-idea-standardise": "developer/calibration-ideas",
     "calibration-idea-vat": "developer/calibration-ideas",
     "calibration-ideas-summary": "developer/calibration-ideas",
+    "confirm-email": "user/accounts-and-sign-in",
     "covariates": "developer/estimation-details",
     "covariates-and-smoother": "developer/estimation-details",
     "data-export": "user/accounts-and-sign-in",
@@ -16481,6 +16581,7 @@
     "estimate-switches": "user/estimates",
     "estimate-uncertainty": "user/estimates",
     "forbes-prior": "developer/estimation-details",
+    "friends": "user/sharing",
     "general-page": "user/scans-and-readings",
     "heart-day": "user/scans-and-readings",
     "heart-ecg": "user/scans-and-readings",
@@ -16533,6 +16634,12 @@
     "security-doc-gaps": "developer/device-security-improvements",
     "security-scale-link": "developer/device-security-improvements",
     "security-withings-sync": "developer/device-security-improvements",
+    "shares-settings": "user/using-the-app",
+    "sharing": "user/sharing",
+    "sharing-design": "developer/sharing-design",
+    "sharing-invite": "user/sharing",
+    "sharing-manage": "user/sharing",
+    "sharing-new": "user/sharing",
     "sleep-page": "user/scans-and-readings",
     "smart-scales-against-dexa": "developer/calibration-ideas",
     "strengthlevel": "user/withings-and-strength-level",

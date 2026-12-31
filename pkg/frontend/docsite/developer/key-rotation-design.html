@@ -70,7 +70,7 @@ previous, then run <code>db rekey</code>. In one transaction (SQLite and Postgre
 e-mail, integrations, settings (including the cookie key), provider client secrets, two-step
 verification secrets. Values that are already <code>v2</code> under the current key are skipped, so the
 command is idempotent and a repeat after a failure picks up where the database stands,</li>
-<li>recomputes <code>email_lookup</code> for every user from the decrypted address under the current lookup key,</li>
+<li>recomputes <code>recipient_lookup</code> of every share, and <code>email_lookup</code> for every user from the decrypted address under the current lookup key,</li>
 <li>writes the new check value.</li>
 </ul>
 <p>Any value that no configured key can open fails the whole run and nothing is changed. <code>--dry-run</code>

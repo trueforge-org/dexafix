@@ -76,6 +76,7 @@ func (s *Frontend) adminRoutes(mux *http.ServeMux) {
 	s.withingsModelRoutes(mux)
 	s.adminTLSRoutes(mux)
 	mux.HandleFunc("POST /admin/signup", s.admin(s.adminSignup))
+	mux.HandleFunc("POST /admin/share-signup", s.admin(s.adminShareSignup))
 	mux.HandleFunc("POST /admin/providers", s.admin(s.adminSaveProvider))
 	mux.HandleFunc("POST /admin/providers/{slug}/delete", s.admin(s.adminDeleteProvider))
 	mux.HandleFunc("POST /admin/withings", s.admin(s.adminSaveWithings))
@@ -255,6 +256,11 @@ func (s *Frontend) adminAddUser(w http.ResponseWriter, r *http.Request, _ models
 
 func (s *Frontend) adminSignup(w http.ResponseWriter, r *http.Request, _ models.User) {
 	res, err := s.api.AdminSignup(r.Context(), r.PostFormValue("enabled") == "1")
+	s.adminDone(w, r, adminSignInPath, res, err)
+}
+
+func (s *Frontend) adminShareSignup(w http.ResponseWriter, r *http.Request, _ models.User) {
+	res, err := s.api.AdminShareSignup(r.Context(), r.PostFormValue("enabled") == "1")
 	s.adminDone(w, r, adminSignInPath, res, err)
 }
 

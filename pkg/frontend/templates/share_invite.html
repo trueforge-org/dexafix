@@ -1,0 +1,32 @@
+{{define "content"}}
+{{with .Invite}}
+<div class="login-stack">
+{{if eq .Mode "invite"}}
+  <div class="card fields">
+    <h1>{{.Owner}} wants to share health data with you</h1>
+    <p><small>Shared:</small> {{.Metrics}}</p>
+    {{if .Match}}<a class="button" href="{{.Friends}}">Go to Friends to answer</a>
+    {{else if .SignedIn}}<p>This was sent to <strong>{{.Email}}</strong>. You are signed in with another address: sign out and sign in with that account.</p>
+    <form method="post" action="/logout"><button type="submit" class="secondary">Sign out</button></form>
+    {{else}}<p class="help">This was sent to {{.Email}}.</p>
+    <a class="button" href="/">Sign in</a>
+    {{if .CanSignUp}}<a class="button secondary" href="/">Create an account</a>{{end}}
+    <form method="post" action="/share/decline"><input type="hidden" name="t" value="{{.Token}}"><button type="submit" class="secondary">Decline</button></form>
+    {{end}}
+  </div>
+{{else if eq .Mode "declined"}}
+  <div class="card fields">
+    <h1>Declined</h1>
+    <p>You declined the invitation. Nothing is shared with you.</p>
+    <p class="help"><a href="/">To DexaFix</a></p>
+  </div>
+{{else}}
+  <div class="card fields">
+    <h1>This invitation is no longer valid.</h1>
+    <p>It may have been answered, withdrawn or have expired.</p>
+    <p class="help"><a href="/">To DexaFix</a></p>
+  </div>
+{{end}}
+</div>
+{{end}}
+{{end}}

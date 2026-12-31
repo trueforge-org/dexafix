@@ -133,6 +133,15 @@ func (s *Backend) internalProfileSave(w http.ResponseWriter, r *http.Request, u 
 		invalid(sexInvalid)
 		return
 	}
+	// Read before anything is stored: a new address has to be confirmed while the setting is on.
+	confirm := false
+	if email != u.Email {
+		var err error
+		if confirm, err = s.emailVerificationRequired(r.Context()); err != nil {
+			internalError(w, err)
+			return
+		}
+	}
 	switch err := s.store.UpdateUserProfile(r.Context(), u.ID, in.Username, in.FirstName, in.LastName, email, height); {
 	case errors.Is(err, store.ErrUsernameTaken):
 		invalid(usernameTaken)
@@ -165,7 +174,19 @@ func (s *Backend) internalProfileSave(w http.ResponseWriter, r *http.Request, u 
 			}
 		}
 		s.audit(r, u.ID, auditProfile, "")
-		internalJSON(w, http.StatusNoContent, nil)
+		if !confirm {
+			internalJSON(w, http.StatusNoContent, nil)
+			return
+		}
+		u.Email = email
+		msg := "Profile saved. We sent a link to your new e-mail address to confirm it."
+		if err := s.sendEmailConfirmation(r, u); err != nil {
+			msg = "Profile saved. We could not send a confirmation e-mail now; you get one at your next sign-in."
+			if u.IsAdmin() { // no sign-in of an administrator waits for it
+				msg = "Profile saved. We could not send a confirmation e-mail to your new address."
+			}
+		}
+		internalJSON(w, http.StatusOK, apiclient.ProfileResult{Message: msg})
 	}
 }
 

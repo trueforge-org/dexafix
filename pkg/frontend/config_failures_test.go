@@ -207,7 +207,7 @@ func TestSignInPostsAreLimitedMoreStrictlyThanOtherRequests(t *testing.T) {
 func TestOnlyRequestsOfPeopleWhoAreNotSignedInAreCountedAsSignIns(t *testing.T) {
 	for path, want := range map[string]bool{
 		"/login": true, "/signup": true, "/password/forgot": true, "/password/reset": true, "/login/2fa": true,
-		"/login/2fa/setup": true, "/passkey/login/begin": true, "/passkey/login/finish": true, "/auth/github/callback": true,
+		"/login/2fa/setup": true, "/email/confirm": true, "/share/decline": true, "/passkey/login/begin": true, "/passkey/login/finish": true, "/auth/github/callback": true,
 		"/u/1/dexa": false, "/admin/users": false, "/logout": false, "/": false,
 	} {
 		if got := unauthenticatedPost(path); got != want {

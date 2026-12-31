@@ -35,6 +35,7 @@ var navAreas = []navArea{
 		{Key: "wellbeing", Label: "Wellbeing", Path: "wellbeing"},
 		{Key: "other", Label: "Other", Path: "other", Show: func(u models.User) bool { return u.WithingsVerbose }},
 	}},
+	{Label: "Friends", Tabs: []navTab{{Key: "friends", Label: "Friends", Path: "friends"}}},
 	{Label: "Add data", Add: true, Tabs: []navTab{
 		{Key: "add", Label: "Overview", Path: "add"},
 		{Key: "add-dexa", Label: "DEXA scan", Path: "add/dexa"},
@@ -108,6 +109,7 @@ var settingsSections = []struct{ Section, Label, Path string }{
 	{"", "Profile", "settings"},
 	{"body", "Body and method", "settings/body"},
 	{"security", "Security", "settings/security"},
+	{sectionShares, "Shares", "settings/shares"},
 	{"data", "Your data", "settings/data"},
 }
 

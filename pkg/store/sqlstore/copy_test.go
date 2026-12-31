@@ -219,3 +219,45 @@ func TestCopyCarriesSpentNoncesAndSchedules(t *testing.T) {
 		t.Error("an expired value was copied")
 	}
 }
+
+func TestCopyTakesSharesAndProvenAddresses(t *testing.T) {
+	ctx := context.Background()
+	src := openFile(t, filepath.Join(t.TempDir(), "src.db"), WithCipher(testCipher(t, 1)))
+	dst := newStore(t)
+	dst.cipher, dst.BodyStore.cipher = src.cipher, src.BodyStore.cipher
+	owner := account(t, src, "owner", "owner@example.com")
+	friend := account(t, src, "friend", "friend@example.com")
+	accepted := mustShare(t, src, owner, "friend@example.com", "a")
+	if err := src.AcceptShare(ctx, friend, accepted.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	mustShare(t, src, owner, "later@example.com", "b")
+	if err := src.SetEmailVerified(ctx, owner, "owner@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if err := src.CreateEmailVerification(ctx, "v", friend, "friend@example.com", time.Now().Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := Copy(ctx, src, dst); err != nil {
+		t.Fatal(err)
+	}
+	want, err := src.ListShares(ctx, owner)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := dst.ListShares(ctx, owner)
+	if err != nil || len(got) != 2 || !reflect.DeepEqual(got, want) {
+		t.Fatalf("shares differ: %v\n%+v\n%+v", err, got, want)
+	}
+	if _, err := dst.ShareByToken(ctx, "b"); err != nil {
+		t.Errorf("the link of the pending share: %v", err)
+	}
+	if u, err := dst.GetUser(ctx, owner); err != nil || u.EmailVerifiedAt == nil {
+		t.Errorf("the proof of the address: %+v %v", u, err)
+	}
+	// Verification links are not copied, like password reset links.
+	if _, err := dst.ConfirmEmail(ctx, "v"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("verification link: %v", err)
+	}
+}

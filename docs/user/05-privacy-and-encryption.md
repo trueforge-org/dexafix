@@ -7,7 +7,7 @@ These values are encrypted with AES-256-GCM before they are stored:
 - Withings application credentials and every other server setting on the Admin
   page, including the SMTP password and the private key of an uploaded HTTPS
   certificate
-- e-mail addresses
+- e-mail addresses, also of the people you [share](08-sharing.md) with
 - your birth date
 - your sex
 - each user's two-step verification secret, the key of their authenticator app
@@ -26,5 +26,8 @@ stored only as hashes. Usernames and first and last names are not encrypted, but
 encrypted by the application either. For that, and for names, use disk or
 database encryption. Without an encryption key nothing is encrypted; readings
 and scans written then are encrypted at the next start with a key.
+
+Which metrics you share, and with which account, is not encrypted. The shared data
+itself is not copied: it is read from your readings each time.
 
 The administrator keeps the encryption key; see [The encryption key](../admin/10-encryption-key.md).

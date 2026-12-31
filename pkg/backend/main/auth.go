@@ -120,7 +120,15 @@ func (s *Backend) authBearer(r *http.Request) (models.User, bool, error) {
 	if strings.HasPrefix(token, tokenPrefix) {
 		return foundUser(s.store.UserByTokenHash(r.Context(), hashToken(token)))
 	}
-	return s.authProviderToken(r.Context(), token)
+	u, ok, err := s.authProviderToken(r.Context(), token)
+	if err != nil || !ok {
+		return models.User{}, false, err
+	}
+	// A provider's token proves who somebody is each time, like a password: it is held up like one.
+	if wait, err := s.emailBlocks(r.Context(), u); err != nil || wait {
+		return models.User{}, false, err
+	}
+	return u, true, nil
 }
 
 func (s *Backend) authBasic(r *http.Request) (models.User, bool, error) {
@@ -146,6 +154,14 @@ func (s *Backend) authBasic(r *http.Request) (models.User, bool, error) {
 		}
 		if has || required {
 			s.auditAs(r, u.ID, u.ID, auditAPIAuthFailed, "second_factor")
+			return models.User{}, false, nil
+		}
+		wait, verr := s.emailBlocks(r.Context(), u)
+		if verr != nil {
+			return models.User{}, false, verr
+		}
+		if wait {
+			s.auditAs(r, u.ID, u.ID, auditAPIAuthFailed, "email_not_confirmed")
 			return models.User{}, false, nil
 		}
 	}
@@ -462,10 +478,20 @@ func (s *Backend) signInTarget(w http.ResponseWriter, r *http.Request, u models.
 
 // completeSignIn starts the session and records the sign-in.
 func (s *Backend) completeSignIn(w http.ResponseWriter, r *http.Request, u models.User, method string) (string, error) {
+	fromShare := s.arriveFromShare(w, r, &u)
+	// Before anything that makes a session: every way of signing in ends here.
+	if wait, err := s.emailBlocks(r.Context(), u); err != nil {
+		return "", err
+	} else if wait {
+		return s.holdForEmail(w, r, u), nil
+	}
 	if err := s.startSession(w, r, u.ID, method); err != nil {
 		return "", err
 	}
 	s.auditAs(r, u.ID, u.ID, auditLogin, method)
+	if fromShare {
+		return userPath(u.ID, "friends"), nil
+	}
 	if u.Email == "" {
 		return settingsPath(u.ID, "Please add your e-mail address: it is how you sign in from now on."), nil
 	}

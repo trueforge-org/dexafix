@@ -1,0 +1,29 @@
+{{define "content"}}
+{{with .Verify}}
+<div class="login-stack">
+{{if eq .Mode "waiting"}}
+  <form method="post" action="/email/confirm/resend" class="card fields">
+    <h1>Confirm your e-mail {{help "confirm-email"}}</h1>
+    {{if .Notice}}<p class="notice" role="status">{{.Notice}}</p>{{end}}
+    {{if .Error}}<p class="notice error" role="alert">{{.Error}}</p>{{end}}
+    <p>Before you can sign in, open the link in the e-mail we sent to your address. It works once, for 24 hours. Nothing arrived after a few minutes? Check your spam folder, send it again, or ask your administrator.</p>
+    <button type="submit">Send the e-mail again</button>
+    <p class="help"><a href="/">Back to sign-in</a></p>
+  </form>
+{{else if eq .Mode "confirm"}}
+  <form method="post" action="/email/confirm" class="card fields">
+    <h1>Confirm your e-mail</h1>
+    <p>Confirm that this e-mail address is yours. Do this only if you made the DexaFix account yourself, or somebody made it for you.</p>
+    <input type="hidden" name="t" value="{{.Token}}">
+    <button type="submit">Confirm my e-mail address</button>
+  </form>
+{{else}}
+  <div class="card fields">
+    <h1>This link does not work</h1>
+    {{if .Error}}<p class="notice error" role="alert">{{.Error}}</p>{{else}}<p>The link is unknown, was already used, or has expired. Sign in to get a new one.</p>{{end}}
+    <p class="help"><a href="/">Back to sign-in</a></p>
+  </div>
+{{end}}
+</div>
+{{end}}
+{{end}}

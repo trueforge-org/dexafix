@@ -48,7 +48,7 @@ type nonceRow struct {
 // stopped source anyway: what is written after the snapshot is not in the copy.
 //
 // Not copied, because they mean nothing on another database or are rebuilt: sessions (people sign in
-// again), password reset links, failed-attempt counters, worker jobs (queued ones are made again by
+// again), password reset and e-mail verification links, failed-attempt counters, worker jobs (queued ones are made again by
 // the schedules) and worker instances.
 func Copy(ctx context.Context, src, dst *Store) (CopyStats, error) {
 	var stats CopyStats
@@ -71,7 +71,7 @@ func Copy(ctx context.Context, src, dst *Store) (CopyStats, error) {
 	withBody := src.BodyStore != nil && dst.BodyStore != nil
 	tables := []any{(*scheduleRow)(nil), (*userRow)(nil), (*integrationRow)(nil), (*identityRow)(nil), (*totpRow)(nil), (*recoveryRow)(nil), (*passkeyRow)(nil), (*tokenRow)(nil), (*settingRow)(nil), (*providerRow)(nil), (*auditRow)(nil),
 		(*householdRow)(nil), (*householdMemberRow)(nil), (*sharedDeviceRow)(nil), (*unattributedRefRow)(nil), (*relayRow)(nil), (*deviceNoticeRow)(nil), (*deviceMoveRow)(nil),
-		(*overlayContentRow)(nil), (*overlayRow)(nil)}
+		(*overlayContentRow)(nil), (*overlayRow)(nil), (*shareRow)(nil)}
 	if withBody {
 		tables = append(tables, (*dexaRow)(nil), (*scaleRow)(nil), (*measurementRow)(nil), (*deviceRow)(nil), (*seriesRow)(nil), (*bodyStateRow)(nil), (*unattributedRow)(nil), (*sleepHourRow)(nil), (*sleepRecordRow)(nil), (*sleepClipRow)(nil))
 	}
@@ -152,6 +152,9 @@ func Copy(ctx context.Context, src, dst *Store) (CopyStats, error) {
 		}
 		if err = copySharedDevices(ctx, srcTx, tx); err != nil {
 			return err
+		}
+		if _, err = copyTable[shareRow](ctx, srcTx, tx, "id", nil, false); err != nil {
+			return fmt.Errorf("data_shares: %w", err)
 		}
 		if stats.Integrations, err = copyTable[integrationRow](ctx, srcTx, tx, "user_id, provider", nil, false); err != nil {
 			return fmt.Errorf("user_integrations: %w", err)

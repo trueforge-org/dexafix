@@ -37,6 +37,8 @@ serve a person's right of access and data portability (GDPR articles 15 and 20):
   notes, the user's places in households (`household_memberships`) and the
   readings that were moved between users on them (`device_moves`).
 
+The first file also lists the [shares](08-sharing.md) you gave and received.
+
 Credentials are never included: the files say whether a password, token or
 integration exists, not what it is. The same files are available to scripts at
 `/api/v1/users/{id}/export/profile` and `/api/v1/users/{id}/export/data`.
@@ -52,6 +54,25 @@ administrator adds people under **Users** in Admin, or opens
 **New accounts** (see [New accounts](../admin/09-the-admin-page.md#admin-signup)).
 The sign-up form on the home page only appears when sign-up is open and
 password sign-in is on.
+
+The administrator can also let the invitation of a
+[share](08-sharing.md#sharing-invite) open an account while sign-up is closed. It
+works for the invited address only.
+
+## Confirming your e-mail address {#confirm-email}
+
+An administrator can [require confirmed addresses](../admin/09-the-admin-page.md#admin-verify-email).
+Signing in then stops at **Confirm your e-mail address** until you open the link
+that was sent to you and press the button there. After that you sign in as usual.
+
+- The link works once, for 24 hours. **Send again** on that page sends a new one.
+- Accounts that existed before are asked at their next sign-in. A browser that is
+  signed in stays signed in, and access tokens keep working.
+- When you change your address, you confirm the new one the same way.
+- If your address was never confirmed, resetting your password also removes your
+  passkeys and linked providers: add them again afterwards.
+- If no e-mail arrives, look in the spam folder, then ask the administrator. They
+  can confirm the address for you.
 
 ## Sign-in providers and linked accounts {#linked-accounts}
 

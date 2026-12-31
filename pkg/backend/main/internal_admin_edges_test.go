@@ -34,7 +34,7 @@ func internalRaw(t *testing.T, srvURL, session, method, path, body string) int {
 func TestAdminEndpointsRefuseWhatTheFrontendWouldNeverSend(t *testing.T) {
 	bs, _, root := newInternalServer(t)
 	withBody := []string{
-		"POST /admin/users", "POST /admin/signup", "POST /admin/analytics", "POST /admin/password-login", "POST /admin/two-factor",
+		"POST /admin/users", "POST /admin/signup", "POST /admin/share-signup", "POST /admin/verify-email", "POST /admin/analytics", "POST /admin/password-login", "POST /admin/two-factor",
 		"POST /admin/providers", "POST /admin/withings", "POST /admin/server", "POST /admin/smtp", "POST /admin/tls",
 		"POST /admin/users/1/role", "POST /admin/users/1/strengthlevel", "POST /admin/users/1/strengthlevel-bulk",
 		"POST /admin/users/1/password", "POST /admin/users/1/reset-link",

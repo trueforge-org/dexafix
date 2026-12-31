@@ -25,6 +25,9 @@ func TestSignedInPagesDrawTheAreasTheirSubTabsAndASkipLink(t *testing.T) {
 		`<a href="/u/1/sleep">Sleep</a>`, `<a href="/u/1/wellbeing">Wellbeing</a>`)
 	contains(t, fs.get("/u/1/sleep").body, `<a href="/u/1/heart" class="active" aria-current="true">Health</a>`,
 		`<a href="/u/1/sleep" class="active" aria-current="page">Sleep</a>`)
+	if i, j, k := strings.Index(body, ">Health</a>"), strings.Index(body, ">Friends</a>"), strings.Index(body, `class="add"`); i < 0 || j < i || k < j {
+		t.Error("Friends is not between Health and Add data")
+	}
 	if strings.Contains(fs.get("/u/1/heart").body, ">Other</a>") {
 		t.Error("Other is offered without the Withings details")
 	}
@@ -93,6 +96,7 @@ func TestTheHouseholdsMenuLinkOpensTheOnlyHouseholdWhenNothingWaits(t *testing.T
 
 func TestSettingsAreSplitIntoPagesWithASideList(t *testing.T) {
 	fs := newFaultStack(t)
+	fs.fail(answering(200, `{"shares":[],"can_share":true}`), "GET", "/users/1/shares")
 	// Each page has its own cards and no other page's, one heading and the side list.
 	pages := []struct {
 		path, label string
@@ -102,8 +106,9 @@ func TestSettingsAreSplitIntoPagesWithASideList(t *testing.T) {
 		{"/u/1/settings/body", "Body and method", []string{"estimates"}},
 		{"/u/1/settings/security", "Security", []string{"password", "two-factor", "passkeys", "tokens", "activity"}},
 		{"/u/1/settings/data", "Your data", []string{"export"}},
+		{"/u/1/settings/shares", "Shares", []string{"share-new"}},
 	}
-	all := []string{"profile", "units", "withings", "estimates", "password", "two-factor", "passkeys", "tokens", "activity", "export"}
+	all := []string{"profile", "units", "withings", "estimates", "password", "two-factor", "passkeys", "tokens", "activity", "export", "share-new"}
 	for _, p := range pages {
 		body := fs.get(p.path).body
 		contains(t, body, `<nav class="side" aria-label="Settings">`,

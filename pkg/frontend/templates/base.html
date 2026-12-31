@@ -321,3 +321,21 @@
 </section>
 {{end}}
 {{end}}
+
+{{define "ecgtrace"}}
+{{with .}}
+  <div class="ecg">
+    <svg viewBox="0 0 {{.Width}} {{.Height}}" role="img" aria-label="{{.Summary}}">
+      <defs>
+        <pattern id="ecg-minor" width="{{.MinorBox}}" height="{{.MinorBox}}" patternUnits="userSpaceOnUse"><path d="M{{.MinorBox}} 0H0V{{.MinorBox}}" class="ecg-minor"/></pattern>
+        <pattern id="ecg-major" width="{{.MajorBox}}" height="{{.MajorBox}}" patternUnits="userSpaceOnUse"><path d="M{{.MajorBox}} 0H0V{{.MajorBox}}" class="ecg-major"/></pattern>
+      </defs>
+      <rect width="{{.Width}}" height="{{.Height}}" fill="url(#ecg-minor)"/>
+      <rect width="{{.Width}}" height="{{.Height}}" fill="url(#ecg-major)"/>
+      {{range .Strips}}<path class="ecg-line" d="{{.Path}}"/><text x="4" y="{{.LabelY}}">{{.Label}}</text>
+      {{end}}
+    </svg>
+  </div>
+  <p class="help">Each strip is five seconds. One large box is 0.2 seconds. The height is scaled to this recording, so the boxes show time only.</p>
+  {{else}}<div class="empty"><p>This recording has no signal to draw.</p></div>{{end}}
+{{end}}

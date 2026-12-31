@@ -16,39 +16,40 @@ import (
 type userRow struct {
 	bun.BaseModel `bun:"table:users"`
 
-	ID                       int64     `bun:"id,pk"` // random, see newUserID
-	Username                 string    `bun:"username"`
-	FirstName                string    `bun:"first_name"`
-	LastName                 string    `bun:"last_name"`
-	Role                     string    `bun:"role"`
-	Email                    string    `bun:"email"`
-	EmailLookup              *string   `bun:"email_lookup"`
-	HeightCm                 *float64  `bun:"height_cm"`
-	BirthDate                string    `bun:"birth_date"` // sealed YYYY-MM-DD, or empty
-	Sex                      string    `bun:"sex"`        // sealed male, female or intersex, or empty
-	Timezone                 string    `bun:"timezone"`
-	CreatedAt                time.Time `bun:"created_at"`
-	AthleteDefault           bool      `bun:"athlete_default"`
-	MethodRanking            string    `bun:"method_ranking"`
-	HiddenColumns            string    `bun:"hidden_columns"`
-	ChartFields              string    `bun:"chart_fields"`
-	HideSDChart              bool      `bun:"hide_sd_chart"`
-	HideSDTiles              bool      `bun:"hide_sd_tiles"`
-	WeightSmoothingOff       bool      `bun:"weight_smoothing_off"`
-	DexaCalibrationOff       bool      `bun:"dexa_calibration_off"`
-	WeightUnit               string    `bun:"weight_unit"`
-	HeightUnit               string    `bun:"height_unit"`
-	StrengthLevelAuto        bool      `bun:"strengthlevel_auto"`
-	StrengthLevelBulk        bool      `bun:"strengthlevel_bulk"`
-	WithingsAutoAllowed      bool      `bun:"withings_auto_allowed"`
-	WithingsAuto             bool      `bun:"withings_auto"`
-	WithingsVerboseAllowed   bool      `bun:"withings_verbose_allowed"`
-	WithingsVerbose          bool      `bun:"withings_verbose"`
-	StrengthLevelPushAllowed bool      `bun:"strengthlevel_push_allowed"`
-	StrengthLevelPush        bool      `bun:"strengthlevel_push"`
-	DataVersion              int64     `bun:"data_version"`
-	PasskeyHandle            *string   `bun:"passkey_handle"`
-	JobPriority              int       `bun:"job_priority"`
+	ID                       int64      `bun:"id,pk"` // random, see newUserID
+	Username                 string     `bun:"username"`
+	FirstName                string     `bun:"first_name"`
+	LastName                 string     `bun:"last_name"`
+	Role                     string     `bun:"role"`
+	Email                    string     `bun:"email"`
+	EmailLookup              *string    `bun:"email_lookup"`
+	EmailVerifiedAt          *time.Time `bun:"email_verified_at"`
+	HeightCm                 *float64   `bun:"height_cm"`
+	BirthDate                string     `bun:"birth_date"` // sealed YYYY-MM-DD, or empty
+	Sex                      string     `bun:"sex"`        // sealed male, female or intersex, or empty
+	Timezone                 string     `bun:"timezone"`
+	CreatedAt                time.Time  `bun:"created_at"`
+	AthleteDefault           bool       `bun:"athlete_default"`
+	MethodRanking            string     `bun:"method_ranking"`
+	HiddenColumns            string     `bun:"hidden_columns"`
+	ChartFields              string     `bun:"chart_fields"`
+	HideSDChart              bool       `bun:"hide_sd_chart"`
+	HideSDTiles              bool       `bun:"hide_sd_tiles"`
+	WeightSmoothingOff       bool       `bun:"weight_smoothing_off"`
+	DexaCalibrationOff       bool       `bun:"dexa_calibration_off"`
+	WeightUnit               string     `bun:"weight_unit"`
+	HeightUnit               string     `bun:"height_unit"`
+	StrengthLevelAuto        bool       `bun:"strengthlevel_auto"`
+	StrengthLevelBulk        bool       `bun:"strengthlevel_bulk"`
+	WithingsAutoAllowed      bool       `bun:"withings_auto_allowed"`
+	WithingsAuto             bool       `bun:"withings_auto"`
+	WithingsVerboseAllowed   bool       `bun:"withings_verbose_allowed"`
+	WithingsVerbose          bool       `bun:"withings_verbose"`
+	StrengthLevelPushAllowed bool       `bun:"strengthlevel_push_allowed"`
+	StrengthLevelPush        bool       `bun:"strengthlevel_push"`
+	DataVersion              int64      `bun:"data_version"`
+	PasskeyHandle            *string    `bun:"passkey_handle"`
+	JobPriority              int        `bun:"job_priority"`
 	// ProfileHouseholdID is set for a guest or child profile (see profiles.go), nil for an account.
 	ProfileHouseholdID *int64 `bun:"profile_household_id"`
 }
@@ -85,6 +86,7 @@ func (r *userRow) toModel() models.User {
 		LastName:                 r.LastName,
 		Role:                     r.Role,
 		Email:                    r.Email,
+		EmailVerifiedAt:          r.EmailVerifiedAt,
 		HeightCm:                 r.HeightCm,
 		Timezone:                 tz,
 		CreatedAt:                r.CreatedAt,

@@ -6,7 +6,7 @@
 <li>Withings application credentials and every other server setting on the Admin
 page, including the SMTP password and the private key of an uploaded HTTPS
 certificate</li>
-<li>e-mail addresses</li>
+<li>e-mail addresses, also of the people you <a href="/docs/user/sharing">share</a> with</li>
 <li>your birth date</li>
 <li>your sex</li>
 <li>each user's two-step verification secret, the key of their authenticator app</li>
@@ -25,4 +25,6 @@ stored only as hashes. Usernames and first and last names are not encrypted, but
 encrypted by the application either. For that, and for names, use disk or
 database encryption. Without an encryption key nothing is encrypted; readings
 and scans written then are encrypted at the next start with a key.</p>
+<p>Which metrics you share, and with which account, is not encrypted. The shared data
+itself is not copied: it is read from your readings each time.</p>
 <p>The administrator keeps the encryption key; see <a href="/docs/admin/encryption-key">The encryption key</a>.</p>

@@ -130,6 +130,9 @@ type AuditFilter struct {
 // more drops the oldest.
 const MaxUnattributedPerScale = 500
 
+// MaxPendingShares is how many unanswered shares one owner can have.
+const MaxPendingShares = 20
+
 // Profile is what an owner enters about a guest or child of a household.
 type Profile struct {
 	HouseholdID int64
@@ -651,6 +654,54 @@ type Store interface {
 	GetOverlay(ctx context.Context, planID string) (Overlay, error)
 	ListOverlays(ctx context.Context) ([]Overlay, error)
 	DeleteOverlay(ctx context.Context, planID string) error
+
+	// Shares: health metrics an account lets the account with an e-mail address read. Everything that
+	// names a share also names whose it is, so that nobody else's is found (ErrNotFound).
+
+	// CreateShare stores a pending share of sh.OwnerID with sh.Email; the id and the times of making
+	// are set here. A pair with a pending or active share, or one the recipient declined within
+	// DeclinedInviteCooldown, is ErrExists; an expired or ended one is replaced. More than
+	// MaxPendingShares pending ones is ErrTooManyInvites.
+	CreateShare(ctx context.Context, sh models.Share, tokenHash string) (models.Share, error)
+	// UpdateShare changes what a pending or active share holds.
+	UpdateShare(ctx context.Context, ownerID, id int64, metrics []string, since, endsAt *time.Time) error
+	// RenewShare gives a pending share a new link and more time.
+	RenewShare(ctx context.Context, ownerID, id int64, tokenHash string, expires time.Time) error
+	// DeleteShare revokes a pending or active share. A declined one stays for its cooldown.
+	DeleteShare(ctx context.Context, ownerID, id int64) error
+	GetShare(ctx context.Context, ownerID, id int64) (models.Share, error)
+	// ListShares lists what the owner shares, newest first, with the ended, expired and declined ones
+	// that were not purged yet.
+	ListShares(ctx context.Context, ownerID int64) ([]models.Share, error)
+	// ListReceivedShares lists the shares the user can read now, and the pending ones for their address.
+	ListReceivedShares(ctx context.Context, userID int64) ([]models.Share, error)
+	// GetReceivedShare returns an active share that has not ended, for its recipient only.
+	GetReceivedShare(ctx context.Context, userID, id int64) (models.Share, error)
+	// ShareByToken returns the pending share of a link.
+	ShareByToken(ctx context.Context, tokenHash string) (models.Share, error)
+	// AcceptShare makes a pending share for the user's address active. With verified it is also
+	// ErrNotFound while the address is not proven.
+	AcceptShare(ctx context.Context, userID, id int64, verified bool) error
+	DeclineShare(ctx context.Context, userID, id int64) error
+	DeclineShareByToken(ctx context.Context, tokenHash string) error
+	// LeaveShare removes an active share, by its recipient.
+	LeaveShare(ctx context.Context, userID, id int64) error
+	MarkShareViewed(ctx context.Context, id int64) error
+	// MarkShareSignedUp notes that the link was used to make an account: it makes no second one until
+	// it is sent again.
+	MarkShareSignedUp(ctx context.Context, id int64) error
+	// PurgeShares deletes the shares that expired, ended or were declined before the cutoff.
+	PurgeShares(ctx context.Context, before time.Time) (int64, error)
+
+	// CreateEmailVerification stores a link that proves email, the address it is mailed to. It
+	// confirms nothing once the account has another one.
+	CreateEmailVerification(ctx context.Context, tokenHash string, userID int64, email string, expires time.Time) error
+	// ConfirmEmail uses a link up and marks the address as proven. An unknown, used or expired one is
+	// ErrNotFound.
+	ConfirmEmail(ctx context.Context, tokenHash string) (models.User, error)
+	// SetEmailVerified marks the address as proven while it is still the account's (else ErrNotFound).
+	SetEmailVerified(ctx context.Context, userID int64, email string) error
+	PurgeEmailVerifications(ctx context.Context, before time.Time) (int64, error)
 
 	// PurgeAuditEvents deletes events older than the cutoff and returns how many.
 	PurgeAuditEvents(ctx context.Context, before time.Time) (int64, error)

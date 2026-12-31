@@ -261,6 +261,7 @@ func (s *Backend) StartMaintenance() {
 			s.purgeState(s.bg.Ctx)
 			s.purgeSharedDevices(s.bg.Ctx)
 			s.purgeFirmware(s.bg.Ctx)
+			s.purgeShares(s.bg.Ctx)
 			if err := s.sweepBodyOrphans(s.bg.Ctx); err != nil && s.bg.Ctx.Err() == nil {
 				log.Warn().Err(err).Msg("look for readings and scans of deleted users")
 			}
@@ -276,6 +277,9 @@ func (s *Backend) StartMaintenance() {
 // purgeState drops the used nonces that expired and the failed attempts that left the window.
 func (s *Backend) purgeState(ctx context.Context) {
 	now := time.Now()
+	if _, err := s.store.PurgeEmailVerifications(ctx, now); err != nil && ctx.Err() == nil {
+		log.Error().Err(err).Msg("purge e-mail confirmation links")
+	}
 	if _, err := s.store.PurgeNonces(ctx, now); err != nil && ctx.Err() == nil {
 		log.Error().Err(err).Msg("purge used nonces")
 	}

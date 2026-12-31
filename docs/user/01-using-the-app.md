@@ -34,14 +34,15 @@ The pages are grouped in areas. The header names them, and each shows its pages 
 | **Home** | none: it is one page |
 | **Body** | Daily estimates, DEXA scans, Scale readings |
 | **Health** | Heart, Sleep, Wellbeing, and Other (only with the [Withings details](04-withings-and-strength-level.md#withings-details) on) |
+| **Friends** | none: [what others share with you](08-sharing.md#friends) |
 | **+ Add data** | Overview, DEXA scan, Scale reading |
 
 On a phone the areas are in a bar at the bottom of the screen, where the last one is called **+ Add**.
 
 Settings, Households, [My devices](07-yow-scales.md) and Admin are in a menu under your first name (or your
 username, when you have not set one) in the header, which also has **Sign out**. A number on your
-initial there counts what waits for you: invitations to a household, weigh-ins to claim and unread
-notices. With one household and no invitation, **Households** opens that household; **&larr; Households**
+initial there counts what waits for you: invitations to a household, shares to
+answer, weigh-ins to claim and unread notices. With one household and no invitation, **Households** opens that household; **&larr; Households**
 on it leads to the list.
 
 - `/`: the home page for visitors: a short introduction next to the sign-in
@@ -228,6 +229,10 @@ re-groups your readings into days, so the estimates are recalculated.
 Set or change your password (current password required when you have one).
 Shown only while password sign-in is on. Minimum 8 characters, at most 72
 bytes. See [Password sign-in](02-accounts-and-sign-in.md#password-login).
+
+### Shares {#shares-settings}
+
+What you let other people read. See [Sharing your health data](08-sharing.md).
 
 ### Recent account activity
 
