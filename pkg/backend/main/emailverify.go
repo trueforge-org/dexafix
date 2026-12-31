@@ -30,6 +30,7 @@ const (
 	maxVerifyAddr = 3  // confirmation e-mails per e-mail address within the failure window
 	maxVerifyDay  = 10 // confirmation e-mails one account causes in a day
 
+	auditEmailConfirmRequested = "email_confirm_requested"
 	auditEmailConfirmSent      = "email_confirm_sent"
 	auditEmailConfirmed        = "email_confirmed"
 	auditEmailConfirmedByAdmin = "email_confirmed_by_admin"
@@ -89,9 +90,9 @@ func (s *Backend) sendEmailConfirmation(r *http.Request, u models.User) error {
 	if !s.limiter.Attempt(ctx, "verify-ip:"+ipKey(r), maxVerifyIP) || !s.limiter.Attempt(ctx, "verify-addr:"+hashToken(u.Email), maxVerifyAddr) {
 		return errVerifyThrottled
 	}
-	// The window above is short: an account that changes its address over and over is bounded here.
-	sent := models.AuditEvent{ActorID: &u.ID, TargetID: &u.ID, Action: auditEmailConfirmSent, IP: clientIP(r)}
-	if added, err := s.store.AddAuditEventCapped(ctx, &sent, store.AuditCap{Since: time.Now().Add(-deviceDay), Max: maxVerifyDay}); err != nil {
+	// The window above is short: reserve daily quota before handing off the mail.
+	requested := models.AuditEvent{ActorID: &u.ID, TargetID: &u.ID, Action: auditEmailConfirmRequested, IP: clientIP(r)}
+	if added, err := s.store.AddAuditEventCapped(ctx, &requested, store.AuditCap{Since: time.Now().Add(-deviceDay), Max: maxVerifyDay}); err != nil {
 		return err
 	} else if !added {
 		return errVerifyThrottled
@@ -109,7 +110,9 @@ func (s *Backend) sendEmailConfirmation(r *http.Request, u models.User) error {
 		subject, body := confirmMail(link)
 		if err := m.Send(ctx, u.Email, subject, body); err != nil {
 			log.Warn().Err(err).Int64("user", u.ID).Msg("could not send the confirmation e-mail")
+			return
 		}
+		s.auditBackground(u.ID, auditEmailConfirmSent, "")
 	})
 	return nil
 }

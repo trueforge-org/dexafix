@@ -503,6 +503,9 @@ func TestAHeldSignInWhenTheMailCannotGoOut(t *testing.T) {
 		if g.audited(auditEmailConfirmSent) {
 			t.Fatal("recorded as sent")
 		}
+		if !g.audited(auditEmailConfirmRequested) {
+			t.Fatal("refused handoff did not count toward the daily quota")
+		}
 	})
 	t.Run("the link cannot be stored", func(t *testing.T) {
 		g := newRig(t)
