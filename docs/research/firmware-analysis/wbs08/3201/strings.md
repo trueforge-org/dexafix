@@ -72,6 +72,12 @@ banner
 | `0xa1730` | `MAX30009 OK` |
 | `0xa2bfe` | `Z = %ld dOhm P = %ld centideg. ret=0x%x` |
 | `0xa14ce` | `meas.bia.mod_z[%d][%d] = %d` |
+| `0xa2bd3` | `freq=%d, seg=%s, retry=%d, retry_total=%d` |
+| `0xa2c27` | `[MAX30009] Noisy, retry with nearby freq` |
+| `0xa8b5e` | `bia_between_legs` (first of seven `bia_` path names) |
+| `0xafd76` | `[MAX30009] Error invalid stimulation freq.` |
+| `0xb0a8c` | `bia_loop   : Loops over all available frequency for BIA measurements.` |
+| `0xb1320` | `Stimulation at %03i Hz.` |
 | `0xa1647` | `ipgbcgecg <acq_time> <stab_time> <mux_id> <mux afe> <bcg_ipg_en> <ecg_short>` |
 | `0xa2b28` | `[ECG][DETECT] la=%d, ra=%d, ll=%d, duration=%d` |
 | `0xa178a` | `Last ECG: %ld` |

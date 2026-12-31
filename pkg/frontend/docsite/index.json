@@ -10969,6 +10969,11 @@
               "level": 2
             },
             {
+              "id": "ram-range",
+              "title": "RAM range",
+              "level": 2
+            },
+            {
               "id": "mcu-clues",
               "title": "MCU clues",
               "level": 2
@@ -11235,6 +11240,11 @@
               "id": "bio-impedance-front-end",
               "title": "Bio-impedance front end",
               "level": 2
+            },
+            {
+              "id": "frequency-sweep",
+              "title": "Frequency sweep",
+              "level": 3
             },
             {
               "id": "combined-ipg-bcg-and-ecg-acquisition",
@@ -11551,6 +11561,77 @@
           ]
         },
         {
+          "slug": "firmware-analysis-wbs08-3201-18-wbs15-comparison",
+          "title": "Comparison with the Body Scan 2 (WBS15), and its extra frequencies",
+          "toc": [
+            {
+              "id": "sources-and-evidence",
+              "title": "Sources and evidence",
+              "level": 2
+            },
+            {
+              "id": "the-two-models",
+              "title": "The two models",
+              "level": 2
+            },
+            {
+              "id": "how-the-wbs08-measures-impedance",
+              "title": "How the WBS08 measures impedance",
+              "level": 2
+            },
+            {
+              "id": "the-frequency-tables",
+              "title": "The frequency tables",
+              "level": 3
+            },
+            {
+              "id": "the-sweep",
+              "title": "The sweep",
+              "level": 3
+            },
+            {
+              "id": "only-four-frequencies-are-kept",
+              "title": "Only four frequencies are kept",
+              "level": 3
+            },
+            {
+              "id": "enabling-the-wbs15-frequencies",
+              "title": "Enabling the WBS15 frequencies",
+              "level": 2
+            },
+            {
+              "id": "can-the-chip-and-driver-do-it",
+              "title": "Can the chip and driver do it?",
+              "level": 3
+            },
+            {
+              "id": "the-options",
+              "title": "The options",
+              "level": 3
+            },
+            {
+              "id": "what-it-would-not-give",
+              "title": "What it would not give",
+              "level": 3
+            },
+            {
+              "id": "risks",
+              "title": "Risks",
+              "level": 3
+            },
+            {
+              "id": "before-anyone-builds-it",
+              "title": "Before anyone builds it",
+              "level": 3
+            },
+            {
+              "id": "open-questions",
+              "title": "Open questions",
+              "level": 2
+            }
+          ]
+        },
+        {
           "slug": "firmware-analysis-wbs08-3201-readme",
           "title": "WBS08 3201 — Body Scan",
           "toc": [
@@ -11598,6 +11679,11 @@
             {
               "id": "application-inventory",
               "title": "Application inventory",
+              "level": 2
+            },
+            {
+              "id": "impedance-functions",
+              "title": "Impedance functions",
               "level": 2
             },
             {

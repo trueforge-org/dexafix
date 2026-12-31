@@ -55,7 +55,8 @@ pulse-wave-velocity / vascular-age** estimation.
   ([container](01-container.md)); a 44-byte outer preamble (size,
   version, app start/size/CRC and its own CRC-32) wraps a WBS13-style
   four-record TLV header, with a whole-file trailer CRC. A new variant,
-  not recognised by DexaFix's `yowfirmware` (no WBS08 recipe exists).
+  which DexaFix's `yowfirmware` recognises since the
+  [`WBS08/3201/df1`](09-tls.md) recipe.
 - **Link base**: the reset and string-pointer evidence favors `0x4000`;
   the earlier zero-base pass is kept locally as superseded. A full
   re-decompilation at `0x4000` yielded 3,319 functions with no failures
@@ -71,6 +72,10 @@ pulse-wave-velocity / vascular-age** estimation.
 - **Full Body-Scan sensor suite**: the MAX30009 driver, ECG lead
   detection and afib, PWV and vascular age, and segmental BIA are all
   present ([measurement](10-measurement-ecg-bia.md)).
+- **Impedance frequencies**: a weigh-in measures 11 frequencies up to
+  250 kHz and keeps four. The driver also knows the 500 and 800 kHz of
+  the Body Scan 2, and a stock console command measures them; a weigh-in
+  does not ([comparison with the WBS15](18-wbs15-comparison.md)).
 - **Shared code with WBS13**: 123 of 1,123 eligible WBS13 function
   bodies match byte-for-byte (11.49% of eligible bytes), and 77.43% of
   printable strings of 8 characters or more are shared
@@ -134,18 +139,24 @@ Every written function's SHA-256 matches its decompilation journal. See
     and signal (`/v2/signal`) requests: exact reply shape, deletion
     behaviour on every outcome including a `503`, the signal's wire
     layout, and where two independent passes still disagree.
-18. [`functions.md`](functions.md) — function inventory and coverage.
-19. [`strings.md`](strings.md) — notable strings with offsets.
+18. [`18-wbs15-comparison.md`](18-wbs15-comparison.md) — the differences
+    from the Body Scan 2, and whether its extra impedance frequencies
+    can be enabled.
+19. [`functions.md`](functions.md) — function inventory and coverage.
+20. [`strings.md`](strings.md) — notable strings with offsets.
 
 ## Open questions
 
-- The exact MCU and flash size are not established; the `VLLS` help
-  string and the `0x1fff0000`-range external targets are only clues.
+- The exact MCU and flash size are not established; the register
+  addresses and the RAM range point to an NXP Kinetis K part ([MCU
+  clues](02-memory-and-boot.md#mcu-clues)).
+- The accuracy and drive current of the impedance front end above
+  250 kHz ([what to test
+  first](18-wbs15-comparison.md#before-anyone-builds-it)).
 - The bootloader's true link base (`0x0` is the standard flash-window
   default, not independently verified), and how the boot path maps the
   application at `0x4000`.
-- The meaning of the `0x1fff0e08` (application) and `0x1fff0810`
-  (bootloader) external targets.
+- The meaning of the bootloader's external target `0x1fff0810`.
 - The exact `/once`/`/session` login-hash field assembly (named from
   strings, not traced to a single function).
 - The internal version packing of the Bluetooth blob's `1018.1043`, and
