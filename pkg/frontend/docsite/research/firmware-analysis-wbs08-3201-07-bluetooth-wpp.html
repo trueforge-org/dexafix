@@ -69,6 +69,31 @@ area contains <code>CMD WIFI PARSED</code>, <code>CMD SCALE PARSED</code> and <c
 <code>WPP_TYPE_SCALE_SESSION</code> appears in a receive log (<code>0xB8BF3</code>). These
 are observed command paths by name; WBS13's dispatcher addresses and
 command-number mapping are not carried over to this build.</p>
+<h2 id="owner-host-extension-in-df2">Owner-host extension in df2</h2>
+<p>The stock image has no handler for the BLE owner-host command <code>0x170</code>. The
+DexaFix <code>df2</code> recipe adds one at the stock dispatcher and reply path:</p>
+<ul>
+<li><code>FUN_00049820</code> is the WPP command dispatcher (<code>ctx = base + 0x358</code>,
+command in <code>r5</code>, payload in <code>r6</code>, length in <code>r7</code>). Its call to the
+stock helper chain at VA <code>0x49860</code> (file <code>0x458e4</code>) is patched to handle
+<code>0x170</code> and otherwise jump to the stock helper at <code>0x4a948</code>.</li>
+<li>The dispatcher's restricted state has a command allow-list at VA
+<code>0x49874</code>; the patch at VA <code>0x49894</code> (file <code>0x45918</code>) adds <code>0x170</code> to
+the allowed commands.</li>
+<li><code>FUN_00049d88</code> invokes the callback pointer at <code>ctx + 0x190</code> after the
+dispatcher has set the connection state. The handler writes its reply
+state into the stock WPP area at <code>base + 0x360</code> (<code>ctx + 8</code>) and sets
+that callback, as the stock callbacks do. The reply helper
+<code>FUN_00048c54</code> sends the WPP reply with flag 1; <code>FUN_00084d1c</code>
+initializes the reply buffer.</li>
+<li>The owner record is DBLIB item <code>0x1f0</code> and the staging record <code>0x1f1</code>
+(<a href="/docs/research/firmware-analysis-wbs08-3201-05-storage-and-flash">storage</a>); the URL host builder
+<code>FUN_0003596c</code> and scheme choice inside <code>FUN_0004d278</code> are also hooked
+by <code>df2</code> (<a href="/docs/research/firmware-analysis-wbs08-3201-08-cloud-protocol">cloud protocol</a>, <a href="/docs/developer/stock-tls-verification#wbs08-body-scan-stock-3201">stock TLS
+verification</a>).</li>
+</ul>
+<p>These are DexaFix patch findings from the stock code; none was tried on
+hardware.</p>
 <h2 id="account-secret-and-personalization">Account secret and personalization</h2>
 <p><code>[WPP] WPP_CMD_ACCOUNT_SECRET_SET</code> (<code>0xA92D9</code>) names the account-secret
 command. The service also has <code>Authentication challenge requested</code>

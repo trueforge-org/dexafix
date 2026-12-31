@@ -33,7 +33,7 @@ func TestTheFirmwareOfASleepMatCanBeAskedFor(t *testing.T) {
 			t.Errorf("%s: %+v %v", params, c, err)
 		}
 	}
-	for _, params := range []string{`{}`, `{"model":"WBS08"}`, `{"model":"wsm02"}`, `{"model":"WSM02","recipe":"ot105"}`} {
+	for _, params := range []string{`{}`, `{"model":"WBS99"}`, `{"model":"wsm02"}`, `{"model":"WSM02","recipe":"ot105"}`} {
 		if err := ValidateParameters(CmdFirmwareGenerate, []byte(params)); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%s: %v", params, err)
 		}

@@ -24,8 +24,11 @@ files, among them its firmware recipes, which it can apply to stock images itsel
 | Body (WBS06) | HTTP or HTTPS | 1181, 123 to 127 | required |
 | WS-30 (WBS03) | plain HTTP only | 921, 100, 101, 102 | not needed |
 | WS-50 (WBS02) | plain HTTP only | 1721, 1023 | on request |
+| Body Scan (WBS08) | HTTPS only | 3201, 3202 | not needed |
 
 "Required" means that the scale's logins are refused until its settings are copied. See [Copying settings from Withings](#yow-capture). A WS-50 syncs without the copy, but is not sent the list of people until it is made.
+
+The Body Scan (WBS08) is set up with the bridge like the other models, with two DexaFix recipes. Its stock image and the `3201/df1` recipe both report firmware version 3201 and have **no server-address command over Bluetooth**; they build the Withings host name `wbs08-bs*.withings.net` in code and are pointed at DexaFix by redirecting that host name to the gateway in your DNS. The `3201/df2` recipe reports version 3202, adds the owner-host command, lets the wizard set HTTP or HTTPS and a host name of up to 48 bytes, and expands the application by 4096 bytes. Both recipes clear the server-certificate check rather than replacing the model's CA. The wizard preselects `df2` and lists both recipes. Everything about the WBS08 protocol and its recipes is **not yet verified on real hardware**.
 
 The DexaFix bridge also **recognises the Body Comp (WBS12)** over Bluetooth: it connects over the scale's WPP service pair and reports the model, firmware, bootloader, MAC and secret (if the scale gives one). It is detection only for now: there is no reviewed firmware for it, so it is shown as unsupported and cannot be flashed or enrolled.
 
@@ -107,7 +110,9 @@ the names in `DEXAFIX_YOW_TLS_NAMES`; `DEXAFIX_DEVICE_TLS_NAMES=WBS08=wbs08.exam
 `--device-name` flag of `secrets init`) puts the WBS08's own host name in it instead, and in the
 YOW certificate. See [certificates for devices](05-reverse-proxy.md#device-certificates) for the
 `server` block and the other models. This was checked by a loopback TLS 1.3 handshake in the tests,
-not with a real WBS08; the WBS08 still has no firmware recipe.
+not with a real WBS08. Both WBS08 DexaFix recipes (`3201/df1`, and `3201/df2` with the BLE
+owner-host command) clear the server-certificate verifier rather than installing that CA; see
+[its firmware](#yow-firmware-verify).
 
 **What was run for the per-device certificates (2026-12-30):** nginx 1.28.3, Caddy 2.10.2 and
 Traefik 3.6.2 as plain binaries on Linux arm64 with two self-signed certificates on one name; nginx
@@ -445,12 +450,13 @@ The wizard shows one step at a time, with a progress line, **Back** and **Next**
 
 1. **Bridge.** Choose the household the scales are for (or none), choose **Make invitation**, copy it and paste it into the bridge. It is valid for 10 minutes and works once. The status says **Bridge connected** when it worked. Each household has its own pairing: a new one ends your own earlier one for that household, and nothing else. Choosing another household shows that household's pairing. A pairing lasts 7 days; **End the pairing** ends it at once. You can make 10 invitations a day.
 2. **Find.** Put the scale in setup mode, choose the kind (Bluetooth LE for most models; the Classic models, WS-30 and WS-50, are under **Advanced**), **Scan**, and when the search has ended **Connect** on the scale in the list. The page connects and probes it. **Advanced** also has **Probe**.
-3. **Firmware.** The page shows the model, address and firmware. A scale that already runs YOW firmware can go on with **Continue**. Otherwise choose **Install firmware** to let the [server make the firmware](#yow-bridge-program-firmware). **Advanced** has the firmware recipes for the scale's model, with the default (the one DexaFix pins) preselected (hidden when the model has only one), and **Or use your own image** with **Send image** (at most 2 MiB; this needs DexaFix over HTTPS in your browser). Type the confirmation and choose **Confirm and install**.
+3. **Firmware.** The page shows the model, address and firmware. A scale that already runs YOW firmware can go on with **Continue**. Otherwise choose **Install firmware** to let the [server make the firmware](#yow-bridge-program-firmware). **Advanced** has the firmware recipes for the scale's model, with the default (the one DexaFix pins) or, for a model with no pinned release, the newest version preselected (hidden when the model has only one), and **Or use your own image** with **Send image** (at most 2 MiB; this needs DexaFix over HTTPS in your browser). Type the confirmation and choose **Confirm and install**.
    - `FLASH` is asked for an image the bridge knows: a YOW release or stock firmware, including DexaFix recipes and non-default YOW releases. A recipe marked custom or candidate shows a warning: not yet tested on hardware.
    - `FLASH UNKNOWN` is asked for any other image, including your own upload. Its application has not been verified and could leave the scale unable to start.
+   - For a Body Scan (WBS08), two recipes are listed and `df2` is preselected: it reports version 3202 and adds the server-address command. Stock and `df1` both report 3201 and have no server-address command, so with either of them the page cannot tell them apart and keeps asking for firmware; install `df2` to set the server over Bluetooth, or use `df1` only when you point the scale by DNS redirection.
    - The update is sent once. The page never repeats it, and waits up to 30 minutes for the answer. It continues on the bridge when you close the page.
    - After it, the page scans, connects and probes again by itself.
-4. **Wi-Fi.** A 2.4 GHz WPA2 network. **Connect the scale to Wi-Fi** first sets the server and then joins the network. The password goes through the server to the bridge and is not kept. The server's name and connection come from the public origin and can be changed under **Advanced**, which also has **Set server**, **Read configuration** (the server and Wi-Fi network the scale has, where its firmware can tell) and **Join Wi-Fi only**. The scale always uses port 443 (HTTPS) or 80 (HTTP), so the name has no port. `localhost` and `127.0.0.1` would point the scale at itself.
+4. **Wi-Fi.** A 2.4 GHz WPA2 network. **Connect the scale to Wi-Fi** first sets the server and then joins the network. The password goes through the server to the bridge and is not kept. The server's name and connection come from the public origin and can be changed under **Advanced**, which also has **Set server**, **Read configuration** (the server and Wi-Fi network the scale has, where its firmware can tell) and **Join Wi-Fi only**. The scale always uses port 443 (HTTPS) or 80 (HTTP), so the name has no port. `localhost` and `127.0.0.1` would point the scale at itself. A Body Scan on `df2` (version 3202) sets the server like the other models; stock firmware and `df1` have no set-server step, so the page joins Wi-Fi only and tells you to point the Withings host name at this server in your DNS (see [Supported models](#yow-models)).
 5. **Name.** Name and time zone, then **Add and finish**: the page sets the clock (the server computes the clock values), adds the scale and completes the set-up. The server takes the record, with the secret, from the bridge's reply; the browser never sees the secret. A WBS04 or WBS06 then has its [settings copied from Withings](#yow-capture). **Advanced** has **Set the clock**, **Add the scale only** and **Complete setup only**. Then **Disconnect**, [put the scale in a household](#yow-bind) if it has none, and put people on it on its page under [Scales and mats](#yow-slots).
 
 ### The two addresses {#yow-bridge-addresses}
@@ -546,7 +552,7 @@ These limits protect an honest owner from a mistake. Someone with their own comp
 | "FIRMWARE_NOT_READY: …" | The stock or patched image is not there. Look under **Jobs** and check that the workers run, then try again. |
 | "FIRMWARE_UNAVAILABLE: …" | The server has no firmware recipe for this model. |
 | "A recognised Withings WPP service and characteristic were not found" | The bridge connected, but the scale listed none of the services it knows. Put the scale in setup mode again, close the Withings app on phones nearby, then scan and connect. If it still fails, the DexaFix bridge's log says which services the scale listed: choose **Copy log** and include it in a report. |
-| "This is a Body Scan (WBS08), which is not supported …", "This is a Withings model … , which is not supported …" | The scale is of another model than the [supported ones](#yow-models), and cannot be flashed. Its readings can still come in through [Withings](../user/04-withings-and-strength-level.md). The Body Comp (WBS12) is recognised for detection only (see [Supported models](#yow-models)). |
+| "This is a Withings model … , which is not supported …", "This scale is not supported …" | The scale is of another model than the [supported ones](#yow-models), and cannot be flashed. Its readings can still come in through [Withings](../user/04-withings-and-strength-level.md). The Body Comp (WBS12) is recognised for detection only (see [Supported models](#yow-models)). An older bridge that does not know the Body Scan (WBS08) says the same of it; update the bridge. |
 | "The device did not accept the connection." | The scale or Sleep mat refused the Bluetooth link. Put it in setup mode again and retry. If it keeps failing after a reset, the computer may remember a pairing the device forgot: remove the device in the computer's Bluetooth settings (on macOS **Forget This Device**), turn Bluetooth off and on, and scan again. |
 | "The bridge is disconnected", "The bridge is not connected." | The bridge stopped or lost the network. Start it again; pair again if the pairing ended. |
 | "Reconnect the browser's bridge panel" | The page lost its connection. Reload it. |
@@ -642,6 +648,7 @@ A fetch needs YOW scales **On** and a running `yow-firmware` worker. The worker 
 | Way | What you give | Check |
 | --- | --- | --- |
 | [Known firmware](#yow-firmware-known) | a device and a version, or **Download all missing** | the known size and SHA-256, where one was published |
+| [Upload a file](#yow-firmware-upload) | a scale, its stock firmware version and a file you have | only the file's own SHA-256; shown as **Not verified** |
 | Ask Withings what it offers a scale | a model whose lookup settings (MAC address and secret, and its client certificate where the model needs one) are saved | the SHA-1 that Withings sends |
 
 #### Known firmware {#yow-firmware-known}
@@ -656,12 +663,18 @@ DexaFix has a list of stock images whose address at Withings is publicly known: 
 - The days setting applies to these images too. Set it to `0` to keep them.
 - The scale images are about 1 MB each. The Aura dock and Home camera images are 21–34 MB, so a few of them fill much of the store's 120 MiB; keep only the ones you need.
 
+#### Uploading a firmware file {#yow-firmware-upload}
+
+Use **Upload firmware** on the **Firmware** page to store a stock image you downloaded yourself. Choose the scale, enter the stock firmware version as a positive whole number, choose the file and press **Upload**. The file is at most 40 MiB, the same limit as one stored image.
+
+The image is stored as stock with origin **uploaded by an administrator** and verified **Not verified**. **Verify** checks it when the model has a recipe, and it can then be patched like any other stored stock image. The Body Scan (WBS08) has no pinned release and its Withings lookup needs a client certificate, so its 3201 stock image is fetched from **Known firmware** or uploaded here to build its `df1` and `df2` recipes.
+
 #### Asking Withings for a scale {#yow-firmware-lookup}
 
 The second way logs in at Withings as a real scale, so it needs the MAC address and secret of a scale of that type, saved in the model's **lookup settings** (below). There is no list of models or versions: the page offers a dropdown of the models whose lookup settings are complete — the MAC address and secret, and the client certificate where the model needs one — and one press asks Withings for that model's firmware.
 
 - Withings may offer nothing, for example when the reported version is current. Whether a lower reported version always gives an offer is not known.
-- A WBS13 needs a client certificate from inside the scale, and newer models may too. **Models with a recipe** marks a model that needs one; save it in the model's lookup settings.
+- The WBS13 and the Body Scan (WBS08) need a client certificate from inside the scale. **Models with a recipe** marks a model that needs one; save it in the model's lookup settings.
 - A WBS05S cannot be looked up: Withings' form takes model codes of 2 to 4 letters and 2 digits.
 - An image of a model without a recipe can be stored and downloaded, not flashed.
 
@@ -669,9 +682,9 @@ The MAC address, secret and certificate are kept sealed with the server and are 
 
 #### Lookup settings and client certificate {#yow-firmware-client-cert}
 
-The lookup settings of a model are what Withings needs to treat the request as a real scale of that model: the scale's MAC address and secret, and for some models (the WBS13 for certain, possibly others) a TLS client certificate it asks for during the handshake. The certificate and private key belong to one physical device and are kept in its own secure storage, never in a firmware image. **DexaFix ships none, for any model.**
+The lookup settings of a model are what Withings needs to treat the request as a real scale of that model: the scale's MAC address and secret, and for some models (the WBS13 and the Body Scan WBS08, for example) a TLS client certificate it asks for during the handshake. The certificate and private key belong to one physical device and are kept in its own secure storage, never in a firmware image. **DexaFix ships none, for any model.**
 
-On **Firmware recipes**, each model row has **Add lookup settings** (or **Change lookup settings** when something is saved):
+On **Firmware recipes**, each model row has **Add lookup settings** (or **Change lookup settings** when something is saved). The Body Scan (WBS08) is listed there too, so its lookup settings can be saved even though no stock image is pinned for it yet:
 
 - Upload the certificate and private key as files (the certificate as PEM or DER; the key as PEM, PKCS#8 DER, or the 32-byte Ed25519 seed of a scale's DBLIB item `0x12C`), or paste them as PEM (`-----BEGIN CERTIFICATE-----` ... and `-----BEGIN PRIVATE KEY-----` ...). DexaFix refuses a certificate that has no matching key, and a certificate authority (such as the trust anchors a scale uses to verify Withings' server), because neither can stand in for the scale's own client identity.
 - Give the scale's MAC address and its secret. The MAC address and secret can be saved without the certificate files; a model that needs a certificate still needs it before a lookup is offered.
@@ -719,7 +732,7 @@ An overlay changes one thing in the image of a recipe, such as the CA in a devic
 | Device | Recipe | Switches |
 | --- | --- | --- |
 | Body Smart (WBS13) | `yow103` | its CA |
-| Body Scan (WBS08) | `df1` | its CA |
+| Body Scan (WBS08) | `df1` | its CA (`df2` is not in this overlay table yet) |
 | Sleep mat (WSM02) | `ot105`, `ot129` | its two CAs, `WSM02` and `WUP01`, each on its own |
 
 The CA comes from [`secrets init`](05-reverse-proxy.md#device-certificates), which made one for every device model; the api gets the certificates only, never the private keys, through `--device-cas-file` (set in the Compose file). You need not upload anything. You can add another CA certificate, but it must be a self-signed Ed25519 CA of at most 230 bytes to fit.

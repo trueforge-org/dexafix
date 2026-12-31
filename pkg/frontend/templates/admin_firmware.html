@@ -147,6 +147,20 @@
   </div>
 </section>
 
+<section class="card" id="upload">
+  <h2>Upload firmware {{help "yow-firmware-upload"}}</h2>
+  <p class="help">Store a stock firmware file you downloaded yourself. Choose the scale and the stock firmware version it is, then choose the file. It is kept as <strong>Not verified</strong> until a check or a pinned recipe confirms its bytes, and it can then be patched and installed like a downloaded stock image.</p>
+  {{if .Models}}<form method="post" action="/admin/firmware/upload" enctype="multipart/form-data" class="stack">
+    <div class="form-row">
+      <label>Scale <select name="model" required><option value="">Choose a scale</option>{{range .Models}}<option value="{{.Model}}">{{.Label}}</option>{{end}}</select></label>
+      <label>Stock firmware version <input type="number" name="version" min="1" max="4294967295" class="narrow" required></label>
+    </div>
+    <label>Firmware file <input type="file" name="firmware" accept=".bin" required></label>
+    <p class="help">A file of at most 40 MiB. The store holds at most 64 images and 120 MiB in all.</p>
+    <div class="form-actions"><button type="submit">Upload</button></div>
+  </form>{{else}}<p class="help">No scale has a recipe or a pinned image to upload one for.</p>{{end}}
+</section>
+
 <section class="card flush" id="downloads">
   <div class="card-head"><h2>Jobs</h2></div>
   <p class="help">Downloads, patches and checks, the latest first. "What" is the model, the MAC address, or a short hash of the address or of the image. Reload the page to see a new state.</p>

@@ -175,6 +175,10 @@ the CRC-32 of bytes <code>[0x00, 0x143B40)</code>. The accounting is exact:</p>
 trailer itself, not a gap. The added preamble and whole-file trailer
 CRC make this a new variant of the
 <a href="/docs/research/firmware-analysis-wbs13-1311-01-container">WBS13 container</a>.</p>
+<p>DexaFix's <code>df2</code> recipe inserts 4096 bytes at the end of the application
+(file <code>0xC9378</code>), updates the sizes, starts, version and CRCs, and places
+its module there (<a href="/docs/developer/stock-tls-verification#wbs08-body-scan-stock-3201">stock TLS
+verification</a>).</p>
 <h2 id="version-words-and-parser-checks">Version words and parser checks</h2>
 <p>The application version <code>3201</code> appears in the outer preamble and the
 application record. The preamble also repeats the record's start, size

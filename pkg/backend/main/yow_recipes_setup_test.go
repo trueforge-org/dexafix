@@ -19,10 +19,6 @@ func TestWizardRecipesCanBePrepared(t *testing.T) {
 	actor := bridgebackend.Actor{UserID: r.admin.ID, IP: "203.0.113.7"}
 	defaults := map[string]bool{}
 	for _, e := range yowRecipes().All() {
-		if e.Model == "WBS08" {
-			// The bridge identifies Body Scan by its service pair, but does not support its set-up.
-			continue
-		}
 		defaults[e.Model] = defaults[e.Model] || e.Default
 		t.Run(e.Model+"/"+e.Ref, func(t *testing.T) {
 			want := yowprofile.Image{Version: int(e.Version), Size: e.Size, SHA256: e.SHA256}
@@ -66,7 +62,7 @@ func TestWizardRecipesCanBePrepared(t *testing.T) {
 		t.Fatal("no embedded recipes for wizard models")
 	}
 	for model, hasDefault := range defaults {
-		if !hasDefault {
+		if !hasDefault && model != "WBS08" { // the Body Scan has no pinned release; its recipe is always named
 			t.Errorf("%s has no default recipe", model)
 		}
 	}

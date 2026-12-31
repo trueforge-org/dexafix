@@ -30,9 +30,6 @@ var models = func() []model {
 	var out []model
 	for _, key := range []string{"WBS05", "WBS05S", "WBS06", "WBS13", "WBS03", "WBS04", "WBS02", "WBS08", "WBS12"} {
 		p, _ := yowprofile.Lookup(key)
-		if p.DetectionOnly { // the versions the server enrols say nothing about what the bridge may set up
-			p.Bootloader, p.EnrolledFirmware = 0, nil
-		}
 		m := model{
 			key: key, classic: p.Classic(), bootloader: int64(p.Bootloader), mtu: 20, hardware: 0xffffff,
 			exportFormat: p.ExportFormat, hostnameLimit: p.HostnameLimit,

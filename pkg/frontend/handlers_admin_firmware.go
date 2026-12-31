@@ -28,7 +28,8 @@ type firmwareView struct {
 	Available    bool // false when this server has no YOW support
 	Days         int
 	Images       []firmwareImageRow
-	Devices      []firmwareDevice // the devices of the known images, for the first dropdown
+	Models       []apiclient.YOWFirmwareModel // the scales the upload form offers
+	Devices      []firmwareDevice             // the devices of the known images, for the first dropdown
 	Known        []apiclient.YOWFirmwareKnown
 	Jobs         []firmwareJobRow
 	RecipeGroups []firmwareRecipeGroup
@@ -75,7 +76,7 @@ type firmwareJobRow struct {
 // firmwareOrigins and firmwareModes name the codes a person would not understand; others are shown
 // as they are.
 var (
-	firmwareOrigins = map[string]string{"patch": "patched by this server", "custom": "DexaFix recipe"}
+	firmwareOrigins = map[string]string{"patch": "patched by this server", "custom": "DexaFix recipe", "upload": "uploaded by an administrator"}
 	firmwareModes   = map[string]string{
 		"pinned": "Download (stock image)", "known": "Download (known firmware)", "url": "Download (address)",
 		"lookup": "Ask Withings", "patch": "Patch", "inspect": "Check",
@@ -132,12 +133,16 @@ func firmwarePatcherCheckText(c *apiclient.YOWFirmwareCheck, patcher string, u m
 	return firmwareCheckText(c, u)
 }
 
-const adminFirmwarePath = "/admin/firmware"
+const (
+	adminFirmwarePath  = "/admin/firmware"
+	firmwareUploadPath = "/admin/firmware/upload"
+)
 
 func (s *Frontend) adminFirmwareRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /admin/firmware", s.admin(s.adminFirmwarePage))
 	mux.HandleFunc("POST /admin/firmware/settings", s.admin(s.adminFirmwareSettings))
 	mux.HandleFunc("POST /admin/firmware/fetch", s.admin(s.adminFirmwareFetch))
+	mux.HandleFunc("POST "+firmwareUploadPath, s.admin(s.adminFirmwareUpload))
 	mux.HandleFunc("POST /admin/firmware/patch", s.admin(s.adminFirmwarePatch))
 	mux.HandleFunc("POST /admin/firmware/{sha256}/verify", s.admin(s.adminFirmwareVerify))
 	mux.HandleFunc("GET /admin/firmware/{sha256}", s.admin(s.adminFirmwareDownload))
@@ -161,8 +166,7 @@ func (s *Frontend) adminFirmwarePage(w http.ResponseWriter, r *http.Request, u m
 			v.LookupModels = append(v.LookupModels, firmwareLookupModel{Model: m.Model, Label: m.Label, MAC: m.MAC})
 		}
 	}
-	v.Days = page.Days
-	v.Sleep = page.Sleep
+	v.Days, v.Models, v.Sleep = page.Days, page.Models, page.Sleep
 	at := func(unix int64) string { return whenIn(time.Unix(unix, 0), u) }
 	for _, x := range page.Images {
 		row := firmwareImageRow{YOWFirmwareImage: x, KiB: (x.Size + 1023) / 1024, Short: shortHash(x.SHA256), At: at(x.StoredAt), From: firmwareName(firmwareOrigins, x.Origin)}
@@ -385,6 +389,91 @@ func (s *Frontend) adminFirmwareSetClientCert(w http.ResponseWriter, r *http.Req
 		MAC: strings.TrimSpace(form.MAC), Secret: strings.TrimSpace(form.Secret),
 	})
 	s.adminSaid(w, r, adminFirmwarePath, res.Message, err)
+}
+
+// adminFirmwareUpload stores a firmware file an administrator uploads by hand for one scale and
+// one stock version. The frontend reads the multipart form into memory (never to disk) and sends
+// the bytes to the backend, which is the only place the image is stored.
+func (s *Frontend) adminFirmwareUpload(w http.ResponseWriter, r *http.Request, _ models.User) {
+	form, err := readFirmwareUploadForm(r)
+	if err != nil {
+		msg := "The firmware upload could not be read."
+		if errors.Is(err, errFirmwareFileTooLarge) {
+			msg = "Choose a firmware file of at most 40 MiB."
+		}
+		s.adminSaid(w, r, adminFirmwarePath, msg, nil)
+		return
+	}
+	model := strings.TrimSpace(form.Model)
+	if model == "" {
+		s.adminSaid(w, r, adminFirmwarePath, "Choose a scale.", nil)
+		return
+	}
+	version, err := strconv.ParseUint(strings.TrimSpace(form.Version), 10, 32)
+	if err != nil || version == 0 {
+		s.adminSaid(w, r, adminFirmwarePath, "Enter the stock firmware version as a positive whole number.", nil)
+		return
+	}
+	if len(form.File) == 0 {
+		s.adminSaid(w, r, adminFirmwarePath, "Choose a firmware file.", nil)
+		return
+	}
+	res, err := s.api.AdminYOWFirmwareUpload(r.Context(), model, int(version), form.File)
+	s.adminSaid(w, r, adminFirmwarePath, res.Message, err)
+}
+
+// firmwareUploadForm is what the upload form carries: the scale, the stock version and the file.
+type firmwareUploadForm struct {
+	Model, Version string
+	File           []byte
+}
+
+const firmwareUploadFieldMax = 1 << 10
+
+var errFirmwareFileTooLarge = errors.New("the firmware file is too large")
+
+// readFirmwareUploadForm reads the multipart upload form into memory. The file is at most
+// apiclient.MaxFirmwareFile bytes; the small fields are at most firmwareUploadFieldMax.
+func readFirmwareUploadForm(r *http.Request) (firmwareUploadForm, error) {
+	var f firmwareUploadForm
+	if !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
+		return f, errors.New("not a multipart form")
+	}
+	parts, err := r.MultipartReader()
+	if err != nil {
+		return f, err
+	}
+	for {
+		part, err := parts.NextPart()
+		if errors.Is(err, io.EOF) {
+			return f, nil
+		}
+		if err != nil {
+			return f, err
+		}
+		limit := firmwareUploadFieldMax
+		if part.FormName() == "firmware" {
+			limit = apiclient.MaxFirmwareFile
+		}
+		data, err := io.ReadAll(io.LimitReader(part, int64(limit)+1))
+		if err != nil {
+			return f, err
+		}
+		if len(data) > limit {
+			if part.FormName() == "firmware" {
+				return f, errFirmwareFileTooLarge
+			}
+			return f, errors.New("a form field is too large")
+		}
+		switch part.FormName() {
+		case "model":
+			f.Model = string(data)
+		case "version":
+			f.Version = string(data)
+		case "firmware":
+			f.File = data
+		}
+	}
 }
 
 // firmwareLookupUploadMax is the largest certificate or key file of the lookup settings form.

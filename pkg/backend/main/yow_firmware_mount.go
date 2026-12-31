@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"sort"
@@ -517,6 +518,7 @@ func (s *Backend) yowFirmwareRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET "+firmwarePath, s.internalAdmin(s.yowFirmwareList))
 	mux.HandleFunc("GET "+firmwarePath+"/{sha256}", s.internalAdmin(s.yowFirmwareDownload))
 	mux.HandleFunc("POST "+firmwarePath+"/fetch", s.internalAdmin(s.yowFirmwareFetch))
+	mux.HandleFunc("POST "+firmwarePath+"/upload", s.internalAdmin(s.yowFirmwareUpload))
 	mux.HandleFunc("DELETE "+firmwarePath+"/{sha256}", s.internalAdmin(s.yowFirmwareDelete))
 	mux.HandleFunc("POST "+firmwarePath+"/client-cert", s.internalAdmin(s.yowFirmwareSetClientCert))
 	mux.HandleFunc("DELETE "+firmwarePath+"/client-cert/{model}", s.internalAdmin(s.yowFirmwareClearClientCert))
@@ -562,19 +564,25 @@ func (s *Backend) yowFirmwareList(w http.ResponseWriter, r *http.Request, _ mode
 		}
 		out.Images = append(out.Images, x)
 	}
+	listed := map[string]bool{}
 	for _, f := range yowFirmwarePins() {
 		p, _ := yowprofile.Lookup(f.Model) // a test holds the pins to the profiles
-		lookup := bridgeapi.FirmwareIdentity{MAC: "000000000000", Secret: "0000000000000000", ModelCode: p.YOWKey}.Valid() == nil
+		listed[p.Name] = true
+		id := y.firmwareClientCerts[p.Name]
 		status := ""
 		if r, err := set.Default(f.Model); err == nil {
 			status = r.ReleaseStatus
 		}
-		id := y.firmwareClientCerts[p.Name]
-		out.Models = append(out.Models, apiclient.YOWFirmwareModel{ReleaseStatus: status, Model: p.Name, Label: p.Label, Code: p.YOWKey, Lookup: lookup,
-			StockVersion: f.Stock.Version, PatchedVersion: f.Patched.Version,
-			StockStored: stored[f.Stock.SHA256], PatchedStored: stored[f.Patched.SHA256],
-			RequiresClientCert: p.RequiresClientCert, ClientCertSet: id.CertPEM != "" && id.KeyPEM != "",
-			DeviceSet: id.MAC != "", MAC: id.MAC})
+		out.Models = append(out.Models, firmwareModel(p, id, status, f.Stock.Version, f.Patched.Version,
+			stored[f.Stock.SHA256], stored[f.Patched.SHA256]))
+	}
+	// A model with a recipe but no pin (the WBS08) still needs its lookup settings and is listed
+	// where it has recipes, so an administrator can save them and upload its stock image.
+	for _, p := range yowprofile.Profiles() {
+		if listed[p.Name] || len(set.List(p.Name)) == 0 {
+			continue
+		}
+		out.Models = append(out.Models, firmwareModel(p, y.firmwareClientCerts[p.Name], "", 0, 0, false, false))
 	}
 	out.Recipes = allRecipes(set, stored)
 	out.Sleep = sleepModels(set, stored)
@@ -589,6 +597,64 @@ func (s *Backend) yowFirmwareList(w http.ResponseWriter, r *http.Request, _ mode
 			Error: j.Error, CreatedAt: j.CreatedAt.Unix()})
 	}
 	internalJSON(w, http.StatusOK, out)
+}
+
+// firmwareModel makes the model row the firmware page and the lookup use.
+func firmwareModel(p yowprofile.Profile, id clientIdentity, status string, stockVersion, patchedVersion int, stockStored, patchedStored bool) apiclient.YOWFirmwareModel {
+	lookup := bridgeapi.FirmwareIdentity{MAC: "000000000000", Secret: "0000000000000000", ModelCode: p.YOWKey}.Valid() == nil
+	return apiclient.YOWFirmwareModel{ReleaseStatus: status, Model: p.Name, Label: p.Label, Code: p.YOWKey, Lookup: lookup,
+		StockVersion: stockVersion, PatchedVersion: patchedVersion, StockStored: stockStored, PatchedStored: patchedStored,
+		RequiresClientCert: p.RequiresClientCert, ClientCertSet: id.CertPEM != "" && id.KeyPEM != "",
+		DeviceSet: id.MAC != "", MAC: id.MAC}
+}
+
+// yowFirmwareUpload stores a firmware file an administrator uploads by hand for a model and a
+// stock version. The bytes are checked only for size and their own SHA-256: the page marks them not
+// verified. It is the way to give a model whose stock image cannot be downloaded (the WBS08) its
+// base image.
+func (s *Backend) yowFirmwareUpload(w http.ResponseWriter, r *http.Request, u models.User) {
+	if s.yowOff(w) {
+		return
+	}
+	q := r.URL.Query()
+	p, ok := yowprofile.Lookup(strings.TrimSpace(q.Get("model")))
+	if !ok {
+		adminMsg(w, "Choose a scale.")
+		return
+	}
+	v, err := strconv.ParseUint(strings.TrimSpace(q.Get("version")), 10, 32)
+	if err != nil || v == 0 {
+		adminMsg(w, "Enter the stock firmware version as a positive whole number.")
+		return
+	}
+	data, err := io.ReadAll(io.LimitReader(r.Body, bridgeapi.MaxFirmwareBytes+1))
+	if err != nil {
+		adminMsg(w, "The firmware file could not be read.")
+		return
+	}
+	if len(data) == 0 {
+		adminMsg(w, "Choose a firmware file.")
+		return
+	}
+	if len(data) > bridgeapi.MaxFirmwareBytes {
+		adminMsg(w, "The firmware file is too large: an image is at most 40 MiB.")
+		return
+	}
+	sum := sha256.Sum256(data)
+	f := yowstore.Firmware{SHA256: hex.EncodeToString(sum[:]), Model: p.Name, Version: int(v), Kind: yowstore.FirmwareStock,
+		Origin: yowstore.OriginUpload, Verified: yowstore.VerifiedNone, StoredAt: time.Now(), StoredBy: u.ID, Data: data}
+	err = s.yow.stores.PutFirmware(r.Context(), f)
+	if errors.Is(err, yowstore.ErrFirmwareFull) {
+		adminMsg(w, "The firmware store is full; delete an image first.")
+		return
+	}
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	s.audit(r, 0, auditYowFirmwareStore, firmwareDetail(f))
+	s.patchOnArrival(r.Context(), f.SHA256)
+	adminMsg(w, "The firmware image was stored.")
 }
 
 // firmwarePathImage loads the image the path names.

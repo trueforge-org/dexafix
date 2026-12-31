@@ -231,6 +231,81 @@ func TestApplyWBS08PatchesInPlaceWithoutExpansion(t *testing.T) {
 	}
 }
 
+// writesTo returns the writes that turn before into after.
+func writesTo(before, after []byte) []recipe.Write {
+	var writes []recipe.Write
+	for i := 0; i < len(before); i++ {
+		if before[i] == after[i] {
+			continue
+		}
+		j := i + 1
+		for j < len(after) && before[j] != after[j] {
+			j++
+		}
+		writes = append(writes, recipe.Write{Offset: i, Length: j - i, Hex: hex.EncodeToString(after[i:j]), BeforeSHA256: digest(before[i:j])})
+		i = j
+	}
+	return writes
+}
+
+// expandedWBS08Recipe is a recipe that inserts 4096 bytes at the end of the application and gives
+// the application a new version.
+func expandedWBS08Recipe() (recipe.Recipe, []byte, []byte) {
+	const expAt, expSize = 0x84 + 0x100, 4096
+	stock := syntheticWBS08(3201, 12)
+	expanded := slices.Concat(stock[:expAt], make([]byte, expSize), stock[expAt:])
+	patched := slices.Clone(expanded)
+	patched[expAt] = 0xAA
+	appSize := u32(stock, 0x10) + expSize
+	put32(patched, 0x00, uint32(len(patched)))
+	put32(patched, 0x08, 3202)
+	put32(patched, 0x10, appSize)
+	put32(patched, 0x38, appSize)
+	put32(patched, 0x40, 3202)
+	put32(patched, 0x48, u32(stock, 0x48)+expSize)
+	put32(patched, 0x5C, u32(stock, 0x5C)+expSize)
+	put32(patched, 0x70, u32(stock, 0x70)+expSize)
+	put32(patched, 0x14, crc(patched[0x84:0x84+int(appSize)]))
+	sealWBS08(patched)
+	var resources []recipe.Resource
+	for i := 1; i < 4; i++ {
+		at := 0x30 + 20*i
+		start, size := u32(stock, at+4), u32(stock, at+8)
+		resources = append(resources, recipe.Resource{
+			Index: i, Type: uint32(u16(stock, at)), Size: int(size), Version: u32(stock, at+16),
+			SHA256: digest(stock[start : start+size]),
+		})
+	}
+	return recipe.Recipe{
+		Format: recipe.FormatRecipeV2, Model: "WBS08", ID: "df2", Label: "t", Description: "t",
+		Version: 3202, StockVersion: 3201, Bootloader: 12,
+		SourceSize: len(stock), OutputSize: len(patched),
+		SourceSHA256: digest(stock), OutputSHA256: digest(patched),
+		MaxSize: 1 << 21, ApplicationMaxSize: int(appSize),
+		ExpansionAt: expAt, ExpansionSize: expSize, ReleaseStatus: "candidate",
+		Resources: resources, Writes: writesTo(expanded, patched),
+	}, stock, patched
+}
+
+func TestApplyWBS08PatchesWithAnExpansionAtTheEndOfTheApplication(t *testing.T) {
+	r, stock, patched := expandedWBS08Recipe()
+	out, err := NewChecker(r).Apply(stock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(out, patched) || digest(out) != r.OutputSHA256 {
+		t.Fatal("applied image differs from the patched one")
+	}
+	report, err := NewChecker(r).Inspect(out)
+	if err != nil || report.Version != 3202 || report.Class != KnownRelease || report.ReleaseStatus != "candidate" || report.Size != len(patched) {
+		t.Fatalf("report %+v, error %v", report, err)
+	}
+	report, err = NewChecker(r).Inspect(stock)
+	if err != nil || report.Version != 3201 || report.Class != KnownStock {
+		t.Fatalf("stock report %+v, error %v", report, err)
+	}
+}
+
 func TestInspectWBS08WithARecipeClassifiesByHash(t *testing.T) {
 	r, stock, patched := syntheticWBS08Recipe()
 	for name, tc := range map[string]struct {

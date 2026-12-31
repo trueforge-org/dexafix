@@ -4,8 +4,9 @@ This page compares the Body Scan (WBS08) 3201 image with the Body Smart
 ([WBS13 1311](../../wbs13/1311/README.md)) image, to show how much is
 shared and what a future DexaFix WBS08 support effort could reuse. WBS13
 is a supported model
-([more-devices plan](../../../../developer/21-more-withings-devices-plan.md));
-WBS08 is detection-only.
+([more-devices plan](../../../../developer/21-more-withings-devices-plan.md)).
+This page was written when WBS08 was detection-only; DexaFix now supports it
+(see goal 21 in the [YOW design](../../../../developer/12-yow-design.md)).
 
 Both application sections were built on the host `psiclet-P15v` (WBS13
 `2025-07-08`, WBS08 `2025-10-16`) with the same `cortex-toolchain` newlib
@@ -101,7 +102,9 @@ action=new&auth=%s&hash=%s&mfgid=%d&currentfw=%d&batterylvl=%d&duration=%d&wstar
   assembly is named from strings, not traced to a single function
   ([cloud](08-cloud-protocol.md)).
 - Host: WBS13 defaults to `ws.withings.net` (DBLIB item 2; beta rewrite
-  via item `0xD1`); WBS08 uses the template `wbs08-bs%s.withings.net`.
+  via item `0xD1`); stock WBS08 uses the template `wbs08-bs%s.withings.net`.
+  DexaFix's `df2` patch adds an owner host item to WBS08
+  ([stock TLS verification](../../../../developer/31-stock-tls-verification.md#wbs08-body-scan-stock-3201)).
 
 **For support:** this is the strongest reuse. DexaFix's scale-protocol
 package `pkg/withings/proto` (`login.go`, `measure.go`, `form.go`,
@@ -171,7 +174,7 @@ hardware.
 | Scale protocol (`/once`/`/session`/`/measure`, SHA-256 `auth:secret:once` format) — `pkg/withings/proto` | Firmware container profile: outer preamble + trailer CRC + kind 14 in `pkg/yow/patch`; a recipe and pinned stock hash |
 | Wi-Fi blob (identical to WBS13 and WBS05S) | Model entry in `pkg/withings/model`; per-model CA pin `CN=WBS08` |
 | Roster/measure reconcile path | Verify WBS08 measure type codes against the existing table |
-| BLE WPP detection already present (`pkg/yow/profile`, `pkg/yow/bridge/scale` service pair and identity-only path) | `pkg/yow/profile` WBS08 is `DetectionOnly` with no bootloader or firmware list; confirm WPP flow and firmware model |
+| BLE WPP detection already present (`pkg/yow/profile`, `pkg/yow/bridge/scale` service pair and identity-only path) | At the time of this comparison, `pkg/yow/profile` WBS08 was `DetectionOnly` with no bootloader or firmware list; it is now a served profile (goal 21 of the [YOW design](../../../../developer/12-yow-design.md)). Confirm the WPP flow and firmware model on hardware |
 | Shared library/math bodies and common strings | MCU/Kinetis and Broadcom specifics if flashing is attempted |
 
 This comparison is static only; no firmware was executed and no WBS08

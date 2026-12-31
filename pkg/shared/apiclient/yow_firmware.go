@@ -1,15 +1,25 @@
 package apiclient
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 )
 
 // The firmware store of the YOW scales (design sections 24.7 to 24.9). Every call is for an
 // administrator with step-up.
 
-const adminFirmware = "/admin/yow/firmware"
+const (
+	adminFirmware = "/admin/yow/firmware"
+	// MaxFirmwareFile is the largest stock image an administrator may upload by hand; it is the
+	// store's own limit. MaxFirmwareForm leaves room for the multipart fields of the form.
+	MaxFirmwareFile = 40 << 20
+	MaxFirmwareForm = MaxFirmwareFile + 1<<20
+)
 
 // YOWFirmwareImage is a stored image. StoredAt is in Unix seconds; StoredBy is 0 for an image the
 // server fetched or kept by itself. Verified says what its bytes were checked against: "pinned",
@@ -19,7 +29,7 @@ type YOWFirmwareImage struct {
 	Model     string `json:"model"`
 	Version   int    `json:"version,omitempty"`
 	Kind      string `json:"kind"`   // "stock" or "patched"
-	Origin    string `json:"origin"` // "recipe", "bridge", "lookup", "url", "catalogue", "patch" or "custom"
+	Origin    string `json:"origin"` // "recipe", "bridge", "lookup", "url", "catalogue", "patch", "custom" or "upload"
 	Verified  string `json:"verified"`
 	Size      int64  `json:"size"`
 	SourceURL string `json:"sourceUrl,omitempty"`
@@ -226,6 +236,26 @@ func (c *Client) AdminYOWFirmwareFetch(ctx context.Context, f YOWFirmwareFetch) 
 	var out YOWFirmwareFetched
 	err := c.Post(ctx, adminFirmware+"/fetch", f, &out)
 	return out, err
+}
+
+// AdminYOWFirmwareUpload stores a firmware file that an administrator uploaded by hand as the
+// stock image of a model and version. The bytes go in the body, not in JSON.
+func (c *Client) AdminYOWFirmwareUpload(ctx context.Context, model string, version int, data []byte) (AdminResult, error) {
+	var out AdminResult
+	q := url.Values{"model": {model}, "version": {strconv.Itoa(version)}}.Encode()
+	h := http.Header{"Content-Type": {"application/octet-stream"}}
+	resp, err := c.Raw(ctx, http.MethodPost, adminFirmware+"/upload?"+q, bytes.NewReader(data), h)
+	if err != nil {
+		return out, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= http.StatusBadRequest {
+		return out, errorFrom(resp)
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return out, fmt.Errorf("backend answer: %w", err)
+	}
+	return out, nil
 }
 
 // AdminYOWFirmwareDelete removes one image.

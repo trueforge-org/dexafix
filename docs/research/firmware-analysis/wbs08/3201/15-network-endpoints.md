@@ -20,13 +20,15 @@ The `%s` in the WBS08 template is substituted per environment (an
 environment/region tag); the value is not established from the image.
 WBS08 builds the host in code, where WBS13 reads a stored host item —
 the one structural difference in how the destination is chosen. The
-consequence: WBS08 exposes **no owner-settable host item**, so there is
+consequence: stock WBS08 exposes **no owner-settable host item**, so there is
 no BLE host-set that would point it at another server the way WBS13's
-DBLIB item does. Redirecting a WBS08 to a different origin is therefore
+DBLIB item does. Redirecting a stock WBS08 to a different origin is therefore
 either name resolution to the `wbs08-bs%s.withings.net` host, or the
 server-driven MPFM redirect ([TLS](09-tls.md), "MPFM redirects"), whose
 state transitions were not traced. This is a stock-firmware property,
-independent of any patch.
+independent of any patch. DexaFix's `df2` patch adds a BLE owner host through
+item `0x1f0` and hooks the host builder and scheme choice
+([stock TLS verification](../../../../developer/31-stock-tls-verification.md#wbs08-body-scan-stock-3201)).
 
 ## Ports and scheme
 

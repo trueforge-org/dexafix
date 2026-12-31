@@ -103,6 +103,19 @@
     "name": "device.enroll",
     "parameters": {
       "approved": true,
+      "label": "Body Scan 0:01",
+      "timeZone": "UTC"
+    },
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "device.enroll",
+    "parameters": {
+      "approved": true,
       "label": "Body Smart 0:01",
       "timeZone": "UTC"
     },
@@ -191,6 +204,18 @@
     "name": "device.set_time",
     "parameters": {
       "timeZone": "UTC"
+    },
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "firmware.generate",
+    "parameters": {
+      "model": "WBS08",
+      "recipe": "3201/df2"
     },
     "replyTo": "c1",
     "deviceId": "dev1",

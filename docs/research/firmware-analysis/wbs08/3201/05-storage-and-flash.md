@@ -22,6 +22,11 @@ has copy diagnostics (`0xAC995`, `0xACA5D`). `[DBLIB_PORT] Can't open
 External Flash` (`0xACBBD`) names an external-flash path. These strings
 do not establish physical layout, exact item lengths or record encoding.
 
+The Stock image does not name item ids `0x1f0` or `0x1f1`. DexaFix's
+`df2` owner-host extension stores its owner host record in item `0x1f0`
+and its staged-write record in `0x1f1`; the ids are assumed free, not
+confirmed on a device ([stock TLS verification](../../../../developer/31-stock-tls-verification.md#wbs08-body-scan-stock-3201)).
+
 ## Flash cache and CFS
 
 The CFS diagnostics are consistent with a Coffee-style flash filesystem.

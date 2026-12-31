@@ -3,8 +3,9 @@
 (<a href="/docs/research/firmware-analysis-wbs13-1311-readme">WBS13 1311</a>) image, to show how much is
 shared and what a future DexaFix WBS08 support effort could reuse. WBS13
 is a supported model
-(<a href="/docs/developer/more-withings-devices-plan">more-devices plan</a>);
-WBS08 is detection-only.</p>
+(<a href="/docs/developer/more-withings-devices-plan">more-devices plan</a>).
+This page was written when WBS08 was detection-only; DexaFix now supports it
+(see goal 21 in the <a href="/docs/developer/yow-design">YOW design</a>).</p>
 <p>Both application sections were built on the host <code>psiclet-P15v</code> (WBS13
 <code>2025-07-08</code>, WBS08 <code>2025-10-16</code>) with the same <code>cortex-toolchain</code> newlib
 4.3.0 source path. That and the shared bytes below suggest a common
@@ -143,7 +144,9 @@ WBS08 has the same <code>hashmethod=sha256</code> login builder string; its hash
 assembly is named from strings, not traced to a single function
 (<a href="/docs/research/firmware-analysis-wbs08-3201-08-cloud-protocol">cloud</a>).</li>
 <li>Host: WBS13 defaults to <code>ws.withings.net</code> (DBLIB item 2; beta rewrite
-via item <code>0xD1</code>); WBS08 uses the template <code>wbs08-bs%s.withings.net</code>.</li>
+via item <code>0xD1</code>); stock WBS08 uses the template <code>wbs08-bs%s.withings.net</code>.
+DexaFix's <code>df2</code> patch adds an owner host item to WBS08
+(<a href="/docs/developer/stock-tls-verification#wbs08-body-scan-stock-3201">stock TLS verification</a>).</li>
 </ul>
 <p><strong>For support:</strong> this is the strongest reuse. DexaFix's scale-protocol
 package <code>pkg/withings/proto</code> (<code>login.go</code>, <code>measure.go</code>, <code>form.go</code>,
@@ -244,7 +247,7 @@ hardware.</p>
 </tr>
 <tr>
 <td>BLE WPP detection already present (<code>pkg/yow/profile</code>, <code>pkg/yow/bridge/scale</code> service pair and identity-only path)</td>
-<td><code>pkg/yow/profile</code> WBS08 is <code>DetectionOnly</code> with no bootloader or firmware list; confirm WPP flow and firmware model</td>
+<td>At the time of this comparison, <code>pkg/yow/profile</code> WBS08 was <code>DetectionOnly</code> with no bootloader or firmware list; it is now a served profile (goal 21 of the <a href="/docs/developer/yow-design">YOW design</a>). Confirm the WPP flow and firmware model on hardware</td>
 </tr>
 <tr>
 <td>Shared library/math bodies and common strings</td>

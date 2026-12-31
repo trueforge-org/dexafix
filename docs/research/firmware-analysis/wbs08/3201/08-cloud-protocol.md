@@ -15,7 +15,10 @@ distinguish targets that are and are not `BS` (`0xB1923` and `0xB18C9`).
 The template alone does not establish what is substituted for `%s` in
 each environment. WBS13 instead reads its host from DBLIB item 2
 (`FUN_080459CC`); WBS08 formats the template in code, a design
-difference noted in the [function map](14-function-map.md).
+difference noted in the [function map](14-function-map.md). DexaFix's
+`df2` patch hooks `FUN_0003596C` and the scheme choice in
+`FUN_0004D278` to use an owner host and transport stored in DBLIB item
+`0x1f0` ([stock TLS verification](../../../../developer/31-stock-tls-verification.md#wbs08-body-scan-stock-3201)).
 
 ## URL builder and transport
 

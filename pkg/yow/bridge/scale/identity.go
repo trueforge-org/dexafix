@@ -134,6 +134,21 @@ func capabilitiesOf(id *identity, spec model, kind string) Capabilities {
 			WifiWrite:        true, WifiRead: ssidOnly, WifiConnectionResult: deviceReported,
 			CompleteSetup: true, Enrollment: flag(known && secret),
 		}
+	case spec.key == "WBS08":
+		// Stock 3201 and the TLS-only df1 recipe (also 3201) build Withings' host name in their own
+		// code. The df2 recipe reports 3202 and adds the owner-host WPP command; Wi-Fi, the clock
+		// and setup use the same WPP command family as the other BLE models. Not tried on hardware.
+		owner = owner && version >= 3202
+		limit := 0
+		if owner {
+			limit = spec.hostnameLimit
+		}
+		return Capabilities{
+			OTA: known, ServerRead: owner, ServerWrite: owner, ServerTransports: transports(owner, true),
+			HostnameMaxBytes: limit,
+			WifiWrite:        known, WifiRead: when(known, ssidOnly), WifiConnectionResult: when(known, deviceReported),
+			CompleteSetup: known, SetTime: flag(known), Enrollment: flag(known && secret), VendorFirmwareOfferRead: flag(false),
+		}
 	}
 	body := spec.key == "WBS06"
 	limit := spec.hostnameLimit

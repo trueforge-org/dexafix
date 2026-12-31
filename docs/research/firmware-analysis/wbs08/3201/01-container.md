@@ -61,6 +61,11 @@ trailer itself, not a gap. The added preamble and whole-file trailer
 CRC make this a new variant of the
 [WBS13 container](../../wbs13/1311/01-container.md).
 
+DexaFix's `df2` recipe inserts 4096 bytes at the end of the application
+(file `0xC9378`), updates the sizes, starts, version and CRCs, and places
+its module there ([stock TLS
+verification](../../../../developer/31-stock-tls-verification.md#wbs08-body-scan-stock-3201)).
+
 ## Version words and parser checks
 
 The application version `3201` appears in the outer preamble and the

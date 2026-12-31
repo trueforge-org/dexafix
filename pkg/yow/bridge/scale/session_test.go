@@ -480,6 +480,72 @@ func TestWBS04StockAndYOWVersions(t *testing.T) {
 	}
 }
 
+func TestWBS08BodyScanIsProbedAndHasNoServerCommand(t *testing.T) {
+	f := newFake(t, "WBS06", profile("WBS08", "Body Scan", 12, 3201))
+	id := f.mustProbe()
+	if id.Model != "WBS08" || id.Name != "Body Scan" || !id.Supported || !id.SecretAvailable || !slices.Equal(f.commands(), []uint16{0x101, 0x155}) {
+		t.Fatal(id, f.commands())
+	}
+	c := id.Capabilities
+	if !c.OTA || c.ServerRead || c.ServerWrite || len(c.ServerTransports) != 0 || c.HostnameMaxBytes != 0 ||
+		!c.WifiWrite || c.WifiRead != ssidOnly || c.WifiConnectionResult != deviceReported || !c.CompleteSetup ||
+		c.SetTime == nil || !*c.SetTime || c.Enrollment == nil || !*c.Enrollment || c.VendorFirmwareOfferRead == nil || *c.VendorFirmwareOfferRead {
+		t.Fatal(c)
+	}
+	if _, err := f.session.SetServer(ctx, "wbs08.example.com", "https"); err == nil || err.Error() != "Install owner firmware before changing the server" {
+		t.Fatal(err)
+	}
+	if rec, err := f.session.Export(); err != nil || rec.Model != "WBS08" || rec.FirmwareVersion != 3201 || rec.BootloaderVersion != 12 || rec.SessionSecret != "0123456789abcdef" {
+		t.Fatal(rec, err)
+	}
+	// Another stock version is supported, but not flashable or enrolable until a recipe is added.
+	f = newFake(t, "WBS06", profile("WBS08", "Body Scan", 12, 9999))
+	id = f.mustProbe()
+	if !id.Supported || id.Capabilities.OTA || id.Capabilities.Enrollment == nil || *id.Capabilities.Enrollment {
+		t.Fatal(id)
+	}
+}
+
+func TestWBS08OwnerFirmwareHasTheServerCommand(t *testing.T) {
+	f := newFake(t, "WBS06", profile("WBS08", "Body Scan", 12, 3202))
+	id := f.mustProbe()
+	c := id.Capabilities
+	if id.Model != "WBS08" || !id.Supported || !c.OTA || !c.ServerRead || !c.ServerWrite ||
+		!slices.Equal(c.ServerTransports, []string{"http", "https"}) || c.HostnameMaxBytes != 48 ||
+		!c.WifiWrite || c.WifiRead != ssidOnly || c.WifiConnectionResult != deviceReported || !c.CompleteSetup ||
+		c.SetTime == nil || !*c.SetTime || c.Enrollment == nil || !*c.Enrollment || c.VendorFirmwareOfferRead == nil || *c.VendorFirmwareOfferRead {
+		t.Fatal(id)
+	}
+	if _, err := f.session.SetServer(ctx, strings.Repeat("a", 49), "https"); err == nil || err.Error() != "Hostname must be 1–48 ASCII bytes" {
+		t.Fatal(err)
+	}
+	f.owner([]byte{1, 5, 2, 0, 0})
+	if got, err := f.session.ReadServer(ctx); err != nil || !got.Supported || got.Unset == nil || !*got.Unset || got.Host != nil {
+		t.Fatal(got, err)
+	}
+
+	f = newFake(t, "WBS06", profile("WBS08", "Body Scan", 12, 3202))
+	f.mustProbe()
+	host := "wbs08.example.com" // 17 bytes: three chunks
+	ok := func(op byte) []byte { return []byte{1, op, 0, 1, 0} }
+	f.owner(ok(2), ok(3), ok(3), ok(3), ok(4), chunk(1, 17, "wbs08."), chunk(1, 17, "exampl"), chunk(1, 17, "e.com"))
+	got, err := f.session.SetServer(ctx, "WBS08.Example.com", "https")
+	if err != nil || got.Host != host || got.Transport != "https" || !got.ReadbackMatches {
+		t.Fatal(got, err)
+	}
+	want := [][]byte{
+		{1, 2, 7, 1, 17},
+		append([]byte{1, 3, 7, 0, 6}, "wbs08."...),
+		append([]byte{1, 3, 7, 6, 6}, "exampl"...),
+		append([]byte{1, 3, 7, 12, 5}, "e.com"...),
+		{1, 4, 7},
+		{1, 5, 0}, {1, 5, 6}, {1, 5, 12},
+	}
+	if sent := f.sentOwner(); !slices.EqualFunc(sent, want, slices.Equal) {
+		t.Fatal(sent)
+	}
+}
+
 func TestWBS12IsDetectedButUnsupportedUntilFirmwareExists(t *testing.T) {
 	f := newFake(t, "WBS06", profile(SharedWPPProfile, "Body Comp", 2, 1311), func(f *fake, _ *Options) { f.probe.secret = "" })
 	id := f.mustProbe()

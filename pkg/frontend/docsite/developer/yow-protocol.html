@@ -148,11 +148,11 @@
 <td>SHA-256</td>
 <td><code>stp</code>, <code>fm</code>, <code>ws</code></td>
 <td>our members</td>
-<td>3201</td>
+<td>3201, 3202</td>
 </tr>
 </tbody>
 </table></div>
-<p>WBS08 is served by the server (enrolled from a pasted record only) while the bridge still refuses to set it up and there is no firmware recipe: other models' login, upload and query rules apply to it with the additions described under <a href="#yow-ecg">ECG results and signals</a> and <a href="#yow-features">Features</a>.</p>
+<p>WBS08 is served by the server and can be set up with the DexaFix bridge as well as enrolled from a pasted record: other models' login, upload and query rules apply to it with the additions described under <a href="#yow-ecg">ECG results and signals</a> and <a href="#yow-features">Features</a>. Its stock image and <code>3201/df1</code> recipe report version 3201 and have no server-address command over Bluetooth (point them at DexaFix by redirecting the Withings host name); the <code>3201/df2</code> recipe reports 3202 and adds the <code>0x170</code> owner-host command, so the wizard can set HTTP or HTTPS and a host name of up to 48 bytes.</p>
 <h2 id="yow-scale-endpoints">Scale endpoints</h2>
 <p>A call that needs a session takes <code>sessionid</code>. Without a live one it gets 403 <code>invalid session</code>.</p>
 <div class="scroll"><table>

@@ -100,6 +100,9 @@ const settle = async () => { for (let i = 0; i < 200; i++) { await new Promise(s
 
 const SCALE = { model: "WBS13", name: "Body Smart", mac: "02:00:00:00:00:01", secret: "s", firmwareVersion: 1311, bootloaderVersion: 2, transport: "ble", supported: true };
 const caps = (yow) => ({ ota: true, serverRead: yow, serverWrite: yow, serverTransports: yow ? ["http", "https"] : [], wifiWrite: yow, wifiRead: yow && "ssid-only", completeSetup: yow, setTime: yow, enrollment: yow });
+const caps08 = (patched) => ({ ota: true, serverRead: patched, serverWrite: patched, serverTransports: patched ? ["http", "https"] : [],
+  hostnameMaxBytes: patched ? 48 : 0, wifiWrite: true, wifiRead: "ssid-only",
+  wifiConnectionResult: "device-reported", completeSetup: true, setTime: true, enrollment: true, vendorFirmwareOfferRead: false });
 const MAT = { model: "WSM02", name: "WSM02", mac: "02:00:00:00:00:02", firmwareVersion: 6201, bootloaderVersion: 6, transport: "ble", supported: true };
 const matCaps = (patched) => ({ ota: true, serverTarget: patched, wifi: true, completeSetup: true });
 const SCALE_SHA = "ab".repeat(32);
@@ -108,10 +111,11 @@ const MAT_SHA = "610f675c303960472bb55ebfb856723ba08389a0d88cc12446f74831c5a6a45
 // load runs the script on a page with a fake server and bridge.
 function load(page, options = {}) {
   const ids = parse(page);
-  const bridge = { sent: [], flashed: false, state: "disconnected", generation: 0, sleep: false, answers: {}, held: new Set(), lost: {}, assigned: [] };
+  const bridge = { sent: [], flashed: false, state: "disconnected", generation: 0, sleep: false, wbs08: !!options.wbs08, answers: {}, held: new Set(), lost: {}, assigned: [] };
   let upload;
   let socket;
   const identity = () => bridge.sleep ? { ...MAT, firmwareVersion: bridge.flashed ? 129 : 6201, capabilities: matCaps(bridge.flashed) } :
+    bridge.wbs08 ? { ...SCALE, model: "WBS08", name: "Body Scan", firmwareVersion: bridge.flashed ? 3202 : 3201, capabilities: caps08(bridge.flashed) } :
     { ...SCALE, firmwareVersion: bridge.flashed ? 103 : 1311, capabilities: caps(bridge.flashed) };
   bridge.identity = identity;
   const emit = (m) => socket.onmessage({ data: JSON.stringify(m) });
@@ -120,7 +124,8 @@ function load(page, options = {}) {
     switch (c.name) {
     case "device.scan.start": case "sleep.scan.start":
       bridge.sleep = c.name.startsWith("sleep.");
-      return { candidates: [{ deviceId: "dev1", name: bridge.sleep ? "WSM02" : "Body Smart", rssi: -40, modelCandidate: bridge.sleep ? "WSM02" : "WBS13" }] };
+      return { candidates: [{ deviceId: "dev1", name: bridge.sleep ? "WSM02" : bridge.wbs08 ? "Body Scan" : "Body Smart", rssi: -40,
+        modelCandidate: bridge.sleep ? "WSM02" : bridge.wbs08 ? "WBS08" : "WBS13" }] };
     case "device.connect": case "sleep.connect":
       bridge.state = "connected";
       return { deviceId: "dev1", connectionGeneration: ++bridge.generation };
@@ -128,7 +133,8 @@ function load(page, options = {}) {
     case "device.probe": case "sleep.probe": return identity();
     case "firmware.generate": {
       const model = c.parameters.model, mat = model === "WSM02";
-      return { artifactId: "a1", model, filename: "f.bin", version: mat ? 129 : 103, size: 1000, sha256: mat ? MAT_SHA : SCALE_SHA, classification: options.classification || "known_release", releaseStatus: null };
+      return { artifactId: "a1", model, filename: "f.bin", version: model === "WBS08" ? (c.parameters.recipe === "3201/df2" ? 3202 : 3201) : mat ? 129 : 103, size: 1000, sha256: mat ? MAT_SHA : SCALE_SHA,
+        classification: options.classification || "known_release", releaseStatus: null };
     }
     case "artifact.begin": upload = c.parameters; return { transferId: "t1" };
     case "artifact.finish": return { ...upload, artifactId: "a2", version: 103, classification: "unknown" };
@@ -245,6 +251,31 @@ async function main() {
   check(setServer && setServer.parameters.host === "wbs13.example.com" && setServer.parameters.transport === "https",
     "device server " + JSON.stringify(setServer && setServer.parameters));
   check(!p.ids.finished.hidden, "finished");
+
+  scenario = "a Body Scan";
+  p = load(adminPage, { wbs08: true });
+  await p.hello();
+  await p.connect();
+  check(p.step() === "3" && p.ids.next.disabled, "a stock Body Scan must be updated first: " + p.step());
+  check(p.ids["firmware-state"].textContent.includes("runs firmware 3201") && p.ids["firmware-state"].textContent.includes("Install the firmware"),
+    "firmware: " + p.ids["firmware-state"].textContent);
+  check(!p.ids["recipe-choice"].hidden && p.ids["firmware-recipe"].value === "3201/df2",
+    "the Body Scan offers both recipes and preselects df2: " + p.ids["firmware-recipe"].value);
+  let mark08 = p.bridge.sent.length;
+  await p.install();
+  check(p.step() === "4", "after the update: " + p.step() + " " + p.ids["activity-error"].textContent);
+  const generate08 = p.bridge.sent.slice(mark08).find((c) => c.name === "firmware.generate");
+  check(generate08?.parameters.model === "WBS08" && generate08.parameters.recipe === "3201/df2", "generates the Body Scan owner-host recipe: " + JSON.stringify(generate08?.parameters));
+  check(p.ids["firmware-state"].textContent.startsWith("The DexaFix firmware is installed (version 3202)"), "says it was installed: " + p.ids["firmware-state"].textContent);
+  check(p.ids["server-summary"].textContent.startsWith("The scale will send its readings to "),
+    "shows the server destination: " + p.ids["server-summary"].textContent);
+  check(!p.ids["connect-wifi"].disabled, "Wi-Fi and the server can now be set");
+  mark08 = p.bridge.sent.length;
+  await p.wifi();
+  check(p.since(mark08) === "device.set_server device.connect_wifi", "sets the server and joins Wi-Fi: " + p.since(mark08));
+  check(p.step() === "5", "after Wi-Fi: " + p.step());
+  await p.finish();
+  check(p.since(mark08) === "device.set_server device.connect_wifi device.set_time device.enroll device.complete_setup", "Body Scan order: " + p.since(mark08));
 
   scenario = "a Sleep mat";
   p = load(adminPage);

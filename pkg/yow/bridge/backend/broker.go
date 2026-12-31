@@ -246,7 +246,7 @@ func noBridge(h holder) string {
 }
 
 func newLine(id string, h holder) *line {
-	return &line{id: id, holder: h, pending: map[string]pending{}, enrols: map[string]enrolWanted{}, sleeps: map[string]sleepWanted{}}
+	return &line{id: id, holder: h, polled: time.Now(), pending: map[string]pending{}, enrols: map[string]enrolWanted{}, sleeps: map[string]sleepWanted{}}
 }
 
 // lineOf is the line of the holder: the one with the bridge's socket if there is one. The caller
