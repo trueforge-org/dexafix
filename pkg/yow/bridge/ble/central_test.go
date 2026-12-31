@@ -99,6 +99,7 @@ type fakeRadio struct {
 	peripheral *fakePeripheral
 	connectErr error
 	hold       chan struct{} // non-nil: Connect waits for it
+	panics     bool          // Connect panics, as a library that is handed a nil pointer
 	lost       func()
 }
 
@@ -112,6 +113,10 @@ func (f *fakeRadio) Scan(_ context.Context, found func(Advertisement)) error {
 func (f *fakeRadio) Connect(_ context.Context, _ string, lost func()) (Peripheral, error) {
 	if f.hold != nil {
 		<-f.hold
+	}
+	if f.panics {
+		var none *fakePeripheral
+		_ = none.services
 	}
 	f.lost = lost
 	return f.peripheral, f.connectErr
@@ -372,6 +377,18 @@ func TestConnectingFails(t *testing.T) {
 				t.Fatalf("disconnected %d times", p.disconnects.Load())
 			}
 		})
+	}
+}
+
+func TestAPanicOfTheSystemsLibraryIsAnErrorOfThatStep(t *testing.T) {
+	c, radio := central(peripheral())
+	radio.panics = true
+	if _, err := connect(c, nil); err == nil || !strings.Contains(err.Error(), "The Bluetooth of this computer failed: ") {
+		t.Fatalf("got %v", err)
+	}
+	radio.panics = false
+	if _, err := connect(c, nil); err != nil {
+		t.Fatalf("the next try: %v", err)
 	}
 }
 

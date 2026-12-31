@@ -156,7 +156,10 @@ func (tinyRadio) Connect(_ context.Context, id string, lost func()) (bridgeble.P
 	device, err := bluetooth.DefaultAdapter.Connect(address, bluetooth.ConnectionParams{
 		ConnectionTimeout: bluetooth.NewDuration(25 * time.Second),
 	})
-	if err != nil {
+	if err = accepted(device.Address, address, err); err != nil {
+		tiny.mu.Lock()
+		delete(tiny.lost, id)
+		tiny.mu.Unlock()
 		return nil, err
 	}
 	return &peripheral{device: device, address: address}, nil

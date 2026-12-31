@@ -176,6 +176,34 @@ func TestWrongScansAndConnects(t *testing.T) {
 	r.fails("Disconnect first", "device.connect", nil, message{"deviceId": id})
 }
 
+func TestRepeatedConnectsDuringAScanConnectOnce(t *testing.T) {
+	release := make(chan struct{})
+	r := newRig(t, wppsim.Options{})
+	r.h.set(func() {
+		r.h.connect = func(context.Context) error { <-release; return nil }
+	})
+	scan, id := r.scan("WBS06")
+	first := r.command("device.connect", nil, message{"deviceId": id})
+	r.accept(first) // ends the scan
+	r.end(scan)
+	for range 5 {
+		again := r.command("device.connect", nil, message{"deviceId": id})
+		r.accept(again)
+		m := r.end(again)
+		if m["kind"] != "error" || !strings.Contains(m["error"].(message)["message"].(string), "DEVICE_BUSY") {
+			t.Fatal(m)
+		}
+	}
+	close(release)
+	if m := r.end(first); m["kind"] != "result" {
+		t.Fatal(m)
+	}
+	r.settle()
+	if s := r.a.Snapshot(); s.State != "connected" || s.ConnectionGeneration != 1 {
+		t.Fatalf("%+v", s)
+	}
+}
+
 func TestConnectGivesUpOnAScanThatDoesNotStop(t *testing.T) {
 	release := make(chan struct{})
 	r := newRig(t, wppsim.Options{}, func(c *Config) { c.ScanStopWait = time.Millisecond })

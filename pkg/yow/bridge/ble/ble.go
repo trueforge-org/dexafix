@@ -67,6 +67,8 @@ func candidate(id, name string, rssi *int, services []string) scale.Candidate {
 
 // bounded runs a call of the system that cannot be interrupted, and gives up after timeout or when
 // ctx ends. late, which may be nil, gets the result of a call that succeeded after that, to undo it.
+// A panic in the call, which runs a system's library, is an error of that step: it must not end the
+// program, least of all during a firmware update.
 func bounded[T any](ctx context.Context, timeout time.Duration, call func() (T, error), late func(T)) (T, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
@@ -77,7 +79,7 @@ func bounded[T any](ctx context.Context, timeout time.Duration, call func() (T, 
 	done := make(chan result)
 	gone := make(chan struct{})
 	go func() {
-		value, err := call()
+		value, err := guarded(call)
 		select {
 		case done <- result{value, err}:
 		case <-gone:
@@ -94,6 +96,16 @@ func bounded[T any](ctx context.Context, timeout time.Duration, call func() (T, 
 		var none T
 		return none, ctx.Err()
 	}
+}
+
+// guarded runs a call and makes an error of a panic in it.
+func guarded[T any](call func() (T, error)) (value T, err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			err = fmt.Errorf("The Bluetooth of this computer failed: %v", v)
+		}
+	}()
+	return call()
 }
 
 func run(ctx context.Context, timeout time.Duration, call func() error) error {

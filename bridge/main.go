@@ -33,6 +33,9 @@ func main() {
 	changed := make(chan struct{}, 1)
 	// The log has no secrets. Without a console (Windows) it is only in the window.
 	logger := log.New(os.Stderr, "", log.LstdFlags)
+	if err := app.KeepCrashLog(*stateDir); err != nil {
+		logger.Print("A crash will leave no crash.log: ", err)
+	}
 	// The Bluetooth layer logs into the window too: a program started without a terminal has no other
 	// place. It logs only once the app runs commands, so bridge is set by then.
 	var bridge *app.App
