@@ -587,6 +587,10 @@ curl -i -X POST http://yow.example.com/once -d action=get   # 200, not a redirec
 <td>The scale is of another model than the <a href="#yow-models">supported ones</a>, and cannot be flashed. Its readings can still come in through <a href="/docs/user/withings-and-strength-level">Withings</a>. The Body Comp (WBS12) is recognised for detection only (see <a href="#yow-models">Supported models</a>).</td>
 </tr>
 <tr>
+<td>&quot;The device did not accept the connection.&quot;</td>
+<td>The scale or Sleep mat refused the Bluetooth link. Put it in setup mode again and retry. If it keeps failing after a reset, the computer may remember a pairing the device forgot: remove the device in the computer's Bluetooth settings (on macOS <strong>Forget This Device</strong>), turn Bluetooth off and on, and scan again.</td>
+</tr>
+<tr>
 <td>&quot;The bridge is disconnected&quot;, &quot;The bridge is not connected.&quot;</td>
 <td>The bridge stopped or lost the network. Start it again; pair again if the pairing ended.</td>
 </tr>

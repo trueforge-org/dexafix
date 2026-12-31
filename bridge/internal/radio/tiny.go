@@ -21,6 +21,7 @@ var tiny struct {
 	mu      sync.Mutex
 	enabled bool
 	lost    map[string]func() // by device id
+	reason  map[string]error  // why the system ended the last link, by device id
 	seen    map[string]bluetooth.Address
 }
 
@@ -54,14 +55,15 @@ func enable() error {
 		}
 		return message
 	}
-	tiny.lost, tiny.seen = map[string]func(){}, map[string]bluetooth.Address{}
-	bluetooth.DefaultAdapter.SetConnectHandler(func(d bluetooth.Device, connected bool) {
-		if connected {
+	tiny.lost, tiny.seen, tiny.reason = map[string]func(){}, map[string]bluetooth.Address{}, map[string]error{}
+	bluetooth.DefaultAdapter.SetConnectionStateHandler(func(d bluetooth.Device, state bluetooth.ConnectionState) {
+		if state.Connected {
 			return
 		}
 		tiny.mu.Lock()
 		lost := tiny.lost[d.Address.String()]
 		delete(tiny.lost, d.Address.String())
+		tiny.reason[d.Address.String()] = state.Err
 		tiny.mu.Unlock()
 		if lost != nil {
 			// Not on the system's own thread: it takes the agent's locks.
@@ -148,6 +150,7 @@ func (tinyRadio) Connect(_ context.Context, id string, lost func()) (bridgeble.P
 	address, ok := tiny.seen[id]
 	if ok {
 		tiny.lost[id] = lost
+		delete(tiny.reason, id)
 	}
 	tiny.mu.Unlock()
 	if !ok {
@@ -156,7 +159,10 @@ func (tinyRadio) Connect(_ context.Context, id string, lost func()) (bridgeble.P
 	device, err := bluetooth.DefaultAdapter.Connect(address, bluetooth.ConnectionParams{
 		ConnectionTimeout: bluetooth.NewDuration(25 * time.Second),
 	})
-	if err = accepted(device.Address, address, err); err != nil {
+	tiny.mu.Lock()
+	reason := tiny.reason[id]
+	tiny.mu.Unlock()
+	if err = accepted(device.Address, address, err, reason); err != nil {
 		tiny.mu.Lock()
 		delete(tiny.lost, id)
 		tiny.mu.Unlock()
