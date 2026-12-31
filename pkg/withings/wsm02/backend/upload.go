@@ -20,13 +20,19 @@ import (
 type consent map[int64]matstore.Sleeper
 
 func (s *Service) consent(ctx context.Context, id int64) (consent, error) {
+	_, out, err := s.sleepers(ctx, id)
+	return out, err
+}
+
+// sleepers returns every sleeper row of a mat, and the consent of those who are active members.
+func (s *Service) sleepers(ctx context.Context, id int64) ([]matstore.Sleeper, consent, error) {
 	rows, err := s.Sleepers(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	active, err := s.Active(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	out := consent{}
 	for _, row := range rows {
@@ -34,7 +40,7 @@ func (s *Service) consent(ctx context.Context, id int64) (consent, error) {
 			out[int64(row.WireID)] = row
 		}
 	}
-	return out, nil
+	return rows, out, nil
 }
 
 func covers(sl matstore.Sleeper, start, end time.Time) bool {

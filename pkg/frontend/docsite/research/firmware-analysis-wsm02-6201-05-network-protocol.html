@@ -255,6 +255,13 @@ succeeds. The log strings distinguish <code>NINBED</code> records included and
 excluded in iteration. Activity replies have separate non-transient
 rejection and deletion paths, so activity error status codes need a
 capture rather than being treated as generic HTTP failures.</p>
+<h3 id="a-session-reply-without-a-user">A session reply without a user</h3>
+<p><code>0x32060</code> reads the user id of the reply. When it is 0, <code>0x320e0</code> sets a
+&quot;dissociated&quot; flag (<code>0x8c28</code>). The connectivity task then logs <code>User ID = 0, not installed or dissociated?</code> and allows the next attempt only 86,400 seconds
+later (<code>0x8f3c</code> to <code>0x8f60</code>); until then it skips every request (<code>0x8d90</code>). The
+flag and the time are in RAM. A server must therefore always send <code>sp.users</code>
+with a non-zero id. After a failed attempt the wait is 60 seconds times the
+square of the number of failures, at most an hour (<code>0x8c08</code>).</p>
 <h2 id="summary-detail-and-activity-payloads">Summary, detail and activity payloads</h2>
 <h3 id="summary-maint-type-1">Summary (<code>maint</code>, type 1)</h3>
 <p>The JSON template includes these fields, in order:</p>

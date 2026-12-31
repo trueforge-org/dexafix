@@ -328,10 +328,10 @@ func TestSleepEnrolmentResumesSameHouseholdAndRotatesSecrets(t *testing.T) {
 	if err := r.m.SetSleeper(ctx, first.DeviceID, 0, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if got := yowSleepAccountUser([]matstore.Sleeper{{WireID: 2, ValidFrom: time.Now()}}); got != 2 {
+	if got := matbackend.AccountNumber([]matstore.Sleeper{{WireID: 2, ValidFrom: time.Now()}}); got != 2 {
 		t.Fatalf("open sleeper account id: %d", got)
 	}
-	if got := yowSleepAccountUser([]matstore.Sleeper{{WireID: 2, ValidFrom: time.Now(), ValidUntil: time.Now()}}); got != 3 {
+	if got := matbackend.AccountNumber([]matstore.Sleeper{{WireID: 2, ValidFrom: time.Now(), ValidUntil: time.Now()}}); got != 3 {
 		t.Fatalf("closed sleeper account id: %d", got)
 	}
 	// Activation stays once the mat is active; a re-setup keeps it active.

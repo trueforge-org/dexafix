@@ -158,7 +158,7 @@ func (s *Backend) yowSleepEnrol(ctx context.Context, a bridgebackend.Actor, rec 
 		s.yowTellCoOwners(ctx, a.Household, a.UserID, auditWSM02Enroll, func(who, h string) string {
 			return who + " added " + sleepDeviceName(dev) + " to " + h + "."
 		})
-		return yowSleepEnrolment{DeviceID: dev.ID, MAC: rec.MAC, Account: yowSleepAccount{UserID: yowSleepAccountUser(nil), Secret: accountSecret}}, nil
+		return yowSleepEnrolment{DeviceID: dev.ID, MAC: rec.MAC, Account: yowSleepAccount{UserID: matbackend.AccountNumber(nil), Secret: accountSecret}}, nil
 	}
 	if reserved != 0 {
 		s.unreserve(ctx, reserved)
@@ -214,7 +214,7 @@ func (s *Backend) yowSleepResume(ctx context.Context, a bridgebackend.Actor, old
 	s.yowTellCoOwners(ctx, a.Household, a.UserID, auditWSM02Enroll, func(who, h string) string {
 		return who + " set up " + sleepDeviceName(dev) + " of " + h + " again."
 	})
-	return yowSleepEnrolment{DeviceID: old.DeviceID, MAC: rec.MAC, Known: true, Account: yowSleepAccount{UserID: yowSleepAccountUser(sleepers), Secret: accountSecret}}, nil
+	return yowSleepEnrolment{DeviceID: old.DeviceID, MAC: rec.MAC, Known: true, Account: yowSleepAccount{UserID: matbackend.AccountNumber(sleepers), Secret: accountSecret}}, nil
 }
 
 // yowSleepAccount returns the credentials for the server-only sleep.set_account of the mat of the
@@ -256,7 +256,7 @@ func (s *Backend) yowSleepAccountFor(ctx context.Context, mat matstore.Device) (
 	if err != nil {
 		return yowSleepAccount{}, err
 	}
-	return yowSleepAccount{UserID: yowSleepAccountUser(sleepers), Secret: secret}, nil
+	return yowSleepAccount{UserID: matbackend.AccountNumber(sleepers), Secret: secret}, nil
 }
 
 func (s *Backend) yowSleepBinding(ctx context.Context, a bridgebackend.Actor, mac string) (matstore.Device, models.SharedDevice, models.User, error) {
@@ -307,23 +307,6 @@ func (s *Backend) yowSleepLimit(ctx context.Context, a bridgebackend.Actor, admi
 		return yowSleepTooManyTries
 	}
 	return nil
-}
-
-// yowSleepAccountUser is the mat's account number: the open sleeper's wire id, or the next one.
-func yowSleepAccountUser(sleepers []matstore.Sleeper) uint32 {
-	var last, open int
-	for _, sl := range sleepers {
-		if sl.WireID > last {
-			last = sl.WireID
-		}
-		if sl.ValidUntil.IsZero() && sl.WireID > 0 {
-			open = sl.WireID
-		}
-	}
-	if open > 0 {
-		return uint32(open)
-	}
-	return uint32(last + 1)
 }
 
 func sleepDeviceName(d models.SharedDevice) string {

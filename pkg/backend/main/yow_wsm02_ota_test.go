@@ -21,6 +21,7 @@ import (
 	scalegateway "github.com/trueforge-org/dexafix/pkg/withings/gateway"
 	yowstore "github.com/trueforge-org/dexafix/pkg/withings/store"
 	matapi "github.com/trueforge-org/dexafix/pkg/withings/wsm02/api"
+	matbackend "github.com/trueforge-org/dexafix/pkg/withings/wsm02/backend"
 	matgateway "github.com/trueforge-org/dexafix/pkg/withings/wsm02/gateway"
 	matlive "github.com/trueforge-org/dexafix/pkg/withings/wsm02/live"
 	p "github.com/trueforge-org/dexafix/pkg/withings/wsm02/proto"
@@ -121,9 +122,10 @@ func (r *otaRig) call(t *testing.T, in matapi.Request) matapi.Response {
 }
 
 type loginReply struct {
-	sid  string
-	blc  string
-	sha1 string
+	account int64 // the one user the reply names, 0 for none
+	sid     string
+	blc     string
+	sha1    string
 }
 
 func (r *otaRig) login(t *testing.T, fw int) loginReply {
@@ -148,12 +150,21 @@ func (r *otaRig) login(t *testing.T, fw int) loginReply {
 				BLC  string `json:"blc"`
 				SHA1 string `json:"sha1"`
 			} `json:"syp"`
+			SP struct {
+				AccountIDs []int64 `json:"accountids"`
+				Users      []struct {
+					ID int64 `json:"id"`
+				} `json:"users"`
+			} `json:"sp"`
 		}
 	}
 	if err := json.Unmarshal(loginOut.Body, &env); err != nil || env.Status != 0 || env.Body.SessionID == "" {
 		t.Fatalf("login reply %s", loginOut.Body)
 	}
 	rep := loginReply{sid: env.Body.SessionID}
+	if sp := env.Body.SP; len(sp.Users) == 1 && len(sp.AccountIDs) == 1 && sp.AccountIDs[0] == sp.Users[0].ID {
+		rep.account = sp.Users[0].ID
+	}
 	if env.Body.Syp != nil {
 		rep.blc, rep.sha1 = env.Body.Syp.BLC, env.Body.Syp.SHA1
 	}
@@ -170,6 +181,36 @@ func offerToken(t *testing.T, blc string) string {
 		t.Fatalf("offer URL %q", blc)
 	}
 	return strings.TrimPrefix(u.Path, "/fw/")
+}
+
+// A mat that a login reply tells of no user takes itself for not installed and stays away for a day.
+func TestAMatWithoutASleeperIsStillToldItsAccount(t *testing.T) {
+	r := newOtaRig(t)
+	numbers := func() (want int64, open bool) {
+		t.Helper()
+		rows, err := r.b.yow.mats.Sleepers(t.Context(), r.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, sl := range rows {
+			open = open || sl.ValidUntil.IsZero()
+		}
+		return int64(matbackend.AccountNumber(rows)), open
+	}
+	if err := r.b.yow.mats.SetSleeper(t.Context(), r.id, 0, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	want, open := numbers()
+	if got := r.login(t, 129).account; open || got == 0 || got != want {
+		t.Fatalf("without a sleeper (open %v): account %d, want %d", open, got, want)
+	}
+	// The sleeper who is mapped next gets the number the mat already works for.
+	if err := r.b.yow.mats.SetSleeper(t.Context(), r.id, 1, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if next, open := numbers(); !open || next != want || r.login(t, 129).account != want {
+		t.Fatalf("the next sleeper (open %v) has %d, want %d", open, next, want)
+	}
 }
 
 func TestWSM02UpdateOffersOnlyWhenEnabledStoredPinnedAndBedEmpty(t *testing.T) {

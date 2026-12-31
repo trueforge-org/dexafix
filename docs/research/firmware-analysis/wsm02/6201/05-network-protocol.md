@@ -192,6 +192,16 @@ excluded in iteration. Activity replies have separate non-transient
 rejection and deletion paths, so activity error status codes need a
 capture rather than being treated as generic HTTP failures.
 
+### A session reply without a user
+
+`0x32060` reads the user id of the reply. When it is 0, `0x320e0` sets a
+"dissociated" flag (`0x8c28`). The connectivity task then logs `User ID = 0,
+not installed or dissociated?` and allows the next attempt only 86,400 seconds
+later (`0x8f3c` to `0x8f60`); until then it skips every request (`0x8d90`). The
+flag and the time are in RAM. A server must therefore always send `sp.users`
+with a non-zero id. After a failed attempt the wait is 60 seconds times the
+square of the number of failures, at most an hour (`0x8c08`).
+
 ## Summary, detail and activity payloads
 
 ### Summary (`maint`, type 1)

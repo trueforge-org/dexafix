@@ -188,6 +188,24 @@ func (s *Service) Handle(ctx context.Context, r matapi.Request) matapi.Response 
 	return resp
 }
 
+// AccountNumber is the account a mat works for: the number of the open sleeper, or the one the next
+// sleeper will get. Set-up writes it into the mat and every login reply repeats it.
+func AccountNumber(sleepers []matstore.Sleeper) uint32 {
+	var last, open int
+	for _, sl := range sleepers {
+		if sl.WireID > last {
+			last = sl.WireID
+		}
+		if sl.ValidUntil.IsZero() && sl.WireID > 0 {
+			open = sl.WireID
+		}
+	}
+	if open > 0 {
+		return uint32(open)
+	}
+	return uint32(last + 1)
+}
+
 func enabled(d models.SharedDevice) bool {
 	return d.Enabled && d.Kind == DeviceKind && d.HouseholdID > 0
 }
@@ -262,15 +280,14 @@ func (s *Service) login(ctx context.Context, r matapi.Request, addr string, now 
 	if mat.Settings != "" && json.Unmarshal([]byte(mat.Settings), &in.Ind) != nil {
 		return refused(503)
 	}
-	sleepers, err := s.consent(ctx, dev.ID)
+	rows, sleepers, err := s.sleepers(ctx, dev.ID)
 	if err != nil {
 		return refused(503)
 	}
-	for _, sl := range sleepers {
-		if sl.ValidUntil.IsZero() && !now.Before(sl.ValidFrom) {
-			in.Person = &p.Person{ID: int64(sl.WireID), FirstName: "Sleeper"}
-		}
-	}
+	// Always a user, also with no sleeper mapped: a mat that is told of none takes itself for not
+	// installed and stays away for 24 hours. This grants nobody anything: what a number that is
+	// mapped to no active member uploads stays unassigned.
+	in.Person = &p.Person{ID: int64(AccountNumber(rows)), FirstName: "Sleeper"}
 	fw := mat.Firmware
 	if l.Firmware != nil && *l.Firmware > 0 && *l.Firmware <= math.MaxInt32 {
 		fw = int(*l.Firmware)

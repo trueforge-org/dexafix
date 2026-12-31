@@ -15857,6 +15857,11 @@
               "level": 2
             },
             {
+              "id": "a-session-reply-without-a-user",
+              "title": "A session reply without a user",
+              "level": 3
+            },
+            {
               "id": "summary-detail-and-activity-payloads",
               "title": "Summary, detail and activity payloads",
               "level": 2
