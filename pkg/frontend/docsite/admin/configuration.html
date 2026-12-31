@@ -158,6 +158,12 @@ processes of a <a href="/docs/admin/split-deployment">split deployment</a>. <cod
 <td><code>serve api</code> only. Certificate (never the key) of the CA that issued the two above. The Admin page shows it, so that people can trust it.</td>
 </tr>
 <tr>
+<td><code>--device-cas-file</code></td>
+<td><code>DEXAFIX_DEVICE_CAS_FILE</code></td>
+<td>empty</td>
+<td><code>serve api</code> only. The certificates (never the keys) of the CAs that <code>dexafix secrets init</code> made for the device models, in one PEM file (<code>device_cas</code> in <code>--api-dir</code>). <a href="/docs/admin/yow-scales#yow-firmware-overlays">Overlays</a> offers them.</td>
+</tr>
+<tr>
 <td><code>--backend-ca-file</code></td>
 <td><code>DEXAFIX_BACKEND_CA_FILE</code></td>
 <td>empty</td>

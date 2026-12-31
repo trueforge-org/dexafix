@@ -254,28 +254,30 @@ pinned size and hash (<a href="/docs/developer/yow-design#247-firmware-store">de
 developer tool <a href="https://github.com/trueforge-org/dexafix/blob/main/tools/yowfirmware/main.go"><code>tools/yowfirmware</code></a> inspects and patches image files
 with it. The worker is the only server process that parses a firmware image; a test keeps the api and
 the web from importing the package.</p>
-<h3 id="yow-firmware-own-recipes">Own recipes</h3>
-<p>Besides YOW's recipes there can be DexaFix recipes, one JSON file each in
-<code>pkg/recipes/&lt;model&gt;/&lt;stock version&gt;/&lt;id&gt;.json</code> (own recipes, base <code>stock</code> or another complete recipe
-in the same folder), embedded in the binary and changed
-only by pull request. <strong>None ships.</strong> A recipe writes bytes of the application section on top of the
-stock image or of YOW's release, never over a version word or a checksum, and keeps the size and the
+<h3 id="yow-firmware-own-recipes">DexaFix recipes</h3>
+<p>Besides YOW's and OpenThings' recipes there can be DexaFix recipes, complete or derived, one JSON
+file each in <code>pkg/recipes/&lt;model&gt;/&lt;stock version&gt;/&lt;id&gt;.json</code>, embedded in the binary and changed
+only by pull request. Who wrote a recipe is its provenance: YOW, OpenThings or DexaFix. A complete
+recipe starts from the stock image. A derived recipe has <code>base</code> set to <code>stock</code> or the id of another
+complete recipe in the same folder, and writes bytes of the application section on top of the stock
+image or of that base's image, never over a version word or a checksum, and keeps the size and the
 version. The checksums are recomputed, and the result must have the recipe's size and SHA-256 and
-inspect as <code>custom</code>. <code>yowfirmware seal</code> fills a new recipe's hashes.</p>
+inspect as <code>custom</code>. <code>yowfirmware seal</code> fills a derived recipe's hashes and writes the canonical
+<code>DexaFix-recipe-v2</code> format; older <code>DexaFix-image-v1</code> and <code>DexaFix-recipe-v1</code> files are still read
+with the same meaning.</p>
 <p>It differs from YOW's code on purpose in three ways: a recipe's hexadecimal with whitespace is
 refused, negative offsets are rejected (no real recipe has either), and the report has no <code>releaseId</code>.</p>
 <p>The CI job <code>yow</code> (<a href="https://github.com/trueforge-org/dexafix/blob/main/tools/yowcheck/run.sh"><code>tools/yowcheck/run.sh</code></a>) compares the two on the real stock
 images of all seven recipes, inside its container: the patched bytes must be identical, and both
 checkers must agree on a fixed list of changed images. No image is committed.</p>
 <h3 id="yow-firmware-stock-only">Stock-only inspection (WBS08)</h3>
-<p>The Body Scan (WBS08) has no recipe and cannot be patched, built or repaired by <code>pkg/yow/patch</code>.
-Its listed stock image, version 3201 (1,325,892 bytes), with SHA-256
-<code>35eb494c028cb98df81d72a12e0df1f00890d1807287b41e36993829e4e1b784</code>, is recognised read-only as
+<p>The Body Scan (WBS08) has its own complete DexaFix recipe, <code>pkg/recipes/WBS08/3201/df1.json</code>,
+marked candidate. Its listed stock image, version 3201 (1,325,892 bytes), with SHA-256
+<code>35eb494c028cb98df81d72a12e0df1f00890d1807287b41e36993829e4e1b784</code>, is recognised as
 <code>known_stock</code> with bootloader 12. Any other WBS08 image is refused:</p>
 <pre><code class="language-bash">go run ./tools/yowfirmware inspect --model WBS08 wbs08_3201_stock.bin
 </code></pre>
 <p>The WBS08 container has a 44-byte preamble and four tagged sections (application, bootloader,
 Wi-Fi, Bluetooth); the inspector checks their bounds, CRCs and accounting before requiring the
 exact size and SHA-256. The stock image is not committed: keep it outside the repository and pass
-its path to the command. A recipe is still needed before a WBS08 can be flashed through the
-set-up flow.</p>
+its path to the command.</p>

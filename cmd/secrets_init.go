@@ -45,7 +45,7 @@ import (
 // gets a copy of the three, for a reverse proxy that ends TLS itself (proxyDir).
 //
 // The host directory also gets a certificate for each device that could verify this server, with the
-// CA such a device would trust (secrets_init_devices.go). Nothing uses them yet.
+// CA such a device would trust (secrets_init_devices.go). The api gets the CA certificates (device_cas).
 //
 // A file is replaced atomically (written beside it, then renamed), so a process never reads half a
 // file.
@@ -83,6 +83,7 @@ const (
 	fileYowTLSKey     = "yow_tls_key"
 	fileWsm02TLSCert  = "wsm02_tls_cert"
 	fileWsm02TLSKey   = "wsm02_tls_key"
+	fileDeviceCAs     = "device_cas" // in the api directory: the certificates of the devices' own CAs
 )
 
 // The copies for a reverse proxy, in the host directory: one folder per certificate, because a proxy
@@ -667,7 +668,8 @@ mutual TLS certificates.
                  folder, not the files, and reload the proxy after init has run. With --api-dir also, for each device
                  that could verify this server, devices/<model> (ca.pem, ca.der, ca.pub.pem,
                  fullchain.pem, privkey.pem) and device_ca_keys: the small CAs of the models that cannot
-                 use ca_cert. BACK THESE UP too. Nothing uses them yet. By default the devices' server
+                 use ca_cert. BACK THESE UP too. The api directory gets the certificates of the small CAs
+                 (device_cas, never their keys) for Admin -> Overlays. By default the devices' server
                  certificates carry the YOW gateway's names (--yow-name), or --wsm02-name for the
                  Sleep mat models; --device-name MODEL=HOST gives one model its own host names instead
   --api-dir      the secrets of the api process, and the source of truth for the secrets it shares:

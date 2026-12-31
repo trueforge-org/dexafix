@@ -76,6 +76,7 @@ For people who change the code or write scripts against the API.
 38. [WSM02 extras: live stream and command channel](developer/38-wsm02-extras-protocol.md): the wire contract of what a patched Sleep mat adds to its sync, from OpenThings and not verified on hardware by us (reference; the live frame decoder, header builders and HTTP firmware update delivery are written).
 39. [WSM02 sleep analysis](developer/39-wsm02-sleep-analysis.md): how the minutes of a Sleep mat become nights, naps, two scores and a bed state, and which of the assumptions behind it are not verified on a mat (written, not used yet).
 40. [Withings Sleep mats (WSM02): what is left after PR #124 merges](developer/40-wsm02-post-merge-guide.md): the phases still open (dashboard, live stream, clips, calibration, firmware updates), the full test commands including split mode, coverage, Postgres/Valkey, Compose and `tools/yowcheck`, and a manual hardware/acceptance plan for a retail WSM02 6201/BL6 mat (nothing tried on hardware).
+41. [Firmware recipes and overlays](developer/41-firmware-recipes-and-overlays.md): recipes have one name whoever wrote them; plans describe a replaceable site, content supplies it, and only their binding forms an overlay (design; implementation in progress).
 
 ## Withings protocol research (`research/`)
 

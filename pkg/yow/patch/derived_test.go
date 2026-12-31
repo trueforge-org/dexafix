@@ -3,6 +3,7 @@ package patch_test
 import (
 	"bytes"
 	"encoding/hex"
+	"encoding/json"
 	"slices"
 	"testing"
 
@@ -11,22 +12,22 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/yow/yowtest/imagesim"
 )
 
-// own is an unsealed recipe that writes value at offset.
-func own(model, base string, offset int, value []byte) recipe.Custom {
-	return recipe.Custom{Format: recipe.FormatCustom, ID: "test", Label: "Test", Model: model, Base: base,
+// derived is an unsealed derived recipe that writes value at offset.
+func derived(model, base string, offset int, value []byte) recipe.Recipe {
+	return recipe.Recipe{Format: recipe.FormatRecipeV2, ID: "test", Label: "Test", Model: model, Base: base,
 		Writes: []recipe.Write{{Offset: offset, Length: len(value), Hex: hex.EncodeToString(value)}}}
 }
 
-func TestAnOwnRecipeIsSealedAndAppliedOnBothBases(t *testing.T) {
+func TestADerivedRecipeIsSealedAndAppliedOnBothBases(t *testing.T) {
 	for _, model := range []string{"WS30", "WBS13", "WBS05S"} {
 		for _, base := range []string{recipe.BaseStock, "yow100"} {
 			im := imagesim.New(model)
 			value := []byte{0xAA, 0xBB}
-			c, err := patch.Seal(im.Stock, im.Recipe, own(model, base, appStart(model)+32, value))
+			c, err := patch.Seal(im.Stock, im.Recipe, derived(model, base, appStart(model)+32, value))
 			if err != nil {
 				t.Fatalf("%s %s: %v", model, base, err)
 			}
-			out, err := patch.ApplyCustom(im.Stock, im.Recipe, c)
+			out, err := patch.ApplyDerived(im.Stock, im.Recipe, c)
 			if err != nil || len(out) != c.OutputSize || imagesim.Hash(out) != c.OutputSHA256 || c.Writes[0].BeforeSHA256 == "" {
 				t.Fatalf("%s %s: %v", model, base, err)
 			}
@@ -52,32 +53,32 @@ func TestAnOwnRecipeIsSealedAndAppliedOnBothBases(t *testing.T) {
 	}
 }
 
-func TestOwnRecipesAreRefused(t *testing.T) {
+func TestDerivedRecipesAreRefused(t *testing.T) {
 	const app = 0x84
 	im := imagesim.New("WBS06")
 	value := []byte{0xAA, 0xBB}
-	good := own("WBS06", recipe.BaseStock, app+32, value)
-	write := func(offset int, v []byte) recipe.Custom { return own("WBS06", recipe.BaseStock, offset, v) }
+	good := derived("WBS06", recipe.BaseStock, app+32, value)
+	write := func(offset int, v []byte) recipe.Recipe { return derived("WBS06", recipe.BaseStock, offset, v) }
 	for _, tc := range []struct {
-		name   string
-		own    recipe.Custom
-		change func(*patch.Checker)
-		want   string
+		name    string
+		derived recipe.Recipe
+		change  func(*patch.Checker)
+		want    string
 	}{
 		{"unknown checker model", good, func(c *patch.Checker) { c.Recipe.Model = "x" }, "Unsupported"},
-		{"another model", own("WS30", recipe.BaseStock, app+32, value), nil, "another model"},
-		{"unknown base", own("WBS06", "x", app+32, value), nil, "base"},
-		{"the base is another recipe", own("WBS06", "yow101", app+32, value), nil, "base"},
-		{"YOW's release cannot be built", own("WBS06", "yow100", app+32, value), func(c *patch.Checker) { c.Recipe.ExpansionSize = 1 }, "expansion"},
+		{"another model", derived("WS30", recipe.BaseStock, app+32, value), nil, "another model"},
+		{"unknown base", derived("WBS06", "x", app+32, value), nil, "base"},
+		{"the base is another recipe", derived("WBS06", "yow101", app+32, value), nil, "base"},
+		{"YOW's release cannot be built", derived("WBS06", "yow100", app+32, value), func(c *patch.Checker) { c.Recipe.ExpansionSize = 1 }, "expansion"},
 		{"another stock image", good, func(c *patch.Checker) { c.Recipe.SourceSize++ }, "hash/length"},
 		{"stock that fails inspection", good, func(c *patch.Checker) { c.Blocked[imagesim.Hash(im.Stock)] = true }, "defective"},
-		{"bytes that are not hex", recipe.Custom{Model: "WBS06", Base: recipe.BaseStock, Writes: []recipe.Write{{Offset: app + 32, Length: 1, Hex: "z"}}}, nil, "bytes"},
+		{"bytes that are not hex", recipe.Recipe{Model: "WBS06", Base: recipe.BaseStock, Writes: []recipe.Write{{Offset: app + 32, Length: 1, Hex: "z"}}}, nil, "bytes"},
 		{"before the application", write(app-1, value), nil, "outside"},
 		{"over the tail version", write(app+imagesim.AppSize-5, value), nil, "outside"},
 		{"in another section", write(app+imagesim.AppSize+1, value), nil, "outside"},
 		{"into the running version word", write(app+imagesim.RuntimeAt-1, value), nil, "running version"},
 		{"the end of the running version word", write(app+imagesim.RuntimeAt+3, value), nil, "running version"},
-		{"a wrong before-hash", func() recipe.Custom {
+		{"a wrong before-hash", func() recipe.Recipe {
 			c := write(app+32, value)
 			c.Writes[0].BeforeSHA256 = imagesim.Hash(nil)
 			return c
@@ -90,16 +91,16 @@ func TestOwnRecipesAreRefused(t *testing.T) {
 			if tc.change != nil {
 				tc.change(&c)
 			}
-			_, err := c.Seal(im.Stock, tc.own)
+			_, err := c.Seal(im.Stock, tc.derived)
 			wantError(t, err, tc.want)
 		})
 	}
 }
 
-func TestAnUnsealedOrOutdatedOwnRecipeIsNotApplied(t *testing.T) {
+func TestAnUnsealedOrOutdatedDerivedRecipeIsNotApplied(t *testing.T) {
 	im := imagesim.New("WBS06")
-	c := own("WBS06", recipe.BaseStock, 0x84+32, []byte{1, 2})
-	_, err := patch.ApplyCustom(im.Stock, im.Recipe, c)
+	c := derived("WBS06", recipe.BaseStock, 0x84+32, []byte{1, 2})
+	_, err := patch.ApplyDerived(im.Stock, im.Recipe, c)
 	wantError(t, err, "preimage")
 	sealed, err := patch.Seal(im.Stock, im.Recipe, c)
 	if err != nil {
@@ -109,8 +110,70 @@ func TestAnUnsealedOrOutdatedOwnRecipeIsNotApplied(t *testing.T) {
 		t.Error("Seal changed its argument")
 	}
 	sealed.OutputSHA256 = imagesim.Hash(nil)
-	_, err = patch.ApplyCustom(im.Stock, im.Recipe, sealed)
+	_, err = patch.ApplyDerived(im.Stock, im.Recipe, sealed)
 	wantError(t, err, "differs from the recipe")
+}
+
+// A recipe written in an old DexaFix format and the same recipe in the canonical format parse to
+// the same recipe and build the same image.
+func TestOldAndCanonicalFormatsBuildTheSameImage(t *testing.T) {
+	im := imagesim.New("WBS06")
+	sealed, err := patch.Seal(im.Stock, im.Recipe, derived("WBS06", recipe.BaseStock, 0x84+32, []byte{0xAA, 0xBB}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := func(format string) []byte {
+		r := sealed
+		r.Format = format
+		b, err := json.Marshal(r) // strings and numbers only
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b
+	}
+	oldDerived, err := recipe.Parse(file(recipe.FormatRecipeV1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	newDerived, err := recipe.Parse(file(recipe.FormatRecipeV2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldOut, err := patch.ApplyDerived(im.Stock, im.Recipe, oldDerived)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newOut, err := patch.ApplyDerived(im.Stock, im.Recipe, newDerived)
+	if err != nil || !bytes.Equal(oldOut, newOut) || imagesim.Hash(newOut) != sealed.OutputSHA256 {
+		t.Fatalf("the formats differ: %v", err)
+	}
+	complete := im.Recipe
+	complete.Format, complete.ID, complete.Label, complete.Description = recipe.FormatImageV1, "df", "DF", "canonical test"
+	oldComplete, err := json.Marshal(complete)
+	if err != nil {
+		t.Fatal(err)
+	}
+	complete.Format = recipe.FormatRecipeV2
+	newComplete, err := json.Marshal(complete)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldR, err := recipe.Parse(oldComplete)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newR, err := recipe.Parse(newComplete)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldImage, err := patch.Apply(im.Stock, oldR)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newImage, err := patch.Apply(im.Stock, newR)
+	if err != nil || !bytes.Equal(oldImage, newImage) || !bytes.Equal(newImage, im.Release) {
+		t.Fatalf("the complete formats differ: %v", err)
+	}
 }
 
 func TestABaseWhoseApplicationCannotBeFoundIsRefused(t *testing.T) {
@@ -121,7 +184,7 @@ func TestABaseWhoseApplicationCannotBeFoundIsRefused(t *testing.T) {
 	set(d, 0x10, uint32(get(d, 32))) // the application record's checksum
 	d = reseal05sHeader(d)
 	im.Recipe.SourceSHA256 = imagesim.Hash(d)
-	_, err := patch.Seal(d, im.Recipe, own("WBS05S", recipe.BaseStock, 0x68+32, []byte{1}))
+	_, err := patch.Seal(d, im.Recipe, derived("WBS05S", recipe.BaseStock, 0x68+32, []byte{1}))
 	wantError(t, err, "layout")
 }
 

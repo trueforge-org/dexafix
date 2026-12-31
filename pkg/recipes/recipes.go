@@ -1,7 +1,8 @@
 // Package recipes is the folder tree of the firmware recipes, <model>/<stock version>/<id>.json, and
 // nothing else: pkg/yow/recipe reads and checks it. The yow<version>.json files are YOW's
 // (pkg/yow/upstream/UPSTREAM.md) and the ot<version>.json files OpenThings'
-// (pkg/yow/upstream/openthings/SOURCE.md), copied unchanged; README.md says how to add one.
+// (pkg/yow/upstream/openthings/SOURCE.md), copied unchanged; DexaFix's recipes use the canonical
+// DexaFix-recipe-v2 format; README.md says how to add one.
 package recipes
 
 import (

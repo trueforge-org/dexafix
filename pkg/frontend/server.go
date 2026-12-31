@@ -25,7 +25,7 @@ import (
 //go:embed templates static
 var assets embed.FS
 
-var pages = []string{"index.html", "home.html", "dexa.html", "scale.html", "add.html", "heart.html", "ecg.html", "sleep.html", "sleep_night.html", "sleep_live.html", "sleep_calibration.html", "wellbeing.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "yow_scales.html", "admin_sleep.html", "device_setup.html", "devices.html", "devices_owner.html", "devices_add.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html", "households.html", "household.html", "household_import.html", "household_profile.html", "admin_households.html", "admin_firmware.html", "admin_scale_observations.html", "admin_scale_unsupported_calls.html"}
+var pages = []string{"index.html", "home.html", "dexa.html", "scale.html", "add.html", "heart.html", "ecg.html", "sleep.html", "sleep_night.html", "sleep_live.html", "sleep_calibration.html", "wellbeing.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "yow_scales.html", "admin_sleep.html", "device_setup.html", "devices.html", "devices_owner.html", "devices_add.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html", "households.html", "household.html", "household_import.html", "household_profile.html", "admin_households.html", "admin_firmware.html", "admin_overlays.html", "admin_scale_observations.html", "admin_scale_unsupported_calls.html"}
 
 // assetURL returns the cache-busting URL of an embedded static file.
 func (s *Frontend) assetURL(name string) string {
@@ -76,6 +76,7 @@ func (s *Frontend) Handler() http.Handler {
 	s.householdSetupRoutes(mux)
 	s.adminHouseholdRoutes(mux)
 	s.adminFirmwareRoutes(mux)
+	s.adminOverlayRoutes(mux)
 	mux.HandleFunc("GET /admin/scale-observations", s.admin(s.adminScaleObservationsPage))
 	mux.HandleFunc("GET /admin/scale-unsupported-calls", s.admin(s.adminScaleUnsupportedCallsPage))
 	mux.HandleFunc("POST /admin/scale-unsupported-calls", s.admin(s.adminSaveScaleUnsupportedCalls))
@@ -253,6 +254,7 @@ type pageData struct {
 	Profile          *profileView
 	AllHouseholds    *adminHouseholdsView // the households page of the Admin section
 	Firmware         *firmwareView        // the firmware page of the Admin section
+	Overlays         *overlaysView        // the firmware overlays page of the Admin section
 	Observations     *scaleObservationsView
 	UnsupportedCalls *scaleUnsupportedCallsView
 	Admin            *adminView    // admin page

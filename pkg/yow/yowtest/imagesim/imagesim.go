@@ -137,10 +137,10 @@ func (i Image) File() (string, []byte) {
 	return i.path(i.Recipe.ID), b
 }
 
-// AddOn is where an add-on on the image's stock version lies, and what is in the file.
-func (i Image) AddOn(c recipe.Custom) (string, []byte) {
-	b, _ := json.Marshal(c) // strings and numbers
-	return i.path(c.ID), b
+// Derived is where a derived recipe based on the image's stock version lies, and what is in the file.
+func (i Image) Derived(r recipe.Recipe) (string, []byte) {
+	b, _ := json.Marshal(r) // strings and numbers
+	return i.path(r.ID), b
 }
 
 func (i Image) path(id string) string {

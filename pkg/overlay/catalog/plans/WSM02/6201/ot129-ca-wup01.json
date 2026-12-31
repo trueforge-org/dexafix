@@ -1,0 +1,24 @@
+{
+  "format": "DexaFix-overlay-plan-v1",
+  "id": "wsm02-6201-ot129-ca-wup01",
+  "version": 1,
+  "adapter": "x509-anchor-v1",
+  "recipe": {
+    "model": "WSM02",
+    "stockVersion": 6201,
+    "id": "ot129",
+    "outputSha256": "610f675c303960472bb55ebfb856723ba08389a0d88cc12446f74831c5a6a45a"
+  },
+  "config": {
+    "pointer": { "offset": 367328, "width": 4 },
+    "pointerBase": 16252,
+    "length": { "offset": 367332, "width": 4 },
+    "certificate": {
+      "offset": 436672,
+      "length": 230,
+      "sha256": "5de8f0b3c352588beb5f563931649269beb9547e75b6a09bbda49b74e1c37687"
+    },
+    "algorithm": "Ed25519",
+    "maxCertificateLength": 230
+  }
+}

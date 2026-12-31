@@ -1,0 +1,96 @@
+{{define "content"}}
+<div class="page-head"><h1>Firmware overlays</h1></div>
+{{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
+{{with .Overlays}}
+<section class="card flush" id="overlay-content">
+  <div class="card-head"><h2>Overlay content</h2></div>
+  <p class="help">Public data that an overlay can place into a recipe output. Today this is one X.509 CA certificate, PEM or DER, up to 64 KiB. Private keys are not accepted. Content is immutable and identified by its SHA-256; it can be deleted only while no overlay uses it and secrets init does not supply it.</p>
+  <form method="post" action="/admin/overlays/content" enctype="multipart/form-data" class="stack">
+    <label>Certificate file (PEM or DER) <input type="file" name="content_file" accept=".pem,.der,.crt,.cer"></label>
+    <label>Certificate (PEM), to paste instead <textarea name="content_pem" rows="4"></textarea></label>
+    <div class="form-actions"><button type="submit">Add content</button></div>
+  </form>
+  {{if .Contents}}<div class="scroll" tabindex="0" role="region" aria-label="Overlay content"><table>
+    <thead><tr><th scope="col">SHA-256</th><th scope="col">Type</th><th scope="col">Source</th><th scope="col">Size (bytes)</th><th scope="col">Uploaded</th><th scope="col">Used by</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{{range .Contents}}<tr>
+      <td><code title="{{.SHA256}}">{{.Short}}</code></td>
+      <td>{{.MediaType}}</td>
+      <td>{{if .FromInit}}secrets init ({{.DeviceFolder}}){{else}}upload{{end}}</td>
+      <td>{{.Size}}</td>
+      <td>{{.At}}{{if .User}}<br><small>{{.User}}</small>{{end}}</td>
+      <td>{{if .Used}}{{.UsedBy}}{{else}}Not used{{end}}</td>
+      <td>{{if .FromInit}}<span class="badge">From secrets init</span>{{else if .Used}}<span class="badge">In use</span>{{else}}<form method="post" action="/admin/overlays/content/{{.SHA256}}/delete" data-confirm="Delete this overlay content? This cannot be undone."><button class="link" type="submit">Delete</button></form>{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<div class="empty"><p>No overlay content is uploaded.</p></div>{{end}}
+</section>
+
+<section class="card flush" id="overlay-plans">
+  <div class="card-head"><h2>Overlay plans</h2></div>
+  <p class="help">Plans are supplied by this server's catalog and belong to one exact recipe output. Each plan is a switch, off until turned on; the plan's version and recipe output hash are recorded with the binding. Compatibility is checked before saving. When secrets init supplies the plan's CA, that content is preselected and only the switch is shown.</p>
+  {{if .Plans}}<div class="scroll" tabindex="0" role="region" aria-label="Overlay plans"><table>
+    <thead><tr><th scope="col">Plan</th><th scope="col">Recipe</th><th scope="col">Adapter</th><th scope="col">Overlay</th></tr></thead>
+    <tbody>{{range $plan := .Plans}}<tr>
+      <td><code>{{$plan.ID}}</code><br><small>version {{$plan.Version}}</small></td>
+      <td><code>{{$plan.RecipeLabel}}</code><br><small>output <code title="{{$plan.OutputSHA256}}">{{$plan.OutputShort}}</code></small></td>
+      <td><code>{{$plan.Adapter}}</code></td>
+      <td>{{if $plan.InitContent}}
+        <p>Secrets init content: <code title="{{$plan.InitContent.SHA256}}">{{$plan.InitContent.Label}}</code></p>
+        {{with $plan.Binding}}
+        <p>On: bound to <code title="{{.ContentSHA256}}">{{.Short}}</code>{{if .At}}<br><small>{{.At}}{{if .User}} · {{.User}}{{end}}</small>{{end}}</p>
+        {{if not .Current}}<p class="notice error" role="alert">The catalog changed: this binding records plan version {{.PlanVersion}} for output <code title="{{.Recipe.OutputSHA256}}">{{.OutputShort}}</code>.</p>{{end}}
+        {{if ne .ContentSHA256 $plan.InitContent.SHA256}}<p class="help">This binding uses other content; turning the plan off and on again uses the secrets init content.</p>{{end}}
+        <form method="post" action="/admin/overlays/plans/{{$plan.ID}}/delete" data-confirm="Turn off the overlay of {{$plan.ID}}?">
+          <div class="form-actions"><button class="secondary" type="submit">Turn off</button></div>
+        </form>
+        {{else}}
+        <p>Off.</p>
+        <form method="post" action="/admin/overlays/plans/{{$plan.ID}}/bind" class="stack">
+          <input type="hidden" name="content" value="{{$plan.InitContent.SHA256}}">
+          <div class="form-actions"><button type="submit">Turn on</button></div>
+        </form>
+        {{end}}
+      {{else}}
+        {{with $plan.Binding}}
+        <p>On: bound to <code title="{{.ContentSHA256}}">{{.Short}}</code>{{if .At}}<br><small>{{.At}}{{if .User}} · {{.User}}{{end}}</small>{{end}}</p>
+        {{if not .Current}}<p class="notice error" role="alert">The catalog changed: this binding records plan version {{.PlanVersion}} for output <code title="{{.Recipe.OutputSHA256}}">{{.OutputShort}}</code>.</p>{{end}}
+        {{if $plan.Compatible}}<details><summary>Change content</summary>
+          <form method="post" action="/admin/overlays/plans/{{$plan.ID}}/bind" class="stack">
+            <label>Content <select name="content" required>{{range $plan.Compatible}}<option value="{{.SHA256}}">{{.Label}}</option>{{end}}</select></label>
+            <div class="form-actions"><button type="submit">Save overlay</button></div>
+          </form>
+        </details>{{end}}
+        <form method="post" action="/admin/overlays/plans/{{$plan.ID}}/delete" data-confirm="Remove the overlay of {{$plan.ID}}?">
+          <button class="link" type="submit">Remove overlay</button>
+        </form>
+        {{else}}
+        <p>Off.</p>
+        {{if $plan.Compatible}}<details><summary>Choose content</summary>
+          <form method="post" action="/admin/overlays/plans/{{$plan.ID}}/bind" class="stack">
+            <label>Content <select name="content" required>{{range $plan.Compatible}}<option value="{{.SHA256}}">{{.Label}}</option>{{end}}</select></label>
+            <div class="form-actions"><button type="submit">Save overlay</button></div>
+          </form>
+        </details>{{else}}<p class="help">No compatible content is uploaded yet.</p>{{end}}
+        {{end}}
+      {{end}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+  {{else}}<div class="empty"><p>No overlay plans are in this server's catalog.</p></div>{{end}}
+</section>
+
+{{if .Stale}}<section class="card flush" id="overlay-stale">
+  <div class="card-head"><h2>Recorded overlays outside the catalog</h2></div>
+  <p class="help">These bindings were recorded for plans the current catalog no longer offers. Their content stays in use until the binding is removed.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Recorded overlays outside the catalog"><table>
+    <thead><tr><th scope="col">Plan</th><th scope="col">Recorded recipe</th><th scope="col">Content</th><th scope="col">Bound</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>{{range .Stale}}<tr>
+      <td><code>{{.PlanID}}</code><br><small>version {{.PlanVersion}}</small></td>
+      <td><code>{{.RecipeLabel}}</code><br><small>output <code title="{{.Recipe.OutputSHA256}}">{{.OutputShort}}</code></small></td>
+      <td><code title="{{.ContentSHA256}}">{{.Short}}</code></td>
+      <td>{{.At}}{{if .User}}<br><small>{{.User}}</small>{{end}}</td>
+      <td><form method="post" action="/admin/overlays/plans/{{.PlanID}}/delete" data-confirm="Remove the recorded overlay of {{.PlanID}}?"><button class="link" type="submit">Remove overlay</button></form></td>
+    </tr>{{end}}</tbody>
+  </table></div>
+</section>{{end}}
+{{end}}
+{{end}}

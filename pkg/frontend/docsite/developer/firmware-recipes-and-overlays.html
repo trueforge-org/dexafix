@@ -1,0 +1,116 @@
+<h1 id="firmware-recipes-and-overlays">Firmware recipes and overlays</h1>
+<p>A <strong>recipe</strong> turns stock firmware into an image the server can send to a scale or Sleep mat. YOW's recipes and DexaFix's recipes are both recipes. Who wrote one is provenance, not a different kind of object.</p>
+<p>Some changes depend on the deployment rather than the firmware: which CA a scale trusts, for example. Copying a whole recipe for each operator's CA would separate one change from its reason. Those changes are <strong>overlays</strong>.</p>
+<h2 id="terms">Terms</h2>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Term</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Recipe</td>
+<td>A defined change from stock firmware to an image. A recipe may build on stock or on another recipe.</td>
+</tr>
+<tr>
+<td>Overlay plan</td>
+<td>A description, for one exact recipe output, of one replaceable site and the rules for replacing it. It belongs to the code and is versioned with the recipe.</td>
+</tr>
+<tr>
+<td>Overlay content</td>
+<td>Immutable public data, identified by its digest, offered as a replacement. It is not tied to a recipe.</td>
+</tr>
+<tr>
+<td>Overlay</td>
+<td>A validated binding of one plan to one content digest. A plan without chosen content creates no overlay.</td>
+</tr>
+<tr>
+<td>Overlay build</td>
+<td>A recipe output with selected overlays applied. Its record names the recipe, plan versions, content digests and final image hash.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Plans do not change an image by themselves. Selecting an overlay for a build does. An overlay applies only to its plan's recipe output, never to stock or to another recipe. Selected overlays address the same recipe output; they are not applied one after another. Sites or integrity fields that overlap make the selection a conflict.</p>
+<h2 id="replacing-a-trust-anchor">Replacing a trust anchor</h2>
+<p>The analysed stock HTTPS scales have one self-signed Ed25519 CA certificate, not a general certificate store. The application refers to it with a pointer and a length. An overlay can replace that certificate and update the reference. This is practical because no code has to move.</p>
+<p>The plan records the reference, the existing certificate's digest and the model verifier's limits. The replacement must be a CA certificate the verifier accepts. The stock verifiers accept Ed25519 and use small TLS record buffers, so a public RSA CA is not interchangeable with the embedded one.</p>
+<p>An overlay replaces the CA and nothing else. Whether the scale checks certificates is the recipe's business, and the overlay leaves it as the recipe has it. YOW's recipes switch the check off when an own server is set, so with <code>yow103</code> the scale carries our CA but <strong>does not check the server against it</strong>. Do not present this overlay as protection against an impostor server.</p>
+<p>If a certificate is shorter or the same size as the original, it can occupy the original bytes. A longer one needs a checked, unused and loaded part of the image; appending beyond the part the firmware loads would make the pointer invalid. Repairing enclosing checksums and reading the changed reference back are part of the replacement.</p>
+<p>Replacing a CA does not prove that the operator's TLS server has a leaf signed by it that fits the scale's record limit. That remains a deployment check, and it has not been tried on real scales.</p>
+<h2 id="state-of-the-implementation">State of the implementation</h2>
+<p>The overlay domain and the trust-anchor adapter exist in <code>pkg/overlay</code> and
+<code>pkg/overlay/x509anchor</code>. Content is validated before an image is needed; a selected overlay must
+have content, must match the exact recipe output and cannot overlap another selected overlay. A
+failed replacement returns no image. The adapter checks pointer, length and original certificate
+digest, and supports only an Ed25519 self-signed CA in place or in a declared relocation region
+whose original bytes have a recorded digest.</p>
+<p>Applying overlays through <code>pkg/yow/patch</code> recomputes the container checksums and hashes the repaired
+image.</p>
+<p>The plans are <code>pkg/overlay/catalog/plans/&lt;model&gt;/&lt;stock version&gt;/&lt;recipe id&gt;-ca.json</code>. Offsets are in
+the image file that the recipe gives:</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Recipe</th>
+<th>CA</th>
+<th>Certificate at</th>
+<th>Pointer and length at</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>WBS13</td>
+<td><code>yow103</code></td>
+<td><code>CN=WBS13</code></td>
+<td><code>0xA1C4F</code></td>
+<td><code>0x7B5F0</code></td>
+</tr>
+<tr>
+<td>WBS08</td>
+<td><code>df1</code></td>
+<td><code>CN=WBS08</code></td>
+<td><code>0xC853E</code></td>
+<td><code>0x926E0</code></td>
+</tr>
+<tr>
+<td>WSM02</td>
+<td><code>ot105</code>, <code>ot129</code></td>
+<td><code>CN=WSM02</code></td>
+<td><code>0x78EF5</code></td>
+<td><code>0x5BC90</code></td>
+</tr>
+<tr>
+<td>WSM02</td>
+<td><code>ot105</code>, <code>ot129</code></td>
+<td><code>CN=WUP01</code></td>
+<td><code>0x6A9C0</code></td>
+<td><code>0x59AE0</code></td>
+</tr>
+</tbody>
+</table></div>
+<p>Each CA is referred to from one place and fills 230 bytes with other data right behind it, so a
+replacement has at most 230 bytes.</p>
+<p>The Sleep mat's image holds two CAs. Each has a plan of its own (<code>&lt;recipe id&gt;-ca</code> and
+<code>&lt;recipe id&gt;-ca-wup01</code>), so each can be on or off without the other. What the mat uses <code>CN=WUP01</code> for
+is not known.</p>
+<p>The content for these plans is the CA that <code>dexafix secrets init</code> already made for this deployment:
+<code>devices/&lt;model&gt;/ca.pem</code> in the host directory, with <code>devices/wup01/ca.pem</code> for the mat's second CA.
+Its server certificate is next to it. Nothing new is generated. <code>TestEachCAOfARealImageIsReplacedOnItsOwn</code>
+runs <code>secrets init</code>, takes those files and tries every combination of the plans of a recipe.</p>
+<p><code>TestTheRealImagesTakeOurCA</code> (set <code>DEXAFIX_TEST_FIRMWARE_DIR</code> to a directory with the stock images as
+<code>&lt;sha256&gt;.bin</code>) builds each recipe, replaces the CA and finds that only the certificate, its length
+and the container's checksums changed, and that the image passes inspection. It skips without the
+images, so CI does not run it.</p>
+<p><code>secrets init</code> also puts the certificates of those CAs, never their keys, in one file <code>device_cas</code> in
+the api directory, and <code>serve api --device-cas-file</code> reads it. The administrator's overlay library is at Admin -&gt; Overlays (<code>/admin/overlays</code>). It lists the
+catalog's plans and the content library, validates uploaded content as one bounded X.509
+certificate (never a private key) and stores each plan's binding with its plan version and recipe
+output hash. The CAs that <code>dexafix secrets init</code> makes for <code>devices/&lt;model&gt;</code> are registered in the
+library with source <code>init</code> and shown preselected on the matching plans; each plan is an independent
+switch, off by default, and init content cannot be deleted while it is supplied. Plans are loaded
+strictly from the embedded catalog in <code>pkg/overlay/catalog/plans</code>; there is no plan upload.
+<strong>A switch that is on does not change an image yet</strong>: building with the chosen overlays is still to
+come. No real device has tried a replaced CA.</p>

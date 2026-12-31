@@ -83,12 +83,12 @@ func TestSealPatchInspectAndCheck(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	own, err := recipe.ParseCustom(data)
-	if err != nil || !strings.Contains(string(data), "Mine <1>") {
+	own, err := recipe.Parse(data)
+	if err != nil || own.Format != recipe.FormatRecipeV2 || !strings.Contains(string(data), "Mine <1>") {
 		t.Fatal(err, string(data))
 	}
 	tree := imagesim.Tree(r.im, imagesim.New("WBS05S"))
-	path, file := r.im.AddOn(own)
+	path, file := r.im.Derived(own)
 	tree[path] = &fstest.MapFile{Data: file}
 	r.load(t, tree)
 

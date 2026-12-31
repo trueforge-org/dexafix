@@ -1,5 +1,5 @@
 // Package patch checks and patches the firmware images of the scales: a Go translation of YOW's
-// bridge/src/yow_bridge/firmware/__init__.py (inspect and apply), plus DexaFix's own recipes, the
+// bridge/src/yow_bridge/firmware/__init__.py (inspect and apply), plus DexaFix's recipes, the
 // choice among several recipes of a model and checksum repair. Images are untrusted: every offset is checked before it is used.
 //
 // It is for the patch worker and tools/yowfirmware only; the backend never parses an image.
@@ -102,7 +102,7 @@ func InspectSet(set recipe.Set, image []byte, model string) (Report, error) {
 	var complete []recipe.Recipe
 	for _, e := range set.List(m.name) {
 		switch {
-		case e.AddOn != nil:
+		case e.Recipe.Derived():
 		case e.Default:
 			complete = slices.Insert(complete, 0, e.Recipe)
 		default:
@@ -114,7 +114,11 @@ func InspectSet(set recipe.Set, image []byte, model string) (Report, error) {
 	}
 	h := digest(image)
 	if e, ok := set.ByOutput(h); ok && e.Model == m.name {
-		report, err := NewChecker(e.Recipe).Inspect(image)
+		checker := e.Recipe
+		if e.Base != nil { // a derived recipe is checked against its base
+			checker = *e.Base
+		}
+		report, err := NewChecker(checker).Inspect(image)
 		if err == nil {
 			report.Class, report.ReleaseStatus = KnownRelease, e.ReleaseStatus
 		}
@@ -138,24 +142,24 @@ func InspectSet(set recipe.Set, image []byte, model string) (Report, error) {
 
 // Build builds the image of any recipe from its stock image.
 func Build(stock []byte, e recipe.Entry) ([]byte, error) {
-	if e.AddOn == nil {
+	if !e.Recipe.Derived() {
 		return Apply(stock, e.Recipe)
 	}
-	return ApplyCustom(stock, e.Recipe, *e.AddOn)
+	return ApplyDerived(stock, *e.Base, e.Recipe)
 }
 
 // Apply builds a complete recipe's image from the stock image it names.
 func Apply(stock []byte, r recipe.Recipe) ([]byte, error) { return NewChecker(r).Apply(stock) }
 
-// ApplyCustom builds the image of an add-on from the stock image; base is the complete recipe it is
-// built with.
-func ApplyCustom(stock []byte, base recipe.Recipe, c recipe.Custom) ([]byte, error) {
-	return NewChecker(base).ApplyCustom(stock, c)
+// ApplyDerived builds the image of a derived recipe from the stock image; base is the complete
+// recipe it is built with.
+func ApplyDerived(stock []byte, base recipe.Recipe, derived recipe.Recipe) ([]byte, error) {
+	return NewChecker(base).ApplyDerived(stock, derived)
 }
 
-// Seal fills in the hashes and the size of an add-on; see Checker.Seal.
-func Seal(stock []byte, base recipe.Recipe, c recipe.Custom) (recipe.Custom, error) {
-	return NewChecker(base).Seal(stock, c)
+// Seal fills in the hashes and the size of a derived recipe; see Checker.Seal.
+func Seal(stock []byte, base recipe.Recipe, derived recipe.Recipe) (recipe.Recipe, error) {
+	return NewChecker(base).Seal(stock, derived)
 }
 
 func digest(b []byte) string {

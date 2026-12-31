@@ -39,6 +39,10 @@ var (
 	// ErrLeaseLost: the worker no longer holds the job (the lease ran out and the job was handed
 	// on, canceled or finished). It must stop working on it.
 	ErrLeaseLost = errors.New("lease lost")
+	// ErrOverlayContentUsed refuses deleting overlay content while an overlay still binds it.
+	ErrOverlayContentUsed = errors.New("overlay content is in use")
+	// ErrOverlayContentFromInit refuses deleting overlay content that secrets init still supplies.
+	ErrOverlayContentFromInit = errors.New("overlay content is supplied by secrets init")
 )
 
 // Stats summarises the contents of the database.
@@ -632,6 +636,21 @@ type Store interface {
 	ListUserDeviceMoves(ctx context.Context, userID int64) ([]models.DeviceMove, error)
 	// MarkDeviceMoveUndone notes an undo; a move that is missing or already undone is ErrNotFound.
 	MarkDeviceMoveUndone(ctx context.Context, id int64) error
+
+	// Overlay content is immutable public data identified by its SHA-256, and an overlay is the
+	// binding of one plan version to one content digest. Content can be deleted only while no
+	// overlay binds it (ErrOverlayContentUsed).
+	PutOverlayContent(ctx context.Context, c OverlayContent) error
+	// RegisterOverlayContent stores c if its digest is new and otherwise updates only its source and
+	// device folder. It is idempotent, for content a backend registers at start.
+	RegisterOverlayContent(ctx context.Context, c OverlayContent) error
+	GetOverlayContent(ctx context.Context, sha256 string) (OverlayContent, error)
+	ListOverlayContents(ctx context.Context) ([]OverlayContent, error)
+	DeleteOverlayContent(ctx context.Context, sha256 string) error
+	PutOverlay(ctx context.Context, o Overlay) error
+	GetOverlay(ctx context.Context, planID string) (Overlay, error)
+	ListOverlays(ctx context.Context) ([]Overlay, error)
+	DeleteOverlay(ctx context.Context, planID string) error
 
 	// PurgeAuditEvents deletes events older than the cutoff and returns how many.
 	PurgeAuditEvents(ctx context.Context, before time.Time) (int64, error)

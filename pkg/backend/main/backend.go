@@ -111,6 +111,9 @@ type Backend struct {
 	sessions   sessionStore    // the sessions: the database, or Valkey with WithState
 	issued     issuedCerts     // the certificates from the deployment's own CA, see issuedcerts.go
 	noCertGen  bool            // do not generate or renew the self-signed certificate on our own
+	deviceCAs  []DeviceCA      // public CAs from secrets init, see overlays_init.go
+	// deviceCAsSet says WithDeviceCAs was given, even when the list is empty.
+	deviceCAsSet bool
 
 	// keyRefresh remembers when a provider's signing keys were last asked for (a throttle, not state).
 	keyRefresh sync.Map
@@ -183,6 +186,9 @@ func NewBackend(st store.Store, opts ...Option) (*Backend, error) {
 		return nil, err
 	}
 	if err := s.reloadSettings(ctx); err != nil {
+		return nil, err
+	}
+	if err := s.registerDeviceCAs(ctx); err != nil {
 		return nil, err
 	}
 	s.publicSlots = publicInFlight(st)

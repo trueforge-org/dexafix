@@ -14,7 +14,7 @@ import (
 )
 
 // severalRecipes is a WBS06 with two releases of one stock image, one of another stock version, and
-// an add-on on the stock image and on the default.
+// a derived recipe on the stock image and on the default.
 func severalRecipes(t *testing.T) (older, def, other imagesim.Image, set recipe.Set) {
 	t.Helper()
 	older = imagesim.New("WBS06")
@@ -22,12 +22,12 @@ func severalRecipes(t *testing.T) (older, def, other imagesim.Image, set recipe.
 	other = imagesim.NewVersions("WBS06", 999, 102)
 	tree := imagesim.Tree(older, def, other)
 	for _, base := range []string{recipe.BaseStock, "yow101"} {
-		c, err := patch.Seal(def.Stock, def.Recipe, own("WBS06", base, 0x84+32, []byte(base)))
+		c, err := patch.Seal(def.Stock, def.Recipe, derived("WBS06", base, 0x84+32, []byte(base)))
 		if err != nil {
 			t.Fatal(err)
 		}
 		c.ID = "on-" + base
-		path, data := def.AddOn(c)
+		path, data := def.Derived(c)
 		tree[path] = &fstest.MapFile{Data: data}
 	}
 	set, err := recipe.Load(tree, []yowprofile.Firmware{def.Pin()})

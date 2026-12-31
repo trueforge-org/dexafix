@@ -165,6 +165,7 @@ var adminSections = []struct {
 	{Group: "Devices", Section: "scales", Label: "Scales and mats", Path: "/admin/scales", Also: []string{"sleep"}},
 	{Section: "setup", Label: "Set-up", Path: "/admin/scales/setup"},
 	{Section: "firmware", Label: "Firmware", Path: adminFirmwarePath},
+	{Section: "overlays", Label: "Overlays", Path: adminOverlaysPath},
 	{Section: "scale-observations", Label: "Diagnostics", Path: "/admin/scale-observations", Also: []string{"scale-unsupported-calls"}},
 	{Group: "Server", Section: "server", Label: "Network", Path: adminServerPath},
 	{Section: "email", Label: "E-mail", Path: adminEmailPath},

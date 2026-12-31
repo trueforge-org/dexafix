@@ -172,7 +172,7 @@ func (s *Backend) storePatched(ctx context.Context, p patchJob, image []byte) (s
 	f := yowstore.Firmware{SHA256: sha, Model: want.Model, Version: int(want.Version), Kind: yowstore.FirmwarePatched,
 		Origin: yowstore.OriginPatch, Verified: yowstore.VerifiedPinned, StoredAt: time.Now(), StoredBy: p.By, Data: image}
 	detail := ""
-	if !shippedYOW(want) {
+	if !shippedRecipe(want) {
 		f.Origin, f.Verified = yowstore.OriginCustom, yowstore.VerifiedNone
 	}
 	if !want.Default {
@@ -191,9 +191,11 @@ func (s *Backend) storePatched(ctx context.Context, p patchJob, image []byte) (s
 	return string(out), nil
 }
 
-// shippedYOW reports whether a recipe is one of YOW's complete recipes: its image is a YOW release.
-// DexaFix's own complete recipes and add-ons give an image of our own.
-func shippedYOW(e recipe.Entry) bool { return e.AddOn == nil && e.Recipe.Format == recipe.FormatYOW }
+// shippedRecipe reports whether a recipe was written by YOW or OpenThings: its image is a pinned
+// release. DexaFix's complete and derived recipes give an image of their own.
+func shippedRecipe(e recipe.Entry) bool {
+	return e.Provenance == recipe.ProvenanceYOW || e.Provenance == recipe.ProvenanceOpenThings
+}
 
 // recipeDetail names the recipe of a set-up's count when it is not the model's default.
 func recipeDetail(e recipe.Entry) string {
@@ -494,10 +496,7 @@ func (s *Backend) firmwareChecks(ctx context.Context) (map[string]*apiclient.YOW
 func allRecipes(set recipe.Set, stored map[string]bool) []apiclient.YOWFirmwareRecipe {
 	out := []apiclient.YOWFirmwareRecipe{}
 	for _, e := range set.All() {
-		base := recipe.BaseStock
-		if e.AddOn != nil {
-			base = e.AddOn.Base
-		}
+		base := e.Recipe.BaseName()
 		label := e.Model
 		if p, ok := yowprofile.Lookup(e.Model); ok {
 			label = p.Label

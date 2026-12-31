@@ -8,7 +8,8 @@
 //
 // REF is a recipe of the model, <stock version>/<id> (1181/yow127); without it the model's default.
 // seal reads the model and the stock version from the folder of the file, pkg/recipes/<model>/<stock
-// version>/<id>.json, and the base from that folder.
+// version>/<id>.json, and the base from that folder; it writes the canonical DexaFix-recipe-v2
+// format.
 // A stock directory holds the stock images as <sha256>.bin. The tool makes no network connection and
 // talks to no scale.
 package main
@@ -177,15 +178,16 @@ func check(set recipe.Set, o options, stdout io.Writer) error {
 	return nil
 }
 
-// seal fills the hashes and the size of an add-on and writes it back. The folder of the file says the
-// model and the stock version, and holds the base.
+// seal fills the hashes and the size of a derived recipe and writes it back in the canonical
+// DexaFix recipe format. The folder of the file says the model and the stock version, and holds
+// the base.
 func seal(_ recipe.Set, o options, stdout io.Writer) error {
 	path, _ := filepath.Abs(o.files[0]) // without a working directory the read below fails
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err
 	}
-	own, err := recipe.ParseDraft(data)
+	derived, err := recipe.ParseDraft(data)
 	if err != nil {
 		return err
 	}
@@ -199,14 +201,14 @@ func seal(_ recipe.Set, o options, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if m, _ := yowprofile.Lookup(own.Model); m.Name != p.Name {
+	if m, _ := yowprofile.Lookup(derived.Model); m.Name != p.Name {
 		return errors.New("the recipe is for another model than its folder")
 	}
-	if own.ID+".json" != filepath.Base(path) {
+	if derived.ID+".json" != filepath.Base(path) {
 		return errors.New("the file is not named after the recipe's id")
 	}
 	files := os.DirFS(folder)
-	base, err := recipe.Base(files, model, version, own.Base)
+	base, err := recipe.Base(files, model, version, derived.Base)
 	if err != nil {
 		return err
 	}
@@ -214,35 +216,36 @@ func seal(_ recipe.Set, o options, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if own, err = patch.Seal(stock, base, own); err != nil {
+	if derived, err = patch.Seal(stock, base, derived); err != nil {
 		return err
 	}
-	if err = unlike(files, own); err != nil {
+	if err = unlike(files, derived); err != nil {
 		return err
 	}
+	derived.Format = recipe.FormatRecipeV2
 	var out bytes.Buffer
 	e := json.NewEncoder(&out)
 	e.SetEscapeHTML(false)
 	e.SetIndent("", "  ")
-	_ = e.Encode(own) // strings and numbers only
+	_ = e.Encode(derived) // strings and numbers only
 	if err = os.WriteFile(path, out.Bytes(), 0o644); err == nil {
-		fmt.Fprintf(stdout, "%s: sealed, %d bytes, %s\n", path, own.OutputSize, own.OutputSHA256)
+		fmt.Fprintf(stdout, "%s: sealed, %d bytes, %s\n", path, derived.OutputSize, derived.OutputSHA256)
 	}
 	return err
 }
 
-// unlike refuses an add-on that gives the image of another recipe of its folder.
-func unlike(folder fs.FS, own recipe.Custom) error {
+// unlike refuses a derived recipe that gives the image of another recipe of its folder.
+func unlike(folder fs.FS, derived recipe.Recipe) error {
 	names, _ := fs.Glob(folder, "*.json") // the pattern is sound
 	for _, name := range names {
-		if name == own.ID+".json" {
+		if name == derived.ID+".json" {
 			continue
 		}
 		data, _ := fs.ReadFile(folder, name) // Base read them all
 		var other struct {
 			OutputSHA256 string `json:"outputSha256"`
 		}
-		if json.Unmarshal(data, &other) == nil && other.OutputSHA256 == own.OutputSHA256 {
+		if json.Unmarshal(data, &other) == nil && other.OutputSHA256 == derived.OutputSHA256 {
 			return fmt.Errorf("the recipe gives the image of %s", name)
 		}
 	}

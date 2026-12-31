@@ -15,6 +15,7 @@ A list beside every Admin page leads to the others, under the headings below. On
 | Devices | Scales and mats | `/admin/scales` | [Scales](12-yow-scales.md) and [Sleep mats](#admin-sleep); each opens its own page (`/admin/scales/{id}`, `/admin/sleep/{id}`) |
 | Devices | Set-up | `/admin/scales/setup` | [Setting up a scale](12-yow-scales.md#yow-setup) or a Sleep mat |
 | Devices | Firmware | `/admin/firmware` | [The firmware store](12-yow-scales.md#yow-firmware-store) |
+| Devices | Overlays | `/admin/overlays` | [Overlays](12-yow-scales.md#yow-firmware-overlays): a CA of your own in a device's firmware |
 | Devices | Diagnostics | `/admin/scale-observations` | Two tabs: **Scales seen** ([observations](12-yow-scales.md#yow-scale-observations)) and **Unsupported calls** ([`/admin/scale-unsupported-calls`](12-yow-scales.md#yow-scale-unsupported-calls)) |
 | Server | Network | `/admin/server` | [Network and retention](#admin-network) |
 | Server | E-mail | `/admin/email` | [E-mail](#admin-email) |

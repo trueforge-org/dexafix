@@ -1,0 +1,24 @@
+{
+  "format": "DexaFix-overlay-plan-v1",
+  "id": "wbs08-3201-df1-ca",
+  "version": 1,
+  "adapter": "x509-anchor-v1",
+  "recipe": {
+    "model": "WBS08",
+    "stockVersion": 3201,
+    "id": "df1",
+    "outputSha256": "92a7fb4a5d93be6145e215278a8667ceb61070ee6e600b456de69192fa7d4789"
+  },
+  "config": {
+    "pointer": { "offset": 599776, "width": 4 },
+    "pointerBase": 16252,
+    "length": { "offset": 599780, "width": 4 },
+    "certificate": {
+      "offset": 820542,
+      "length": 230,
+      "sha256": "03c1e3947f491418d6c97452c43fd4650dd51c4ef18aa588b9eb04194e7b0ac6"
+    },
+    "algorithm": "Ed25519",
+    "maxCertificateLength": 230
+  }
+}

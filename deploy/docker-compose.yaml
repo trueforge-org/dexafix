@@ -48,7 +48,7 @@
 #                             they are renewed.
 #                ./secrets/devices and /device_ca_keys
 #                             certificates for devices that could check the server, and their CAs.
-#                             Nothing uses them yet. BACK UP both.
+#                             The api gets the CA certificates only, for Admin -> Overlays. BACK UP both.
 #                volumes secrets-api, -web, -worker, -body, -yow, -db, -dbsetup, -valkey
 #                             what each container needs and nothing more: its connection string and key,
 #                             the shared secrets (kept once) and the mutual TLS certificates (new at
@@ -340,6 +340,9 @@ services:
       DEXAFIX_YOW_TLS_CERT_FILE: /secrets/api/yow_tls_cert
       DEXAFIX_YOW_TLS_KEY_FILE: /secrets/api/yow_tls_key
       DEXAFIX_TLS_CA_FILE: /secrets/api/ca_cert
+      # The certificates (never the keys) of the small CAs init made for the device models: Admin ->
+      # Overlays offers them to take the place of the CA in a device's firmware.
+      DEXAFIX_DEVICE_CAS_FILE: /secrets/api/device_cas
       # The scans, readings and estimates are the body container's. The api signs a short-lived
       # token for every call with the private key; the body secret and mutual TLS are two more proofs.
       DEXAFIX_BODY_URL: https://body:8082
