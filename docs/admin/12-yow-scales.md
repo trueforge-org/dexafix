@@ -726,7 +726,7 @@ The server checks the record as YOW does: the format matches the model, the adve
 
 People share scales through a **household**: a group of users with at least one **owner**. A scale belongs to at most one household, and a household has at most 8 active members and 8 scales. Members and owners use their **Households** page, described in [Households](../user/07-yow-scales.md#households).
 
-**Admin**, then **Households**, lists every household with its owners and number of scales. **Open** leads to one household; **Create a household** and **Who may create a household** are folded below the list. You can:
+**Admin**, then **Households**, lists every household with its owners and the number of its scales and Sleep mats. **Open** leads to one household, with its members, scales and Sleep mats; **Create a household** and **Who may create a household** are folded below the list. You can:
 
 - choose who may create one: **Administrators only** (the default) or **Any user**. A user who is not an administrator can make at most 3;
 - create a household, naming the first owner by user name or e-mail address, or leaving the field empty to own it yourself;
@@ -734,7 +734,7 @@ People share scales through a **household**: a group of users with at least one 
 - make a member an owner, take the role away, or remove a person;
 - rename a household, or delete it.
 
-Changing who is an owner, removing an owner and deleting a household do not ask for your password; an account with two-step verification is asked for a code. Deleting a household removes its scales; the readings stay with their people. The person added, removed or given a role is told by a notice.
+Changing who is an owner, removing an owner and deleting a household do not ask for your password; an account with two-step verification is asked for a code. Deleting a household removes its scales and Sleep mats; the readings stay with their people. The person added, removed or given a role is told by a notice.
 
 Owners can add [guest and child profiles](../user/07-yow-scales.md#household-profiles) to their household: people who cannot sign in. The page lists them as members marked **Profile, cannot sign in**. They are not accounts: they are not in the user list or the user counts, you cannot set a password, role or anything else for them, and you do not see their readings. A household that loses its last account is removed with its profiles and their readings. An ownerless household keeps its profiles until an owner is set.
 

@@ -38,7 +38,7 @@ type ServerWrite struct {
 	ObservedAt      string `json:"observedAt"`
 }
 
-// Completion is the result of CompleteSetup. The mat still has to be rebooted.
+// Completion is the result of CompleteSetup. The setup link still has to close.
 type Completion struct {
 	Acknowledged       bool `json:"acknowledged"`
 	ExpectedDisconnect bool `json:"expectedDisconnect"`
@@ -77,7 +77,7 @@ type WifiJoin struct {
 	ObservedAt      string  `json:"observedAt"`
 }
 
-// RebootResult is what Reboot observed.
+// RebootResult records the restart attempt and whether the link closed, not whether the mat rebooted.
 type RebootResult struct {
 	RequestSent  bool `json:"requestSent"`
 	Acknowledged bool `json:"acknowledged"`
@@ -577,43 +577,47 @@ func (s *Session) CompleteSetup(ctx context.Context) (Completion, error) {
 	return Completion{Acknowledged: true}, nil
 }
 
-// Reboot sends 0x0151 and waits for the mat to drop the link itself.
+// Reboot sends 0x0151 and waits briefly for the mat to drop the link. A link that
+// stays up, or a request that could not be written, is reported in the result.
 func (s *Session) Reboot(ctx context.Context) (RebootResult, error) {
 	if _, err := s.current(); err != nil {
 		return RebootResult{}, err
+	}
+	return s.reboot(ctx)
+}
+
+func (s *Session) reboot(ctx context.Context) (RebootResult, error) {
+	var result RebootResult
+	if err := ctx.Err(); err != nil {
+		return result, err
 	}
 	payload := scale.EncodeTLV(0x98a, []byte{0, 0, 0, 0})
 	packet, _ := scale.Encode(0x151, payload)
 	s.purge()
 	if err := s.send(ctx, packet); err != nil {
-		return RebootResult{}, err
+		result.Disconnected = s.linkIsDown()
+		if errors.Is(err, context.Canceled) {
+			return result, err
+		}
+		return result, ctx.Err()
 	}
-	result := RebootResult{RequestSent: true}
+	result.RequestSent = true
 	_, err := s.wait(ctx, 0x151, s.timings.RebootReply, func(f scale.Frame) (bool, error) {
 		return f.Command == 0x151, nil
 	})
+	result.Acknowledged = err == nil
 	switch {
-	case err == nil:
-		result.Acknowledged = true
+	case ctx.Err() != nil:
+		return result, ctx.Err()
 	case errors.Is(err, ErrDisconnected):
 		result.Disconnected = true
 		return result, nil
-	case ctx.Err() != nil:
-		return result, ctx.Err()
-	case IsTimeout(err):
-		// The reply may be lost if the mat reboots at once; keep waiting for the link to drop.
-	default:
+	case err != nil && !IsTimeout(err):
 		return result, err
 	}
-	disconnected, err := s.waitDisconnected(ctx, s.timings.RebootDisconnect)
-	result.Disconnected = disconnected
-	if err != nil {
-		return result, err
-	}
-	if !disconnected {
-		return result, ErrTimeout
-	}
-	return result, nil
+	// The reply may be lost if the mat reboots at once. The mat can also stay connected.
+	result.Disconnected, err = s.waitDisconnected(ctx, s.timings.RebootDisconnect)
+	return result, cmp.Or(err, ctx.Err())
 }
 
 // Disconnect asks the mat to disconnect cleanly (0x0110). A link that drops before the

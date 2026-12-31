@@ -55,22 +55,36 @@ type myScale struct {
 	member models.HouseholdMember
 }
 
-// scalesOf are the scales of the households the person is an active member of.
-func (s *Backend) scalesOf(ctx context.Context, memberships []models.HouseholdMember) ([]myScale, error) {
-	var out []myScale
+func householdMatView(d models.SharedDevice, owner bool) apiclient.HouseholdMat {
+	return apiclient.HouseholdMat{DeviceID: d.ID, HouseholdID: d.HouseholdID, Label: d.Label, TimeZone: d.TimeZone, Enabled: d.Enabled, LastSeenAt: d.LastSeenAt, Owner: owner}
+}
+
+// memberDevices are the shared devices of the households the person is an active member of, split
+// into scales and Sleep mats.
+func (s *Backend) memberDevices(ctx context.Context, memberships []models.HouseholdMember) (scales []myScale, mats []apiclient.HouseholdMat, err error) {
 	for _, m := range memberships {
 		if m.State != models.HouseholdMemberActive {
 			continue
 		}
 		devices, err := s.store.ListHouseholdDevices(ctx, m.HouseholdID)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, d := range devices {
-			out = append(out, myScale{device: d, member: m})
+			if isSleepMat(d) {
+				mats = append(mats, householdMatView(d, m.Owner))
+			} else {
+				scales = append(scales, myScale{device: d, member: m})
+			}
 		}
 	}
-	return out, nil
+	return scales, mats, nil
+}
+
+// scalesOf are the scales of the households the person is an active member of.
+func (s *Backend) scalesOf(ctx context.Context, memberships []models.HouseholdMember) ([]myScale, error) {
+	scales, _, err := s.memberDevices(ctx, memberships)
+	return scales, err
 }
 
 // claimableWeighIns are the unassigned weigh-ins that name the person, on the scales they are on.
@@ -84,7 +98,7 @@ func (s *Backend) claimableWeighIns(ctx context.Context, userID int64, scales []
 func (s *Backend) internalDevices(w http.ResponseWriter, r *http.Request, u models.User) {
 	ctx := r.Context()
 	page := apiclient.DevicesPage{
-		Devices: []apiclient.MyDevice{}, Unassigned: []apiclient.DeviceWeighIn{},
+		Devices: []apiclient.MyDevice{}, Mats: []apiclient.HouseholdMat{}, Unassigned: []apiclient.DeviceWeighIn{},
 		Received: []apiclient.ReceivedReading{}, Notices: []apiclient.DeviceNotice{},
 	}
 	names, err := s.userNames(ctx)
@@ -97,11 +111,12 @@ func (s *Backend) internalDevices(w http.ResponseWriter, r *http.Request, u mode
 		internalError(w, err)
 		return
 	}
-	scales, err := s.scalesOf(ctx, memberships)
+	scales, mats, err := s.memberDevices(ctx, memberships)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
+	page.Mats = append(page.Mats, mats...)
 	labels, owns := map[int64]string{}, map[int64]bool{}
 	for _, x := range scales {
 		d, m := x.device, x.member

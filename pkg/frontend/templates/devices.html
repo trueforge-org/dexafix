@@ -16,6 +16,18 @@
   {{else}}<div class="empty"><p>You are not on a shared scale. An owner of a household can invite you: you answer on the <a href="/u/{{$uid}}/households">Households</a> page.</p></div>{{end}}
 </section>
 
+{{if .Mats}}<section class="card flush" id="sleep-mats">
+  <div class="card-head"><h2>Sleep mats</h2></div>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Sleep mat</th><th scope="col">Last seen</th><th scope="col">State</th><th scope="col"><span class="sr-only">Household</span></th></tr></thead>
+    <tbody>{{range .Mats}}<tr>
+      <td>{{if .Owner}}<a href="/u/{{$uid}}/households/{{.HouseholdID}}/sleep/{{.DeviceID}}">{{.Label}}</a> <span class="badge">Owner</span>{{else}}{{.Label}}{{end}}</td>
+      <td>{{if .LastSeen}}{{.LastSeen}}{{else}}never{{end}}</td><td>{{if .Enabled}}On{{else}}Off{{end}}</td>
+      <td>{{if .HouseholdID}}<a href="/u/{{$uid}}/households/{{.HouseholdID}}">Household</a>{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+</section>{{end}}
+
 {{if .Unassigned}}<section class="card flush" id="weigh-ins">
   <div class="card-head"><h2>Weigh-ins to claim</h2></div>
   <p class="help">The scale could not tell who stood on it. Times are in {{$.Timezone}}.</p>

@@ -109,6 +109,7 @@ func (r *rig) connect() *sleep.Session {
 	timings.Response, timings.Probe, timings.WifiScan = 5*time.Second, 5*time.Second, 5*time.Second
 	timings.WifiJoin, timings.OTADisconnect = 5*time.Second, 5*time.Second
 	timings.OTAAck = 500 * time.Millisecond
+	timings.RebootDisconnect = 100 * time.Millisecond
 	s := sleep.New(sleep.Options{Timings: &timings, Logf: func(format string, args ...any) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
@@ -222,13 +223,14 @@ func TestAStockMatIsFlashedConfiguredAndSetUpOnBothLayouts(t *testing.T) {
 			}
 			w := result.Wifi
 			if !result.WifiSaved || !result.SetupComplete || !result.AccountSecretSet || !result.Reboot.Disconnected ||
+				!result.Reboot.RequestSent || !result.Reboot.Acknowledged ||
 				w.LookupTarget != sleep.LookupOwner || w.TargetIP != "192.0.2.10" || w.BSSID != "11:22:33:44:55:66" ||
 				w.TrialStamp == nil || *w.TrialStamp != 0x8000007b || result.Server.Host != "mat.example.org:8443" {
 				t.Fatalf("%+v", result)
 			}
 			st := r.mat.State()
 			if st.ServerHost != "mat.example.org:8443" || st.ServerScheme != "https" || st.SSID != "HomeNet" ||
-				st.AccountSecret != accountKey || !st.SetupComplete || st.Reboots != 1 {
+				st.AccountSecret != accountKey || !st.SetupComplete || st.Reboots != 0 {
 				t.Fatalf("%+v", st)
 			}
 			// The mat now asks who is calling.

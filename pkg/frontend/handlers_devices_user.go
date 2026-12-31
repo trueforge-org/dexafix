@@ -16,6 +16,7 @@ import (
 
 type devicesView struct {
 	Devices    []apiclient.MyDevice
+	Mats       []householdMatRow
 	Unassigned []weighInRow
 	Received   []receivedRow
 	Notices    []noticeRow
@@ -108,6 +109,9 @@ func (s *Frontend) devicesPage(w http.ResponseWriter, r *http.Request, u models.
 		return
 	}
 	v := &devicesView{Devices: p.Devices}
+	for _, x := range p.Mats {
+		v.Mats = append(v.Mats, matRow(x, u))
+	}
 	for _, x := range p.Unassigned {
 		v.Unassigned = append(v.Unassigned, weighInRow{ID: x.ID, Label: x.Label, When: whenIn(x.MeasuredAt, u), Weight: weighInWeight(x.WeightKg, u), Fat: optionalNumber(x.FatRatioPct)})
 	}

@@ -255,24 +255,29 @@ func (s *Backend) internalHouseholdCreate(w http.ResponseWriter, r *http.Request
 	internalJSON(w, http.StatusOK, apiclient.HouseholdResult{ID: h.ID, Message: "The household was created."})
 }
 
-// householdScales are the scales of a household as a page shows them; details adds what only its
-// owners and administrators see.
-func (s *Backend) householdScales(ctx context.Context, householdID int64, details bool) ([]apiclient.HouseholdScale, error) {
+// householdDeviceViews splits the shared device list once. details adds scale information that
+// only owners and administrators see.
+func (s *Backend) householdDeviceViews(ctx context.Context, householdID int64, details, owner bool) ([]apiclient.HouseholdScale, []apiclient.HouseholdMat, error) {
 	devices, err := s.store.ListHouseholdDevices(ctx, householdID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	out := make([]apiclient.HouseholdScale, 0, len(devices))
+	scales := make([]apiclient.HouseholdScale, 0, len(devices))
+	mats := []apiclient.HouseholdMat{}
 	for _, d := range devices {
+		if isSleepMat(d) {
+			mats = append(mats, householdMatView(d, owner))
+			continue
+		}
 		x := apiclient.HouseholdScale{DeviceID: d.ID, Label: d.Label, TimeZone: d.TimeZone, Enabled: d.Enabled, Battery: d.BatteryLevel, LastSeenAt: d.LastSeenAt}
 		if details && s.yow != nil {
 			if err := s.yowScaleState(ctx, &x); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 		}
-		out = append(out, x)
+		scales = append(scales, x)
 	}
-	return out, nil
+	return scales, mats, nil
 }
 
 func (s *Backend) internalHousehold(w http.ResponseWriter, r *http.Request, u models.User) {
@@ -300,7 +305,7 @@ func (s *Backend) internalHousehold(w http.ResponseWriter, r *http.Request, u mo
 	slices.SortFunc(view.Members, func(a, b apiclient.HouseholdPerson) int {
 		return strings.Compare(a.Name+"\x00"+strconv.FormatInt(a.UserID, 10), b.Name+"\x00"+strconv.FormatInt(b.UserID, 10))
 	})
-	if view.Scales, err = s.householdScales(ctx, h.ID, me.Owner); err != nil {
+	if view.Scales, view.Mats, err = s.householdDeviceViews(ctx, h.ID, me.Owner, me.Owner); err != nil {
 		internalError(w, err)
 		return
 	}
@@ -836,7 +841,7 @@ func (s *Backend) ownedScale(w http.ResponseWriter, r *http.Request, u models.Us
 		return d, false
 	}
 	d, err := s.store.GetSharedDevice(r.Context(), id)
-	if err == nil && (d.HouseholdID != h.ID || s.yow == nil) {
+	if err == nil && (d.HouseholdID != h.ID || s.yow == nil || isSleepMat(d)) {
 		err = store.ErrNotFound
 	}
 	if err != nil {
@@ -894,7 +899,7 @@ func (s *Backend) internalHouseholdCapture(w http.ResponseWriter, r *http.Reques
 
 // ---- the administrator ----
 
-func (s *Backend) internalAdminHouseholds(w http.ResponseWriter, r *http.Request, _ models.User) {
+func (s *Backend) internalAdminHouseholds(w http.ResponseWriter, r *http.Request, admin models.User) {
 	ctx := r.Context()
 	all, err := s.store.ListHouseholds(ctx)
 	if err != nil {
@@ -914,8 +919,12 @@ func (s *Backend) internalAdminHouseholds(w http.ResponseWriter, r *http.Request
 			return
 		}
 		x := apiclient.AdminHousehold{ID: h.ID, Name: h.Name, Members: []apiclient.AdminHouseholdPerson{}, NoOwner: true}
+		owner := false
 		for _, m := range members {
 			x.NoOwner = x.NoOwner && !(m.Owner && m.State == models.HouseholdMemberActive)
+			if m.UserID == admin.ID && m.Owner && m.State == models.HouseholdMemberActive {
+				owner = true
+			}
 			n := names[m.UserID]
 			p := apiclient.AdminHouseholdPerson{UserID: m.UserID, Username: n.Username, Name: userDisplayName(n), Owner: m.Owner, State: m.State, Profile: n.IsProfile()}
 			if p.Profile {
@@ -923,7 +932,7 @@ func (s *Backend) internalAdminHouseholds(w http.ResponseWriter, r *http.Request
 			}
 			x.Members = append(x.Members, p)
 		}
-		if x.Scales, err = s.householdScales(ctx, h.ID, true); err != nil {
+		if x.Scales, x.Mats, err = s.householdDeviceViews(ctx, h.ID, true, owner); err != nil {
 			internalError(w, err)
 			return
 		}

@@ -104,7 +104,7 @@ A WSM02 wizard, alongside the scale one, driven from the household/owner page an
 2. **Scan and select** the Sleep candidate (name/service hint only).
 3. **Connect, pair, probe**: model WSM02, firmware 6201, bootloader 6, factory state 1, hardware `0xffffff`.
 4. **Flash** the server-built patched image (first install), progress reported, wait for the mat's own disconnect.
-5. **Reconnect** and configure: owner target (our host[:port] and `https`/`http`), Wi-Fi credentials (sealed in the relay, never stored or logged), new local account secret, setup complete, reboot.
+5. **Reconnect** and configure: owner target (our host[:port] and `https`/`http`), Wi-Fi credentials (sealed in the relay, never stored or logged), new local account secret, setup complete, then request a restart. If the mat keeps Bluetooth open, the bridge closes the link so setup can finish.
 6. **Enrol**: device row `kind = wsm02-sleep` bound to the household, secret sealed, settings stored; the settings reply (`ind`: `mm`, `ps`, `apnea`, `highfreqsync`, `livezcr`, locale/tz) comes from the admin page as for YOW.
 7. **Sleepers**: map the mat's device-side sleeper ids (bed sides) to active household members (accounts or profiles), time-ranged, with sleep-specific consent. Sleep data (heart, breathing, HRV, AFib probability, apnea index) is sensitive health data: start with **assign unassigned nights** only (moving nights between members can come later), owner sees assignment metadata, not another account's intervals.
 8. The first verified login (`/once` + `/session`) completes enrolment; until then the device is pending and may not upload.

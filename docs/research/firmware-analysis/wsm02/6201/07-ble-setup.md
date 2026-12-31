@@ -240,6 +240,17 @@ image's redirect routine recognizes `0x125`, `0xdf` and `0xcf`. Which
 mode a setup tool must send, and whether a retail 6201 exposes the WPPS
 characteristic in its active layout, have not been observed.
 
+## Ending set-up
+
+In the stock 6201 application, `SETUP_OK_EVT` takes the Bluetooth set-up state
+machine through `0x1f7b8` into state 8 with a 60-second timer. The handler at
+`0x1f856` handles Bluetooth disconnect, link down and set-up timeout. The
+`0x0151` reboot handler at `0x2d584` acknowledges the command and queues
+`REBOOT_EVT`; state 8 does not handle that event. A restart acknowledgment
+therefore does not prove that the mat will close Bluetooth. The stock 6251
+capture below ends instead with a host-requested disconnect after set-up
+completion.
+
 ## What the public live capture adds
 
 The vendored [SLEEP.md](../../../withings-ble-protocol-study/docs/SLEEP.md)

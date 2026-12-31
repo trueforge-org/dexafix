@@ -55,6 +55,11 @@
     {{else}}<p class="help">No scale.</p>{{end}}
   </div>
 
+  {{if .Mats}}<div class="section">
+    <h3>Sleep mats</h3>
+    <ul>{{range .Mats}}<li><a href="/admin/sleep/{{.DeviceID}}">{{.Label}}</a>{{if not .Enabled}} (off){{end}}</li>{{end}}</ul>
+  </div>{{end}}
+
   <div class="section">
     <h3>Name and removal</h3>
     <form method="post" action="{{$base}}" class="stack">
@@ -79,7 +84,7 @@
   {{if .Households}}<ul class="rows">{{range .Households}}<li>
     <div class="row-main">
       <strong><a href="/admin/households/{{.ID}}">{{.Name}}</a></strong>
-      <small>{{len .Scales}} {{if eq (len .Scales) 1}}scale{{else}}scales{{end}}</small>
+      <small>{{len .Scales}} {{if eq (len .Scales) 1}}scale{{else}}scales{{end}}{{if .Mats}} · {{len .Mats}} {{if eq (len .Mats) 1}}Sleep mat{{else}}Sleep mats{{end}}{{end}}</small>
     </div>
     <div class="row-side">
       {{if .NoOwner}}<span class="badge">No owner</span>{{else}}{{range .Members}}{{if and .Owner (eq .State "active")}}<span class="badge">{{.Name}}</span> {{end}}{{end}}{{end}}

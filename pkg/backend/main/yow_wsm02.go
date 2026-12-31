@@ -124,6 +124,10 @@ func (s *Backend) purgeWSM02(ctx context.Context, now time.Time) {
 	}
 }
 
+// isSleepMat reports whether a loaded shared device is a Sleep mat. The kind is on the row itself,
+// so this needs no YOW setting or second query.
+func isSleepMat(d models.SharedDevice) bool { return d.Kind == matbackend.DeviceKind }
+
 func (s *Backend) isWSM02(ctx context.Context, id int64) (bool, error) {
 	if s.yow.mats == nil {
 		return false, nil

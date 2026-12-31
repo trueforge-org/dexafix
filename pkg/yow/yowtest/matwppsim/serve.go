@@ -122,6 +122,7 @@ type link struct {
 	owner    *ownerWrite
 	suppress bool
 	locked   bool // the mat was linked when the link opened
+	setupOK  bool // the mat is waiting for the setup link to end
 }
 
 func (l *link) isClosed() bool {
@@ -195,6 +196,7 @@ func (l *link) refuseLocked(command uint16, code int32) {
 func (l *link) HostDisconnected() {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.finishSetupLocked()
 	if l.closed {
 		return
 	}

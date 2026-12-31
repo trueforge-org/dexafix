@@ -15,7 +15,7 @@ import (
 
 // The commands for a Sleep mat are DexaFix's own: YOW has none. The order and the safety rules of
 // the set-up are those of package sleep: the server address, Wi-Fi, and only when Wi-Fi was saved
-// the account secret, then complete set-up and reboot.
+// the account secret, then complete set-up and close the link.
 
 var (
 	errIsMat       = errors.New("This is a Sleep mat: use the Sleep mat commands")
@@ -173,12 +173,18 @@ func (a *Agent) executeMat(ctx context.Context, c command) (any, error) {
 		if !m.account {
 			return nil, errNeedAccount
 		}
-		if _, err := m.CompleteSetup(ctx); err != nil {
+		reboot, err := m.FinishSetup(ctx, nil)
+		if reboot.Disconnected {
+			a.mu.Lock()
+			closed := a.closed
+			a.mu.Unlock()
+			a.disconnected(closed)
+		}
+		if err != nil {
 			return nil, err
 		}
-		reboot, err := m.Reboot(ctx)
 		return map[string]any{"setupComplete": true, "acknowledged": reboot.Acknowledged, "requestSent": reboot.RequestSent,
-			"disconnected": reboot.Disconnected}, err
+			"disconnected": reboot.Disconnected}, nil
 	default: // sleep.enroll
 		return a.enrollMat(c, m)
 	}

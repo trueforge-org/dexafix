@@ -295,6 +295,10 @@ func (s *Backend) memberOf(w http.ResponseWriter, r *http.Request, u models.User
 // ownerOf is memberOf for an owner; another member is refused.
 func (s *Backend) ownerOf(w http.ResponseWriter, r *http.Request, u models.User) (models.SharedDevice, bool) {
 	d, m, ok := s.memberOf(w, r, u)
+	if ok && isSleepMat(d) {
+		internalError(w, store.ErrNotFound)
+		return d, false
+	}
 	if ok && !m.Owner {
 		internalFail(w, http.StatusForbidden, apiclient.CodeForbidden, "Only an owner of this scale can do that.")
 		return d, false

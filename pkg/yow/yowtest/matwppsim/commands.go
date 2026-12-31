@@ -271,9 +271,16 @@ func (l *link) accountSecretLocked(payload []byte) {
 }
 
 func (l *link) completeSetupLocked() {
-	l.m.update(func(s *State) { s.SetupComplete = true })
-	l.m.event("setup_complete")
+	l.setupOK = true
 	l.replyLocked(cmdComplete, nil)
+}
+
+func (l *link) finishSetupLocked() {
+	if l.setupOK {
+		l.setupOK = false
+		l.m.update(func(s *State) { s.SetupComplete = true })
+		l.m.event("setup_complete")
+	}
 }
 
 func (l *link) rebootLocked(payload []byte) {
@@ -283,6 +290,12 @@ func (l *link) rebootLocked(payload []byte) {
 		return
 	}
 	delayMS := binary.BigEndian.Uint32(delay)
+	if l.setupOK {
+		// In the final setup state the mat acknowledges reboot but waits for link down.
+		l.m.event("reboot_ignored", "delayMs", delayMS)
+		l.replyLocked(cmdReboot, nil)
+		return
+	}
 	l.m.update(func(s *State) { s.Reboots++ })
 	l.m.event("reboot", "delayMs", delayMS)
 	l.replyLocked(cmdReboot, nil)
@@ -295,6 +308,7 @@ func (l *link) disconnectLocked(payload []byte) {
 		return
 	}
 	l.m.event("disconnect_cmd")
+	l.finishSetupLocked()
 	l.replyLocked(cmdDisconnect, nil)
 	l.closed = true
 }

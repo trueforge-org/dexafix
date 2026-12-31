@@ -32,6 +32,7 @@ type householdView struct {
 	Self    int64 // the person looking, who leaves with the Leave button and is not removed
 	Members []apiclient.HouseholdPerson
 	Scales  []householdScaleRow
+	Mats    []householdMatRow
 
 	// The unassigned weigh-ins of the scales, for owners.
 	Waiting      []householdWeighInRow
@@ -76,6 +77,11 @@ func whyUnassigned(reason string) string {
 
 type householdScaleRow struct {
 	apiclient.HouseholdScale
+	LastSeen string
+}
+
+type householdMatRow struct {
+	apiclient.HouseholdMat
 	LastSeen string
 }
 
@@ -184,11 +190,22 @@ func (s *Frontend) householdFor(w http.ResponseWriter, r *http.Request, u models
 	for _, x := range h.Scales {
 		v.Scales = append(v.Scales, scaleRow(x, u))
 	}
+	for _, x := range h.Mats {
+		v.Mats = append(v.Mats, matRow(x, u))
+	}
 	return v, true
 }
 
 func scaleRow(x apiclient.HouseholdScale, u models.User) householdScaleRow {
 	row := householdScaleRow{HouseholdScale: x}
+	if x.LastSeenAt != nil {
+		row.LastSeen = whenIn(*x.LastSeenAt, u)
+	}
+	return row
+}
+
+func matRow(x apiclient.HouseholdMat, u models.User) householdMatRow {
+	row := householdMatRow{HouseholdMat: x}
 	if x.LastSeenAt != nil {
 		row.LastSeen = whenIn(*x.LastSeenAt, u)
 	}

@@ -70,8 +70,9 @@ OpenThings. No hardware capture from a mat has been made by DexaFix yet.
    over Bluetooth OTA (`0x0401` start, chunks and `0x0402` acks, `0x0403` done).
    Then write the owner target (`0x0170`) with `wsm02_host` and `https`, join
    Wi-Fi, install a server-generated account secret (`0x0134`), complete set-up
-   (`0x0113`) and reboot (`0x0151`). The bridge commands exist and are tested
-   with a simulated mat. The [browser set-up](#wsm02-setup) runs them.
+   (`0x0113`), and request a restart (`0x0151`). If the mat keeps the Bluetooth
+   link open, the bridge asks it to disconnect (`0x0110`) and closes the link.
+   The [browser set-up](#wsm02-setup) runs these commands.
 3. **Wi-Fi join checks the server.** From build 116 the mat saves the network
    only after it reached `/once` on the server it was given. The reverse proxy,
    its certificate and the gateway must work before a mat is set up.
@@ -121,7 +122,14 @@ different prerequisites:
 | Set-up through the bridge | **YOW scales** on with a **Default public origin** ([YOW scales card](12-yow-scales.md#yow-settings)), because the current bridge needs both to pair; a **Base URL** for the invitation ([the two addresses](12-yow-scales.md#yow-bridge-addresses)); **Accept Sleep mat traffic** with a **WSM02 hostname** ([below](#wsm02-hostname)); and a current DexaFix bridge, which supports Sleep mats |
 | The mat's nightly traffic | **Accept Sleep mat traffic**, the **WSM02 hostname**, and the [reverse proxy](#wsm02-reverse-proxy). YOW scale traffic can be off |
 
-The browser set-up has not been tried with a real mat or Bluetooth hardware.
+**Pending setup** with **Last seen: never** means the server has registered the
+mat but has not recorded a verified login. A saved Wi-Fi network does not
+confirm login. After finishing set-up, look for `POST /once` and
+`POST /session` on the mat hostname in the reverse proxy's access log. If
+neither arrives, check DNS and TLS from the mat's network. If `/session`
+arrives, check the DexaFix audit log for a failed Sleep mat login: HTTP 200
+alone does not mean login succeeded. Do not log or share request bodies; they
+carry authentication material.
 
 ## Hostname and Admin settings {#wsm02-hostname}
 

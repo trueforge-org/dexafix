@@ -220,6 +220,15 @@
   </table></div>
   {{else}}<div class="empty"><p>This household has no scale yet.</p></div>{{end}}
 </section>
+{{if .Mats}}<section class="card flush" id="sleep-mats">
+  <div class="card-head"><h2>Sleep mats</h2></div>
+  <div class="scroll"><table>
+    <thead><tr><th scope="col">Sleep mat</th><th scope="col">Time zone</th><th scope="col">Last seen</th><th scope="col">State</th></tr></thead>
+    <tbody>{{range .Mats}}<tr>
+      <td>{{.Label}}</td><td>{{.TimeZone}}</td><td>{{if .LastSeen}}{{.LastSeen}}{{else}}never{{end}}</td><td>{{if .Enabled}}On{{else}}Off{{end}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>
+</section>{{end}}
 <section class="card" id="leave">
   <h2>Leave</h2>
   <p class="help">Leaving takes you off all the household's scales. Your readings stay yours. The last owner cannot leave while other members remain.</p>

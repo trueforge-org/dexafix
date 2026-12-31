@@ -321,7 +321,12 @@ func TestSetUpAccountRebootAndDisconnect(t *testing.T) {
 		t.Fatal(r)
 	}
 	b.refused(cmdReboot, nil, errRejected)
-	if r := b.ask(cmdReboot, tlv(tlvRebootDelay, make([]byte, 4))); r.command != cmdReboot || !b.l.isClosed() {
+	restart := tlv(tlvRebootDelay, make([]byte, 4))
+	if r := b.ask(cmdReboot, restart); r.command != cmdReboot || b.l.isClosed() || b.m.State().SetupComplete {
+		t.Fatal("restart must be acknowledged without ending setup or closing the link", r)
+	}
+	b.refused(cmdDisconnect, []byte{1}, errRejected)
+	if r := b.ask(cmdDisconnect, nil); r.command != cmdDisconnect || !b.l.isClosed() {
 		t.Fatal(r)
 	}
 	b.l.receive(frame(cmdProbe, nil)) // the link is gone
@@ -329,12 +334,11 @@ func TestSetUpAccountRebootAndDisconnect(t *testing.T) {
 		t.Fatal("answered on a closed link")
 	}
 	st := b.m.State()
-	if st.UserID != 3 || st.AccountSecret != key || !st.Linked || !st.SetupComplete || st.Reboots != 1 {
+	if st.UserID != 3 || st.AccountSecret != key || !st.Linked || !st.SetupComplete || st.Reboots != 0 {
 		t.Fatalf("%+v", st)
 	}
 	other := newBench(t, Options{})
-	other.refused(cmdDisconnect, []byte{1}, errRejected)
-	if r := other.ask(cmdDisconnect, nil); r.command != cmdDisconnect || !other.l.isClosed() {
+	if r := other.ask(cmdReboot, restart); r.command != cmdReboot || !other.l.isClosed() || other.m.State().Reboots != 1 {
 		t.Fatal(r)
 	}
 	if said := b.record.String(); strings.Contains(said, key) || strings.Contains(said, defaultSecret) {
@@ -430,11 +434,15 @@ func TestFaults(t *testing.T) {
 	}
 	dropped := newBench(t, Options{Faults: Faults{DropCommand: cmdComplete}})
 	dropped.l.receive(frame(cmdComplete, nil))
-	if len(dropped.replies()) != 0 || !dropped.m.State().SetupComplete {
-		t.Fatal("the reply was sent or the action left out")
+	if len(dropped.replies()) != 0 || dropped.m.State().SetupComplete {
+		t.Fatal("the reply was sent or setup finished too soon")
 	}
 	if r := dropped.ask(cmdMTU, nil); r.command != cmdMTU {
 		t.Fatal(r)
+	}
+	dropped.l.HostDisconnected()
+	if !dropped.m.State().SetupComplete {
+		t.Fatal("losing the link did not finish setup")
 	}
 	missing := newBench(t, Options{Window: 1, Faults: Faults{DropAck: 1}})
 	missing.ask(cmdOTAStart, start(200))

@@ -76,6 +76,18 @@ type HouseholdScale struct {
 	PlacesTaken  int        `json:"places_taken,omitempty"`
 }
 
+// HouseholdMat is a Sleep mat of a household. Owner says whether the person looking owns the
+// household.
+type HouseholdMat struct {
+	DeviceID    int64      `json:"device_id"`
+	HouseholdID int64      `json:"household_id"`
+	Label       string     `json:"label"`
+	TimeZone    string     `json:"time_zone"`
+	Enabled     bool       `json:"enabled"`
+	LastSeenAt  *time.Time `json:"last_seen_at,omitempty"`
+	Owner       bool       `json:"owner"`
+}
+
 // HouseholdView is one household. A member who is not an owner sees only the owners and themselves.
 type HouseholdView struct {
 	ID      int64             `json:"id"`
@@ -83,6 +95,7 @@ type HouseholdView struct {
 	Owner   bool              `json:"owner"`
 	Members []HouseholdPerson `json:"members"`
 	Scales  []HouseholdScale  `json:"scales"`
+	Mats    []HouseholdMat    `json:"mats"`
 }
 
 // HouseholdWaiting is a page of the unassigned weigh-ins of all the scales of a household, newest
@@ -148,6 +161,7 @@ type AdminHousehold struct {
 	Name    string                 `json:"name"`
 	Members []AdminHouseholdPerson `json:"members"`
 	Scales  []HouseholdScale       `json:"scales"`
+	Mats    []HouseholdMat         `json:"mats"`
 	NoOwner bool                   `json:"no_owner,omitempty"`
 }
 

@@ -61,6 +61,7 @@ type DeviceNotice struct {
 // DevicesPage is what the person's Scales page shows.
 type DevicesPage struct {
 	Devices    []MyDevice        `json:"devices"`
+	Mats       []HouseholdMat    `json:"mats"`
 	Unassigned []DeviceWeighIn   `json:"unassigned"`
 	Received   []ReceivedReading `json:"received"`
 	Notices    []DeviceNotice    `json:"notices"`

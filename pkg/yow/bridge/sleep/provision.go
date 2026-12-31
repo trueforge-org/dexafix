@@ -1,6 +1,10 @@
 package sleep
 
-import "context"
+import (
+	"cmp"
+	"context"
+	"errors"
+)
 
 // The steps Provision reports.
 const (
@@ -33,7 +37,7 @@ type ProvisionResult struct {
 }
 
 // Provision runs the safe order: owner server, Wi-Fi, and only when Wi-Fi was saved, account
-// secret, complete set-up and reboot. OnStep, which may be nil, is told of each finished step with
+// secret, complete set-up, request a reboot and close the link. OnStep is told of each finished step with
 // its error (nil on success); a failed Wi-Fi join stops before anything that would leave factory
 // mode, so the mat can be tried again.
 func (s *Session) Provision(ctx context.Context, req ProvisionRequest, onStep func(step string, err error)) (ProvisionResult, error) {
@@ -69,17 +73,52 @@ func (s *Session) Provision(ctx context.Context, req ProvisionRequest, onStep fu
 	}
 	result.AccountSecretSet = true
 	report(StepAccountSecret, nil)
-	if _, err := s.CompleteSetup(ctx); err != nil {
+	result.Reboot, err = s.FinishSetup(ctx, func() {
+		result.SetupComplete = true
+		report(StepCompleteSetup, nil)
+	})
+	if result.SetupComplete {
+		report(StepReboot, err)
+	} else {
 		report(StepCompleteSetup, err)
-		return result, err
 	}
-	result.SetupComplete = true
-	report(StepCompleteSetup, nil)
-	reboot, err := s.Reboot(ctx)
-	result.Reboot = reboot
-	report(StepReboot, err)
+	return result, err
+}
+
+// FinishSetup requires the setup acknowledgment, then tries a restart and closes the link.
+// onAcknowledged, if set, runs after the acknowledgment and before the restart attempt.
+func (s *Session) FinishSetup(ctx context.Context, onAcknowledged func()) (RebootResult, error) {
+	if _, err := s.CompleteSetup(ctx); err != nil {
+		return RebootResult{}, err
+	}
+	if onAcknowledged != nil {
+		onAcknowledged()
+	}
+	result, err := s.reboot(ctx)
 	if err != nil {
 		return result, err
 	}
-	return result, nil
+
+	var goodbyeErr error
+	matDisconnected := result.Disconnected || s.linkIsDown()
+	if !matDisconnected {
+		// Setup only finishes when the link closes. A WPP goodbye is best effort, but
+		// the transport still has to close and an explicit refusal must be reported.
+		goodbyeErr = s.Disconnect(ctx)
+	}
+	alreadyDown := s.linkIsDown()
+	closeErr := s.Close()
+	result.Disconnected = alreadyDown || closeErr == nil
+	switch {
+	case !result.Disconnected:
+		return result, cmp.Or(ctx.Err(), closeErr)
+	case matDisconnected:
+		s.logf("Sleep mat setup link closed before the bridge requested a disconnect")
+	default:
+		s.logf("Sleep mat setup link closed by the bridge")
+	}
+	if IsProtocol(goodbyeErr) || errors.Is(goodbyeErr, context.Canceled) {
+		return result, cmp.Or(ctx.Err(), goodbyeErr)
+	}
+	return result, ctx.Err()
 }

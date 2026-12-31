@@ -19,7 +19,7 @@ An owner's household has four tabs:
 | **Devices** | One row per scale or Sleep mat, each with **Open** for its own page; the YourOwnWeigh history import |
 | **Settings** | Rename, leave or delete the household |
 
-A member who is not an owner sees one page: the owners and themselves, the label, time zone, last sync and state of each scale, and **Leave household**.
+A member who is not an owner sees one page: the owners and themselves, the label, time zone, last sync and state of each scale and Sleep mat, and **Leave household**.
 
 ## Invitations and consent {#yow-invitations}
 
@@ -92,7 +92,7 @@ A profile is a person of the household who cannot sign in, such as a child or a 
 
 ### The page of a device
 
-Each scale and each Sleep mat has a page of its own. Open it from the household's **Devices** tab or **Overview**; a scale you own also opens from **My devices**.
+Each scale and each Sleep mat has a page of its own. Open it from the household's **Devices** tab or **Overview**; a scale or Sleep mat of a household you own also opens from **My devices**.
 
 On a scale's page an owner can:
 

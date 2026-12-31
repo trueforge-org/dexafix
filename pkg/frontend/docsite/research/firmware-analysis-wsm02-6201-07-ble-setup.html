@@ -322,6 +322,15 @@ sends error <code>-9</code>. Malformed TLVs use error <code>-8</code>.</li>
 image's redirect routine recognizes <code>0x125</code>, <code>0xdf</code> and <code>0xcf</code>. Which
 mode a setup tool must send, and whether a retail 6201 exposes the WPPS
 characteristic in its active layout, have not been observed.</p>
+<h2 id="ending-set-up">Ending set-up</h2>
+<p>In the stock 6201 application, <code>SETUP_OK_EVT</code> takes the Bluetooth set-up state
+machine through <code>0x1f7b8</code> into state 8 with a 60-second timer. The handler at
+<code>0x1f856</code> handles Bluetooth disconnect, link down and set-up timeout. The
+<code>0x0151</code> reboot handler at <code>0x2d584</code> acknowledges the command and queues
+<code>REBOOT_EVT</code>; state 8 does not handle that event. A restart acknowledgment
+therefore does not prove that the mat will close Bluetooth. The stock 6251
+capture below ends instead with a host-requested disconnect after set-up
+completion.</p>
 <h2 id="what-the-public-live-capture-adds">What the public live capture adds</h2>
 <p>The vendored <a href="/docs/research/withings-ble-protocol-study-docs-sleep">SLEEP.md</a>
 records a complete setup on a WSM02 reporting firmware <strong>6251</strong> and

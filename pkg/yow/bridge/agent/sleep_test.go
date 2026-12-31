@@ -34,12 +34,13 @@ const (
 type matLink struct {
 	address string
 
-	mu      sync.Mutex
-	extra   []scale.Candidate // reported before the mat
-	profile *string           // replaces the GATT profile of the link
-	connect error
-	close   error
-	conn    net.Conn
+	mu            sync.Mutex
+	extra         []scale.Candidate // reported before the mat
+	profile       *string           // replaces the GATT profile of the link
+	connect       error
+	close         error
+	dropOnRestart bool // model a peer losing the link after replying to restart
+	conn          net.Conn
 }
 
 func readFrame(r io.Reader) (byte, []byte, error) {
@@ -127,6 +128,7 @@ func (m *matLink) Connect(_ context.Context, _ string, receive func([]byte), los
 	}
 	m.mu.Lock()
 	m.conn = c
+	dropOnRestart := m.dropOnRestart
 	m.mu.Unlock()
 	go func() {
 		defer lost()
@@ -136,6 +138,10 @@ func (m *matLink) Connect(_ context.Context, _ string, receive func([]byte), los
 				return
 			}
 			receive(data)
+			if dropOnRestart && len(data) >= 5 && binary.BigEndian.Uint16(data[1:3]) == 0x151 {
+				_ = c.Close()
+				return
+			}
 		}
 	}()
 	return &matTransport{m: m, c: c, hello: hello}, nil
@@ -174,6 +180,7 @@ func newMatRig(t *testing.T, o matwppsim.Options, change ...func(*Config)) *matR
 	timings := sleep.DefaultTimings()
 	timings.OTAPause, timings.OTAPacket = 0, 0
 	timings.Probe, timings.Response = 2*time.Second, 2*time.Second
+	timings.RebootDisconnect = 100 * time.Millisecond
 	cfg := Config{
 		StateDir: r.dir, MatTimings: &timings, CloseWait: 2 * time.Second,
 		// The real inspection, against the recipe of the generated image.
@@ -320,12 +327,15 @@ func TestASleepMatIsSetUpFromScanToEnrolment(t *testing.T) {
 				t.Fatalf("%s", snapshot)
 			}
 			done := r.result("sleep.complete", nil)
-			if done["setupComplete"] != true || done["disconnected"] != true {
+			if done["setupComplete"] != true || done["disconnected"] != true || done["requestSent"] != true || done["acknowledged"] != true {
 				t.Fatalf("%v", done)
+			}
+			if r.a.Snapshot().State != "disconnected" || !r.logged("Sleep mat setup link closed by the bridge") {
+				t.Fatal("the bridge did not close the setup link")
 			}
 			st := r.mat.State()
 			if !st.SetupComplete || st.ServerHost != "dexafix.example:8443" || st.SSID != "HomeNet" ||
-				st.UserID != 7 || st.AccountSecret != accountKey || st.Reboots != 1 {
+				st.UserID != 7 || st.AccountSecret != accountKey || st.Reboots != 0 {
 				t.Fatalf("%+v", st)
 			}
 			for _, private := range []string{matSecret, accountKey, wifiPassword} {
@@ -492,13 +502,45 @@ func TestSleepFailuresAreReportedWithTheirCodes(t *testing.T) {
 	id := r.sleepScan()
 	r.fails("out of range", "sleep.connect", nil, message{"deviceId": id})
 
-	refused := newMatRig(t, matwppsim.Options{Faults: matwppsim.Faults{ErrorCommand: 0x113}, Firmware: 129})
-	refused.probedMat()
-	refused.result("sleep.set_server", serverParams)
-	refused.result("sleep.wifi.join", wifiParams)
-	refused.result("sleep.set_account", accountParams)
-	if err := refused.fails("rejected command", "sleep.complete", nil); err["code"] != "PROTOCOL" {
-		t.Fatalf("%v", err)
+}
+
+func TestSleepCompletionReportsRefusalsAndAcceptsADeviceDisconnect(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		faults  matwppsim.Faults
+		drop    bool
+		message string
+		code    string
+	}{
+		{name: "setup refused", faults: matwppsim.Faults{ErrorCommand: 0x113}, message: "rejected command 0x113", code: "PROTOCOL"},
+		{name: "setup not acknowledged", faults: matwppsim.Faults{DropCommand: 0x113}, message: "timed out", code: "TIMEOUT"},
+		{name: "restart refused", faults: matwppsim.Faults{ErrorCommand: 0x151}, message: "rejected command 0x151", code: "PROTOCOL"},
+		{name: "device drops after restart ack", drop: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newMatRig(t, matwppsim.Options{Faults: tc.faults, Firmware: 129})
+			r.link.dropOnRestart = tc.drop
+			r.probedMat()
+			r.result("sleep.set_server", serverParams)
+			r.result("sleep.wifi.join", wifiParams)
+			r.result("sleep.set_account", accountParams)
+			if tc.code != "" {
+				if err := r.fails(tc.message, "sleep.complete", nil); err["code"] != tc.code {
+					t.Fatalf("%v", err)
+				}
+				if r.a.Snapshot().State == "disconnected" || r.mat.State().SetupComplete {
+					t.Fatal("an unconfirmed setup was finished")
+				}
+				return
+			}
+			done := r.result("sleep.complete", nil)
+			if done["disconnected"] != true || done["setupComplete"] != true || done["requestSent"] != true || done["acknowledged"] != true {
+				t.Fatalf("%v", done)
+			}
+			if r.a.Snapshot().State != "disconnected" || !r.logged("link closed before the bridge requested a disconnect") {
+				t.Fatal("the bridge did not observe the peer disconnect")
+			}
+		})
 	}
 }
 

@@ -71,9 +71,10 @@ type fake struct {
 	// answer handles a command instead of the default; returning false falls through.
 	answer map[uint16]func(payload []byte) bool
 	// fail is the error of the write with this number (the first is 1), if any.
-	fail   map[int]error
-	probe  probeOpts
-	closed bool
+	fail     map[int]error
+	probe    probeOpts
+	closed   bool
+	closeErr error
 	// image is what follows START, when the script takes an update.
 	ota   bool
 	taken int
@@ -84,7 +85,7 @@ type fake struct {
 
 func (f *fake) MaxWrite() int       { return f.maxWrite }
 func (f *fake) Info() TransportInfo { return TransportInfo{} }
-func (f *fake) Close() error        { f.closed = true; return nil }
+func (f *fake) Close() error        { f.closed = true; return f.closeErr }
 func (f *fake) push(data []byte)    { f.s.Receive(data) }
 func (f *fake) reply(command uint16, payload []byte) {
 	f.push(packet(command, payload))
@@ -816,7 +817,7 @@ func TestRebootWaitsForTheMatToDisconnect(t *testing.T) {
 		"silent then drop": {script: func(f *fake) func([]byte) {
 			return func([]byte) { time.AfterFunc(40*time.Millisecond, f.s.Disconnected) }
 		}, dropped: true},
-		"never drops": {script: func(f *fake) func([]byte) { return func([]byte) { f.reply(0x151, nil) } }, ack: true, want: ErrTimeout},
+		"never drops": {script: func(f *fake) func([]byte) { return func([]byte) { f.reply(0x151, nil) } }, ack: true},
 		"refused":     {script: func(f *fake) func([]byte) { return func([]byte) { f.push(errorFrame(0x151, -1)) } }, want: &Error{Kind: ProtocolError}},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -851,8 +852,64 @@ func TestRebootWaitsForTheMatToDisconnect(t *testing.T) {
 	t.Run("write fails", func(t *testing.T) {
 		f := probed(t)
 		f.fail[1] = errors.New("boom")
-		if result, err := f.s.Reboot(bg); err == nil || result.RequestSent {
+		if result, err := f.s.Reboot(bg); err != nil || result != (RebootResult{}) {
 			t.Fatal(result, err)
+		}
+	})
+	t.Run("write cancelled", func(t *testing.T) {
+		f := probed(t)
+		f.fail[1] = context.Canceled
+		if result, err := f.s.Reboot(bg); !errors.Is(err, context.Canceled) || result.RequestSent {
+			t.Fatal(result, err)
+		}
+	})
+}
+
+func TestSetupFinishesWhenTheLinkCloses(t *testing.T) {
+	t.Run("lost just after the setup ack", func(t *testing.T) {
+		f := probed(t)
+		f.on(0x113, func([]byte) {
+			f.reply(0x113, nil)
+			f.s.Disconnected()
+		})
+		f.closeErr = errors.New("link already gone")
+		result, err := f.s.FinishSetup(bg, nil)
+		if err != nil || result != (RebootResult{Disconnected: true}) || !f.closed || len(f.writes) != 1 {
+			t.Fatal(result, err, f.closed, len(f.writes))
+		}
+	})
+	t.Run("cancelled after the setup ack", func(t *testing.T) {
+		f := probed(t)
+		ctx, cancel := context.WithCancel(bg)
+		defer cancel()
+		if result, err := f.s.FinishSetup(ctx, cancel); !errors.Is(err, context.Canceled) || result.RequestSent || len(f.writes) != 1 {
+			t.Fatal(result, err, len(f.writes))
+		}
+	})
+	t.Run("failed restart write and no goodbye ack", func(t *testing.T) {
+		f := probed(t)
+		f.fail[2] = errors.New("restart write failed")
+		var goodbye bool
+		f.on(0x110, func([]byte) { goodbye = true })
+		result, err := f.s.FinishSetup(bg, nil)
+		if err != nil || result != (RebootResult{Disconnected: true}) || !goodbye || !f.closed {
+			t.Fatal(result, err, goodbye, f.closed)
+		}
+	})
+	t.Run("goodbye refused", func(t *testing.T) {
+		f := probed(t)
+		f.on(0x110, func([]byte) { f.push(errorFrame(0x110, -1)) })
+		result, err := f.s.FinishSetup(bg, nil)
+		if !IsProtocol(err) || !result.Disconnected || !f.closed {
+			t.Fatal(result, err, f.closed)
+		}
+	})
+	t.Run("transport fails to close", func(t *testing.T) {
+		f := probed(t)
+		f.closeErr = errors.New("transport failed to close")
+		result, err := f.s.FinishSetup(bg, nil)
+		if !errors.Is(err, f.closeErr) || result.Disconnected || !f.closed {
+			t.Fatal(result, err, f.closed)
 		}
 	})
 }

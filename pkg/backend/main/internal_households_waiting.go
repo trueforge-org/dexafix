@@ -105,7 +105,7 @@ func (s *Backend) householdScale(w http.ResponseWriter, r *http.Request, u model
 		return d, false
 	}
 	d, err := s.store.GetSharedDevice(r.Context(), id)
-	if err == nil && d.HouseholdID != h.ID {
+	if err == nil && (d.HouseholdID != h.ID || isSleepMat(d)) {
 		err = store.ErrNotFound
 	}
 	if err != nil {

@@ -59,12 +59,12 @@ on it leads to the list.
 - [Add data](#add-data): `/u/{id}/add`, `/u/{id}/add/dexa` and `/u/{id}/add/reading`.
 - `/u/{id}/households`: your [households](07-yow-scales.md#households), the invitations that wait
   for your answer and, if you may, a form to create one. An owner's household has the tabs Overview,
-  People, Devices and Settings; a member sees the Overview.
+  People, Devices and Settings; a member sees the Overview, with the household's scales and Sleep mats.
 - `/u/{id}/heart`, `/u/{id}/sleep` and `/u/{id}/wellbeing` (**Heart**, **Sleep** and
   **Wellbeing**): what was imported from Withings. See
   [Scans and readings](06-scans-and-readings.md#heart-page).
-- `/u/{id}/scales` (**My devices**): the shared scales you are on, weigh-ins to claim, readings moved to you and
-  notices. An owner opens a scale for its page. **Add a device** there starts
+- `/u/{id}/scales` (**My devices**): the shared scales you are on, the Sleep mats of your households, weigh-ins to claim, readings moved to you and
+  notices. An owner opens a scale or a Sleep mat for its page. **Add a device** there starts
   [adding a scale or a Sleep mat](07-yow-scales.md#yow-owner-setup) (`/u/{id}/devices/add`), as do
   **Add data** and Home.
 - `/u/{id}/settings` (**Settings**): four pages, listed beside each other on a
