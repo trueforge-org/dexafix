@@ -32,8 +32,9 @@ func TestACrashLeavesItsTrace(t *testing.T) {
 }
 
 func TestTheCrashLogIsKeptUntilItIsLarge(t *testing.T) {
-	t.Cleanup(func() { _ = debug.SetCrashOutput(nil, debug.CrashOptions{}) })
 	dir := t.TempDir()
+	// After TempDir, so that it runs before the folder is removed: Windows keeps an open file.
+	t.Cleanup(func() { _ = debug.SetCrashOutput(nil, debug.CrashOptions{}) })
 	path := filepath.Join(dir, "crash.log")
 	for size, kept := range map[int]bool{100: true, maxCrashLog + 1: false} {
 		if err := os.WriteFile(path, make([]byte, size), 0o600); err != nil {
