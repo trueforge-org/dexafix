@@ -155,10 +155,14 @@ func TestTheRecipeParameterOfFirmwareGenerateIsDexaFixes(t *testing.T) {
 	if _, ok := commands[CmdFirmwareGenerate]["recipe"]; ok {
 		t.Error("YOW's table holds DexaFix's recipe")
 	}
-	for _, raw := range []string{`{"model":"WBS13"}`, `{"model":"WBS13","recipe":"1181/my-logo"}`} {
+	for _, raw := range []string{`{"model":"WBS13"}`, `{"model":"WBS13","recipe":"1181/my-logo"}`,
+		`{"model":"WBS08"}`, `{"model":"WBS08","recipe":"3201/df1"}`} {
 		if err := ValidateParameters(CmdFirmwareGenerate, []byte(raw)); err != nil {
 			t.Error(raw, err)
 		}
+	}
+	if err := ValidateParameters(CmdArtifactBegin, []byte(`{"model":"WBS08","size":1000,"sha256":"`+strings.Repeat("a", 64)+`","filename":"firmware.bin"}`)); err != nil {
+		t.Error("artifact.begin of a Body Scan:", err)
 	}
 	c, err := ParseBrowserCommand([]byte(`{"id":"c1","operationId":"o1","name":"firmware.generate","parameters":{"model":"WBS13","recipe":"1311/yow103"}}`))
 	if err != nil || !strings.Contains(string(c.Parameters), `"recipe":"1311/yow103"`) {

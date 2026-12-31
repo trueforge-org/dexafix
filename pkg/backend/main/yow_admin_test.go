@@ -197,6 +197,7 @@ type adminRig struct {
 	b      *Backend
 	api    *apiclient.Client
 	url    string
+	srv    *httptest.Server
 	faults *adminFaults
 	admin  models.User
 	cookie string
@@ -227,7 +228,7 @@ func newAdminRig(t *testing.T) *adminRig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := &adminRig{t: t, st: st, reg: reg, mats: mats, b: b, api: api, url: srv.URL, faults: f}
+	r := &adminRig{t: t, st: st, reg: reg, mats: mats, b: b, api: api, url: srv.URL, srv: srv, faults: f}
 	r.admin = r.user("root", true)
 	return r
 }

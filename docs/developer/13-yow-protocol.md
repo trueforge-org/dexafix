@@ -57,9 +57,9 @@ The model is the one stored for the scale's MAC address. It is never taken from 
 | WBS06 (Body) | WBS06 | SHA-256 | full | captured list and members | 1181, 123 to 127 |
 | WS-30 | WBS03 | MD5 | none | no list | 921, 100 to 102 |
 | WS-50 | WBS02 | MD5 | none | captured list | 1721, 1023 |
-| WBS08 (Body Scan) | WBS08 | SHA-256 | `stp`, `fm`, `ws` | our members | 3201 |
+| WBS08 (Body Scan) | WBS08 | SHA-256 | `stp`, `fm`, `ws` | our members | 3201, 3202 |
 
-WBS08 is served by the server (enrolled from a pasted record only) while the bridge still refuses to set it up and there is no firmware recipe: other models' login, upload and query rules apply to it with the additions described under [ECG results and signals](#yow-ecg) and [Features](#yow-features).
+WBS08 is served by the server and can be set up with the DexaFix bridge as well as enrolled from a pasted record: other models' login, upload and query rules apply to it with the additions described under [ECG results and signals](#yow-ecg) and [Features](#yow-features). Its stock image and `3201/df1` recipe report version 3201 and have no server-address command over Bluetooth (point them at DexaFix by redirecting the Withings host name); the `3201/df2` recipe reports 3202 and adds the `0x170` owner-host command, so the wizard can set HTTP or HTTPS and a host name of up to 48 bytes.
 
 ## Scale endpoints {#yow-scale-endpoints}
 

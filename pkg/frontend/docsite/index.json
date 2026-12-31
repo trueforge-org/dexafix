@@ -3428,7 +3428,7 @@
             },
             {
               "id": "yow-firmware-stock-only",
-              "title": "Stock-only inspection (WBS08)",
+              "title": "WBS08 recipes and stock inspection",
               "level": 3
             }
           ]
@@ -11099,6 +11099,11 @@
               "level": 2
             },
             {
+              "id": "owner-host-extension-in-df2",
+              "title": "Owner-host extension in df2",
+              "level": 2
+            },
+            {
               "id": "account-secret-and-personalization",
               "title": "Account secret and personalization",
               "level": 2
@@ -11393,6 +11398,11 @@
             {
               "id": "tls-server-verifier",
               "title": "TLS server verifier",
+              "level": 2
+            },
+            {
+              "id": "wbs08-owner-host-hooks-df2",
+              "title": "WBS08 owner-host hooks (df2)",
               "level": 2
             },
             {
@@ -16822,6 +16832,7 @@
     "yow-firmware-patch": "admin/yow-scales",
     "yow-firmware-stock-only": "developer/yow-firmware-patching",
     "yow-firmware-store": "admin/yow-scales",
+    "yow-firmware-upload": "admin/yow-scales",
     "yow-firmware-verify": "admin/yow-scales",
     "yow-fm": "developer/yow-protocol",
     "yow-form": "developer/yow-protocol",

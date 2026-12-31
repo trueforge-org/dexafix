@@ -28,7 +28,7 @@
   var owner = root.getAttribute("data-owner") === "true";
   var HTTP_ONLY = { WBS02: true, WBS03: true };
   var CHUNK = 32768, MAX_IMAGE = 2 * 1024 * 1024;
-  var NAMES = { WSM02: "Sleep Analyzer (WSM02)", WBS06: "Body (WBS06)", WBS03: "WS-30 (WBS03)", WBS02: "WS-50 (WBS02)", WBS13: "Body Smart (WBS13)", WBS04: "Body Cardio (WBS04)", WBS05: "Body+ (WBS05)", WBS05S: "Body+ (WBS05S)" };
+  var NAMES = { WSM02: "Sleep Analyzer (WSM02)", WBS06: "Body (WBS06)", WBS03: "WS-30 (WBS03)", WBS02: "WS-50 (WBS02)", WBS13: "Body Smart (WBS13)", WBS04: "Body Cardio (WBS04)", WBS05: "Body+ (WBS05)", WBS05S: "Body+ (WBS05S)", WBS08: "Body Scan (WBS08)" };
 
   var socket, clientId = "", connected = false, helperId = "", snapshot = {};
   var busy = false, sequence = 0, running = null, artifact = null, retry = null;
@@ -274,10 +274,12 @@
     var caps = (d && d.capabilities) || {};
     return !!d && d.supported !== false && !!(isSleep() ? caps.serverTarget : caps.serverWrite);
   }
+  // firmwareReady says whether the scale may go on to Wi-Fi: firmware that can be given a server.
+  function firmwareReady(d) { return yowReady(d); }
   function stepDone(n) {
     if (n === 1) { return connected; }
     if (n === 2) { return linked() && !!device(); }
-    if (n === 3) { return linked() && yowReady(device()); }
+    if (n === 3) { return linked() && firmwareReady(device()); }
     if (n === 4) { return done.wifi; }
     return done.finish;
   }
@@ -304,7 +306,7 @@
       return 5;
     }
     if (!d) { return 2; }
-    if (!yowReady(d)) { return 3; }
+    if (!firmwareReady(d)) { return 3; }
     if (/^(device\.enroll|sleep\.enroll|sleep\.set_account)$/.test(op.name) && (complete || op.state === "running")) {
       enrollUnknown = true; // the bridge cannot tell whether the server added it
       done.wifi = true;
@@ -458,7 +460,10 @@
     var what = isSleep() ? "Sleep mat" : "scale";
     if (!d) { return installUnknown ? "Connect the " + what + " again to check its firmware." : "No " + what + " is identified. Go back to Find."; }
     if (d.supported === false) { return "This " + what + " is not supported."; }
-    if (yowReady(d)) { return "This " + what + " already runs YOW firmware (version " + d.firmwareVersion + "): continue."; }
+    if (yowReady(d)) {
+      if (d.model === "WBS08") { return "The DexaFix firmware is installed (version " + d.firmwareVersion + "): continue."; }
+      return "This " + what + " already runs YOW firmware (version " + d.firmwareVersion + "): continue.";
+    }
     if (installUnknown) { return "The outcome of the update is not known. Go back to Find and check the " + what + " again before anything else."; }
     return "This " + what + " runs firmware " + d.firmwareVersion + (installable ? ". Install the firmware to use it with DexaFix." : ". It cannot be installed over this connection.");
   }
@@ -482,8 +487,8 @@
     update();
   }
 
-  // showRecipes filters the recipes by the model the scale reports, preselects its default and
-  // hides the choice when the model has only one recipe.
+  // showRecipes filters the recipes by the model the scale reports, preselects its default (or the
+  // newest version when it has none) and hides the choice when the model has only one recipe.
   function showRecipes() {
     var choice = $("recipe-choice");
     if (!choice) { return; }
@@ -497,7 +502,8 @@
     choice.hidden = list.length <= 1;
     var chosen = select.options[select.selectedIndex];
     if (!chosen || chosen.disabled) {
-      var preferred = list.find(function (o) { return o.getAttribute("data-default") === "true"; }) || list[0];
+      var preferred = list.find(function (o) { return o.getAttribute("data-default") === "true"; }) ||
+        list.slice().sort(function (a, b) { return Number(b.getAttribute("data-version") || 0) - Number(a.getAttribute("data-version") || 0); })[0];
       if (preferred) { select.value = preferred.value; }
     }
     showRecipe();
@@ -524,10 +530,14 @@
 
   // chosenRecipe is the reference of the recipe the person chose, or "" for the model's default.
   function chosenRecipe(model) {
-    var choice = $("recipe-choice");
-    if (!choice || choice.hidden) { return ""; }
-    var select = $("firmware-recipe"), o = select.options[select.selectedIndex];
-    return o && !o.disabled && o.getAttribute("data-model") === model ? o.value : "";
+    var choice = $("recipe-choice"), select = $("firmware-recipe");
+    if (!select) { return ""; }
+    var o = select.options[select.selectedIndex];
+    if (!o || o.disabled || o.getAttribute("data-model") !== model) { return ""; }
+    // The default needs no reference. A model with one recipe that is not its default still hides
+    // the choice, but that recipe must be named.
+    if (choice && choice.hidden && o.getAttribute("data-default") === "true") { return ""; }
+    return o.value;
   }
 
   function showIdentity() {

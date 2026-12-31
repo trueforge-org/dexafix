@@ -383,8 +383,8 @@ func (s *Session) Probe(ctx context.Context) (Identity, error) {
 	promote("WBS04", "Body Cardio", 12)
 	promote("WBS05", "Body+", 6)
 	promote("WBS05S", "Body+", 8)
-	// WBS08 (Body Scan) has no reviewed firmware and no known bootloader/name; its service pair
-	// identifies it, but it stays unsupported until firmware exists for it.
+	// WBS08 (Body Scan) is identified by its service pair; the name and bootloader below still have
+	// to match its profile.
 	if !classic && info.WPPProfile == "WBS08" {
 		spec = mustLookup("WBS08")
 	}
@@ -415,7 +415,7 @@ func (s *Session) Probe(ctx context.Context) (Identity, error) {
 		(spec.key != "WBS04" || info.WPPProfile == "WBS04") &&
 		(spec.key != "WBS05" || info.WPPProfile == "WBS05" || (classic && spec.classicOTA)) &&
 		(spec.key != "WBS05S" || info.WPPProfile == "WBS05S") &&
-		(slices.Contains([]string{"WBS13", "WBS04", "WBS05", "WBS05S"}, spec.key) || !info.IdentityOnly)
+		(slices.Contains([]string{"WBS13", "WBS04", "WBS05", "WBS05S", "WBS08"}, spec.key) || !info.IdentityOnly)
 	// A factory-new Body Smart answers with an empty secret: show the identity without it.
 	if !secretHex.MatchString(p.secret) && ((supported && spec.key != "WBS13") || p.secret != "") {
 		return Identity{}, protocolError("Probe contains an invalid device identity")

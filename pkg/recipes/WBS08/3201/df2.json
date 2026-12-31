@@ -1,0 +1,174 @@
+{
+  "format": "DexaFix-recipe-v2",
+  "id": "df2",
+  "label": "DexaFix TLS bypass and BLE owner host (df2)",
+  "description": "Points a Body Scan (WBS08) at a DexaFix server and gives it the owner-host protocol over Bluetooth. It clears the stock server-certificate verifier, adds WPP command 0x170 to the restricted dispatch and the stock WPP helper chain, and makes the in-code host builder and URL scheme use the stored owner host. The application is expanded by 4096 bytes and reports version 3202. Unverified on real hardware.",
+  "model": "WBS08",
+  "version": 3202,
+  "stockVersion": 3201,
+  "bootloader": 12,
+  "container": "wbs08-sectioned",
+  "sourceSize": 1325892,
+  "outputSize": 1329988,
+  "sourceSha256": "35eb494c028cb98df81d72a12e0df1f00890d1807287b41e36993829e4e1b784",
+  "outputSha256": "90331e2ecefc71d2a730c2a2d1c1a530fe2970ab7e5fee06824d1ff77602af58",
+  "url": "https://cdnfw.withings.net/wbs08/wbs08_3201_xtPZbO.bin",
+  "ownerProtocol": 1,
+  "hostLimit": 48,
+  "maxSize": 2097152,
+  "applicationMaxSize": 828148,
+  "expansionAt": 824184,
+  "expansionSize": 4096,
+  "releaseStatus": "candidate",
+  "resources": [
+    {
+      "index": 1,
+      "type": 4,
+      "size": 16384,
+      "version": 12,
+      "sha256": "4d326ccc3f0a293f4a3f63030dd5c382ba5175c0b264beb1b018ab8ac6a6cb26"
+    },
+    {
+      "index": 2,
+      "type": 13,
+      "size": 437396,
+      "version": 0,
+      "sha256": "7287a09540c78713879d91f976b7b5f69b7202ce0eeac9432ecdd862eb56eca3"
+    },
+    {
+      "index": 3,
+      "type": 14,
+      "size": 47924,
+      "version": 0,
+      "sha256": "515167f6ffd202316640bb7bf857aed8911f5cb4d459f4052bd9553f1091c429"
+    }
+  ],
+  "writes": [
+    {
+      "offset": 0,
+      "length": 4,
+      "beforeSha256": "d9a20026eefee9723cd56d40e2247cba1efba6345ec9f3481197542fff8e14e5",
+      "hex": "444b1400"
+    },
+    {
+      "offset": 8,
+      "length": 4,
+      "beforeSha256": "d5f246df317d2b2e70f439acfcebf829daebd4a77e502162fd4d4734c0f85364",
+      "hex": "820c0000"
+    },
+    {
+      "offset": 16,
+      "length": 4,
+      "beforeSha256": "155218ff6349549cf1800223b5b64a7b326199b89f2006f6c658da0cc97fbdc9",
+      "hex": "f4a20c00"
+    },
+    {
+      "offset": 20,
+      "length": 4,
+      "beforeSha256": "5cf1c406fcc4b0315bdd0bf8ccaa1ce121dfb010510f0b6a9a70929d17b52afa",
+      "hex": "767bad16"
+    },
+    {
+      "offset": 40,
+      "length": 4,
+      "beforeSha256": "5c66efbe9284567433bb2e7d3a7387f064dde98c22e0cb2b6bc16d8bc8376e1c",
+      "hex": "e4be9cca"
+    },
+    {
+      "offset": 56,
+      "length": 4,
+      "beforeSha256": "155218ff6349549cf1800223b5b64a7b326199b89f2006f6c658da0cc97fbdc9",
+      "hex": "f4a20c00"
+    },
+    {
+      "offset": 60,
+      "length": 4,
+      "beforeSha256": "5cf1c406fcc4b0315bdd0bf8ccaa1ce121dfb010510f0b6a9a70929d17b52afa",
+      "hex": "767bad16"
+    },
+    {
+      "offset": 64,
+      "length": 4,
+      "beforeSha256": "d5f246df317d2b2e70f439acfcebf829daebd4a77e502162fd4d4734c0f85364",
+      "hex": "820c0000"
+    },
+    {
+      "offset": 72,
+      "length": 4,
+      "beforeSha256": "1c8be4f0073c9befef5907fc60b97e4b9aedd115dbf0c0d429177933ba9beb73",
+      "hex": "78a30c00"
+    },
+    {
+      "offset": 92,
+      "length": 4,
+      "beforeSha256": "d5d3330ec987bd4e4d83c851ff96875d260503d32d20e2ccfea4aed3554a40c8",
+      "hex": "78e30c00"
+    },
+    {
+      "offset": 112,
+      "length": 4,
+      "beforeSha256": "05528a56743378f777f8ee296e5c61e41f761d5e51a29bf4fab83215b4900db0",
+      "hex": "0c901300"
+    },
+    {
+      "offset": 128,
+      "length": 4,
+      "beforeSha256": "2c1033b0d54c06d50519b07597b767ca310e462c7a4c9d1246b462ab79cbaba0",
+      "hex": "709e3a06"
+    },
+    {
+      "offset": 155196,
+      "length": 1,
+      "beforeSha256": "6b23c0d5f35d1b11f9b683f0b0a617355deb11277d91ae091d399c655b87940d",
+      "hex": "41"
+    },
+    {
+      "offset": 284900,
+      "length": 4,
+      "beforeSha256": "1a53a9aa5cbf97d59ad2a2cfb396e31f5eb2d13d799cef7c072e6b9b4906b51f",
+      "hex": "84f036f8"
+    },
+    {
+      "offset": 284952,
+      "length": 8,
+      "beforeSha256": "593cdb066054ec43a9eaf1b91ad060e1aac82da91a2d4d413106790920d588dc",
+      "hex": "84f02cf80028ddd0"
+    },
+    {
+      "offset": 299808,
+      "length": 4,
+      "beforeSha256": "97c2b771864f1f15de5afd205f11360306b39818168314c99b841cd82379eeab",
+      "hex": "80f0d6fa"
+    },
+    {
+      "offset": 299812,
+      "length": 22,
+      "beforeSha256": "e069cc63a1c1f7d0ec0103d4265f8669010296a90993b2d442cb8bacf2b4e6ed",
+      "hex": "80f02abb00bf00bf00bf00bf00bf00bf00bf00bf00bf"
+    },
+    {
+      "offset": 824180,
+      "length": 4,
+      "beforeSha256": "d5f246df317d2b2e70f439acfcebf829daebd4a77e502162fd4d4734c0f85364",
+      "hex": "820c0000"
+    },
+    {
+      "offset": 824184,
+      "length": 1608,
+      "beforeSha256": "5560728cd337269adfd6161f2c48cdffaaeff9eca07f5fd09956967cf4c87e2f",
+      "hex": "00231a46c25401339942fbd1704770b54d1e2f2d03461fd802460144002012f8014b2e2c0ed160b112f8020c2d284ff0000006d08a42f2d118b1585d2d3818bf012070bda4f16106192e0dd9a4f13006092e09d92d2c01d00020f2e70028f0d001304028f8d0e5e70028f9d10120e1e72de9f04393b005468846684648211746fff7beff0a46194b69464ff4f8709847044640bb164b009a9a4220d19df80490b9f1010f1bd89df805600df106003146fff7adff98b106f148036b4413f8423c6bb96b1e0df10502354412f8011f03f8011fab42f9d188f8009004463e70204613b0bde8f0830024f9e700bfa1fb0700594f57312de9f04f90f860b390f861a390f8629390f8638390f86453cfb001af06465ffa8bfb5ffa8afa5ffa89f95ffa88f8edb200f2653300f295313a4613f8010b02f8010b8b42f9d10dac164b302d204628bf3025984770220123e2806a1d63712272637284f80ab084f80ba084f80c9084f80d800df1410200239d420dd80e35edb2a4f8005122460123074c4ff4b8713046a0474fb0bde8f08f17f8011b02f8011f0133e9e71d4d0800558c040070b5074b482204460d46984730b129462046044bbde870404822184770bd00bf71ab020015ab0200f0b50f4693b01146044615461e46fff71aff10b348216846fff70eff114b00938df805508df804700df105032544ac420ed169464ff4f870fff7ceff044628b9dde918123046fff72fff38b9032405e014f8012b03f8012fe9e70124204613b0f0bd00bf594f57312de9f04fb7b082460e4606a835210df1500990460124fff7dbfe00254ff4807340214846adf818308df81a408df816408df81750fff7ccfeb8f1050f40f248813378a34240f044817278702a40f03f81b778002f40f03b81f2780432424540f03a813479012c40f0368175797db9062a0bd10df117020df11601fff7e1fe002800f02c819df817702c46002623e0012d49d1b8f1070ff8d9b179012900f22181f279302a00f21d8102f10803434540f018810df1170301930df11603009306f108004b46fff768ff044608b1e4b2dce79df8177006469df816308df81a309df817308df81b308df818508df819408df81c70b14407aa00239f4200f2f4800af1080206ab0af13d0113f8010b02f8010b8a42f9d1774b002043f00103caf8903137b0bde8f08f022d22d1092aadd1482124a8fff74dfe704bf2792493b3798df89430012a337a8df895208df896309cd8013b2f2b99d8014640f2f110fff708ff0446002856d19df895308df816308ce7032d51d1b8f1090f87d90df1900b48215846fff725fe337a5a1e052a3ff67daf03f1090242457ff478af0a46dff85c810393594640f2f110c04700287ff46daf514a2499039b91427ff467af9df89410b27991427ff461af9df896104a1e2f2a3ff65baf9df89520012a3ff656af9df89720f07990427ff450af981888423ff64caf073206f108045a4421460739891b14f801cf02f801cf8b42f6d88df897005946a1e7032438e7042d3cd1b8f1070f7ff433af482124a8fff7d2fd0a46334b014640f2f110984700287ff426af2e4b249a9a427ff421af9df89420b3799a427ff41baf9df8951001293ff616af9df896305a1e2f2a3ff610af9df897209a427ff40baf0df1170301930df11603009326a84b46fff788fe044600287ff41eaf8df81700f9e6052d7ff4f7aeb8f1070f7ff4f3ae0df117020df11601b679fff7c7fda0b19df817309e42bff40caf9b1bdbb2062b28bf062300241f4603e71c462e462f46ffe61c463d46d6e62e460224f9e60124d1e619f8011b02f8011f013302e700bfe9d30c0053544731a1fb070000b593b001230df107020df1060102a88df80630fff794fd20b19df8060013b05df804fb0220fae770b592b001238df80630012a4ff0000304460d4616468df807301cd10df107020df1060102a8fff777fda0b19df8072002ab611e2244914208d1002384f8373084f83f3005b12b6012b070bd13f8010b01f8010fefe7044b32462946204612b0bde87040184700bf6d59030040f25513984204d0b0f5b87018bf012070470020704700bf40f2701c614502d0dff810c0604710b511461a46fff71efe10bd000049a904002846fff7e1bf000010b502acfff792ff012807d0002803d0d4f83032012b01d0074a00e0074a04f11003c4f8008040f2b81104f15000bde81040dff80cc060478fd40b0081d40b00b7d20400"
+    },
+    {
+      "offset": 828276,
+      "length": 4,
+      "beforeSha256": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119",
+      "hex": "820c0000"
+    },
+    {
+      "offset": 1329984,
+      "length": 4,
+      "beforeSha256": "4c2a762f83ef26c6dbe80e67adb850a50b8cefe304f9a64789762574c9f22330",
+      "hex": "a925cc2a"
+    }
+  ]
+}

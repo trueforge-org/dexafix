@@ -51,7 +51,7 @@ func ids(entries []recipe.Entry) string {
 
 func TestEveryEmbeddedRecipeLoadsAndItsDefaultIsThePin(t *testing.T) {
 	set, err := recipe.Embedded()
-	if err != nil || len(set.All()) != 10 { // seven of the scales, WBS08's own, two of the sleep mat
+	if err != nil || len(set.All()) != 11 { // seven of the scales, WBS08's two, two of the sleep mat
 		t.Fatalf("%d recipes: %v", len(set.All()), err)
 	}
 	for _, pin := range yowprofile.Firmwares() {
@@ -88,7 +88,7 @@ func TestEveryEmbeddedRecipeCanBeInstalledByTheBridge(t *testing.T) {
 	}
 	for _, e := range set.All() {
 		p, scale := yowprofile.Lookup(e.Model)
-		if scale && p.DetectionOnly { // a candidate recipe for a detection-only model (WBS08) is not bridge-installable
+		if scale && p.DetectionOnly { // a detection-only model has no recipes in the tree
 			continue
 		}
 		if !scale { // a sleep mat takes its pinned builds only

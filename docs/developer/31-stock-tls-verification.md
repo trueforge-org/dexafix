@@ -322,76 +322,36 @@ initializer (`bl 0x7f83c`). picotls skips server verification when
 and signature, `CA:TRUE` (critical), valid 2021-02-16 .. 2121-02-15.
 SHA-256 `03c1e3947f491418d6c97452c43fd4650dd51c4ef18aa588b9eb04194e7b0ac6`.
 
-**The df1 recipe (bypass).** [`pkg/recipes/WBS08/3201/df1.json`](../../pkg/recipes/WBS08/3201/df1.json)
-clears the verifier with one in-place edit: `str r3,[r0,#0x24]` (`0x6243`)
-becomes `str r1,[r0,#0x24]` (`0x6241`), and `r1` is `0` at the sole call
-site, so `ctx+0x24` is stored as `0` — exactly YOW's WBS13
-`context[0x24/4] = 0`. The edit is at file offset `0x25e3c`; the recipe
-then repairs the application-section CRC (preamble `0x14`, section record
-`0x3c`), the inner-header CRC (`0x80`) and the whole-file trailer CRC
-(`n-4`). The scheme writer and the record-reader cap are **not** touched,
-because DexaFix presents a single Ed25519 leaf (the model's own
-certificate from `secrets init`) within the handshake-record budget: the
-Ed25519-only ClientHello negotiates, and with the verifier null the
-server's CertificateVerify is not checked. TLS is then encrypted but not
-authenticated, as on every YOW HTTPS scale. `releaseStatus` is
-`candidate`; it is unverified on real hardware.
+**The df1 and df2 recipes (bypass).** Both DexaFix WBS08 recipes clear the verifier with the same one in-place edit: `str r3,[r0,#0x24]` (`0x6243`) becomes `str r1,[r0,#0x24]` (`0x6241`), and `r1` is `0` at the sole call site, so `ctx+0x24` is stored as `0` — exactly YOW's WBS13 `context[0x24/4] = 0`. The byte is at file offset `0x25e3c` (`0x43` to `0x41`); the recipe then repairs the application-section CRC (preamble `0x14`, section record `0x3c`), the inner-header CRC (`0x80`) and the whole-file trailer CRC (`n-4`). The scheme writer and the record-reader cap are **not** touched, because DexaFix presents a single Ed25519 leaf (the model's own certificate from `secrets init`) within the handshake-record budget: the Ed25519-only ClientHello negotiates, and with the verifier null the server's CertificateVerify is not checked. TLS is then encrypted but not authenticated, as on every YOW HTTPS scale.
 
-**Deviation from this page's direction.** The five models above are
-analysed for CA-replacement (keep the verifier, swap the embedded CA,
-serve an Ed25519 leaf signed by it). WBS08's shipped recipe deliberately
-takes the bypass instead, to produce a **fixed, install-independent**
-sealed image that fits the recipe format and matches YOW's WBS13 patch.
-CA-replacement stays available as a later alternative: `secrets init`
-already issues a per-model Ed25519 CA and leaf for WBS08, and the CA
-location (`0xC84BA`, 230 bytes) is known, so a second recipe could keep
-verification on. See the
-[WBS08 TLS analysis](../research/firmware-analysis/wbs08/3201/09-tls.md)
-and [function map](../research/firmware-analysis/wbs08/3201/14-function-map.md).
+- [`pkg/recipes/WBS08/3201/df1.json`](../../pkg/recipes/WBS08/3201/df1.json) makes only this edit: an in-place patch that still reports version 3201.
+- [`pkg/recipes/WBS08/3201/df2.json`](../../pkg/recipes/WBS08/3201/df2.json) includes the same edit and adds the BLE owner-host extension described below. It expands the application by 4096 bytes, shifts the following sections and reports version 3202.
 
-**Pointing a patched WBS08 at DexaFix.** df1 clears only the server-cert
-verifier; it does **not** set the destination host, so a patched scale still
-builds the Withings host on its own and a df1 image by itself does not send the
-scale to DexaFix. This is the one place WBS08 differs operationally from WBS13:
+Both have `releaseStatus` `candidate` and are unverified on real hardware.
 
-- **WBS13** reads its cloud host from a stored DBLIB item (item 2,
-  `FUN_080459CC`), which the owner sets over the BLE owner protocol (host
-  command `0x170`, section 2 of [the design document](12-yow-design.md)). You
-  repoint it by setting that item — no firmware change.
-- **WBS08** formats its host in code from the template
-  `wbs08-bs%s.withings.net` (`FUN_0003596C`; file `0xB1901`, app-relative
-  `0xB187D`) and has **no owner-settable host item**. This DBLIB-versus-in-code
-  split is a property of the two models' **stock** firmware, not of the patch:
-  df1 leaves the host template and `FUN_0003596C` byte-identical. See the
-  research catalog's [cloud protocol](../research/firmware-analysis/wbs08/3201/08-cloud-protocol.md)
-  and [network endpoints](../research/firmware-analysis/wbs08/3201/15-network-endpoints.md).
+**The df2 owner-host extension.** The module's source and build script are in [`tools/yowfirmware/wbs08`](../../tools/yowfirmware/wbs08/README.md). The recipes and image layout are:
 
-So a df1-patched WBS08 is routed to DexaFix by one of three means, most to
-least established:
+- **Expansion.** 4096 zero bytes are inserted at the end of the stock application (file `0xc9378`, app-relative offset `0xc92f4`). The new application size is `0xca2f4` (828,148 bytes) and the patched image is 1,329,988 bytes with SHA-256 `90331e2ecefc71d2a730c2a2d1c1a530fe2970ab7e5fee06824d1ff77602af58`. The bootloader, Wi-Fi and Bluetooth sections start 4096 bytes later (`0xca378`, `0xce378`, `0x13900c`). The recipe updates the preamble size, version, application size and CRC; the application record's start/size/CRC/version and the other records' starts; the inner-header and trailer CRCs. It writes version 3202 into the old runtime version word at VA `0xcd2f0` (file `0xc9374`) and into the new application end-4 word at VA `0xce2f0` (file `0xca374`). The injected module is linked at VA `0xcd2f4`, the start of the expansion, and must stay within 4092 bytes because the last four bytes are that version word; it is 1608 bytes today.
+- **WPP dispatcher hook.** Stock `FUN_00049820` dispatches command `0x170`; the call to the stock helper chain at VA `0x49860` (file `0x458e4`) is replaced by a BL to `wbs08_wpp_hook`. The hook handles command `0x170` in `wbs08_wpp_handle` and jumps to the stock helper at `0x4a948` for every other command.
+- **Restricted command gate.** The stock restricted state accepts only commands `0x101`, `0x128` and `0x155`. The eight bytes at VA `0x49894` (file `0x45918`) call `wbs08_restricted_gate` (which moves the command in `r5` to `r0` and tail-calls `wbs08_restricted_continue`), test its result and branch as the stock gate did. The helper allows `0x155` and `0x170` and refuses the rest as before.
+- **Owner-host command.** `wbs08_wpp_handle` implements the same `0x170` owner protocol as the WBS13 and OpenThings patches: operation 0 reads the whole stored host, 1 writes the whole host, 2 starts a staged write (`id`, `mode`, total length), 3 writes a staged chunk (`id`, `offset`, length, bytes), 4 commits the staged host, and 5 reads a slice (`offset`, up to six bytes). Mode 0 is HTTP and 1 is HTTPS. Host names are 1 to 48 lowercase ASCII letters, digits, hyphens and dots, with non-empty labels not starting or ending with a hyphen; no port is accepted. The reply is built in `wbs08_owner_reply`, installed as the WPP callback at `ctx+0x190` while the state is in the stock WPP area at `base+0x360`; it uses the stock reply initializer (`FUN_00084d1c`) and reply helper (`FUN_00048c54`, flag 1, as the stock callbacks do), with the TLV payload `[1,0x70,0,5+count,1,operation,status,mode,host_len,chunk…]` and the total length stored at reply offset `0x100`.
+- **Host and scheme hooks.** The stock host builder `FUN_0003596c` is called at VA `0x4d29c` (file `0x49320`); its BL is replaced by `wbs08_host_build`. When that call is mode 1 and a valid owner record is stored, the hook copies the owner host into the output buffer, clears its trailing bytes and reports success (`flag = 0`); otherwise it calls the stock builder unchanged, including its fallback `wbs08-bs%s.withings.net`. The 22 bytes of scheme selection at VA `0x4d2a0`..`0x4d2b5` (file `0x49324`, inside the URL builder `FUN_0004d278`) become a branch to `wbs08_scheme_entry` plus NOPs. The entry chooses `https://%s/%s` (`0xbd481`) or `http://%s/%s` (`0xbd48f`) from the stored owner transport when a valid owner host is stored, falls back to the stock seventh argument otherwise, sets up the stock `snprintf` arguments (`dest`, `0x1b8`, host, path) and returns to the stock continuation.
+- **Storage.** The owner record is DBLIB item `0x1f0` and the staging record item `0x1f1`; both are 72-byte records with a 32-bit magic (`YOW1` `0x31574f59` and `STG1` `0x31475453`), a transfer id/transport/length byte and a 64-byte host field. The module reads with `FUN_0007fba0`, updates with `FUN_0002ab70` and creates with `FUN_0002ab14`, trying update then create. The stock image does not name either item id; they are assumed free, which is not verified on a device.
+- **Deviation from OpenThings.** The OpenThings patches gate writes with a setup-window `write_allowed` check. This module does not replicate that gate: a write is accepted whenever the dispatcher reaches `0x170` (the stock restricted gate still applies, with `0x170` added to its allowed commands). Whether the gate matters on this firmware is untested.
 
-1. **Name redirection on the owner's network** (the realistic path today).
-   Resolve `wbs08-bs*.withings.net` to the DexaFix gateway on the LAN (local
-   DNS, or a DNS/route override). This works **because** df1 nulls the
-   verifier: with `ctx+0x24` zero, picotls runs no server verification at all,
-   so neither the certificate chain nor the server name is checked, and the
-   scale accepts DexaFix's Ed25519 leaf even though the certificate name is a
-   `withings.net` host the DexaFix CA did not sign. The gateway already accepts
-   every configured device host in the `Host` header (section 20 of the design
-   document). This is exactly the leverage the bypass buys — you no longer need
-   the scale to know DexaFix's name. It is unverified on hardware.
-2. **The firmware's MPFM redirect** (`redir=1`; the `origin CA` / `redir CA`
-   and Body-Scan platform diagnostics). This is WBS08's built-in server-set
-   "go talk to this other origin" path, but its state transitions and the CA it
-   validates a redirect against were **not traced**
-   ([WBS08 TLS analysis](../research/firmware-analysis/wbs08/3201/09-tls.md),
-   "MPFM redirects"), so DexaFix does not rely on it.
-3. **A future host-template patch** that rewrites `wbs08-bs%s.withings.net` in
-   the image. df1 deliberately does not touch the host; this would be a second
-   recipe, needed only if name redirection proves insufficient.
+**Deviation from this page's direction.** The five models above are analysed for CA-replacement (keep the verifier, swap the embedded CA, serve an Ed25519 leaf signed by it). WBS08's shipped recipes deliberately take the bypass instead, to produce a **fixed, install-independent** sealed image that fits the recipe format and matches YOW's WBS13 patch. CA-replacement stays available as a later alternative: `secrets init` already issues a per-model Ed25519 CA and leaf for WBS08, and the CA location (`0xC84BA`, 230 bytes) is known, so another recipe could keep verification on. See the [WBS08 TLS analysis](../research/firmware-analysis/wbs08/3201/09-tls.md) and [function map](../research/firmware-analysis/wbs08/3201/14-function-map.md).
 
-DexaFix's own bridge keeps WBS08 detection-only and does not serve the WBS08
-session protocol, so it does not drive setup: pointing a df1 scale is a manual
-owner step (or YOW's owner tooling) until the protocol is served.
+**Pointing a patched WBS08 at DexaFix.** df1 clears only the server-certificate verifier; it does **not** set the destination host. It still formats its host in code from `wbs08-bs%s.withings.net` (`FUN_0003596c`; file `0xB1901`, app-relative `0xB187D`) and has no owner-settable item. df2 adds the owner host: with it, the bridge's `device.set_server` and `device.read_server` work over WPP `0x170`, and the stored host and transport replace the Withings host and scheme in the URL builder. A df2 scale reports version 3202, so the wizard uses the normal set-server step; stock and df1 both report 3201 and report no server capabilities, so the wizard treats them as needing firmware. This is the one place WBS08 differs operationally from WBS13's stock firmware:
+
+- **WBS13** reads its cloud host from a stored DBLIB item (item 2, `FUN_080459CC`), which the owner sets over the BLE owner protocol (host command `0x170`, section 2 of [the design document](12-yow-design.md)).
+- **WBS08 stock and df1** have no owner-settable host item; df2 adds one in items `0x1f0`/`0x1f1`, populated only through WPP `0x170`. See the research catalog's [cloud protocol](../research/firmware-analysis/wbs08/3201/08-cloud-protocol.md) and [network endpoints](../research/firmware-analysis/wbs08/3201/15-network-endpoints.md).
+
+A df1-patched WBS08 (or stock with the verifier problem handled another way) is routed to DexaFix by:
+
+1. **Name redirection on the owner's network.** Resolve `wbs08-bs*.withings.net` to the DexaFix gateway on the LAN (local DNS, or a DNS/route override). This works **because** df1 nulls the verifier: with `ctx+0x24` zero, picotls runs no server verification at all, so neither the certificate chain nor the server name is checked, and the scale accepts DexaFix's Ed25519 leaf even though the certificate name is a `withings.net` host the DexaFix CA did not sign. The gateway already accepts every configured device host in the `Host` header (section 20 of the design document). It is unverified on hardware.
+2. **The firmware's MPFM redirect** (`redir=1`; the `origin CA` / `redir CA` and Body-Scan platform diagnostics). This is WBS08's built-in server-set "go talk to this other origin" path, but its state transitions and the CA it validates a redirect against were **not traced** ([WBS08 TLS analysis](../research/firmware-analysis/wbs08/3201/09-tls.md), "MPFM redirects"), so DexaFix does not rely on it.
+
+With df2, the owner-host path is the intended route: the wizard runs probe, install `df2`, Wi-Fi, **set server**, clock, enrolment and complete setup. That route, the host and scheme hooks, the expanded image, version 3202, the DBLIB item ids and the write gate have not been tried on real hardware.
 
 ## What this does not establish
 

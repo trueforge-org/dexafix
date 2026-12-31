@@ -146,15 +146,22 @@ func (s *Frontend) Handler() http.Handler {
 	return edge.LogRequests(s.proxyHeaders(h))
 }
 
-// limitBody is edge.LimitBody with a larger limit for the two forms of an import, which carry a file.
-// Their handlers read the body only for a signed-in user.
+// limitBody is edge.LimitBody with a larger limit for the two forms of an import and the firmware
+// upload, which carry a file. Their handlers read the body only for an administrator or owner.
 func limitBody(next http.Handler) http.Handler {
 	small := edge.LimitBody(next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost && importPath.MatchString(r.URL.Path) {
-			r.Body = http.MaxBytesReader(w, r.Body, apiclient.MaxImportForm)
-			next.ServeHTTP(w, r)
-			return
+		if r.Method == http.MethodPost {
+			switch {
+			case importPath.MatchString(r.URL.Path):
+				r.Body = http.MaxBytesReader(w, r.Body, apiclient.MaxImportForm)
+				next.ServeHTTP(w, r)
+				return
+			case r.URL.Path == firmwareUploadPath:
+				r.Body = http.MaxBytesReader(w, r.Body, apiclient.MaxFirmwareForm)
+				next.ServeHTTP(w, r)
+				return
+			}
 		}
 		small.ServeHTTP(w, r)
 	})

@@ -25,8 +25,8 @@ func (c Checker) Apply(source []byte) ([]byte, error) {
 	if p.Model == "WBS13" {
 		allowed, minimum = []int{0, 4096, 8192, 16384}, 0x58
 	}
-	if p.Model == "WBS08" { // an in-place patch: no expansion, the writes carry the repaired CRCs
-		allowed, minimum = []int{0}, 0x80
+	if p.Model == "WBS08" { // an in-place patch, or an expansion at the end of the application
+		allowed, minimum = []int{0, 4096}, 0x80
 	}
 	if sp, ok := yowprofile.SleepLookup(p.Model); ok {
 		allowed = []int{sp.ExpansionSize}

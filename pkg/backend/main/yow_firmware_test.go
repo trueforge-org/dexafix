@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
@@ -1057,5 +1058,169 @@ func TestAKnownImageThatLeftTheListIsRefused(t *testing.T) {
 		if _, err := applyYowFirmware(ctx, r.b, firmwarePayload(t, job), raw); !errors.Is(err, errBadResult) {
 			t.Fatalf("%+v: %v", job, err)
 		}
+	}
+}
+
+// The Body Scan has a recipe but no pinned release. Its lookup settings can still be saved and its
+// stock image can be uploaded by hand, because Withings' download for it cannot be pinned yet.
+func TestAnAdministratorGivesTheBodyScanItsLookupSettingsAndStockImage(t *testing.T) {
+	r := newAdminRig(t)
+	ctx := context.Background()
+	storeOn(t, r.b, "90")
+	if err := r.st.TouchWorker(ctx, "w", []string{bridgeapi.KindFirmware}, "", time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	model := func() apiclient.YOWFirmwareModel {
+		t.Helper()
+		list, err := r.api.AdminYOWFirmware(r.ctx())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range list.Models {
+			if m.Model == "WBS08" {
+				return m
+			}
+		}
+		t.Fatalf("no WBS08 in %+v", list.Models)
+		return apiclient.YOWFirmwareModel{}
+	}
+	if m := model(); !m.Lookup || !m.RequiresClientCert || m.ClientCertSet || m.DeviceSet || m.Label != "Body Scan (WBS08)" || m.StockVersion != 0 || m.PatchedVersion != 0 {
+		t.Fatalf("%+v", m)
+	}
+	certPEM, keyPEM := scaleClientCert(t)
+	lookup := apiclient.YOWFirmwareFetch{Mode: "lookup", Model: "WBS08"}
+	if _, err := r.api.AdminYOWFirmwareSetClientCert(r.ctx(), apiclient.YOWFirmwareClientCert{Model: "WBS08", MAC: "02:00:00:00:00:08", Secret: flowSecret}); err != nil {
+		t.Fatal(err)
+	}
+	var refused *apiclient.Error
+	if _, err := r.api.AdminYOWFirmwareFetch(r.ctx(), lookup); !errors.As(err, &refused) || !strings.Contains(refused.Message, "certificate that only the scale has") {
+		t.Fatalf("without a certificate: %v", err)
+	}
+	if res, err := r.api.AdminYOWFirmwareSetClientCert(r.ctx(), apiclient.YOWFirmwareClientCert{Model: "WBS08", CertPEM: certPEM, KeyPEM: keyPEM}); err != nil || res.Message != "The lookup settings were saved." {
+		t.Fatal(res, err)
+	}
+	if m := model(); !m.ClientCertSet || !m.DeviceSet || m.MAC != "020000000008" {
+		t.Fatalf("%+v", m)
+	}
+	if _, err := r.api.AdminYOWFirmwareFetch(r.ctx(), lookup); err != nil {
+		t.Fatal(err)
+	}
+	jobs, err := r.st.ListJobs(ctx, models.JobFilter{Kinds: []string{bridgeapi.KindFirmware}})
+	if err != nil || len(jobs) != 1 {
+		t.Fatalf("%+v %v", jobs, err)
+	}
+
+	data := []byte("the Body Scan stock image, uploaded by hand")
+	sum := hashOf(data)
+	res, err := r.api.AdminYOWFirmwareUpload(r.ctx(), "WBS08", 3201, data)
+	if err != nil || res.Message != "The firmware image was stored." {
+		t.Fatal(res, err)
+	}
+	f, err := r.reg.Firmware(ctx, sum)
+	if err != nil || f.Model != "WBS08" || f.Version != 3201 || f.Kind != yowstore.FirmwareStock || f.Origin != yowstore.OriginUpload ||
+		f.Verified != yowstore.VerifiedNone || f.StoredBy != r.admin.ID || string(f.Data) != string(data) {
+		t.Fatalf("%+v %v", f, err)
+	}
+	if log := auditText(t, r.b); !strings.Contains(log, auditYowFirmwareStore+" sha256="+sum) {
+		t.Fatalf("no upload in %s", log)
+	}
+	// No default recipe of the Body Scan exists, so nothing was queued to patch it on arrival.
+	all, err := r.st.ListJobs(ctx, models.JobFilter{Kinds: []string{bridgeapi.KindPatch}})
+	if err != nil || len(all) != 0 {
+		t.Fatalf("%+v %v", all, err)
+	}
+
+	// The same image again renews it and answers the same way.
+	if res, err := r.api.AdminYOWFirmwareUpload(r.ctx(), "WBS08", 3201, data); err != nil || res.Message != "The firmware image was stored." {
+		t.Fatal(res, err)
+	}
+
+	other := []byte("a second Body Scan image, sent over a real TCP split")
+	c := splitClient(t, r.srv)
+	sctx := apiclient.WithRequest(ctx, apiclient.Request{Cookie: r.cookie, ClientIP: "203.0.113.7", Host: "dexa.example.com", Secure: true})
+	if res, err := c.AdminYOWFirmwareUpload(sctx, "WBS08", 3202, other); err != nil || res.Message != "The firmware image was stored." {
+		t.Fatal(res, err)
+	}
+	if f := listFirmware(t, r.reg)[hashOf(other)]; f.Version != 3202 || f.Origin != yowstore.OriginUpload {
+		t.Fatalf("%+v", f)
+	}
+
+	for name, c := range map[string]struct {
+		model   string
+		version int
+		data    []byte
+		want    string
+	}{
+		"unknown model": {"NOPE", 1, data, "Choose a scale."},
+		"zero version":  {"WBS08", 0, data, "Enter the stock firmware version as a positive whole number."},
+		"bad version":   {"WBS08", -1, data, "Enter the stock firmware version as a positive whole number."},
+		"empty file":    {"WBS08", 3201, nil, "Choose a firmware file."},
+		"too large":     {"WBS08", 3201, make([]byte, bridgeapi.MaxFirmwareBytes+1), "The firmware file is too large: an image is at most 40 MiB."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			out, err := r.api.AdminYOWFirmwareUpload(r.ctx(), c.model, c.version, c.data)
+			if err != nil || out.Message != c.want {
+				t.Fatalf("%+v %v", out, err)
+			}
+		})
+	}
+	t.Run("a body that cannot be read", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "/upload?model=WBS08&version=3201", iotest.ErrReader(errors.New("boom")))
+		rec := httptest.NewRecorder()
+		r.b.yowFirmwareUpload(rec, req, r.admin)
+		if !strings.Contains(rec.Body.String(), "The firmware file could not be read.") {
+			t.Fatalf("%d %s", rec.Code, rec.Body.String())
+		}
+	})
+	t.Run("the store fails", func(t *testing.T) {
+		r.faults.set("PutFirmware", 1)
+		defer r.faults.set("", 0)
+		if _, err := r.api.AdminYOWFirmwareUpload(r.ctx(), "WBS08", 3203, []byte("another image")); !errors.Is(err, apiclient.ErrUnavailable) {
+			t.Fatal(err)
+		}
+	})
+	t.Run("the store is full", func(t *testing.T) {
+		full := newAdminRig(t)
+		storeOn(t, full.b, "90")
+		for i := range yowstore.MaxFirmwareImages {
+			image := yowstore.Firmware{SHA256: hashOf([]byte{byte(i), 1}), Model: "WBS13", Version: 1, Kind: yowstore.FirmwareStock,
+				Origin: yowstore.OriginURL, Verified: yowstore.VerifiedNone, StoredAt: time.Now(), Data: []byte{byte(i), 1}}
+			if err := full.reg.PutFirmware(ctx, image); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out, err := full.api.AdminYOWFirmwareUpload(full.ctx(), "WBS08", 3201, []byte("one image too many"))
+		if err != nil || out.Message != "The firmware store is full; delete an image first." {
+			t.Fatalf("%+v %v", out, err)
+		}
+	})
+	t.Run("YOW is off", func(t *testing.T) {
+		off := newAdminRig(t)
+		if _, err := off.api.AdminYOWFirmwareUpload(off.ctx(), "WBS08", 3201, []byte("no scales on")); !apiclient.IsCode(err, apiclient.CodeInvalid) {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestTheFirmwareUploadIsForAdministratorsWithStepUp(t *testing.T) {
+	r := newAdminRig(t)
+	ctx := context.Background()
+	storeOn(t, r.b, "90")
+	person := &bridgeRig{t: t, st: r.st}
+	ann := person.person("ann", true)
+	if _, err := r.api.AdminYOWFirmwareUpload(ann.ctx(), "WBS08", 3201, []byte("x")); !apiclient.IsCode(err, apiclient.CodeForbidden) {
+		t.Fatalf("as a user: %v", err)
+	}
+	if _, err := r.api.AdminYOWFirmwareUpload(context.Background(), "WBS08", 3201, []byte("x")); !apiclient.IsCode(err, apiclient.CodeUnauthorized) {
+		t.Fatalf("signed out: %v", err)
+	}
+	if err := r.st.PutPendingTOTP(ctx, r.admin.ID, "JBSWY3DPEHPK3PXP"); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.st.ConfirmTOTP(ctx, r.admin.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.api.AdminYOWFirmwareUpload(r.ctx(), "WBS08", 3201, []byte("x")); !apiclient.IsCode(err, apiclient.CodeStepUp) {
+		t.Fatalf("without a code: %v", err)
 	}
 }

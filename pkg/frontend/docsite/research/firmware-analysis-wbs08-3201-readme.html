@@ -1,10 +1,13 @@
 <h1 id="wbs08-3201--body-scan">WBS08 3201 — Body Scan</h1>
 <p>The WBS08 is a Withings smart scale (Body Scan): a weighing scale with a
 bioimpedance and electrocardiogram front end. This entry describes the
-stock 3201 image; it is not a hardware test or a DexaFix support
-profile. DexaFix does not support the WBS08 wire protocol (<a href="/docs/developer/more-withings-devices-plan">more-devices
-plan</a>); this is
-static research only, and nothing from the image was executed.</p>
+stock 3201 image; it is not a hardware test. DexaFix supports the WBS08
+wire protocol and ships the DexaFix recipes <code>3201/df1</code> (TLS verifier
+bypass) and <code>3201/df2</code> (also BLE owner host); see the <a href="/docs/developer/yow-design">YOW
+design</a> and <a href="/docs/developer/stock-tls-verification#wbs08-body-scan-stock-3201">stock TLS
+verification</a>.
+This is static research of the stock image, and nothing from the image
+was executed.</p>
 <ul>
 <li>File: <code>wbs08_3201_stock.bin</code></li>
 <li>Image size: 1,325,892 bytes</li>
@@ -51,8 +54,8 @@ pulse-wave-velocity / vascular-age</strong> estimation.</p>
 (<a href="/docs/research/firmware-analysis-wbs08-3201-01-container">container</a>); a 44-byte outer preamble (size,
 version, app start/size/CRC and its own CRC-32) wraps a WBS13-style
 four-record TLV header, with a whole-file trailer CRC. A new variant,
-which DexaFix's <code>yowfirmware</code> recognises since the
-<a href="/docs/research/firmware-analysis-wbs08-3201-09-tls"><code>WBS08/3201/df1</code></a> recipe.</li>
+which DexaFix's <code>yowfirmware</code> recognises, with the
+<a href="/docs/research/firmware-analysis-wbs08-3201-09-tls"><code>WBS08/3201/df1</code> and <code>WBS08/3201/df2</code></a> recipes.</li>
 <li><strong>Link base</strong>: the reset and string-pointer evidence favors <code>0x4000</code>;
 the earlier zero-base pass is kept locally as superseded. A full
 re-decompilation at <code>0x4000</code> yielded 3,319 functions with no failures

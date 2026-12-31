@@ -197,12 +197,18 @@ The CI job `yow` ([`tools/yowcheck/run.sh`](../../tools/yowcheck/run.sh)) compar
 images of all seven recipes, inside its container: the patched bytes must be identical, and both
 checkers must agree on a fixed list of changed images. No image is committed.
 
-### Stock-only inspection (WBS08) {#yow-firmware-stock-only}
+### WBS08 recipes and stock inspection {#yow-firmware-stock-only}
 
-The Body Scan (WBS08) has its own complete DexaFix recipe, `pkg/recipes/WBS08/3201/df1.json`,
-marked candidate. Its listed stock image, version 3201 (1,325,892 bytes), with SHA-256
+The Body Scan (WBS08) has two complete DexaFix recipes, both marked candidate, and can be set up
+from the DexaFix bridge (its stock image is stored by uploading it on the Firmware page, since no
+release is pinned for the model): `pkg/recipes/WBS08/3201/df1.json` clears only the
+server-certificate verifier and reports version 3201; `pkg/recipes/WBS08/3201/df2.json` also adds
+the BLE owner-host command and host hooks, expands the application by 4096 bytes and reports 3202
+([how it works](31-stock-tls-verification.md#wbs08-body-scan-stock-3201)). Its listed stock image,
+version 3201 (1,325,892 bytes), with SHA-256
 `35eb494c028cb98df81d72a12e0df1f00890d1807287b41e36993829e4e1b784`, is recognised as
-`known_stock` with bootloader 12. Any other WBS08 image is refused:
+`known_stock` with bootloader 12. Inspection without a recipe accepts only this stock image; any
+other WBS08 image is refused:
 
 ```bash
 go run ./tools/yowfirmware inspect --model WBS08 wbs08_3201_stock.bin
@@ -211,4 +217,5 @@ go run ./tools/yowfirmware inspect --model WBS08 wbs08_3201_stock.bin
 The WBS08 container has a 44-byte preamble and four tagged sections (application, bootloader,
 Wi-Fi, Bluetooth); the inspector checks their bounds, CRCs and accounting before requiring the
 exact size and SHA-256. The stock image is not committed: keep it outside the repository and pass
-its path to the command.
+its path to the command. The source of the `df2` injection module and the script that regenerates
+its recipe are in [`tools/yowfirmware/wbs08`](../../tools/yowfirmware/wbs08/README.md).

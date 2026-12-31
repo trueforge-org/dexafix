@@ -12,8 +12,11 @@ func TestRegistryHasTheProfilesOfTheDesign(t *testing.T) {
 		if p.Classic() != (p.Transport == Classic) || (p.Classic() && p.ExportFormat != "YOW-Classic-device-v1") || (!p.Classic() && p.ExportFormat != "YOW-BLE-device-v1") {
 			t.Errorf("%s: transport/export", p.Name)
 		}
-		if p.DetectionOnly != (p.Name == "WBS08" || p.Name == "WBS12") {
+		if p.DetectionOnly != (p.Name == "WBS12") {
 			t.Errorf("%s: detection-only", p.Name)
+		}
+		if p.Name == "WBS08" && !p.RequiresClientCert {
+			t.Error("WBS08 lookup does not ask for its client certificate")
 		}
 	}
 	want := []string{"WBS13", "WBS05", "WBS05S", "WBS04", "WBS06", "WBS08", "WBS12", "WS30", "WS50"}

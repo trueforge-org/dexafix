@@ -78,6 +78,22 @@ instruction is the client-identity initializer (`bl 0x7f83c`). The
 [df1 recipe](09-tls.md) nulls `ctx+0x24` by changing that one store from
 `r3` to `r1`. See [TLS](09-tls.md).
 
+## WBS08 owner-host hooks (df2)
+
+DexaFix's `df2` recipe adds the BLE owner-host extension
+([stock TLS verification](../../../../developer/31-stock-tls-verification.md#wbs08-body-scan-stock-3201)).
+The stock functions and sites it uses are:
+
+| Role | Stock address | Patch |
+| --- | --- | --- |
+| WPP dispatcher | `FUN_00049820` (helper call VA `0x49860`, file `0x458e4`) | Handles command `0x170`; other commands jump to stock `0x4a948` |
+| Restricted command gate | VA `0x49894` (file `0x45918`) | Adds `0x170` beside `0x101`, `0x128`, `0x155` |
+| WPP callback call | `FUN_00049d88`, callback pointer at `ctx+0x190` | Installed callback answers `0x170` from state at `ctx+8` |
+| WPP reply | `FUN_00048c54`; init `FUN_00084d1c` | Stock reply helper with flag 1 |
+| Host builder | `FUN_0003596C` (call VA `0x4d29c`, file `0x49320`) | Uses DBLIB owner host when mode 1 and a valid record exists |
+| URL scheme choice | `FUN_0004D278` at VA `0x4d2a0`..`0x4d2b5` (file `0x49324`) | Uses the stored owner transport, else the stock argument |
+| DBLIB get/update/create | `FUN_0007FBA0`, `FUN_0002AB70`, `FUN_0002AB14` | Owner record in item `0x1f0`, staging in `0x1f1` |
+
 ## WBS08 ↔ WBS13 pairing
 
 Pairs are matched by role and by the strings each function carries, not
@@ -118,11 +134,12 @@ so the reuse is concrete:
    (`SHA256`, `SendsHashMethod`, `LocalRoster`, `IndShort`); a `WBS08`
    entry would mirror it. Confirm `ind`, roster and screen behavior on
    hardware.
-3. **Profile and bridge** — `pkg/yow/profile/profile.go` already has a
-   `WBS08` profile, but `DetectionOnly` with no bootloader or firmware
-   list; `pkg/yow/bridge/scale` already carries the WBS08 WPP service
-   pair and an identity-only path. These would move from detection to a
-   served model once the flow is verified.
+3. **Profile and bridge** — `pkg/yow/profile/profile.go` has a `WBS08`
+   profile (at the time of this trace `DetectionOnly` with no bootloader
+   or firmware list; now a served profile, goal 21 of the
+   [YOW design](../../../../developer/12-yow-design.md)); `pkg/yow/bridge/scale`
+   carries the WBS08 WPP service pair and an identity-only path. The flow
+   still has to be verified on hardware.
 4. **TLS** — the server verifier installer (`FUN_00029db4`, store at
    `0x29db8`) is traced, so the [df1 recipe](09-tls.md) nulls `ctx+0x24`
    and the scale accepts DexaFix's Ed25519 leaf without the model CA.
@@ -134,11 +151,12 @@ so the reuse is concrete:
    profile (`wbs08.go`): the 44-byte outer preamble, the inner header,
    the four section records (kinds 1/4/13/14) and the whole-file trailer
    CRC ([container](01-container.md)). The [`WBS08/3201/df1`](09-tls.md)
-   recipe builds the patched image from the stock one.
+   recipe builds the patched image from the stock one; `WBS08/3201/df2`
+   expands the application and adds the owner-host hooks above.
 6. **Measure types** — the keys WBS08 would need (pulse-wave velocity,
    afib, vascular age, segmental, impedance/phase) already exist in
    `pkg/models/measuretypes.go`; verify against the codes a real WBS08
    emits.
 
-Each row is static evidence only; none of the port steps was implemented
-and no device was contacted.
+Each row is static evidence only; no device was contacted. DexaFix now
+ships the server protocol, recipes and owner-host patch described here.

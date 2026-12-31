@@ -12,7 +12,10 @@ distinguish targets that are and are not <code>BS</code> (<code>0xB1923</code> a
 The template alone does not establish what is substituted for <code>%s</code> in
 each environment. WBS13 instead reads its host from DBLIB item 2
 (<code>FUN_080459CC</code>); WBS08 formats the template in code, a design
-difference noted in the <a href="/docs/research/firmware-analysis-wbs08-3201-14-function-map">function map</a>.</p>
+difference noted in the <a href="/docs/research/firmware-analysis-wbs08-3201-14-function-map">function map</a>. DexaFix's
+<code>df2</code> patch hooks <code>FUN_0003596C</code> and the scheme choice in
+<code>FUN_0004D278</code> to use an owner host and transport stored in DBLIB item
+<code>0x1f0</code> (<a href="/docs/developer/stock-tls-verification#wbs08-body-scan-stock-3201">stock TLS verification</a>).</p>
 <h2 id="url-builder-and-transport">URL builder and transport</h2>
 <p>The URL formats are <code>https://%s/%s</code> at <code>0xB9481</code> and <code>http://%s/%s</code> at
 <code>0xB948F</code>, built by <code>FUN_0004D278</code>, which also appends the device query

@@ -137,7 +137,7 @@ var traits = map[string]Model{
 func Models() []Model {
 	var out []Model
 	for _, p := range yowprofile.Profiles() {
-		if !p.DetectionOnly || p.Served {
+		if !p.DetectionOnly {
 			out = append(out, withTraits(p))
 		}
 	}
@@ -162,7 +162,7 @@ func withTraits(p yowprofile.Profile) Model {
 // stored for a scale, never from the request.
 func Lookup(name string) (Model, bool) {
 	p, ok := yowprofile.Lookup(name)
-	if !ok || (p.DetectionOnly && !p.Served) {
+	if !ok || p.DetectionOnly {
 		return Model{}, false
 	}
 	return withTraits(p), true

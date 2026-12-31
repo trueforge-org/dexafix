@@ -99,7 +99,7 @@
   <details class="fold"><summary>Advanced</summary><div class="stack">
     {{if .Recipes}}<div id="recipe-choice" hidden class="stack">
       <label>Firmware recipe <select id="firmware-recipe">
-        {{range .Recipes}}<option value="{{.Reference}}" data-model="{{.Code}}" data-description="{{.Description}}" data-status="{{.ReleaseStatus}}" data-default="{{.Default}}">{{.Label}} ({{.Reference}})</option>{{end}}
+        {{range .Recipes}}<option value="{{.Reference}}" data-model="{{.Code}}" data-description="{{.Description}}" data-status="{{.ReleaseStatus}}" data-default="{{.Default}}" data-version="{{.Version}}">{{.Label}} ({{.Reference}})</option>{{end}}
       </select></label>
       <p id="recipe-description" class="help"></p>
     </div>{{end}}

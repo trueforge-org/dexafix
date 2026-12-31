@@ -66,9 +66,10 @@ const (
 	// OriginCatalogue is an image of the list of known ones.
 	OriginCatalogue = "catalogue"
 	// OriginPatch is YOW's release built by the server, OriginCustom the image of one of our own
-	// recipes.
+	// recipes, OriginUpload an image an administrator uploaded by hand.
 	OriginPatch  = "patch"
 	OriginCustom = "custom"
+	OriginUpload = "upload"
 
 	VerifiedPinned = "pinned"
 	VerifiedSHA1   = "sha1"

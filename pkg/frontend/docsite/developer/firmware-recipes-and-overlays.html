@@ -92,7 +92,8 @@ the image file that the recipe gives:</p>
 </tbody>
 </table></div>
 <p>Each CA is referred to from one place and fills 230 bytes with other data right behind it, so a
-replacement has at most 230 bytes.</p>
+replacement has at most 230 bytes. The WBS08 <code>df2</code> recipe is not in this table yet; its CA offset
+and pointers are those of <code>df1</code> plus the 4096-byte application expansion.</p>
 <p>The Sleep mat's image holds two CAs. Each has a plan of its own (<code>&lt;recipe id&gt;-ca</code> and
 <code>&lt;recipe id&gt;-ca-wup01</code>), so each can be on or off without the other. What the mat uses <code>CN=WUP01</code> for
 is not known.</p>

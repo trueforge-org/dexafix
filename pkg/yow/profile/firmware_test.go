@@ -11,8 +11,9 @@ import (
 )
 
 // The pins of firmware.go are those of a recipe copied from YOW; after a sync this test shows which
-// recipes no pin names yet. Older releases stay in the tree and are not pinned. A profile without a recipe (WBS08: there is no reviewed firmware for it yet)
-// has no pin, so Firmwares() counts only the profiles that have recipes.
+// recipes no pin names yet. Older releases stay in the tree and are not pinned. A profile without a
+// YOW recipe (the WBS08 has only DexaFix's own recipes, not a copied yow*.json) has no pin, so
+// Firmwares() counts only the profiles that have YOW recipes.
 func TestThePinsAreThoseOfTheRecipes(t *testing.T) {
 	var pinned int
 	for _, p := range Profiles() {

@@ -110,7 +110,8 @@ the server's CertificateVerify is not checked, so the compiled-in
 `CN=WBS08` CA no longer has to sign the chain. TLS is then encrypted but
 not authenticated, as on every YourOwnWeigh HTTPS scale. This is the
 [`WBS08/3201/df1`](../../../../developer/31-stock-tls-verification.md)
-recipe; it is unverified on real hardware.
+recipe, which the `df2` owner-host recipe includes as well; it is
+unverified on real hardware.
 
 ## The model CA
 

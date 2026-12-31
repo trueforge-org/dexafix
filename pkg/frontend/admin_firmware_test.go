@@ -447,3 +447,81 @@ func TestRecipesAreGroupedByModelAndStockVersion(t *testing.T) {
 		t.Fatalf("%+v", b)
 	}
 }
+
+func TestAnAdministratorUploadsAStockFirmwareFile(t *testing.T) {
+	fs := newScalesStack(t)
+	page := fs.get("/admin/firmware")
+	contains(t, page.body, `id="upload"`, `action="/admin/firmware/upload"`, `enctype="multipart/form-data"`,
+		`name="model"`, `<option value="WBS08">Body Scan (WBS08)</option>`, `name="version"`, `name="firmware"`, ">Upload<")
+
+	// The frontend refuses what it can see before calling the backend.
+	for _, c := range []struct {
+		name   string
+		fields map[string]string
+		files  map[string][]byte
+		want   string
+	}{
+		{"large field", map[string]string{"model": strings.Repeat("x", 1025), "version": "3201"}, map[string][]byte{"firmware": []byte("x")}, "The firmware upload could not be read."},
+		{"no model", map[string]string{"version": "3201"}, map[string][]byte{"firmware": []byte("x")}, "Choose a scale."},
+		{"no version", map[string]string{"model": "WBS08"}, map[string][]byte{"firmware": []byte("x")}, "Enter the stock firmware version as a positive whole number."},
+		{"zero version", map[string]string{"model": "WBS08", "version": "0"}, map[string][]byte{"firmware": []byte("x")}, "Enter the stock firmware version as a positive whole number."},
+		{"bad version", map[string]string{"model": "WBS08", "version": "x"}, map[string][]byte{"firmware": []byte("x")}, "Enter the stock firmware version as a positive whole number."},
+		{"no file", map[string]string{"model": "WBS08", "version": "3201"}, nil, "Choose a firmware file."},
+		{"too large", map[string]string{"model": "WBS08", "version": "3201"}, map[string][]byte{"firmware": make([]byte, apiclient.MaxFirmwareFile+1)}, "Choose a firmware file of at most 40 MiB."},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			contains(t, fs.followed(fs.upload("/admin/firmware/upload", c.fields, c.files)).body, c.want)
+		})
+	}
+	t.Run("not a multipart form", func(t *testing.T) {
+		contains(t, fs.followed(fs.post("/admin/firmware/upload", v("model", "WBS08"))).body, "The firmware upload could not be read.")
+	})
+	for _, body := range []string{"--b\r\nbroken", "--b\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\nWBS08"} {
+		req, _ := http.NewRequest("POST", fs.web.URL+"/admin/firmware/upload", strings.NewReader(body))
+		req.Header.Set("Content-Type", "multipart/form-data; boundary=b")
+		contains(t, fs.followed(fs.do(req)).body, "The firmware upload could not be read.")
+	}
+	req, _ := http.NewRequest("POST", fs.web.URL+"/admin/firmware/upload", strings.NewReader("x"))
+	req.Header.Set("Content-Type", "multipart/form-data")
+	contains(t, fs.followed(fs.do(req)).body, "The firmware upload could not be read.")
+
+	contains(t, fs.followed(fs.upload("/admin/firmware/upload", map[string]string{"model": "WBS08", "version": "3201"},
+		map[string][]byte{"firmware": []byte("x")})).body, "Turn YOW scales on first.")
+	fs.followed(fs.post("/admin/yow", v("yow_enabled", "1")))
+	contains(t, fs.followed(fs.upload("/admin/firmware/upload", map[string]string{"model": "NOPE", "version": "1"},
+		map[string][]byte{"firmware": []byte("x")})).body, "Choose a scale.")
+
+	data := []byte("the Body Scan stock image from the administrator")
+	sum := sha256.Sum256(data)
+	sha := hex.EncodeToString(sum[:])
+	page = fs.followed(fs.upload("/admin/firmware/upload", map[string]string{"model": "WBS08", "version": "3201"},
+		map[string][]byte{"firmware": data}))
+	contains(t, page.body, "The firmware image was stored.", "Body Scan (WBS08)", "3201", "uploaded by an administrator",
+		"Not verified", sha[:8], `href="/admin/firmware/`+sha+`"`)
+	if strings.Contains(page.body, "Choose a scale.") {
+		t.Error("the upload was refused")
+	}
+	f, err := yowstore.NewSQL(fs.store.DB(), fs.store.Sealer()).Firmware(context.Background(), sha)
+	if err != nil || f.Model != "WBS08" || f.Version != 3201 || f.Kind != yowstore.FirmwareStock || f.Origin != yowstore.OriginUpload ||
+		f.Verified != yowstore.VerifiedNone || string(f.Data) != string(data) || f.StoredBy != 1 {
+		t.Fatalf("%+v %v", f, err)
+	}
+	if res := fs.get("/admin/firmware/" + sha); res.code != http.StatusOK || res.body != string(data) {
+		t.Fatalf("%d %q", res.code, res.body)
+	}
+}
+
+func TestTheFirmwareUploadSaysWhenTheBackendRefusesOrFails(t *testing.T) {
+	fs := newScalesStack(t)
+	fs.fail(answering(403, `{"code":"step_up_required","error":"enter a verification code first"}`), "POST", "/admin/yow/firmware/upload")
+	res := fs.upload("/admin/firmware/upload", map[string]string{"model": "WBS08", "version": "3201"}, map[string][]byte{"firmware": []byte("x")})
+	if res.header.Get("Location") != "/admin/verify" {
+		t.Fatalf("%d %q", res.code, res.header.Get("Location"))
+	}
+	fs.heal()
+	fs.failAll(serverError, guards...)
+	res = fs.upload("/admin/firmware/upload", map[string]string{"model": "WBS08", "version": "3201"}, map[string][]byte{"firmware": []byte("x")})
+	if res.code != http.StatusServiceUnavailable && res.code != http.StatusInternalServerError {
+		t.Fatalf("%d %s", res.code, res.body)
+	}
+}
