@@ -209,7 +209,7 @@ func TestMigrationToOverlaysKeepsUsersAndWritesData(t *testing.T) {
 		t.Fatalf("down: %v", err)
 	}
 	for _, table := range []string{"overlay_content", "overlays"} {
-		if n := rawColumn(t, s, `SELECT COUNT(*) FROM sqlite_master WHERE name = '`+table+`'`); n != "0" {
+		if _, err := s.db.ExecContext(ctx, "SELECT COUNT(*) FROM "+table); err == nil {
 			t.Fatalf("%s is still there after the way down", table)
 		}
 	}
