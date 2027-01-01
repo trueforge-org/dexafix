@@ -61,8 +61,9 @@ func TestChangeVerificationIsBoundToTheSelectedDeviceTheLinkAndTheConnection(t *
 	send(bad, ErrSleepDenied)
 	denied := change
 	denied.ChangeID = 99
-	send(command(t, client, "c3", "bridge.describe", `{}`), ErrSleepDenied)
-	_ = denied
+	if err := r.b.Command(context.Background(), denied, command(t, client, "c3", "bridge.describe", `{}`)); !errors.Is(err, ErrSleepDenied) {
+		t.Fatalf("denied change target: got %v want %v", err, ErrSleepDenied)
+	}
 	// A command before the probe: it does not have a grant.
 	send(cmd("sleep.set_server", `{"host":"mat.example","transport":"https"}`), wrongChangeDevice)
 	r.b.mu.Lock()
