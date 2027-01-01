@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 	"testing"
 
 	bridgeagent "github.com/trueforge-org/dexafix/pkg/yow/bridge/agent"
@@ -73,18 +74,30 @@ func TestTheRealBridgeTakesTheImageOfASleepMat(t *testing.T) {
 	if err := f.command("g", "firmware.generate", matGenerate); err != nil {
 		t.Fatal(err)
 	}
+	var wg sync.WaitGroup
+	wg.Add(2)
 	go func() {
-		for m := range f.bridge.msgs {
-			if m["kind"] != "command" {
-				continue
+		defer wg.Done()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case m, ok := <-f.bridge.msgs:
+				if !ok {
+					return
+				}
+				if m["kind"] != "command" {
+					continue
+				}
+				raw, _ := json.Marshal(m)
+				var fields map[string]json.RawMessage
+				_ = json.Unmarshal(raw, &fields)
+				agent.Accept(ctx, fields)
 			}
-			raw, _ := json.Marshal(m)
-			var fields map[string]json.RawMessage
-			_ = json.Unmarshal(raw, &fields)
-			agent.Accept(ctx, fields)
 		}
 	}()
 	go func() {
+		defer wg.Done()
 		for {
 			raw, err := agent.Next(ctx)
 			if err != nil {
@@ -102,6 +115,8 @@ func TestTheRealBridgeTakesTheImageOfASleepMat(t *testing.T) {
 		t.Fatalf("%v", end)
 	}
 	f.idle()
+	cancel()
+	wg.Wait()
 }
 
 func TestDisconnectingFromASleepMatEndsTheWaitForItsImage(t *testing.T) {
