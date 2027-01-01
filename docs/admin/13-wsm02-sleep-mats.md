@@ -122,9 +122,17 @@ different prerequisites:
 | Set-up through the bridge | **YOW scales** on with a **Default public origin** ([YOW scales card](12-yow-scales.md#yow-settings)), because the current bridge needs both to pair; a **Base URL** for the invitation ([the two addresses](12-yow-scales.md#yow-bridge-addresses)); **Accept Sleep mat traffic** with a **WSM02 hostname** ([below](#wsm02-hostname)); and a current DexaFix bridge, which supports Sleep mats |
 | The mat's nightly traffic | **Accept Sleep mat traffic**, the **WSM02 hostname**, and the [reverse proxy](#wsm02-reverse-proxy). YOW scale traffic can be off |
 
+The last step completes the mat and then waits about two minutes for its first
+check-in (a verified login), which **Stop waiting** ends early. Only after a
+check-in does the wizard say that set-up is complete. Otherwise it says that the
+settings were saved on the mat and in DexaFix but that the mat has not checked in
+yet; **Check again** waits once more and sends nothing to the mat. Check again is
+lost when the page is reloaded: then look at **Last seen** in the list of Sleep
+mats. The wait was tested with a simulated mat only.
+
 **Pending setup** with **Last seen: never** means the server has registered the
 mat but has not recorded a verified login. A saved Wi-Fi network does not
-confirm login. After finishing set-up, look for `POST /once` and
+confirm login. If the mat does not check in, look for `POST /once` and
 `POST /session` on the mat hostname in the reverse proxy's access log. If
 neither arrives, check DNS and TLS from the mat's network. If `/session`
 arrives, check the DexaFix audit log for a failed Sleep mat login: HTTP 200

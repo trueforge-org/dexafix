@@ -449,6 +449,39 @@ func (s *Backend) yowBridgeState(ctx context.Context, userID, householdID int64)
 		}
 		out.Paired = append(out.Paired, p)
 	}
+	if matHost != "" && householdID != 0 && s.yow.mats != nil {
+		out.Mats, err = s.yowBridgeMats(ctx, householdID)
+	}
+	return out, err
+}
+
+// yowBridgeMats are the Sleep mats of a household with their last check-in. The caller checked that
+// the person may have a bridge for it.
+func (s *Backend) yowBridgeMats(ctx context.Context, householdID int64) ([]apiclient.YOWBridgeMat, error) {
+	devices, err := s.store.ListHouseholdDevices(ctx, householdID)
+	if err != nil {
+		return nil, err
+	}
+	mats, err := s.yow.mats.ListDevices(ctx) // without their secrets
+	if err != nil {
+		return nil, err
+	}
+	macs := map[int64]string{}
+	for _, m := range mats {
+		macs[m.DeviceID] = m.MAC
+	}
+	var out []apiclient.YOWBridgeMat
+	for _, d := range devices {
+		mac, ok := macs[d.ID]
+		if !ok || !isSleepMat(d) {
+			continue
+		}
+		m := apiclient.YOWBridgeMat{MAC: mac}
+		if d.LastSeenAt != nil {
+			m.LastSeen = d.LastSeenAt.Unix()
+		}
+		out = append(out, m)
+	}
 	return out, nil
 }
 

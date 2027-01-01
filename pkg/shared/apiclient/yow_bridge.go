@@ -93,6 +93,16 @@ type YOWBridgeStatus struct {
 	DeviceHosts map[string]string `json:"deviceHosts,omitempty"`
 	// Paired are all the households the person has a bridge paired for, this one too.
 	Paired []YOWPairedBridge `json:"paired,omitempty"`
+	// Mats are the Sleep mats of the household, so that a set-up can see a mat check in; none while
+	// Sleep mats are off or for no household.
+	Mats []YOWBridgeMat `json:"mats,omitempty"`
+}
+
+// YOWBridgeMat is a Sleep mat of a household: its MAC as 12 upper-case hex digits and its last
+// check-in in Unix seconds, 0 for never.
+type YOWBridgeMat struct {
+	MAC      string `json:"mac"`
+	LastSeen int64  `json:"lastSeen"`
 }
 
 // YOWPairedBridge says that the person has a bridge for a household. HouseholdID 0 is none.

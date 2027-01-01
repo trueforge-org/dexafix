@@ -111,7 +111,9 @@ const MAT_SHA = "610f675c303960472bb55ebfb856723ba08389a0d88cc12446f74831c5a6a45
 // load runs the script on a page with a fake server and bridge.
 function load(page, options = {}) {
   const ids = parse(page);
-  const bridge = { sent: [], flashed: false, state: "disconnected", generation: 0, sleep: false, wbs08: !!options.wbs08, answers: {}, held: new Set(), lost: {}, assigned: [] };
+  const bridge = { sent: [], flashed: false, state: "disconnected", generation: 0, sleep: false, wbs08: !!options.wbs08, answers: {}, held: new Set(), lost: {}, assigned: [],
+    // The server's last check-in of the mat, whether it checks in after its set-up, and the waits of the page.
+    lastSeen: 100, checksIn: true, timers: [] };
   let upload;
   let socket;
   const identity = () => bridge.sleep ? { ...MAT, firmwareVersion: bridge.flashed ? 129 : 6201, capabilities: matCaps(bridge.flashed) } :
@@ -142,12 +144,14 @@ function load(page, options = {}) {
     case "device.set_server": case "sleep.set_server": return { host: c.parameters.host, transport: c.parameters.transport };
     case "device.connect_wifi": return { joinStatus: "success", storedSsidMatches: true };
     case "sleep.wifi.join": return { saved: true };
+    case "sleep.complete": if (bridge.checksIn) { bridge.lastSeen += 100; } return {};
     default: return {};
     }
   };
   const fetch = async (url, init) => {
     const path = url.split("?")[0].replace("/bridge/", "");
     const reply = (body) => ({ ok: true, status: 200, redirected: false, json: async () => body });
+    if (path === "status") { return reply({ mats: [{ mac: MAT.mac.replaceAll(":", ""), lastSeen: bridge.lastSeen }] }); }
     if (path !== "commands") { return reply({}); }
     const c = JSON.parse(init.body);
     check(init.method === "POST", "the wizard POSTs commands");
@@ -169,7 +173,8 @@ function load(page, options = {}) {
     document: { getElementById: (id) => ids[id] || null, createElement: (tag) => new Element(tag, {}) },
     location: { protocol: "https:", host: "x", pathname: "/p", assign: (u) => bridge.assigned.push(u) },
     WebSocket: function () { socket = this; bridge.socket = this; },
-    setTimeout: () => 0, clearTimeout: () => {},
+    // Only the waits between two looks for a check-in can be let to pass; no other timer fires.
+    setTimeout: (f, ms) => { if (ms === 3000) { bridge.timers.push(f); } return 0; }, clearTimeout: () => {},
     fetch, crypto: {
       getRandomValues: webcrypto.getRandomValues.bind(webcrypto),
       // Resolve the real digest in a microtask instead of racing settle() against a worker thread.
@@ -221,6 +226,10 @@ function load(page, options = {}) {
       return this.submit("wifi-form", "connect-wifi");
     },
     finish() { return this.submit("enroll-form", "enroll"); },
+    async tick() {
+      bridge.timers.splice(0).forEach((f) => f());
+      await settle();
+    },
   };
   return page_;
 }
@@ -344,11 +353,64 @@ async function main() {
   await p.finish();
   check(p.since(0) === "sleep.scan.start sleep.connect sleep.probe firmware.generate sleep.install sleep.disconnect sleep.scan.start sleep.connect sleep.probe " +
     "sleep.set_server sleep.wifi.join sleep.enroll sleep.complete", "Sleep mat order: " + p.since(0));
-  check(p.ids.activity.textContent === "Setup is complete. The Sleep mat may disconnect and sync over Wi-Fi.", "spoken: " + p.ids.activity.textContent);
-  check(!p.ids.finished.hidden, "the Sleep mat destination is shown");
+  check(p.ids.activity.textContent === "Setup is complete and the Sleep mat has checked in.", "spoken: " + p.ids.activity.textContent);
+  check(!p.ids.finished.hidden && p.ids["checkin-missing"].hidden, "the Sleep mat destination is shown");
   p.ids["invite-household"].value = "0";
   p.ids["invite-household"].dispatch("change");
   check(p.bridge.assigned[0] === "/p?household=0&kind=sleep", "selector keeps the kind: " + p.bridge.assigned[0]);
+
+  const NOT_YET = "The settings were saved on the Sleep mat and in DexaFix, but the Sleep mat has not checked in yet. " +
+    "Check that the Sleep mat can reach mat.example from its network.";
+  const completedSilently = async () => {
+    const q = load(sleepOwnerPage);
+    q.bridge.flashed = true;
+    q.bridge.checksIn = false;
+    await q.hello();
+    await q.connect("WSM02");
+    await q.click("next");
+    await q.wifi();
+    await q.finish();
+    check(q.ids.work.open && !q.ids["stop-waiting"].hidden && q.ids.cancel.hidden, "the wait can be stopped");
+    check(q.ids["work-text"].textContent.startsWith("Waiting for the Sleep mat's first check-in."), "waits: " + q.ids["work-text"].textContent);
+    check(q.ids.finished.hidden && q.ids["checkin-missing"].hidden, "nothing is claimed while waiting");
+    return q;
+  };
+  const completions = (q) => q.names().filter((n) => n === "sleep.complete").length;
+  const unconfirmed = (q, what) => {
+    check(!q.ids.work.open && q.ids.activity.textContent === NOT_YET && q.ids["activity-error"].textContent === "", what + ": " + q.ids.activity.textContent);
+    check(q.ids.finished.hidden && !q.ids["checkin-missing"].hidden && q.ids["checkin-text"].textContent === NOT_YET, what + ": the page says so too");
+    check(!q.ids["check-again"].hidden && !q.ids.back.disabled, what + ": the step can be left");
+  };
+
+  scenario = "a Sleep mat that checks in later";
+  p = await completedSilently();
+  await p.tick();
+  check(p.ids.work.open, "still waiting");
+  p.bridge.lastSeen++;
+  await p.tick();
+  check(!p.ids.work.open && p.ids.activity.textContent === "Setup is complete and the Sleep mat has checked in.", "spoken: " + p.ids.activity.textContent);
+  check(!p.ids.finished.hidden && p.ids["checkin-missing"].hidden, "complete");
+
+  scenario = "a Sleep mat that does not check in";
+  p = await completedSilently();
+  let waits = 0;
+  while (p.ids.work.open && waits < 100) { waits++; await p.tick(); }
+  check(waits === 40, "waits about two minutes: " + waits);
+  unconfirmed(p, "after the wait");
+  p.bridge.lastSeen++;
+  await p.click("check-again");
+  check(!p.ids.work.open && !p.ids.finished.hidden && p.ids["checkin-missing"].hidden, "checked in on a second look");
+  check(completions(p) === 1, "completed once: " + p.since(0));
+
+  scenario = "stop waiting for a Sleep mat";
+  p = await completedSilently();
+  await p.click("stop-waiting");
+  unconfirmed(p, "stopped");
+  await p.click("check-again");
+  check(p.ids.work.open && !p.ids["stop-waiting"].hidden, "waits again");
+  await p.click("stop-waiting");
+  unconfirmed(p, "stopped again");
+  check(completions(p) === 1, "completed once: " + p.since(0));
 
   scenario = "an explicit owner Sleep mat wizard";
   p = load(sleepOwnerPage);
@@ -434,6 +496,9 @@ async function main() {
     check(p.step() === want, what + " opens step " + p.step() + ", not " + want);
     check(p.names().length === 0, what + " sends " + p.since(0));
   }
+  p = await at({ state: "disconnected", activeOperation: op("sleep.complete") });
+  check(p.step() === "5" && p.ids.finished.hidden && !p.ids["checkin-missing"].hidden && p.ids["check-again"].hidden &&
+    p.ids["checkin-text"].textContent.startsWith("This page was reloaded"), "a Sleep mat is not said to be set up: " + p.ids["checkin-text"].textContent);
   p = await at(linked(true, op("device.enroll")));
   check(p.step() === "5" && p.ids.enroll.disabled && !p.ids["enroll-unknown"].hidden, "an enrolment before the reload is not repeated");
 

@@ -41,6 +41,8 @@
   var step = 1, STEPS = 5;
   var done = { wifi: false, enroll: false, finish: false }; // of the scale of this connection
   var enrollUnknown = false; // as installUnknown, for adding the scale
+  var stopCheckIn = null; // ends the wait for a Sleep mat's first check-in
+  var CHECKIN_EVERY = 3000, CHECKIN_TRIES = 40; // about two minutes
   var scanned = "WBS06"; // the model of the last scan, to find the scale again
   var autoLabel = ""; // the name this page filled in
   var retryFor; // the connection that "Try again" is about
@@ -260,7 +262,8 @@
     $("cancel").hidden = !(active && connected && (running || following));
     $("cancel").textContent = scanning ? "Stop searching" : "Cancel";
     // The bridge or the server is gone: its answer may never come.
-    $("stop-waiting").hidden = !(busy && !connected && pending.size);
+    // The wait for a Sleep mat to check in can be given up at any time.
+    $("stop-waiting").hidden = !(stopCheckIn || (busy && !connected && pending.size));
     $("work-close").hidden = active;
     $("retry").hidden = active || !retry;
     var open = active || failed;
@@ -302,6 +305,8 @@
       if (op.state === "failed" && op.error && op.error.code === "OTA_OUTCOME_UNKNOWN") { installUnknown = true; }
     }
     if ((op.name === "device.complete_setup" || op.name === "sleep.complete") && complete) {
+      // After a reload it is not known what a mat's check-in has to be newer than.
+      if (op.name === "sleep.complete" && !done.finish) { done.checkIn = {}; }
       done.finish = true;
       return 5;
     }
@@ -433,7 +438,12 @@
     $("add-only").disabled = !canEnroll || done.enroll;
     $("complete").disabled = $("complete-known").disabled = !idle || !supported || !caps.completeSetup;
     $("enroll-unknown").hidden = !enrollUnknown || done.finish;
-    $("finished").hidden = !done.finish;
+    // A Sleep mat's set-up is not called complete before the mat checked in.
+    $("finished").hidden = !done.finish || !!done.checkIn;
+    $("checkin-missing").hidden = !done.checkIn || busy;
+    $("check-again").hidden = !(done.checkIn && done.checkIn.mac);
+    $("checkin-text").textContent = !done.checkIn ? "" : done.checkIn.mac ? notCheckedIn() :
+      "This page was reloaded, so it cannot tell whether the Sleep mat has checked in. Look at Last seen in the list of Sleep mats. " + reachHint();
 
     var transports = caps.serverTransports;
     if (sleep) {
@@ -1104,12 +1114,54 @@
       return sleep ? "The Sleep mat is added to DexaFix." : "The scale is added to DexaFix.";
     } };
   }
+  function hexMAC(mac) { return String(mac || "").replace(/[^0-9a-f]/gi, "").toUpperCase(); }
+  // lastCheckIn is when the server last heard a Sleep mat of the household, by its own clock; 0 never.
+  async function lastCheckIn(mac) {
+    var s = await request("status");
+    var mat = (s.mats || []).find(function (m) { return hexMAC(m.mac) === mac; });
+    return (mat && mat.lastSeen) || 0;
+  }
+  function reachHint() { return "Check that the Sleep mat can reach " + wsm02Host + " from its network."; }
+  function notCheckedIn() {
+    return "The settings were saved on the Sleep mat and in DexaFix, but the Sleep mat has not checked in yet. " + reachHint();
+  }
+  // awaitCheckIn waits until the server heard the completed mat again, or the person stops waiting.
+  // It sends nothing to the mat.
+  async function awaitCheckIn() {
+    var want = done.checkIn, stopped = false, stop;
+    var gaveUp = new Promise(function (resolve) { stop = resolve; });
+    stopCheckIn = function () { stopped = true; stop(0); };
+    say("Waiting for the Sleep mat's first check-in. This can take a couple of minutes.");
+    update();
+    try {
+      for (var i = 0; i < CHECKIN_TRIES && !stopped; i++) {
+        // A status that cannot be read now is read again.
+        var seen = await Promise.race([gaveUp, lastCheckIn(want.mac).catch(function () { return 0; })]);
+        if (seen > want.before) {
+          done.checkIn = null;
+          return "Setup is complete and the Sleep mat has checked in.";
+        }
+        if (!stopped) { await Promise.race([gaveUp, sleep(CHECKIN_EVERY)]); }
+      }
+    } finally {
+      stopCheckIn = null;
+    }
+    return notCheckedIn();
+  }
   function completePart() {
     var sleep = isSleep();
     return { name: "Completing setup", say: "Completing setup.", run: async function () {
-      await command(sleep ? "sleep.complete" : "device.complete_setup");
+      if (!sleep) {
+        await command("device.complete_setup");
+        done.finish = true;
+        return "Setup is complete. The scale may disconnect and sync over Wi-Fi.";
+      }
+      // Read before completing: only a check-in newer than this one counts.
+      var mac = hexMAC((device() || {}).mac), before = await lastCheckIn(mac);
+      await command("sleep.complete");
       done.finish = true;
-      return sleep ? "Setup is complete. The Sleep mat may disconnect and sync over Wi-Fi." : "Setup is complete. The scale may disconnect and sync over Wi-Fi.";
+      done.checkIn = { mac: mac, before: before };
+      return awaitCheckIn();
     } };
   }
 
@@ -1126,6 +1178,8 @@
   $("complete").addEventListener("click", complete);
   $("complete-known").addEventListener("click", complete);
 
+  $("check-again").addEventListener("click", function () { action("Waiting for the Sleep mat's first check-in.", awaitCheckIn); });
+
   $("retry").addEventListener("click", function () { if (retry) { retry(); } });
   $("work-close").addEventListener("click", dismiss);
   $("work").addEventListener("cancel", function (event) { // Escape
@@ -1134,6 +1188,7 @@
   });
   $("work").addEventListener("close", function () { update(); }); // a browser may close it anyway
   $("stop-waiting").addEventListener("click", function () {
+    if (stopCheckIn) { stopCheckIn(); return; }
     Array.from(pending.values()).forEach(function (entry) {
       entry.settle(unsure("The connection was lost before the bridge answered. Wait for the bridge, then check the device again."));
     });

@@ -148,6 +148,10 @@
     <div class="form-actions"><button type="button" id="complete-known" class="secondary">It is listed: complete setup</button></div>
   </div>
   <p id="finished" class="notice" role="status" hidden>{{if .Sleep}}Setup is complete. {{if .Admin}}Manage it on the <a href="/admin/sleep">Sleep devices page</a>.{{else}}The Sleep mat is listed under <a href="{{.Back}}#devices">Sleep mats on your household page</a>.{{end}}{{else}}Setup is complete. {{if .Admin}}Put people on the scale on the <a href="/admin/scales">Scales page</a>.{{else}}The scale is listed on the <a href="{{.Back}}">page of your household</a>.{{end}}{{end}}</p>
+  <div id="checkin-missing" class="notice stack" role="status" hidden>
+    <p id="checkin-text"></p>
+    <div class="form-actions"><button type="button" id="check-again" class="secondary">Check again</button></div>
+  </div>
   <form id="enroll-form" method="post" class="stack">
     <label>Name <input type="text" id="enroll-label" maxlength="64" autocomplete="off"></label>
     <label>Time zone <input type="text" id="enroll-zone" value="{{.TimeZone}}" maxlength="64" placeholder="Europe/Amsterdam" autocomplete="off" spellcheck="false"></label>

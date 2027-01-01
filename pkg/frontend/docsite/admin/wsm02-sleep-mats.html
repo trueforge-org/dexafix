@@ -173,9 +173,16 @@ different prerequisites:</p>
 </tr>
 </tbody>
 </table></div>
+<p>The last step completes the mat and then waits about two minutes for its first
+check-in (a verified login), which <strong>Stop waiting</strong> ends early. Only after a
+check-in does the wizard say that set-up is complete. Otherwise it says that the
+settings were saved on the mat and in DexaFix but that the mat has not checked in
+yet; <strong>Check again</strong> waits once more and sends nothing to the mat. Check again is
+lost when the page is reloaded: then look at <strong>Last seen</strong> in the list of Sleep
+mats. The wait was tested with a simulated mat only.</p>
 <p><strong>Pending setup</strong> with <strong>Last seen: never</strong> means the server has registered the
 mat but has not recorded a verified login. A saved Wi-Fi network does not
-confirm login. After finishing set-up, look for <code>POST /once</code> and
+confirm login. If the mat does not check in, look for <code>POST /once</code> and
 <code>POST /session</code> on the mat hostname in the reverse proxy's access log. If
 neither arrives, check DNS and TLS from the mat's network. If <code>/session</code>
 arrives, check the DexaFix audit log for a failed Sleep mat login: HTTP 200

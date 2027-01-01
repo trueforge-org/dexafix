@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trueforge-org/dexafix/pkg/models"
+	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/store"
 	"github.com/trueforge-org/dexafix/pkg/withings/scalesim"
 	matbackend "github.com/trueforge-org/dexafix/pkg/withings/wsm02/backend"
@@ -87,7 +89,29 @@ func TestAnAlreadyPatchedSleepMatIsSetUpThroughTheBridgeAndStaysPending(t *testi
 	if raw := p.all(); strings.Contains(raw, matSecret) || strings.Contains(raw, d.AccountSecret) || strings.Contains(raw, "wifi-password-123") {
 		t.Fatalf("the panel was told a secret: %s", raw)
 	}
+	// The status names the mats of this household alone, with their last check-in.
+	mine := func(lastSeen int64) {
+		t.Helper()
+		st, err := r.bridgeNode.client.BridgeStatus(ann.ctx(), home.ID)
+		if err != nil || len(st.Mats) != 1 || st.Mats[0] != (apiclient.YOWBridgeMat{MAC: matMAC, LastSeen: lastSeen}) {
+			t.Fatalf("mats: %+v %v", st.Mats, err)
+		}
+	}
+	other := r.household("Other", r.person("ben", true))
+	theirs, err := r.st.CreateSharedDevice(ctx, models.SharedDevice{Kind: matbackend.DeviceKind, Label: "Theirs", Enabled: true, HouseholdID: other.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.mats.AddDevice(ctx, matstore.Device{DeviceID: theirs.ID, MAC: "24E42F5A0002", Secret: matSecret, State: matstore.StatePending}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	mine(0)
 	result(p.run("sleep.complete", nil))
+	seen := time.Unix(1_800_000_000, 0)
+	if err := r.st.TouchSharedDevice(ctx, d.DeviceID, nil, seen); err != nil {
+		t.Fatal(err)
+	}
+	mine(seen.Unix())
 	if m := sim.Mat(); !m.SetupComplete {
 		t.Fatalf("mat after complete: %+v", m)
 	}
@@ -118,5 +142,51 @@ func TestSleepBridgeCallbacksCheckTheHouseholdAndMissingMat(t *testing.T) {
 	}
 	if _, err := r.b.yowBridgeSleepAccount(ctx, r.actor(r.owner, r.home.ID), rec.MAC); !errors.As(err, &refusal) || refusal != yowSleepNoDeviceMsg {
 		t.Fatalf("missing mat: %v", err)
+	}
+}
+
+type matListFault struct{ matstore.Registry }
+
+func (matListFault) ListDevices(context.Context) ([]matstore.Device, error) {
+	return nil, errors.New("mats")
+}
+
+type householdDevicesFault struct{ store.Store }
+
+func (householdDevicesFault) ListHouseholdDevices(context.Context, int64) ([]models.SharedDevice, error) {
+	return nil, errors.New("devices")
+}
+
+func TestTheBridgeStatusNamesSleepMatsOnlyForAHouseholdWhileTheyAreOn(t *testing.T) {
+	r := newSleepEnrolRig(t)
+	ctx := context.Background()
+	if _, err := r.b.yowSleepEnrol(ctx, r.actor(r.owner, r.home.ID), sleepEnrolRecord("24E42F5A0030", "0123456789abcdef"), "", ""); err != nil {
+		t.Fatal(err)
+	}
+	status := func(household int64) (apiclient.YOWBridgeStatus, error) {
+		return r.b.yowBridgeState(ctx, r.owner.ID, household)
+	}
+	if st, err := status(r.home.ID); err != nil || len(st.Mats) != 1 || st.Mats[0].LastSeen != 0 {
+		t.Fatalf("household: %+v %v", st.Mats, err)
+	}
+	if st, err := status(0); err != nil || len(st.Mats) != 0 {
+		t.Fatalf("no household: %+v %v", st.Mats, err)
+	}
+	reg := r.b.yow.mats.Registry
+	r.b.yow.mats.Registry = matListFault{reg}
+	if _, err := status(r.home.ID); err == nil {
+		t.Fatal("mat list error ignored")
+	}
+	r.b.yow.mats.Registry = reg
+	r.b.store = householdDevicesFault{r.st}
+	if _, err := status(r.home.ID); err == nil {
+		t.Fatal("device list error ignored")
+	}
+	r.b.store = r.st
+	if err := r.st.PutSetting(ctx, "wsm02_enabled", "0"); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := status(r.home.ID); err != nil || len(st.Mats) != 0 {
+		t.Fatalf("mats off: %+v %v", st.Mats, err)
 	}
 }
