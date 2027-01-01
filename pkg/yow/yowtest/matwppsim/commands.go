@@ -2,6 +2,7 @@ package matwppsim
 
 import (
 	"bytes"
+	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -20,13 +21,15 @@ func (l *link) handleLocked(command uint16, payload []byte) {
 		return
 	}
 	// A mat that was linked when the link opened answers nothing but the identity request.
-	if l.locked && command != cmdProbe {
+	if l.locked && command != cmdProbe && command != cmdChallenge {
 		l.refuseLocked(command, errRejected)
 		return
 	}
 	switch command {
 	case cmdProbe:
 		l.probeLocked()
+	case cmdChallenge:
+		l.signInLocked(payload)
 	case cmdMTU:
 		l.replyLocked(cmdMTU, tlv(tlvMaxPacket, u16(l.m.maxWrite())))
 	case cmdWifiSaved:
@@ -55,15 +58,52 @@ func (l *link) handleLocked(command uint16, payload []byte) {
 func (l *link) probeLocked() {
 	st := l.m.State()
 	if st.Linked {
-		mac := strings.ToLower(st.MAC)
-		challenge := make([]byte, 16)
-		for i := range challenge {
-			challenge[i] = byte(i + 1)
-		}
 		l.m.event("probe", "linked", true)
-		l.replyLocked(cmdChallenge, tlv(tlvChallenge, append(text(mac), text(string(challenge))...)))
+		l.replyLocked(cmdChallenge, tlv(tlvChallenge, append(text(strings.ToLower(st.MAC)), text(string(challenge()))...)))
 		return
 	}
+	l.m.event("probe", "linked", false)
+	l.identityLocked(st)
+}
+
+func challenge() []byte {
+	out := make([]byte, 16)
+	for i := range out {
+		out[i] = byte(i + 1)
+	}
+	return out
+}
+
+func proof(challenge []byte, mac, secret string) []byte {
+	sum := sha1.Sum([]byte(string(challenge) + mac + secret))
+	return sum[:]
+}
+
+// signInLocked takes the host's answer and challenge. A right answer unlocks the link: the mat
+// proves itself and then sends its identity in a frame of its own.
+func (l *link) signInLocked(payload []byte) {
+	st := l.m.State()
+	mac := strings.ToLower(st.MAC)
+	answer, ok1 := value(payload, tlvProof)
+	back, ok2 := value(payload, tlvChallenge)
+	gotMAC, rest, ok3 := lengthPrefixed(back)
+	theirs, rest, ok4 := lengthPrefixed(rest)
+	if !ok1 || !ok2 || !ok3 || !ok4 || len(rest) != 0 || gotMAC != mac || st.AccountSecret == "" ||
+		!bytes.Equal(answer, text(string(proof(challenge(), mac, st.AccountSecret)))) {
+		l.refuseLocked(cmdChallenge, errSignIn)
+		return
+	}
+	own := proof([]byte(theirs), mac, st.AccountSecret)
+	if l.m.faults.BadProof {
+		own[0] ^= 1
+	}
+	l.locked = false
+	l.m.event("sign_in")
+	l.replyLocked(cmdChallenge, tlv(tlvProof, text(string(own))))
+	l.identityLocked(st)
+}
+
+func (l *link) identityLocked(st State) {
 	number := func(v uint32) []byte { return binary.BigEndian.AppendUint32(nil, v) }
 	data := []byte{0, 1, 0, 0x3f}
 	data = append(data, text("Sleep")...)
@@ -75,7 +115,6 @@ func (l *link) probeLocked() {
 	data = append(data, number(uint32(st.Firmware))...)
 	data = append(data, number(0)...)
 	reply := append(tlv(tlvProbeReply, data), tlv(tlvFactoryState, []byte{1})...)
-	l.m.event("probe", "linked", false)
 	l.replyLocked(cmdProbe, reply)
 }
 
@@ -265,6 +304,9 @@ func (l *link) accountSecretLocked(payload []byte) {
 	}
 	l.m.update(func(s *State) {
 		s.UserID, s.AccountSecret, s.Linked = userID, string(secret), true
+		if l.m.faults.OtherKey {
+			s.AccountSecret = strings.Repeat("x", len(secret))
+		}
 	})
 	l.m.event("account_secret", "userId", userID)
 	l.replyLocked(cmdAccountSecret, nil)
@@ -278,7 +320,13 @@ func (l *link) completeSetupLocked() {
 func (l *link) finishSetupLocked() {
 	if l.setupOK {
 		l.setupOK = false
-		l.m.update(func(s *State) { s.SetupComplete = true })
+		l.m.update(func(s *State) {
+			s.SetupComplete = true
+			if l.m.faults.ForgetSettings {
+				s.Linked, s.UserID, s.AccountSecret = false, 0, ""
+				s.ServerHost, s.ServerScheme, s.SSID, s.Password = "", "", "", ""
+			}
+		})
 		l.m.event("setup_complete")
 	}
 }

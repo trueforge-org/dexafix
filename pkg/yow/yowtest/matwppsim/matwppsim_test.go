@@ -607,3 +607,43 @@ func TestOverTCP(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestALinkedMatWithAKeyTakesASignIn(t *testing.T) {
+	key := strings.Repeat("k", 32)
+	const mac = "24:e4:2f:5a:00:01"
+	answer := func(secret string) []byte {
+		out := tlv(tlvProof, text(string(proof(challenge(), mac, secret))))
+		return append(out, tlv(tlvChallenge, append(text(mac), text("ours")...))...)
+	}
+	for _, badProof := range []bool{false, true} {
+		b := newBench(t, Options{Linked: true, AccountSecret: key, Faults: Faults{BadProof: badProof}})
+		b.ask(cmdProbe, nil)
+		b.refused(cmdChallenge, answer("wrong"), errSignIn)
+		b.refused(cmdChallenge, nil, errSignIn)
+		b.l.receive(frame(cmdChallenge, answer(key)))
+		got := b.replies()
+		if len(got) != 2 || got[0].command != cmdChallenge || got[1].command != cmdProbe {
+			t.Fatal(got)
+		}
+		v, ok := value(got[0].payload, tlvProof)
+		if !ok || bytes.Equal(v, text(string(proof([]byte("ours"), mac, key)))) == badProof {
+			t.Fatalf("% x", v)
+		}
+		b.ask(cmdWifiSaved, nil)
+	}
+}
+
+func TestAMatCanForgetOrSwapWhatItWasTold(t *testing.T) {
+	b := newBench(t, Options{Faults: Faults{OtherKey: true, ForgetSettings: true}})
+	key := []byte(strings.Repeat("k", 32))
+	user := append(binary.BigEndian.AppendUint32(nil, 3), text(string(key))...)
+	b.ask(cmdAccountSecret, append(tlv(tlvAccountUser, user), tlv(tlvAccountKey, text(string(key)))...))
+	if st := b.m.State(); st.AccountSecret == string(key) || !st.Linked {
+		t.Fatalf("%+v", st)
+	}
+	b.ask(cmdComplete, nil)
+	b.l.HostDisconnected()
+	if st := b.m.State(); st.Linked || st.AccountSecret != "" || !st.SetupComplete {
+		t.Fatalf("%+v", st)
+	}
+}

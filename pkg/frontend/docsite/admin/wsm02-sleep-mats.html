@@ -180,6 +180,16 @@ settings were saved on the mat and in DexaFix but that the mat has not checked i
 yet; <strong>Check again</strong> waits once more and sends nothing to the mat. Check again is
 lost when the page is reloaded: then look at <strong>Last seen</strong> in the list of Sleep
 mats. The wait was tested with a simulated mat only.</p>
+<p>The bridge's log tells what is stored on the mat itself, in lines that start with
+<strong>Stored on the mat</strong> and name the stage: after the probe, the server address,
+Wi-Fi and the account key. They show the server, the saved
+Wi-Fi network, the firmware, bootloader and factory state. After set-up
+completes, the bridge reconnects (for at most a minute), signs in with the
+account key and reads them again, in lines that start with <strong>After restart</strong>.
+These say whether the account key was accepted and whether the server and Wi-Fi
+network persisted. A mat that cannot be reached then is reported as <strong>NOT
+verified</strong>; set-up still counts as completed. The account key and user number
+cannot be read back. This was tested with a simulated mat only.</p>
 <p><strong>Pending setup</strong> with <strong>Last seen: never</strong> means the server has registered the
 mat but has not recorded a verified login. A saved Wi-Fi network does not
 confirm login. If the mat does not check in, look for <code>POST /once</code> and

@@ -199,7 +199,8 @@ func normalizeMAC(value string) (string, error) {
 	return mac, nil
 }
 
-func validateProbeIdentity(p probeData) (Identity, firmwareSpec, error) {
+// A mat that we signed in to need not report its factory secret any more.
+func validateProbeIdentity(p probeData, signedIn bool) (Identity, firmwareSpec, error) {
 	if !scale.SleepCandidate(p.name, nil) {
 		return Identity{}, firmwareSpec{}, ErrNotAMat
 	}
@@ -222,7 +223,8 @@ func validateProbeIdentity(p probeData) (Identity, firmwareSpec, error) {
 	if err != nil {
 		return Identity{}, firmwareSpec{}, err
 	}
-	if !secretHex.MatchString(p.secret) {
+	available := secretHex.MatchString(p.secret)
+	if !available && !signedIn {
 		return Identity{}, firmwareSpec{}, protocolError("Probe contains an invalid device identity")
 	}
 	return Identity{
@@ -230,7 +232,7 @@ func validateProbeIdentity(p probeData) (Identity, firmwareSpec, error) {
 		Identifier: p.identifier, BootloaderVersion: p.bootloaderVersion,
 		FirmwareVersion: p.firmwareVersion, RescueVersion: p.rescueVersion,
 		FactoryState: p.factoryState, Supported: true, Transport: "ble",
-		SecretAvailable: true, Capabilities: capabilitiesFor(spec),
+		SecretAvailable: available, Capabilities: capabilitiesFor(spec),
 	}, spec, nil
 }
 

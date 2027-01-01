@@ -41,6 +41,8 @@ type matLink struct {
 	close         error
 	dropOnRestart bool // model a peer losing the link after replying to restart
 	conn          net.Conn
+	connects      int
+	laterClose    error // Close of every link after the first
 }
 
 func readFrame(r io.Reader) (byte, []byte, error) {
@@ -128,6 +130,8 @@ func (m *matLink) Connect(_ context.Context, _ string, receive func([]byte), los
 	}
 	m.mu.Lock()
 	m.conn = c
+	m.connects++
+	later := m.connects > 1 && m.laterClose != nil
 	dropOnRestart := m.dropOnRestart
 	m.mu.Unlock()
 	go func() {
@@ -144,7 +148,21 @@ func (m *matLink) Connect(_ context.Context, _ string, receive func([]byte), los
 			}
 		}
 	}()
-	return &matTransport{m: m, c: c, hello: hello}, nil
+	t := &matTransport{m: m, c: c, hello: hello}
+	if later {
+		return failingClose{t, m.laterClose}, nil
+	}
+	return t, nil
+}
+
+type failingClose struct {
+	*matTransport
+	err error
+}
+
+func (f failingClose) Close() error {
+	_ = f.matTransport.Close()
+	return f.err
 }
 
 type matRig struct {
@@ -183,6 +201,7 @@ func newMatRig(t *testing.T, o matwppsim.Options, change ...func(*Config)) *matR
 	timings.RebootDisconnect = 100 * time.Millisecond
 	cfg := Config{
 		StateDir: r.dir, MatTimings: &timings, CloseWait: 2 * time.Second,
+		MatRestartWait: 10 * time.Second, MatRestartPause: 10 * time.Millisecond,
 		// The real inspection, against the recipe of the generated image.
 		Inspect: func(data []byte, model string) (patch.Report, error) {
 			if model != bridgeproto.SleepModel {

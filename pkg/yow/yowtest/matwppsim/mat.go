@@ -71,17 +71,21 @@ type Faults struct {
 	DropAck           int    // leave out this acknowledgment of an update (the first is 1)
 	Fragment          int    // send notifications in pieces of this many bytes
 	NoSelfDisconnect  bool   // keep the link open after 0x0403 instead of rebooting
+	BadProof          bool   // answer a sign-in with a wrong proof of its own
+	ForgetSettings    bool   // lose account, server and Wi-Fi when a set-up link ends
+	OtherKey          bool   // keep another account key than the one that was sent
 }
 
 // Options make a Mat. Only the zero value is needed for the default factory-reset mat.
 type Options struct {
 	Layout           string // LayoutShared or LayoutModel63; "": shared
 	MAC, Secret      string
-	Firmware, Target int  // running and next firmware; defaults 6201 stock and 129 patched
-	Bootloader       int  // default 6
-	MTU              int  // ATT MTU, default 247
-	Window           int  // OTA chunks between acknowledgments, default 15
-	Linked           bool // start linked (0x0101 answers 0x0128 challenge)
+	Firmware, Target int    // running and next firmware; defaults 6201 stock and 129 patched
+	Bootloader       int    // default 6
+	MTU              int    // ATT MTU, default 247
+	Window           int    // OTA chunks between acknowledgments, default 15
+	Linked           bool   // start linked (0x0101 answers 0x0128 challenge)
+	AccountSecret    string // the account key of a linked mat; "": no sign-in succeeds
 	Networks         []WifiNetwork
 
 	// Wi-Fi join test outcomes for 0x0103.
@@ -199,7 +203,7 @@ func New(o Options) (*Mat, error) {
 		m.postFlashDelay = defaultFlashWait
 	}
 	state := State{Layout: m.layout.Name, MAC: defaultMAC, Secret: defaultSecret, Firmware: defaultStock,
-		Bootloader: defaultBoot, Linked: o.Linked, SetupComplete: o.Linked}
+		Bootloader: defaultBoot, Linked: o.Linked, SetupComplete: o.Linked, AccountSecret: o.AccountSecret}
 	if o.MAC != "" {
 		state.MAC = strings.ToUpper(o.MAC)
 	}

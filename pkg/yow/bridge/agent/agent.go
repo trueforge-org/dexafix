@@ -51,6 +51,9 @@ type Config struct {
 	Backends     []string // nil: what YOW names for this system
 	ScaleTimings *scale.Timings
 	MatTimings   *sleep.Timings
+	// The check of a Sleep mat after its set-up restarted it: how long it may take, and the pause
+	// before each attempt to reconnect. 0: one minute and 5 s.
+	MatRestartWait, MatRestartPause time.Duration
 
 	Logf     func(format string, args ...any) // nil: silent; never given a secret
 	OnChange func()                           // called after events were added; may be nil
@@ -178,6 +181,12 @@ func New(cfg Config) (*Agent, error) {
 	}
 	if cfg.CloseWait == 0 {
 		cfg.CloseWait = time.Second
+	}
+	if cfg.MatRestartWait == 0 {
+		cfg.MatRestartWait = matRestartWait
+	}
+	if cfg.MatRestartPause == 0 {
+		cfg.MatRestartPause = matRestartPause
 	}
 	if cfg.Inspect == nil {
 		cfg.Inspect = patch.Inspect

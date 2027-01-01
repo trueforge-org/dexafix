@@ -69,6 +69,16 @@ var (
 		Code:    "LINKED_TO_WITHINGS",
 		Message: "This Sleep mat is linked to a Withings account; reset it (hold the pin for 5 seconds) and try again",
 	}
+	ErrSignInRefused = &Error{
+		Kind:    LinkedError,
+		Code:    "SIGN_IN_REFUSED",
+		Message: "The Sleep mat refused the account key",
+	}
+	ErrSignInMismatch = &Error{
+		Kind:    ProtocolError,
+		Code:    "SIGN_IN_MISMATCH",
+		Message: "The Sleep mat did not prove that it holds the account key",
+	}
 	ErrNotProbed = &Error{
 		Kind:    NotProbedError,
 		Code:    "NOT_PROBED",

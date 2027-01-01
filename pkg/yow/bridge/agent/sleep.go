@@ -37,6 +37,8 @@ type mat struct {
 	*sleep.Session
 	layout                string
 	server, wifi, account bool // the steps done
+	// What was written, to compare after the restart. The account key is kept in memory only.
+	host, ssid, key string
 }
 
 // matLayout names the GATT pair the link uses; "" when it is not one a mat has.
@@ -135,7 +137,14 @@ func (a *Agent) executeMat(ctx context.Context, c command) (any, error) {
 	switch c.name {
 	case bridgeproto.CmdSleepProbe:
 		m.server, m.wifi, m.account = false, false, false
-		return m.Probe(ctx)
+		m.host, m.ssid, m.key = "", "", ""
+		identity, err := m.Probe(ctx)
+		if err != nil {
+			a.stepFailed("probe", err)
+			return identity, err
+		}
+		a.logStored(ctx, m, "after probe")
+		return identity, nil
 	case bridgeproto.CmdSleepInstall:
 		return a.installMat(ctx, c, m)
 	case bridgeproto.CmdSleepWifiScan:
@@ -144,8 +153,16 @@ func (a *Agent) executeMat(ctx context.Context, c command) (any, error) {
 		m.server, m.wifi, m.account = false, false, false
 		host, _ := text(c.params["host"])
 		transport, _ := text(c.params["transport"])
+		m.host = ""
 		result, err := m.SetServer(ctx, host, transport)
 		m.server = err == nil
+		if err != nil {
+			a.stepFailed("set_server", err)
+		} else {
+			m.host = result.Host
+			a.cfg.Logf("set_server: wrote server %q over %s, read-back matches: %t", result.Host, result.Transport, result.ReadbackMatches)
+		}
+		a.logStored(ctx, m, "after set_server")
 		return result, err
 	case bridgeproto.CmdSleepWifiJoin:
 		if !m.server {
@@ -154,8 +171,22 @@ func (a *Agent) executeMat(ctx context.Context, c command) (any, error) {
 		m.wifi, m.account = false, false
 		ssid, _ := text(c.params["ssid"])
 		password, _ := text(c.params["password"])
+		m.ssid = ""
 		result, err := m.SetWifi(ctx, ssid, password)
 		m.wifi = err == nil && result.Saved
+		if m.wifi {
+			m.ssid = ssid
+		}
+		// A refused join still has its codes; a lost one has none.
+		if result.SSID != "" {
+			a.cfg.Logf("wifi.join: join %d, DHCP %d, DNS %d, probe %d, association %d, looked up the %s name, address %q, BSSID %q, saved %t",
+				result.WifiCode, result.DHCPCode, result.DNSCode, result.ProbeCode, result.AssociationCode,
+				result.LookupTarget, result.TargetIP, result.BSSID, result.Saved)
+		}
+		if err != nil {
+			a.stepFailed("wifi.join", err)
+		}
+		a.logStored(ctx, m, "after wifi.join")
 		return result, err
 	case bridgeproto.CmdSleepSetAccount:
 		if !m.wifi {
@@ -163,22 +194,38 @@ func (a *Agent) executeMat(ctx context.Context, c command) (any, error) {
 		}
 		userID, _ := c.integer("userId", 0)
 		secret, _ := text(c.params["secret"])
-		m.account = false
+		m.account, m.key = false, ""
 		if err := m.SetAccountSecret(ctx, uint32(userID), secret); err != nil {
+			a.stepFailed("set_account", err)
+			a.logStored(ctx, m, "after set_account")
 			return nil, err
 		}
-		m.account = true
+		m.account, m.key = true, secret
+		a.cfg.Logf("set_account: the mat accepted the account key")
+		a.logStored(ctx, m, "after set_account")
 		return map[string]bool{"accountSecretSet": true}, nil
 	case bridgeproto.CmdSleepComplete:
 		if !m.account {
 			return nil, errNeedAccount
 		}
-		reboot, err := m.FinishSetup(ctx, nil)
+		acknowledged := false
+		reboot, err := m.FinishSetup(ctx, func() {
+			acknowledged = true
+			// Nothing is read here: nothing goes between set-up complete and the restart.
+			a.cfg.Logf("complete_setup: the mat acknowledged it")
+		})
+		if acknowledged {
+			a.cfg.Logf("complete_setup: restart request sent %t, acknowledged %t, link closed %t", reboot.RequestSent, reboot.Acknowledged, reboot.Disconnected)
+		}
+		if err != nil {
+			a.stepFailed("complete_setup", err)
+		}
 		if reboot.Disconnected {
 			a.mu.Lock()
-			closed := a.closed
+			closed, backend, device := a.closed, a.backend, *a.deviceID
 			a.mu.Unlock()
 			a.disconnected(closed)
+			a.checkAfterRestart(ctx, backend, device, m)
 		}
 		if err != nil {
 			return nil, err

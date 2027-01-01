@@ -31,6 +31,7 @@ const (
 	tlvWifiResult    = 0x106
 	tlvBSSID         = 0x10a
 	tlvChallenge     = 0x122
+	tlvProof         = 0x123
 	tlvFactoryState  = 0x12c
 	tlvAccountUser   = 0x135
 	tlvAccountKey    = 0x136
@@ -41,6 +42,7 @@ const (
 
 	errUnknownCommand = -3
 	errRejected       = -1
+	errSignIn         = -6
 
 	maxPayload = 8192
 )

@@ -130,6 +130,17 @@ yet; **Check again** waits once more and sends nothing to the mat. Check again i
 lost when the page is reloaded: then look at **Last seen** in the list of Sleep
 mats. The wait was tested with a simulated mat only.
 
+The bridge's log tells what is stored on the mat itself, in lines that start with
+**Stored on the mat** and name the stage: after the probe, the server address,
+Wi-Fi and the account key. They show the server, the saved
+Wi-Fi network, the firmware, bootloader and factory state. After set-up
+completes, the bridge reconnects (for at most a minute), signs in with the
+account key and reads them again, in lines that start with **After restart**.
+These say whether the account key was accepted and whether the server and Wi-Fi
+network persisted. A mat that cannot be reached then is reported as **NOT
+verified**; set-up still counts as completed. The account key and user number
+cannot be read back. This was tested with a simulated mat only.
+
 **Pending setup** with **Last seen: never** means the server has registered the
 mat but has not recorded a verified login. A saved Wi-Fi network does not
 confirm login. If the mat does not check in, look for `POST /once` and

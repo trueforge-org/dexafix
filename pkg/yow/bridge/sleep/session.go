@@ -345,6 +345,14 @@ var probePayload = scale.EncodeTLV(0x12a, []byte{1, 1, 0, 0, 0, 1})
 // A mat linked to a Withings account answers 0x0128; a Body Comp or another device answers with
 // its own name.
 func (s *Session) Probe(ctx context.Context) (Identity, error) {
+	id, _, err := s.ProbeSignIn(ctx, "")
+	return id, err
+}
+
+// ProbeSignIn is Probe for a mat that may hold an account key: when the mat asks for a sign-in
+// and accountSecret is not empty, it answers with that key and checks the mat's own proof. asked
+// reports that the mat asked, also when the sign-in then failed.
+func (s *Session) ProbeSignIn(ctx context.Context, accountSecret string) (id Identity, asked bool, err error) {
 	s.mu.Lock()
 	s.identity = nil
 	s.mu.Unlock()
@@ -352,30 +360,36 @@ func (s *Session) Probe(ctx context.Context) (Identity, error) {
 		return f.Command == 0x101 || f.Command == 0x128, nil
 	})
 	if err != nil {
-		return Identity{}, err
+		return Identity{}, false, err
 	}
 	if frame.Command == 0x128 {
-		return Identity{}, ErrLinkedToWithings
+		asked = true
+		if accountSecret == "" {
+			return Identity{}, asked, ErrLinkedToWithings
+		}
+		if frame, err = s.signIn(ctx, frame, accountSecret); err != nil {
+			return Identity{}, asked, err
+		}
 	}
 	p, err := decodeProbeFrame(frame)
 	if err != nil {
-		return Identity{}, err
+		return Identity{}, asked, err
 	}
-	id, spec, err := validateProbeIdentity(p)
+	id, spec, err := validateProbeIdentity(p, asked)
 	if err != nil {
-		return Identity{}, err
+		return Identity{}, asked, err
 	}
 	// The working reference exchanges the MTU right after the identity; the mat's figure is not used,
 	// the link's own write size is.
 	if _, err := s.request(ctx, 0x155, scale.EncodeTLV(0x990, []byte{2, 0}), s.timings.Response); err != nil {
-		return Identity{}, err
+		return Identity{}, asked, err
 	}
 	id.ObservedAt = timestamp(s.now())
 	s.mu.Lock()
 	s.identity = &deviceIdentity{Identity: id, secret: p.secret, spec: spec}
 	s.mu.Unlock()
 	s.logf("Sleep mat probed: firmware %d bootloader %d", id.FirmwareVersion, id.BootloaderVersion)
-	return id, nil
+	return id, asked, nil
 }
 
 func (s *Session) current() (deviceIdentity, error) {
