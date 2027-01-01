@@ -416,6 +416,9 @@ func (s *Session) Probe(ctx context.Context) (Identity, error) {
 		(spec.key != "WBS05" || info.WPPProfile == "WBS05" || (classic && spec.classicOTA)) &&
 		(spec.key != "WBS05S" || info.WPPProfile == "WBS05S") &&
 		(slices.Contains([]string{"WBS13", "WBS04", "WBS05", "WBS05S", "WBS08"}, spec.key) || !info.IdentityOnly)
+	// TEMPORARY diagnostic for a WBS08 "not supported" report; remove once resolved.
+	s.logf("DEBUG supported=%v spec=%s name=%q wantName=%q bootloader=%d wantBootloader=%d hardware=%d wantHardware=%d classic=%v modern=%v wppProfile=%q identityOnly=%v",
+		supported, spec.key, p.name, spec.name.String(), p.bootloaderVersion, spec.bootloader, p.hardwareVersion, spec.hardware, classic, modern, info.WPPProfile, info.IdentityOnly)
 	// A factory-new Body Smart answers with an empty secret: show the identity without it.
 	if !secretHex.MatchString(p.secret) && ((supported && spec.key != "WBS13") || p.secret != "") {
 		return Identity{}, protocolError("Probe contains an invalid device identity")

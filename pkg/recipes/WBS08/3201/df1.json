@@ -2,16 +2,16 @@
   "format": "DexaFix-recipe-v2",
   "id": "df1",
   "label": "DexaFix TLS bypass (df1)",
-  "description": "Points a Body Scan (WBS08) at a DexaFix server over TLS. It clears the stock server-certificate verifier (ctx+0x24) so the scale accepts the DexaFix Ed25519 leaf, as YourOwnWeigh does for the WBS13. One in-place byte plus the repaired container CRCs; nothing else changes. TLS is then encrypted but not authenticated. Unverified on real hardware.",
+  "description": "Points a Body Scan (WBS08) at a DexaFix server over TLS. It clears the stock server-certificate verifier (ctx+0x24) so the scale accepts the DexaFix Ed25519 leaf, as YourOwnWeigh does for the WBS13, and lowers the reported application version to 101 so the A/B bootloader (which boots the bank with the lowest valid version) selects the patched bank over a stock one. One in-place TLS byte plus the version words and the repaired container CRCs; nothing else changes. TLS is then encrypted but not authenticated. Unverified on real hardware.",
   "model": "WBS08",
-  "version": 3201,
+  "version": 101,
   "stockVersion": 3201,
   "bootloader": 12,
   "container": "wbs08-sectioned",
   "sourceSize": 1325892,
   "outputSize": 1325892,
   "sourceSha256": "35eb494c028cb98df81d72a12e0df1f00890d1807287b41e36993829e4e1b784",
-  "outputSha256": "92a7fb4a5d93be6145e215278a8667ceb61070ee6e600b456de69192fa7d4789",
+  "outputSha256": "0027f1de8d7b9da199f661a41e0a04fde2e90b5e034ea0fbd8899851a3e8d397",
   "url": "https://cdnfw.withings.net/wbs08/wbs08_3201_xtPZbO.bin",
   "ownerProtocol": 1,
   "hostLimit": 48,
@@ -45,28 +45,40 @@
   ],
   "writes": [
     {
+      "offset": 8,
+      "length": 4,
+      "beforeSha256": "d5f246df317d2b2e70f439acfcebf829daebd4a77e502162fd4d4734c0f85364",
+      "hex": "65000000"
+    },
+    {
       "offset": 20,
       "length": 4,
       "beforeSha256": "5cf1c406fcc4b0315bdd0bf8ccaa1ce121dfb010510f0b6a9a70929d17b52afa",
-      "hex": "7f97f3d1"
+      "hex": "74b8f481"
     },
     {
       "offset": 40,
       "length": 4,
       "beforeSha256": "5c66efbe9284567433bb2e7d3a7387f064dde98c22e0cb2b6bc16d8bc8376e1c",
-      "hex": "b422a639"
+      "hex": "2341c05d"
     },
     {
       "offset": 60,
       "length": 4,
       "beforeSha256": "5cf1c406fcc4b0315bdd0bf8ccaa1ce121dfb010510f0b6a9a70929d17b52afa",
-      "hex": "7f97f3d1"
+      "hex": "74b8f481"
+    },
+    {
+      "offset": 64,
+      "length": 4,
+      "beforeSha256": "d5f246df317d2b2e70f439acfcebf829daebd4a77e502162fd4d4734c0f85364",
+      "hex": "65000000"
     },
     {
       "offset": 128,
       "length": 4,
       "beforeSha256": "2c1033b0d54c06d50519b07597b767ca310e462c7a4c9d1246b462ab79cbaba0",
-      "hex": "28a3a072"
+      "hex": "a8179da5"
     },
     {
       "offset": 155196,
@@ -75,10 +87,16 @@
       "hex": "41"
     },
     {
+      "offset": 824180,
+      "length": 4,
+      "beforeSha256": "d5f246df317d2b2e70f439acfcebf829daebd4a77e502162fd4d4734c0f85364",
+      "hex": "65000000"
+    },
+    {
       "offset": 1325888,
       "length": 4,
       "beforeSha256": "4c2a762f83ef26c6dbe80e67adb850a50b8cefe304f9a64789762574c9f22330",
-      "hex": "2051f214"
+      "hex": "cb9faf91"
     }
   ]
 }

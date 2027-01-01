@@ -4,14 +4,14 @@
   "label": "DexaFix TLS bypass and BLE owner host (df2)",
   "description": "Points a Body Scan (WBS08) at a DexaFix server and gives it the owner-host protocol over Bluetooth. It clears the stock server-certificate verifier, adds WPP command 0x170 to the restricted dispatch and the stock WPP helper chain, and makes the in-code host builder and URL scheme use the stored owner host. The application is expanded by 4096 bytes and reports version 3202. Unverified on real hardware.",
   "model": "WBS08",
-  "version": 3202,
+  "version": 102,
   "stockVersion": 3201,
   "bootloader": 12,
   "container": "wbs08-sectioned",
   "sourceSize": 1325892,
   "outputSize": 1329988,
   "sourceSha256": "35eb494c028cb98df81d72a12e0df1f00890d1807287b41e36993829e4e1b784",
-  "outputSha256": "90331e2ecefc71d2a730c2a2d1c1a530fe2970ab7e5fee06824d1ff77602af58",
+  "outputSha256": "44941d076b45172a712d1ecc323afa62d61a48afd518a46cf618a1edd213a885",
   "url": "https://cdnfw.withings.net/wbs08/wbs08_3201_xtPZbO.bin",
   "ownerProtocol": 1,
   "hostLimit": 48,
@@ -54,7 +54,7 @@
       "offset": 8,
       "length": 4,
       "beforeSha256": "d5f246df317d2b2e70f439acfcebf829daebd4a77e502162fd4d4734c0f85364",
-      "hex": "820c0000"
+      "hex": "66000000"
     },
     {
       "offset": 16,
@@ -66,13 +66,13 @@
       "offset": 20,
       "length": 4,
       "beforeSha256": "5cf1c406fcc4b0315bdd0bf8ccaa1ce121dfb010510f0b6a9a70929d17b52afa",
-      "hex": "767bad16"
+      "hex": "7146d16c"
     },
     {
       "offset": 40,
       "length": 4,
       "beforeSha256": "5c66efbe9284567433bb2e7d3a7387f064dde98c22e0cb2b6bc16d8bc8376e1c",
-      "hex": "e4be9cca"
+      "hex": "e6d70a32"
     },
     {
       "offset": 56,
@@ -84,13 +84,13 @@
       "offset": 60,
       "length": 4,
       "beforeSha256": "5cf1c406fcc4b0315bdd0bf8ccaa1ce121dfb010510f0b6a9a70929d17b52afa",
-      "hex": "767bad16"
+      "hex": "7146d16c"
     },
     {
       "offset": 64,
       "length": 4,
       "beforeSha256": "d5f246df317d2b2e70f439acfcebf829daebd4a77e502162fd4d4734c0f85364",
-      "hex": "820c0000"
+      "hex": "66000000"
     },
     {
       "offset": 72,
@@ -114,7 +114,7 @@
       "offset": 128,
       "length": 4,
       "beforeSha256": "2c1033b0d54c06d50519b07597b767ca310e462c7a4c9d1246b462ab79cbaba0",
-      "hex": "709e3a06"
+      "hex": "efce1d43"
     },
     {
       "offset": 155196,
@@ -150,7 +150,7 @@
       "offset": 824180,
       "length": 4,
       "beforeSha256": "d5f246df317d2b2e70f439acfcebf829daebd4a77e502162fd4d4734c0f85364",
-      "hex": "820c0000"
+      "hex": "66000000"
     },
     {
       "offset": 824184,
@@ -162,13 +162,13 @@
       "offset": 828276,
       "length": 4,
       "beforeSha256": "df3f619804a92fdb4057192dc43dd748ea778adc52bc498ce80524c014b81119",
-      "hex": "820c0000"
+      "hex": "66000000"
     },
     {
       "offset": 1329984,
       "length": 4,
       "beforeSha256": "4c2a762f83ef26c6dbe80e67adb850a50b8cefe304f9a64789762574c9f22330",
-      "hex": "a925cc2a"
+      "hex": "5556a4e3"
     }
   ]
 }
