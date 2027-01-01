@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -132,7 +133,7 @@ func TestOwnerSuppliedKeyUnlocksStoredAndNetworkDiagnostics(t *testing.T) {
 		t.Fatalf("keyed report: %d\n%s", code, text)
 	}
 	info, err := os.Stat(reportPath)
-	if err != nil || info.Mode().Perm() != 0600 {
+	if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0600) {
 		t.Fatalf("private report: %v %v", info, err)
 	}
 	report, err := os.ReadFile(reportPath)
@@ -144,7 +145,7 @@ func TestOwnerSuppliedKeyUnlocksStoredAndNetworkDiagnostics(t *testing.T) {
 		`"authentication":"accepted"`, `"status":"ok"`, `"host":"mat.example.com:443"`, `"transport":"https"`,
 		`"savedSsid":"HomeNet"`, `"savedMatch"`, `"security":"WPA2"`, `"authFlags":8`,
 		`"firmware":129`, `"bootloader":6`, `"wppIncomingMetadata"`, `"wppOutgoingMetadata"`,
-		`"complete-frames"`, `"lease"`,
+		`complete-frames=`, `DHCP lease`,
 	} {
 		if !strings.Contains(encoded, want) {
 			t.Errorf("report lacks %q: %s", want, encoded)

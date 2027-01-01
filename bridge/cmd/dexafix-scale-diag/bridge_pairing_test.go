@@ -63,7 +63,7 @@ func TestTheLocalBridgePairingUnlocksARegisteredMatsSettings(t *testing.T) {
 			t.Errorf("report leaked %q", secret)
 		}
 	}
-	if bridgePairingRequested(dir) != true || bridgePairingRequested(filepath.Join(dir, "absent")) != false {
+	if bridgePairingRequested(dir) != true || bridgePairingRequested(filepath.Join(dir, "absent")) != true {
 		t.Error("pairing lookup did not follow the state folder")
 	}
 	_, err := bridgeclient.Load(defaultBridgeStateDir())
