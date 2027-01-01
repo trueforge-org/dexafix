@@ -12,6 +12,7 @@ import (
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	sharedbridge "github.com/trueforge-org/dexafix/pkg/shared/bridgeapi"
+	matstore "github.com/trueforge-org/dexafix/pkg/withings/wsm02/store"
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
 )
 
@@ -52,7 +53,7 @@ func diagCall(t *testing.T, address, auth, mac string) (int, map[string]string) 
 	return res.StatusCode, out
 }
 
-// The diagnostic route reads the stored key of an active mat of the pairing's household only.
+// The diagnostic route reads the stored key of a registered mat of the pairing's household only.
 func TestTheBridgeDiagnosticGivesTheStoredKeyOfARegisteredMat(t *testing.T) {
 	r := newSleepEnrolRig(t)
 	ctx := t.Context()
@@ -61,11 +62,11 @@ func TestTheBridgeDiagnosticGivesTheStoredKeyOfARegisteredMat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A pending mat is not exposed yet.
+	// A pending mat still holds its enrolled key for the diagnostic.
 	owner := diagCredential(t, r, r.owner.ID, r.home.ID)
 	pub := httptest.NewServer(r.b.PublicHandler())
 	t.Cleanup(pub.Close)
-	if code, out := diagCall(t, pub.URL, "Bearer "+owner, mac); code != 404 || out["error"] != "not found" {
+	if code, out := diagCall(t, pub.URL, "Bearer "+owner, mac); code != 200 || out["mac"] != mac || out["secret"] != got.Account.Secret {
 		t.Fatalf("pending mat: %d %v", code, out)
 	}
 	if err := r.m.UpdateAfterLogin(ctx, got.DeviceID, 129, true, time.Now()); err != nil {
@@ -113,6 +114,28 @@ func TestTheBridgeDiagnosticGivesTheStoredKeyOfARegisteredMat(t *testing.T) {
 	}
 	if code, _ = diagCall(t, pub.URL, "Bearer "+owner, mac); code != 404 {
 		t.Fatalf("invalid stored key: %d", code)
+	}
+}
+
+// TestTheBridgeDiagnosticGivesTheStoredKeyOfAPendingMat covers a mat whose first verified login
+// has not activated it yet: the pairing's owner can still read the stored account key, and the
+// read does not activate or mutate the mat.
+func TestTheBridgeDiagnosticGivesTheStoredKeyOfAPendingMat(t *testing.T) {
+	r := newSleepEnrolRig(t)
+	ctx := t.Context()
+	const mac = "24E42F5A0040"
+	got, err := r.b.yowSleepEnrol(ctx, r.actor(r.owner, r.home.ID), sleepEnrolRecord(mac, "0123456789abcdef"), "Bedroom", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := diagCredential(t, r, r.owner.ID, r.home.ID)
+	pub := httptest.NewServer(r.b.PublicHandler())
+	t.Cleanup(pub.Close)
+	if code, out := diagCall(t, pub.URL, "Bearer "+owner, mac); code != 200 || out["mac"] != mac || out["secret"] != got.Account.Secret {
+		t.Fatalf("pending mat gives its stored key: %d %v", code, out)
+	}
+	if d, err := r.m.DeviceByID(ctx, got.DeviceID); err != nil || d.State != matstore.StatePending {
+		t.Fatalf("diagnostic read activated or touched the mat: %+v %v", d, err)
 	}
 }
 
