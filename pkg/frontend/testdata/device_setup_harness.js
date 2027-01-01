@@ -1,13 +1,13 @@
 // Runs static/device-setup.js against a tiny fake page, server and bridge. The page is the one the
 // web process renders. Usage:
-// node device_setup_harness.js device-setup.js admin.html owner.html sleep-admin.html sleep-owner.html commands.json
+// node device_setup_harness.js device-setup.js admin.html owner.html sleep-admin.html sleep-owner.html change-mat.html change-scale.html commands.json
 "use strict";
 const fs = require("fs");
 const vm = require("vm");
 const { createHash, webcrypto } = require("crypto");
 
-const [script, adminPage, ownerPage, sleepAdminPage, sleepOwnerPage] = process.argv.slice(2, 7).map((f) => fs.readFileSync(f, "utf8"));
-const output = process.argv[7];
+const [script, adminPage, ownerPage, sleepAdminPage, sleepOwnerPage, changeMat, changeScale] = process.argv.slice(2, 9).map((f) => fs.readFileSync(f, "utf8"));
+const output = process.argv[9];
 const commands = new Set();
 const commandNames = new Set();
 const uuid = /^[0-9a-f]{32}$/;
@@ -104,7 +104,7 @@ const caps08 = (patched) => ({ ota: true, serverRead: patched, serverWrite: patc
   hostnameMaxBytes: patched ? 48 : 0, wifiWrite: true, wifiRead: "ssid-only",
   wifiConnectionResult: "device-reported", completeSetup: true, setTime: true, enrollment: true, vendorFirmwareOfferRead: false });
 const MAT = { model: "WSM02", name: "WSM02", mac: "02:00:00:00:00:02", firmwareVersion: 6201, bootloaderVersion: 6, transport: "ble", supported: true };
-const matCaps = (patched) => ({ ota: true, serverTarget: patched, wifi: true, completeSetup: true });
+const matCaps = (patched) => ({ ota: true, serverTarget: patched, wifi: true, completeSetup: true, reboot: true });
 const SCALE_SHA = "ab".repeat(32);
 const MAT_SHA = "610f675c303960472bb55ebfb856723ba08389a0d88cc12446f74831c5a6a45a";
 
@@ -132,7 +132,7 @@ function load(page, options = {}) {
       bridge.state = "connected";
       return { deviceId: "dev1", connectionGeneration: ++bridge.generation };
     case "device.disconnect": case "sleep.disconnect": bridge.state = "disconnected"; return {};
-    case "device.probe": case "sleep.probe": return identity();
+    case "device.probe": case "sleep.probe": case "sleep.change.probe": return identity();
     case "firmware.generate": {
       const model = c.parameters.model, mat = model === "WSM02";
       return { artifactId: "a1", model, filename: "f.bin", version: model === "WBS08" ? (c.parameters.recipe === "3201/df2" ? 102 : 101) : mat ? 129 : 103, size: 1000, sha256: mat ? MAT_SHA : SCALE_SHA,
@@ -141,7 +141,7 @@ function load(page, options = {}) {
     case "artifact.begin": upload = c.parameters; return { transferId: "t1" };
     case "artifact.finish": return { ...upload, artifactId: "a2", version: 103, classification: "unknown" };
     case "firmware.install": case "sleep.install": bridge.flashed = true; return { transferred: true };
-    case "device.set_server": case "sleep.set_server": return { host: c.parameters.host, transport: c.parameters.transport };
+    case "device.set_server": case "sleep.set_server": return { host: c.parameters.host, transport: c.parameters.transport, readbackMatches: true };
     case "device.connect_wifi": return { joinStatus: "success", storedSsidMatches: true };
     case "sleep.wifi.join": return { saved: true };
     case "sleep.complete": if (bridge.checksIn) { bridge.lastSeen += 100; } return {};
@@ -155,6 +155,7 @@ function load(page, options = {}) {
     if (path !== "commands") { return reply({}); }
     const c = JSON.parse(init.body);
     check(init.method === "POST", "the wizard POSTs commands");
+    if (options.change) { check(url.includes("&change=" + options.change), "the POST names the selected registered device"); }
     bridge.sent.push(c);
     recordCommand(c);
     if (bridge.lost[c.name]) { bridge.lost[c.name]--; throw new Error("network"); }
@@ -626,6 +627,33 @@ async function main() {
   await p.click("cancel");
   check(p.since(mark) === "device.read_configuration operation.cancel", "operation cancellation: " + p.since(mark));
   check(p.bridge.sent[mark + 1]?.parameters.operationId === p.bridge.sent[mark]?.operationId, "cancels the running operation");
+
+  scenario = "changing a registered mat needs a current bridge";
+  p = load(changeMat, { change: 17 });
+  await p.hello();
+  check(p.ids.scan.disabled && !p.ids["sleep-support"].hidden, "old bridge is refused with update guidance");
+
+  scenario = "changing a registered mat's server without changing Wi-Fi";
+  p = load(changeMat, { change: 17 });
+  p.bridge.flashed = true;
+  await p.hello({ sleep: { version: 1, change: true } });
+  await p.connect("WSM02");
+  check(p.step() === "4" && p.ids["step-3"].hidden, "skip firmware after authenticated probe");
+  check(p.ids["finish-change"].disabled, "cannot finish without a write");
+  await p.submit("server-form", "set-server");
+  await p.click("finish-change");
+  check(p.since(0) === "sleep.scan.start sleep.connect sleep.change.probe sleep.set_server sleep.complete", "change order: " + p.since(0));
+  check(p.step() === "5" && !p.ids.finished.hidden, "change finishes without enrolment");
+
+  scenario = "changing Wi-Fi on a registered Body Scan on 3201";
+  p = load(changeScale, { change: 19, wbs08: true });
+  await p.hello();
+  await p.connect();
+  check(p.step() === "4" && p.ids["set-server"].disabled, "3201 cannot be given a server address");
+  await p.wifi();
+  await p.click("finish-change");
+  check(p.since(0) === "device.scan.start device.connect device.probe device.connect_wifi device.complete_setup", "change order: " + p.since(0));
+  check(p.step() === "5" && !p.ids.finished.hidden, "change finishes without enrolment");
 
   scenario = "wizard command coverage";
   // Every call needs a scenario, including both branches of a conditional name. Fail on unfamiliar

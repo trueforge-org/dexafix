@@ -72,14 +72,15 @@ type Session struct {
 
 	signal chan struct{}
 
-	mu         sync.Mutex
-	transport  Transport
-	decoder    *scale.Decoder
-	inbox      []inboxItem
-	identity   *deviceIdentity
-	otaStarted bool
-	gone       chan struct{}
-	linkDown   bool
+	mu              sync.Mutex
+	transport       Transport
+	decoder         *scale.Decoder
+	inbox           []inboxItem
+	identity        *deviceIdentity
+	changeChallenge *scale.Frame // one use on this link; guarded by mu
+	otaStarted      bool
+	gone            chan struct{}
+	linkDown        bool
 }
 
 // New prepares a session. Attach the transport afterwards, since notifications may arrive while it
@@ -111,7 +112,7 @@ func (s *Session) Attach(t Transport) {
 	s.transport = t
 	s.decoder = &scale.Decoder{}
 	s.inbox = nil
-	s.identity = nil
+	s.identity, s.changeChallenge = nil, nil
 	s.otaStarted = false
 	s.gone = make(chan struct{})
 	s.linkDown = false
@@ -193,7 +194,7 @@ func (s *Session) Receive(data []byte) {
 func (s *Session) Disconnected() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.identity = nil
+	s.identity, s.changeChallenge = nil, nil
 	if !s.linkDown {
 		s.linkDown = true
 		close(s.gone)
@@ -352,24 +353,71 @@ func (s *Session) Probe(ctx context.Context) (Identity, error) {
 // ProbeSignIn is Probe for a mat that may hold an account key: when the mat asks for a sign-in
 // and accountSecret is not empty, it answers with that key and checks the mat's own proof. asked
 // reports that the mat asked, also when the sign-in then failed.
-func (s *Session) ProbeSignIn(ctx context.Context, accountSecret string) (id Identity, asked bool, err error) {
-	s.mu.Lock()
-	s.identity = nil
-	s.mu.Unlock()
-	frame, err := s.requestMatching(ctx, 0x101, probePayload, s.timings.Probe, func(f scale.Frame) (bool, error) {
-		return f.Command == 0x101 || f.Command == 0x128, nil
+func (s *Session) ProbeSignIn(ctx context.Context, accountSecret string) (Identity, bool, error) {
+	return s.probe(ctx, accountSecret, nil)
+}
+
+// ProbeChange reads the challenged MAC before answering. With no key, a successful result is
+// only the MAC and does not unlock the link. With a key, expected must be the selected mat's MAC.
+func (s *Session) ProbeChange(ctx context.Context, expected, key string) (id Identity, mac string, err error) {
+	id, _, err = s.probe(ctx, key, func(raw string) error {
+		var err error
+		mac, err = normalizeMAC(raw)
+		if err != nil {
+			return err
+		}
+		if expected != "" && expected != mac {
+			return ErrSignInMismatch
+		}
+		return nil
 	})
-	if err != nil {
-		return Identity{}, false, err
+	if key == "" && mac != "" && err == ErrLinkedToWithings {
+		err = nil
+	}
+	return id, mac, err
+}
+
+func (s *Session) probe(ctx context.Context, accountSecret string, checkMAC func(string) error) (id Identity, asked bool, err error) {
+	s.mu.Lock()
+	held := s.changeChallenge
+	s.identity, s.changeChallenge = nil, nil
+	s.mu.Unlock()
+	var frame scale.Frame
+	if held != nil && checkMAC != nil && accountSecret != "" {
+		frame = *held
+	} else {
+		frame, err = s.requestMatching(ctx, 0x101, probePayload, s.timings.Probe, func(f scale.Frame) (bool, error) {
+			return f.Command == 0x101 || f.Command == 0x128, nil
+		})
+		if err != nil {
+			return Identity{}, false, err
+		}
 	}
 	if frame.Command == 0x128 {
 		asked = true
+		if checkMAC != nil {
+			mac, _, err := parseChallenge(frame)
+			if err != nil {
+				return Identity{}, asked, err
+			}
+			if err := checkMAC(string(mac)); err != nil {
+				return Identity{}, asked, err
+			}
+		}
 		if accountSecret == "" {
+			if checkMAC != nil {
+				s.mu.Lock()
+				s.changeChallenge = &frame
+				s.mu.Unlock()
+			}
 			return Identity{}, asked, ErrLinkedToWithings
 		}
 		if frame, err = s.signIn(ctx, frame, accountSecret); err != nil {
 			return Identity{}, asked, err
 		}
+	}
+	if checkMAC != nil && !asked {
+		return Identity{}, false, protocolError("This Sleep mat did not ask for a sign-in")
 	}
 	p, err := decodeProbeFrame(frame)
 	if err != nil {
@@ -378,6 +426,11 @@ func (s *Session) ProbeSignIn(ctx context.Context, accountSecret string) (id Ide
 	id, spec, err := validateProbeIdentity(p, asked)
 	if err != nil {
 		return Identity{}, asked, err
+	}
+	if checkMAC != nil {
+		if err := checkMAC(id.MAC); err != nil {
+			return Identity{}, asked, err
+		}
 	}
 	// The working reference exchanges the MTU right after the identity; the mat's figure is not used,
 	// the link's own write size is.

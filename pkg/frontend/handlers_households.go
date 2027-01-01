@@ -508,6 +508,15 @@ func householdBack(w http.ResponseWriter, r *http.Request, u models.User) (back,
 	if q.Get("back") == backSetup && setupKind(q) == setupKindSleep {
 		back, verify = back+"?kind=sleep", verify+"&kind=sleep"
 	}
+	if q.Get("back") == backSetup {
+		if change, ok := apiclient.BridgeChangeID(q); ok && change != 0 {
+			if setupKind(q) != setupKindSleep {
+				back += "?kind=scale"
+			}
+			param := "&change=" + strconv.FormatInt(change, 10)
+			back, verify = back+param, verify+param
+		}
+	}
 	return back, verify, true
 }
 

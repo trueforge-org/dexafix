@@ -160,13 +160,25 @@ func (s *Frontend) adminVerifyPage(w http.ResponseWriter, r *http.Request, _ mod
 		return
 	}
 	if !need {
-		http.Redirect(w, r, "/admin", http.StatusSeeOther)
+		http.Redirect(w, r, adminChangeBack(r), http.StatusSeeOther)
 		return
 	}
-	s.renderSecondStep(w, twoFactorView{Mode: "admin"}, http.StatusOK)
+	v := twoFactorView{Mode: "admin"}
+	if adminChangeBack(r) != "/admin" {
+		v.Action, v.Why = r.URL.RequestURI(), "Changing a device asks for your two-step code again."
+	}
+	s.renderSecondStep(w, v, http.StatusOK)
 }
 
 func (s *Frontend) adminVerify(w http.ResponseWriter, r *http.Request, _ models.User) {
 	o, err := s.api.AdminVerify(r.Context(), r.PostFormValue("code"))
+	if back := adminChangeBack(r); back != "/admin" && err == nil {
+		if o.Redirect != "" {
+			o.Redirect = back
+		} else {
+			s.renderSecondStep(w, twoFactorView{Mode: o.Mode, Error: o.Error, Action: r.URL.RequestURI(), Why: "Changing a device asks for your two-step code again."}, o.Status)
+			return
+		}
+	}
 	s.stepPage(w, r, o, err)
 }

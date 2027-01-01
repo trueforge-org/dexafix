@@ -28,6 +28,10 @@ var (
 	errNeedServer  = errors.New("Set the server address before joining Wi-Fi")
 	errNeedWifi    = errors.New("Join Wi-Fi before setting the account secret")
 	errNeedAccount = errors.New("Set the account secret before completing the set-up")
+	errChangeProbe = errors.New("Probe the selected Sleep mat for a change before signing in")
+	errChangeOnly  = errors.New("An associated Sleep mat cannot be enrolled or flashed in change mode")
+	errChangeWrite = errors.New("Save a server address or Wi-Fi network before restarting")
+	errRestart     = errors.New("The Sleep mat did not confirm the restart request")
 	errLayout      = errors.New("The Bluetooth layout of this Sleep mat is unknown; reconnect")
 )
 
@@ -39,6 +43,8 @@ type mat struct {
 	server, wifi, account bool // the steps done
 	// What was written, to compare after the restart. The account key is kept in memory only.
 	host, ssid, key string
+	challengeMAC    string
+	changing        bool
 }
 
 // matLayout names the GATT pair the link uses; "" when it is not one a mat has.
@@ -134,10 +140,38 @@ func (a *Agent) executeMat(ctx context.Context, c command) (any, error) {
 		return a.beginMat(c)
 	}
 	m := a.matSession()
+	if bridgeproto.SleepChangeWrite(c.name) && (string(c.params["change"]) == "true") != m.changing {
+		return nil, errChangeProbe
+	}
+	if m.changing && (c.name == bridgeproto.CmdSleepSetAccount || c.name == bridgeproto.CmdSleepEnroll || c.name == bridgeproto.CmdSleepInstall) {
+		return nil, errChangeOnly
+	}
 	switch c.name {
+	case bridgeproto.CmdSleepChangeProbe:
+		m.resetWrites()
+		_, mac, err := m.ProbeChange(ctx, "", "")
+		if err != nil {
+			return nil, err
+		}
+		m.challengeMAC = mac
+		return map[string]string{"mac": mac}, nil
+	case bridgeproto.CmdSleepSignIn:
+		mac, _ := text(c.params["mac"])
+		if m.challengeMAC != mac || m.changing {
+			return nil, errChangeProbe
+		}
+		key, _ := text(c.params["secret"])
+		identity, _, err := m.ProbeChange(ctx, mac, key)
+		if err != nil {
+			m.challengeMAC = ""
+			a.stepFailed("sign_in", err)
+			return nil, err
+		}
+		m.changing, m.key = true, key
+		a.logStored(ctx, m, "after probe")
+		return identity, nil
 	case bridgeproto.CmdSleepProbe:
-		m.server, m.wifi, m.account = false, false, false
-		m.host, m.ssid, m.key = "", "", ""
+		m.resetWrites()
 		identity, err := m.Probe(ctx)
 		if err != nil {
 			a.stepFailed("probe", err)
@@ -150,7 +184,10 @@ func (a *Agent) executeMat(ctx context.Context, c command) (any, error) {
 	case bridgeproto.CmdSleepWifiScan:
 		return m.WifiScan(ctx)
 	case bridgeproto.CmdSleepSetServer:
-		m.server, m.wifi, m.account = false, false, false
+		m.server, m.account = false, false
+		if !m.changing {
+			m.wifi = false
+		}
 		host, _ := text(c.params["host"])
 		transport, _ := text(c.params["transport"])
 		m.host = ""
@@ -165,7 +202,7 @@ func (a *Agent) executeMat(ctx context.Context, c command) (any, error) {
 		a.logStored(ctx, m, "after set_server")
 		return result, err
 	case bridgeproto.CmdSleepWifiJoin:
-		if !m.server {
+		if !m.server && !m.changing {
 			return nil, errNeedServer
 		}
 		m.wifi, m.account = false, false
@@ -205,6 +242,9 @@ func (a *Agent) executeMat(ctx context.Context, c command) (any, error) {
 		a.logStored(ctx, m, "after set_account")
 		return map[string]bool{"accountSecretSet": true}, nil
 	case bridgeproto.CmdSleepComplete:
+		if m.changing {
+			return a.finishMatChange(ctx, m)
+		}
 		if !m.account {
 			return nil, errNeedAccount
 		}
@@ -235,6 +275,37 @@ func (a *Agent) executeMat(ctx context.Context, c command) (any, error) {
 	default: // sleep.enroll
 		return a.enrollMat(c, m)
 	}
+}
+
+func (m *mat) resetWrites() {
+	m.server, m.wifi, m.account, m.changing = false, false, false, false
+	m.host, m.ssid, m.key, m.challengeMAC = "", "", "", ""
+}
+
+// An associated mat only needs a restart; 0x0113 and the account write are for factory setup.
+func (a *Agent) finishMatChange(ctx context.Context, m *mat) (any, error) {
+	if !m.server && !m.wifi {
+		return nil, errChangeWrite
+	}
+	reboot, err := m.Reboot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !reboot.RequestSent || (!reboot.Acknowledged && !reboot.Disconnected) {
+		return nil, errRestart
+	}
+	if !reboot.Disconnected {
+		if err := m.Close(); err != nil {
+			return nil, err
+		}
+	}
+	a.mu.Lock()
+	closed, backend, device := a.closed, a.backend, *a.deviceID
+	a.mu.Unlock()
+	a.disconnected(closed)
+	a.checkAfterRestart(ctx, backend, device, m)
+	m.resetWrites()
+	return map[string]bool{"acknowledged": reboot.Acknowledged, "requestSent": true, "disconnected": true}, nil
 }
 
 func (a *Agent) enrollMat(c command, m *mat) (any, error) {

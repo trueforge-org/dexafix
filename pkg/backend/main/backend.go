@@ -251,7 +251,7 @@ func (s *Backend) PublicHandler() http.Handler {
 		mux.ServeHTTP(w, r)
 	})
 	budget := s.publicGate()
-	limited := edge.SecureHeaders(edge.Compress(budget.Middleware(s.crossOriginGuard(s.dexafixBridgeExchange(s.withAuth(apiOnly))))))
+	limited := edge.SecureHeaders(edge.Compress(budget.Middleware(s.crossOriginGuard(s.dexafixBridgeDiagnostic(s.dexafixBridgeExchange(s.withAuth(apiOnly)))))))
 	return edge.LogRequests(s.proxyHeaders(s.dexafixBridgeSocket(limited)))
 }
 
@@ -303,7 +303,7 @@ func (s *Backend) apiMux() *http.ServeMux {
 // APIHandler serves the public API, authenticated, without the load budget and the edge handling of
 // PublicHandler: the combined process mounts it on the pages' handler, which does both.
 func (s *Backend) APIHandler() http.Handler {
-	return s.dexafixBridgeSocket(s.dexafixBridgeExchange(s.withAuth(s.apiMux())))
+	return s.dexafixBridgeSocket(s.dexafixBridgeDiagnostic(s.dexafixBridgeExchange(s.withAuth(s.apiMux()))))
 }
 
 // DisableInternalBudget removes the load budget of the internal API, and of the worker endpoints.

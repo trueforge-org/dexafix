@@ -78,15 +78,17 @@ type Faults struct {
 
 // Options make a Mat. Only the zero value is needed for the default factory-reset mat.
 type Options struct {
-	Layout           string // LayoutShared or LayoutModel63; "": shared
-	MAC, Secret      string
-	Firmware, Target int    // running and next firmware; defaults 6201 stock and 129 patched
-	Bootloader       int    // default 6
-	MTU              int    // ATT MTU, default 247
-	Window           int    // OTA chunks between acknowledgments, default 15
-	Linked           bool   // start linked (0x0101 answers 0x0128 challenge)
-	AccountSecret    string // the account key of a linked mat; "": no sign-in succeeds
-	Networks         []WifiNetwork
+	Layout                                   string // LayoutShared or LayoutModel63; "": shared
+	MAC, Secret                              string
+	Firmware, Target                         int    // running and next firmware; defaults 6201 stock and 129 patched
+	Bootloader                               int    // default 6
+	MTU                                      int    // ATT MTU, default 247
+	Window                                   int    // OTA chunks between acknowledgments, default 15
+	Linked                                   bool   // start linked (0x0101 answers 0x0128 challenge)
+	AccountSecret                            string // the account key of a linked mat; "": no sign-in succeeds
+	UserID                                   uint32
+	ServerHost, ServerScheme, SSID, Password string // settings of an already configured mat
+	Networks                                 []WifiNetwork
 
 	// Wi-Fi join test outcomes for 0x0103.
 	DHCPFails         bool
@@ -203,7 +205,8 @@ func New(o Options) (*Mat, error) {
 		m.postFlashDelay = defaultFlashWait
 	}
 	state := State{Layout: m.layout.Name, MAC: defaultMAC, Secret: defaultSecret, Firmware: defaultStock,
-		Bootloader: defaultBoot, Linked: o.Linked, SetupComplete: o.Linked, AccountSecret: o.AccountSecret}
+		Bootloader: defaultBoot, Linked: o.Linked, SetupComplete: o.Linked, AccountSecret: o.AccountSecret, UserID: o.UserID,
+		ServerHost: o.ServerHost, ServerScheme: o.ServerScheme, SSID: o.SSID, Password: o.Password}
 	if o.MAC != "" {
 		state.MAC = strings.ToUpper(o.MAC)
 	}

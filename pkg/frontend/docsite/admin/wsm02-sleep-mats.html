@@ -198,6 +198,16 @@ neither arrives, check DNS and TLS from the mat's network. If <code>/session</co
 arrives, check the DexaFix audit log for a failed Sleep mat login: HTTP 200
 alone does not mean login succeeded. Do not log or share request bodies; they
 carry authentication material.</p>
+<h2 id="wsm02-change">Changing Wi-Fi or server later</h2>
+<p>On a Sleep mat's page (owner or administrator) choose <strong>Change Wi-Fi or server</strong> and use the pairing
+of the mat's household. The wizard keeps the mat's registration, sleepers and readings. Keep the
+mat powered near the bridge: a registered mat answers Bluetooth with a sign-in challenge, and the
+server gives the bridge the stored account key for this one action. The household check and any
+second-factor code apply as for set-up. Save a Wi-Fi network, a server address, or both; nothing
+left unchanged is rewritten. The mat restarts and the bridge logs what it read back afterwards, as
+during set-up. An owner may set only the configured Sleep mat hostname; an administrator may use
+another hostname over HTTPS. The change code is a <code>change=&lt;device id&gt;</code> query on the set-up wizard.
+Writing to an already set-up real mat has not been verified.</p>
 <h2 id="wsm02-hostname">Hostname and Admin settings</h2>
 <p>The mat gets a DNS name of its own, such as <code>wsm02.example.com</code>, at most 48
 ASCII characters, without a scheme, port or path. It must be a DNS name (not an
@@ -425,6 +435,13 @@ apnea, high-frequency sync, locale) as an admin form; a diagnostics summary; and
 the full OpenThings-style sleep dashboard. History import from Withings is not
 planned.</p>
 <h2 id="wsm02-troubleshooting">Troubleshooting</h2>
+<p>For a read-only report from your own configured mat, run <code>dexafix-scale-diag settings</code> with a
+current bridge pairing on the bridge computer. It asks the server for the challenged mat's account
+key, signs in, and reports the BLE link and command metadata, identity, stored server and Wi-Fi,
+and scan signal and security. <code>--account-key-file</code> reads an explicit 32-character key instead;
+<code>--nearby-networks</code> adds nearby SSIDs, and <code>--json</code> or <code>--output</code> saves the full report. It changes
+nothing. The mat does not report its current IP, DHCP lease, gateway, DNS, TLS state, last sync
+error or boot log over this interface. See <a href="/docs/research/firmware-analysis-wsm02-6201-11-bridge-research#check-what-set-up-stored">the diagnostic notes</a>.</p>
 <p>None of this has been tried on a real mat; check these first:</p>
 <div class="scroll"><table>
 <thead>

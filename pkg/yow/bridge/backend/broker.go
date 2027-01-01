@@ -23,6 +23,7 @@ type Actor struct {
 	UserID    int64  `json:"user"`
 	Household int64  `json:"household,omitempty"`
 	IP        string `json:"ip"`
+	ChangeID  int64  `json:"change,omitempty"` // registered device chosen on the page
 }
 
 func (a Actor) holder() holder { return holder{a.UserID, a.Household} }
@@ -134,6 +135,10 @@ type Config struct {
 	SleepEnrol    func(ctx context.Context, actor Actor, e SleepEnrolment) error
 	SleepAccount  func(ctx context.Context, actor Actor, mac string) (SleepAccount, error)
 	SleepComplete func(ctx context.Context, actor Actor, mac string) error
+	// ChangeTarget rechecks device ownership and allowed destinations. ChangeKey reads the
+	// selected mat's existing key only after checking the challenge MAC against that device.
+	ChangeTarget func(context.Context, Actor, bridgeproto.Command) (ChangeTarget, error)
+	ChangeKey    func(context.Context, Actor, string) (string, error)
 	// Enrol adds the scale of a device.enroll reply.
 	Enrol func(ctx context.Context, actor Actor, e Enrolment) error
 	// Audit records a command; detail holds no secret.
@@ -172,6 +177,7 @@ type pending struct {
 	operation                  string
 	at                         time.Time   // of the command or its latest reply
 	conn                       *helperConn // the socket it was queued for
+	change                     *changeProbe
 }
 
 type enrolWanted struct {
@@ -219,6 +225,7 @@ type line struct {
 	sleeps      map[string]sleepWanted // by operation id
 	sleepFlow   *sleepFlow             // the server's set_account sequence for a sleep.enroll reply
 	sleepMAC    string                 // the enrolled mat on this connection, for sleep.complete
+	change      *changeProbe           // signed-in mat, bound to this bridge socket and Bluetooth link
 	sleepProbed string                 // the MAC of the last probed mat on this connection
 	remote      time.Time              // until when another instance has panels
 	cursor      int64                  // the last relay message for panels that was read
@@ -385,7 +392,12 @@ func (b *Broker) Command(ctx context.Context, actor Actor, c bridgeproto.Command
 			return ErrDisconnected
 		}
 		helperID = st.HelperID
-		if bridgeproto.IsSleepCommand(c.Name) {
+		if actor.ChangeID != 0 {
+			if _, err := b.changeTarget(ctx, actor, c); err != nil {
+				return err
+			}
+			run = st.Run
+		} else if bridgeproto.IsSleepCommand(c.Name) {
 			run, err = b.sleepRun(ctx, actor, c, helperID)
 			if err != nil {
 				return err
@@ -394,6 +406,9 @@ func (b *Broker) Command(ctx context.Context, actor Actor, c bridgeproto.Command
 	}
 	// The record of the command comes before it is sent: nothing is done unrecorded.
 	if detail, ok := auditDetail(c); ok {
+		if actor.ChangeID != 0 {
+			detail += " device=" + strconv.FormatInt(actor.ChangeID, 10)
+		}
 		b.cfg.Audit(ctx, actor, detail)
 	}
 	defer b.touch(actor.holder())
@@ -442,10 +457,10 @@ func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) err
 		return err
 	}
 	sleep := bridgeproto.IsSleepCommand(c.Name)
-	if sleep && (h.line.id != h.id || h.line.helper != h) {
+	if sleep && h.line.id != h.id {
 		return ErrDisconnected
 	}
-	if sleep && c.Name == bridgeproto.CmdSleepComplete && b.cfg.SleepComplete != nil {
+	if actor.ChangeID == 0 && sleep && c.Name == bridgeproto.CmdSleepComplete && b.cfg.SleepComplete != nil {
 		mac := b.sleepMACFor(h)
 		if mac == "" {
 			return ErrSleepDenied
@@ -454,7 +469,14 @@ func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) err
 			return err
 		}
 	}
-	if sleep {
+	var change ChangeTarget
+	if actor.ChangeID != 0 {
+		var err error
+		change, err = b.changeTarget(h.ctx, actor, c)
+		if err != nil {
+			return err
+		}
+	} else if sleep {
 		run, err := b.sleepRun(b.ctx, actor, c, h.id)
 		if err != nil {
 			return err
@@ -470,6 +492,19 @@ func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) err
 		b.mu.Unlock()
 		return ErrSleepBusy
 	}
+	if actor.ChangeID != 0 {
+		if l.helper != h {
+			b.mu.Unlock()
+			return ErrDisconnected
+		}
+		if err := l.checkChange(h, actor, c, change); err != nil {
+			b.mu.Unlock()
+			return err
+		}
+		if c.Name == bridgeproto.CmdSleepChangeProbe {
+			want.change = &changeProbe{actor: actor, command: c, mac: change.MAC, helper: h}
+		}
+	}
 	if sleep && (l.helper != h || !sleepLink(l.snapshot, c)) {
 		b.mu.Unlock()
 		return ErrDisconnected
@@ -479,7 +514,7 @@ func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) err
 		return ErrSleepDenied
 	}
 	if sleep && (c.Name == bridgeproto.CmdSleepConnect || c.Name == bridgeproto.CmdSleepDisconnect || c.Name == bridgeproto.CmdSleepProbe) {
-		l.sleepMAC, l.sleepProbed = "", ""
+		l.sleepMAC, l.sleepProbed, l.change = "", "", nil
 	}
 	l.expire(now, b.t.Pending)
 	done, stopped, err := b.admit(h, c, want)
@@ -497,6 +532,12 @@ func (b *Broker) dispatch(h *helperConn, actor Actor, c bridgeproto.Command) err
 				Kind: bridgeproto.KindResult, ID: c.ID, OperationID: c.OperationID, Name: c.Name, Result: marshal(map[string]bool{"stopped": true})}))
 		}
 		return err
+	}
+	if actor.ChangeID != 0 && bridgeproto.SleepChangeWrite(c.Name) {
+		var params map[string]json.RawMessage
+		_ = json.Unmarshal(c.Parameters, &params) // validated
+		params["change"] = json.RawMessage(`true`)
+		c.Parameters = marshal(params)
 	}
 	// Queueing never waits, so it is done under the lock: nothing is pending that was not queued.
 	if err := h.write(c.Encode()); err != nil {
@@ -718,6 +759,13 @@ func (b *Broker) handle(h *helperConn, raw []byte) bool {
 			} else {
 				send = false
 			}
+		}
+	}
+	if known && route.change != nil && e.Kind == bridgeproto.KindResult {
+		if err := b.startMatChange(route.change, e, out); err == nil {
+			send = false
+		} else {
+			out = sleepEnrolError(out, err, "The Sleep mat could not be signed in.")
 		}
 	}
 	if send && to != "" {

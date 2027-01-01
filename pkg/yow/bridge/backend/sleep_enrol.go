@@ -167,21 +167,28 @@ func (f *sleepFlow) execute(sw sleepWanted) bridgeproto.BrowserEvent {
 // sleepSetAccount sends the server-only sleep.set_account command carrying the account secret. The
 // bridge may still be ending the enrolment operation; a busy refusal is asked again a few times.
 func (b *Broker) sleepSetAccount(f *sleepFlow, sw sleepWanted, acct SleepAccount) (bridgeproto.Event, error) {
+	return b.sleepAsk(f, sw, bridgeproto.CmdSleepSetAccount, marshal(map[string]any{"userId": acct.UserID, "secret": acct.Secret}))
+}
+
+func (b *Broker) sleepAsk(f *sleepFlow, sw sleepWanted, name string, params json.RawMessage) (bridgeproto.Event, error) {
 	var none bridgeproto.Event
-	params := marshal(map[string]any{"userId": acct.UserID, "secret": acct.Secret})
 	for attempt := 1; ; attempt++ {
 		if err := f.ctx.Err(); err != nil {
 			return none, err
 		}
 		id := serverPrefix + randomHex(16)
-		c := bridgeproto.Command{ID: id, OperationID: id, Name: bridgeproto.CmdSleepSetAccount, Parameters: params, ReplyTo: id,
+		c := bridgeproto.Command{ID: id, OperationID: id, Name: name, Parameters: params, ReplyTo: id,
 			DeviceID: sw.deviceID, ConnectionGeneration: sw.generation}
 		b.mu.Lock()
 		if b.closed || f.l.helper != f.h || f.l.sleepFlow != f || f.l.transfer != nil {
 			b.mu.Unlock()
 			return none, ErrDisconnected
 		}
-		if !sleepLinked(f.l.snapshot, sw.deviceID, sw.generation) {
+		linked := sleepLinked(f.l.snapshot, sw.deviceID, sw.generation)
+		if name == bridgeproto.CmdSleepSignIn {
+			linked = sleepLink(f.l.snapshot, bridgeproto.Command{Name: bridgeproto.CmdSleepChangeProbe, DeviceID: sw.deviceID, ConnectionGeneration: sw.generation})
+		}
+		if !linked {
 			b.mu.Unlock()
 			return none, ErrDisconnected
 		}
@@ -197,6 +204,9 @@ func (b *Broker) sleepSetAccount(f *sleepFlow, sw sleepWanted, acct SleepAccount
 		case <-f.ctx.Done():
 			return none, f.ctx.Err()
 		case e = <-f.replies:
+		}
+		if name == bridgeproto.CmdSleepSignIn && (e.Name != name || e.OperationID != id || !sameLink(sw.deviceID, sw.generation, e.DeviceID, e.ConnectionGeneration)) {
+			return none, ErrDisconnected
 		}
 		if e.Kind == bridgeproto.KindResult {
 			return e, nil

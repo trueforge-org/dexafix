@@ -211,7 +211,7 @@ func (b *Broker) ServeBridge(w http.ResponseWriter, r *http.Request, br bridgere
 		l.run = h.run
 	}
 	clear(l.sleeps)
-	l.sleepMAC, l.sleepProbed = "", ""
+	l.sleepMAC, l.sleepProbed, l.change = "", "", nil
 	if f := l.sleepFlow; f != nil {
 		l.sleepFlow = nil
 		f.cancel()

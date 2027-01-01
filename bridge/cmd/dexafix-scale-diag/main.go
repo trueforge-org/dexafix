@@ -30,7 +30,7 @@ const (
 	help            = `Usage: dexafix-scale-diag scan [--all] [--full] [--duration=5s] [--json]
        dexafix-scale-diag gatt-layout --target=prompt --allow-os-pairing [--all] [--duration=5s] [--json] [--output PATH] [--verbose]
        dexafix-scale-diag probe [--sleep] [--full] --target=prompt --allow-os-pairing [--all] [--duration=5s] [--json] [--output PATH] [--verbose]
-       dexafix-scale-diag settings [--expect-server=URL] [--expect-ssid=NAME] --target=prompt --allow-os-pairing [--all] [--duration=5s] [--verbose]
+       dexafix-scale-diag settings [--expect-server=URL] [--expect-ssid=NAME] [--account-key-file=FILE] [--bridge-state-dir=DIR] [--nearby-networks] [--json] [--output=FILE] --target=prompt --allow-os-pairing [--all] [--duration=5s] [--verbose]
        dexafix-scale-diag inspect [--sleep] [--full] --target=prompt --allow-os-pairing [--duration=5s] [--json] [--output PATH] [--verbose]
        dexafix-scale-diag dump --target=prompt --allow-os-pairing [--duration=5s] [--raw-output PATH] [--reset-mask]
 
@@ -45,10 +45,20 @@ complete identity (MAC, secret, rescue version); scan --full adds raw names
 and addresses. Without --full these are omitted so a shared report stays clean.
 Probe --sleep adds the extra identity TLV observed during Sleep setup on firmware
 6251. Only for a known Sleep mat; no automatic retry or transport switch.
-Settings is for your own Sleep mat. It reads the firmware, the stored server
-and the saved Wi-Fi name, compares them with --expect-server and
---expect-ssid, and writes nothing. A mat that stored an account key asks for
-authentication and shows nothing more.
+Settings is for your own Sleep mat. It reads BLE link and WPP GATT metadata,
+firmware/hardware/bootloader/rescue/factory state, stored server and saved
+Wi-Fi name, and the mat's Wi-Fi scan summary, comparing with --expect-server
+and --expect-ssid. It writes nothing. A mat that stored an account key asks
+for authentication and shows nothing more unless the owner supplies
+--account-key-file, or the local dexafix-bridge pairing is present (or
+--bridge-state-dir names it): the pairing asks the server, read-only, for the
+registered mat's stored account key, which is used in memory only and never
+displayed or logged. Nearby networks are counted and only the saved SSID is
+shown unless --nearby-networks is given. Scan results are not a current link
+check. The mat does not expose post-boot logs, leases, gateway, DNS or TLS
+status, or an automatic sync history. --json and --output require a key source
+and save the private report to a new owner-only file. No join, reset or change
+is sent.
 Both rescan and prompt for one device. The OS may pair. Do not select an
 unidentified device. Use --json for compact JSON or --output for a new file.
 Probe and dump stop on an authentication challenge (0x0128).

@@ -214,6 +214,14 @@ func (s *Backend) yowSleepHost(ctx context.Context) string {
 	return host
 }
 
+func yowBridgeChangeID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, ok := apiclient.BridgeChangeID(r.URL.Query())
+	if !ok {
+		internalFail(w, http.StatusBadRequest, apiclient.CodeInvalid, "Invalid device")
+	}
+	return id, ok
+}
+
 func (s *Backend) yowOwnerCommand(w http.ResponseWriter, r *http.Request, u models.User, household int64) {
 	if s.yowOff(w) {
 		return
@@ -222,7 +230,11 @@ func (s *Backend) yowOwnerCommand(w http.ResponseWriter, r *http.Request, u mode
 	if !ok {
 		return
 	}
-	if !u.IsAdmin() {
+	change, ok := yowBridgeChangeID(w, r)
+	if !ok {
+		return
+	}
+	if !u.IsAdmin() && change == 0 {
 		if why := yowOwnerRefusal(cmd, s.cfg().yow.origin, s.cfg().yow.deviceHosts); why != "" {
 			internalFail(w, http.StatusForbidden, apiclient.CodeForbidden, why)
 			return
@@ -230,10 +242,10 @@ func (s *Backend) yowOwnerCommand(w http.ResponseWriter, r *http.Request, u mode
 	}
 	// A risky command, and every step of a transfer, asks for a recent code from someone with two-step
 	// verification (design section 24.3).
-	if (stepUpCommands[cmd.Name] || strings.HasPrefix(cmd.Name, "artifact.")) && !s.recentCode(w, r, u) {
+	if (change != 0 || stepUpCommands[cmd.Name] || strings.HasPrefix(cmd.Name, "artifact.")) && !s.recentCode(w, r, u) {
 		return
 	}
-	s.yowSendCommand(w, r, u, household, cmd)
+	s.yowSendCommand(w, r, u, household, cmd, change)
 }
 
 // yowBridgeRecipes lists the recipes a set-up may choose: every recipe of every model, with its
@@ -378,13 +390,16 @@ func (s *Backend) yowTellPaired(ctx context.Context, userID, householdID int64) 
 
 // yowTellOfCommand tells of a command that changes what a scale runs or obeys, once in a while for
 // the same one.
-func (s *Backend) yowTellOfCommand(r *http.Request, u models.User, household int64, c bridgeproto.Command) {
+func (s *Backend) yowTellOfCommand(r *http.Request, u models.User, household int64, c bridgeproto.Command, change ...bool) {
 	what := map[string]string{
 		bridgeproto.CmdFirmwareInstall: "to install firmware on",
 		bridgeproto.CmdSetServer:       "to change the server of",
 		bridgeproto.CmdSleepInstall:    "to install firmware on",
 		bridgeproto.CmdSleepSetServer:  "to change the server of",
 	}[c.Name]
+	if len(change) != 0 && change[0] && (c.Name == bridgeproto.CmdConnectWifi || c.Name == bridgeproto.CmdSleepWifiJoin) {
+		what = "to change Wi-Fi on"
+	}
 	if what == "" {
 		return
 	}

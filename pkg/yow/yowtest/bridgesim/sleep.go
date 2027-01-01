@@ -12,8 +12,8 @@ import (
 
 // SleepCommands are the names of the sleep commands.
 var SleepCommands = []string{
-	"sleep.artifact.begin", "sleep.complete", "sleep.connect", "sleep.disconnect", "sleep.enroll", "sleep.install",
-	"sleep.probe", "sleep.scan.start", "sleep.scan.stop", "sleep.set_account", "sleep.set_server", "sleep.wifi.join",
+	"sleep.artifact.begin", "sleep.change.probe", "sleep.complete", "sleep.connect", "sleep.disconnect", "sleep.enroll", "sleep.install",
+	"sleep.probe", "sleep.scan.start", "sleep.scan.stop", "sleep.set_account", "sleep.set_server", "sleep.sign_in", "sleep.wifi.join",
 	"sleep.wifi.scan",
 }
 
@@ -39,6 +39,7 @@ const (
 type matState struct {
 	Mat
 	linked, identified, saved, account bool // the connection is to the mat; probed; Wi-Fi saved
+	challenged, changing, server       bool
 	scanned                            bool // the candidates are those of a sleep scan
 }
 
@@ -104,7 +105,7 @@ func (d *device) sleep(c command, now time.Time) (any, error) {
 			return nil, errors.New("Disconnect first, then select a device from this scan")
 		}
 		d.Connected, m.linked, m.identified, m.saved = true, true, false, false
-		d.identified = false
+		d.identified, m.challenged, m.changing, m.server = false, false, false, false
 		d.generation++
 		return map[string]any{"deviceId": matDeviceID, "connectionGeneration": d.generation, "state": "identification_required"}, nil
 	case "sleep.disconnect":
@@ -115,7 +116,24 @@ func (d *device) sleep(c command, now time.Time) (any, error) {
 		size, _ := number(p, "size")
 		d.upload = &upload{id: randomHex(16), model: "WSM02", sha: text(p, "sha256"), filename: text(p, "filename"), size: int(size)}
 		return map[string]any{"transferId": d.upload.id, "nextOffset": 0}, nil
+	case "sleep.change.probe":
+		m.identified, m.changing, m.server, m.saved = false, false, false, false
+		m.challenged = m.SetupComplete && m.AccountSecret != ""
+		if !m.challenged {
+			return nil, errors.New("The Sleep mat has no sign-in challenge")
+		}
+		return map[string]string{"mac": m.MAC}, nil
+	case "sleep.sign_in":
+		if !m.challenged || m.MAC != text(p, "mac") || m.AccountSecret != text(p, "secret") {
+			return nil, errors.New("The Sleep mat refused the account key")
+		}
+		m.challenged, m.identified, m.changing = false, true, true
+		return d.matIdentity(), nil
 	case "sleep.probe":
+		if m.SetupComplete {
+			m.identified = false
+			return nil, errors.New("The Sleep mat requires sign-in")
+		}
 		m.identified, m.saved, m.account = true, false, false
 		id := d.matIdentity()
 		id["observedAt"] = now.UTC().Format(time.RFC3339)
@@ -123,6 +141,17 @@ func (d *device) sleep(c command, now time.Time) (any, error) {
 	}
 	if !m.identified {
 		return nil, errors.New("Probe the Sleep mat first")
+	}
+	switch c.Name {
+	case "sleep.set_server", "sleep.wifi.join", "sleep.complete":
+		change, _ := p["change"].(bool)
+		if change != m.changing {
+			return nil, errors.New("Wrong setup mode")
+		}
+	case "sleep.set_account", "sleep.enroll", "sleep.install":
+		if m.changing {
+			return nil, errors.New("This Sleep mat is already set up")
+		}
 	}
 	switch c.Name {
 	case "sleep.install":
@@ -145,10 +174,13 @@ func (d *device) sleep(c command, now time.Time) (any, error) {
 		if m.Firmware == matStock {
 			return nil, errors.New("Install patched Sleep mat firmware before reading or changing the server")
 		}
-		m.ServerHost, m.ServerTransport, m.saved, m.account = text(p, "host"), text(p, "transport"), false, false
+		m.ServerHost, m.ServerTransport, m.server, m.account = text(p, "host"), text(p, "transport"), true, false
+		if !m.changing {
+			m.saved = false
+		}
 		return map[string]any{"host": m.ServerHost, "transport": m.ServerTransport, "readbackMatches": true}, nil
 	case "sleep.wifi.join":
-		if m.ServerHost == "" {
+		if m.ServerHost == "" && !m.changing {
 			return nil, errors.New("Set the server address before joining Wi-Fi")
 		}
 		m.SSID, m.Password, m.saved, m.account = text(p, "ssid"), text(p, "password"), true, false
@@ -161,7 +193,7 @@ func (d *device) sleep(c command, now time.Time) (any, error) {
 		m.UserID, m.AccountSecret, m.account = userID, text(p, "secret"), true
 		return map[string]any{"accountSecretSet": true}, nil
 	case "sleep.complete":
-		if !m.account {
+		if (!m.changing && !m.account) || (m.changing && !m.saved && !m.server) {
 			return nil, errors.New("Set the account secret before completing the set-up")
 		}
 		m.SetupComplete = true

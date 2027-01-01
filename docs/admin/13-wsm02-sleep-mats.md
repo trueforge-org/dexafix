@@ -150,6 +150,18 @@ arrives, check the DexaFix audit log for a failed Sleep mat login: HTTP 200
 alone does not mean login succeeded. Do not log or share request bodies; they
 carry authentication material.
 
+## Changing Wi-Fi or server later {#wsm02-change}
+
+On a Sleep mat's page (owner or administrator) choose **Change Wi-Fi or server** and use the pairing
+of the mat's household. The wizard keeps the mat's registration, sleepers and readings. Keep the
+mat powered near the bridge: a registered mat answers Bluetooth with a sign-in challenge, and the
+server gives the bridge the stored account key for this one action. The household check and any
+second-factor code apply as for set-up. Save a Wi-Fi network, a server address, or both; nothing
+left unchanged is rewritten. The mat restarts and the bridge logs what it read back afterwards, as
+during set-up. An owner may set only the configured Sleep mat hostname; an administrator may use
+another hostname over HTTPS. The change code is a `change=<device id>` query on the set-up wizard.
+Writing to an already set-up real mat has not been verified.
+
 ## Hostname and Admin settings {#wsm02-hostname}
 
 The mat gets a DNS name of its own, such as `wsm02.example.com`, at most 48
@@ -371,6 +383,16 @@ the full OpenThings-style sleep dashboard. History import from Withings is not
 planned.
 
 ## Troubleshooting {#wsm02-troubleshooting}
+
+For a read-only report from your own configured mat, run `dexafix-scale-diag settings` with a
+current bridge pairing on the bridge computer. It asks the server for the challenged mat's account
+key, signs in, and reports the BLE link and command metadata, identity, stored server and Wi-Fi,
+and scan signal and security. `--account-key-file` reads an explicit 32-character key instead;
+`--nearby-networks` adds nearby SSIDs, and `--json` or `--output` saves the full report. It changes
+nothing. The mat does not report its current IP, DHCP lease, gateway, DNS, TLS state, last sync
+error or boot log over this interface. See [the diagnostic notes](../research/firmware-analysis/wsm02/6201/11-bridge-research.md#check-what-set-up-stored).
+
+
 
 None of this has been tried on a real mat; check these first:
 

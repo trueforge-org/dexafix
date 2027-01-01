@@ -196,7 +196,11 @@ func (s *Frontend) bridgeCommand(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	res, err := s.api.BridgeCommand(r.Context(), household, raw)
+	change, ok := bridgeChangeID(w, r)
+	if !ok {
+		return
+	}
+	res, err := s.api.BridgeCommand(r.Context(), household, raw, change)
 	if err != nil {
 		bridgeError(w, err)
 		return
@@ -222,10 +226,22 @@ func (s *Frontend) bridgeStatus(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	st, err := s.api.BridgeStatus(r.Context(), household)
+	change, ok := bridgeChangeID(w, r)
+	if !ok {
+		return
+	}
+	st, err := s.api.BridgeStatus(r.Context(), household, change)
 	if err != nil {
 		bridgeError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, st)
+}
+
+func bridgeChangeID(w http.ResponseWriter, r *http.Request) (int64, bool) {
+	id, ok := apiclient.BridgeChangeID(r.URL.Query())
+	if !ok {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid device", "code": apiclient.CodeInvalid})
+	}
+	return id, ok
 }

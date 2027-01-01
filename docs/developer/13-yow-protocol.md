@@ -8,7 +8,7 @@ The YOW sources are pinned to the commit in `pkg/yow/upstream/UPSTREAM.md`.
 
 ## Where the routes are {#yow-routes}
 
-The **YOW listeners** (`--yow-listen`, plain HTTP, and `--yow-tls-listen`, HTTPS) serve the scale routes, and nothing else. The bridge uses two routes on the public listener instead ([Bridge API](#yow-bridge-api)).
+The **YOW listeners** (`--yow-listen`, plain HTTP, and `--yow-tls-listen`, HTTPS) serve the scale routes, and nothing else. The bridge uses three routes on the public listener instead ([Bridge API](#yow-bridge-api)).
 
 | Method and path | Who calls | Authentication |
 | --- | --- | --- |
@@ -349,14 +349,15 @@ Some models need what the scale had at Withings. A worker reads it once: see [YO
 
 ## Bridge API {#yow-bridge-api}
 
-The bridge is DexaFix's own program, `dexafix-bridge`. It uses two routes on the api's public listener (also through `serve web --api-upstream`, and in `dexafix serve`). The YOW listeners serve the scale routes only: the paths of YOW's own bridge (`/api/bridge/exchange`, `/api/bridge/socket`) answer 404 there, and so do the old `/internal/v1/yow/bridge/*` routes of the api.
+The bridge is DexaFix's own program, `dexafix-bridge`. It uses three routes on the api's public listener (also through `serve web --api-upstream`, and in `dexafix serve`). The YOW listeners serve the scale routes only: the paths of YOW's own bridge (`/api/bridge/exchange`, `/api/bridge/socket`) answer 404 there, and so do the old `/internal/v1/yow/bridge/*` routes of the api.
 
 | Method and path | Who calls | Authentication |
 | --- | --- | --- |
 | `POST /api/v1/bridge/exchange` | bridge | invitation token in the body |
 | `GET /api/v1/bridge/socket` (WebSocket) | bridge | `Authorization: Bearer <credential>` |
+| `GET /api/v1/bridge/sleep/account-key?mac=<MAC>` | scale diagnostic, with the bridge pairing | `Authorization: Bearer <credential>` |
 
-Both are outside the request budget and timeouts, except for the upgrade request itself, which is.
+The exchange and socket are outside the request budget and timeouts, except for the upgrade request itself, which is. The diagnostic route uses the public listener’s budget and request limits.
 
 ### Pairing
 
@@ -420,6 +421,14 @@ A WebSocket with the headers `Authorization: Bearer <credential>` and `X-YOW-Bri
 | 4000 | no ping for 45 seconds, or replaced by a reconnect of the same run |
 
 One server process serves at most 32 bridge sockets (4 kept for administrators), 2 for one pairing and 4 for one person. Each address has a request rate limit (429, `Retry-After`).
+
+### `GET /api/v1/bridge/sleep/account-key`
+
+The read-only route of the local scale diagnostic (`dexafix-scale-diag settings`) for an already-registered Sleep mat. With its bridge pairing's credential, the diagnostic asks for the stored account key of the mat whose `0x0128` challenge named `mac` (12 hex digits), signing in to the mat with it without another user-supplied key. The route changes no credential, enrolment or registration.
+
+- The credential must belong to a person who is an administrator or an active owner of the pairing's household, as for `/bridge/*`. A mat of another household, an unknown MAC, a pending mat and an invalid stored key answer 404.
+- The answer is `{"mac":"<12 upper-case hex>","secret":"<32 printable ASCII>"}`. It is private: the response has `Cache-Control: no-store`, and the key is never written to the logs. The same key already reaches the bridge in the server-only `sleep.sign_in` command.
+- A wrong credential answers 401 as on the socket (counted per address). A missing or invalid MAC answers 400, a pairing no longer allowed 403, and storage trouble 503.
 
 ### `firmware.generate` and its errors {#yow-dexafix-door}
 

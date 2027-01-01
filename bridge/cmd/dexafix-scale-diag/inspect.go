@@ -45,9 +45,15 @@ func runCommand(ctx context.Context, args []string, in io.Reader, out, stderr io
 		flags.BoolVar(&opts.sleep, "sleep", false, "use the experimental Sleep identity request")
 	}
 	var expect settingsExpect
+	var keyPath string
+	var bridgeDir string
+	var nearby bool
 	if command == "settings" {
+		flags.StringVar(&keyPath, "account-key-file", "", "local file with your mat's 32-character hexadecimal account key")
+		flags.StringVar(&bridgeDir, "bridge-state-dir", "", "dexafix-bridge state folder whose pairing fetched the stored account key (default: the local bridge pairing, when present)")
 		flags.StringVar(&expect.server, "expect-server", "", "the server set-up should have written, such as https://mat.example.com")
 		flags.StringVar(&expect.ssid, "expect-ssid", "", "the Wi-Fi network set-up should have written")
+		flags.BoolVar(&nearby, "nearby-networks", false, "include every named nearby 2.4 GHz SSID from the mat's scan")
 	}
 	var all bool
 	if command != "inspect" {
@@ -73,7 +79,7 @@ func runCommand(ctx context.Context, args []string, in io.Reader, out, stderr io
 		fmt.Fprint(out, help)
 		return 0
 	} else if err != nil || flags.NArg() != 0 || *target != "prompt" || !*consent || *duration < time.Second || *duration > maxDuration ||
-		(command == "settings" && (*full || *asJSON || outputPath != "")) {
+		(command == "settings" && (*full || ((*asJSON || outputPath != "") && keyPath == "" && !bridgePairingRequested(bridgeDir)))) {
 		fmt.Fprint(stderr, help)
 		return 2
 	}
@@ -167,12 +173,10 @@ func runCommand(ctx context.Context, args []string, in io.Reader, out, stderr io
 		return 0
 	}
 	if command == "settings" {
-		backend, ok := selectedRadio.(scale.Backend)
-		if !ok {
-			fmt.Fprintln(stderr, "WPP transport unavailable.")
-			return 1
+		if keyPath == "" && bridgePairingRequested(bridgeDir) {
+			return runBridgeSettings(inspectCtx, selectedRadio, candidate, discovered, time.Since(started), out, stderr, outputPath, *asJSON, bridgeDir, expect, nearby)
 		}
-		return runSettings(inspectCtx, backend, candidate.deviceID, out, stderr, expect)
+		return runSelectedSettings(inspectCtx, scan, selectedRadio, candidate, discovered, time.Since(started), out, stderr, outputPath, *asJSON, keyPath, expect, nearby)
 	}
 	if command != "inspect" {
 		opts.hint = candidate.ModelHint

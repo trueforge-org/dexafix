@@ -121,14 +121,16 @@ only a <code>modelHint</code>. Without that hint on the shared pair, the challen
 alone does not select a Sleep workflow. The bridge stops as well: no
 credential exchange, configuration or dump follows.</p>
 <h3 id="check-what-set-up-stored">Check what set-up stored</h3>
-<p>For your own mat, after set-up:</p>
-<pre><code class="language-sh">dexafix-scale-diag settings --expect-server=https://mat.example.com --expect-ssid=HomeNet --target=prompt --allow-os-pairing
+<p>On the computer with a current DexaFix bridge pairing for the mat's household:</p>
+<pre><code class="language-sh">dexafix-scale-diag settings --expect-server=https://mat.example.com --expect-ssid=HomeNet \
+  --target=prompt --allow-os-pairing --json --output=mat-report.json
 </code></pre>
-<p>It prints the firmware, bootloader, factory state, stored server, saved
-Wi-Fi name and the signal the mat sees for that network. It writes nothing
-to the mat and prints no secret. A mat that has stored an account key
-answers <code>0x0128</code> and shows nothing more. The Wi-Fi password, account key
-and user id cannot be read back. Tested with the simulated mat only.</p>
+<p>The tool finds the local bridge pairing by default (or use <code>--bridge-state-dir=DIR</code>). It first
+asks the mat for its identity, then asks the server for the challenged mat's stored account key
+using the bridge credential. The key is held in memory only and never printed. For a mat without a
+stored key no server lookup is made. Instead of the pairing, <code>--account-key-file=FILE</code> gives a
+32-character hexadecimal key from a local file; the report needs one of the two sources.</p>
+<p>The report includes discovery and BLE RSSI, GATT/WPP link information, timings, authentication outcome, firmware, hardware, bootloader, rescue and factory state, stored server and transport, saved Wi-Fi name, and the mat's fresh 2.4 GHz scan: the saved network's signal, security and authentication flags, and a count of other named networks. <code>--nearby-networks</code> includes the other SSIDs. The JSON and <code>--output</code> file are private, created owner-only and never overwritten. It writes nothing to the mat. The report also lists what the mat does not expose on this interface: current Wi-Fi association and BSSID/link metrics, IP lease, gateway, DNS and TLS state, post-boot logs, automatic sync attempts and history. The Wi-Fi password, account key and user id cannot be read back. A scan is not proof that the mat joined Wi-Fi. Tested with the simulated mat only; the authenticated readback was tried on a real mat.</p>
 <h3 id="read-sleep-metadata-on-either-mat">Read Sleep metadata on either mat</h3>
 <p>On Linux or macOS with cgo, run the following separately on A and B:</p>
 <pre><code class="language-sh">dexafix-scale-diag inspect --sleep --target=prompt --allow-os-pairing --duration=5s --verbose --json

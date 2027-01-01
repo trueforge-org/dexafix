@@ -347,6 +347,8 @@ var operations = map[string]string{
 	"sleep.wifi.scan":           "Searching for Wi-Fi networks",
 	"sleep.wifi.join":           "Connecting the Sleep mat to Wi-Fi",
 	"sleep.set_server":          "Setting the Sleep mat's server address",
+	"sleep.change.probe":        "Identifying the registered Sleep mat",
+	"sleep.sign_in":             "Signing in to the Sleep mat",
 	"sleep.set_account":         "Setting the Sleep mat's account",
 	"sleep.complete":            "Completing the set-up",
 	"sleep.enroll":              "Reading the enrolment record",

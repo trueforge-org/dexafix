@@ -30,8 +30,22 @@ func BridgeHousehold(q url.Values) (int64, bool) {
 	return id, err == nil && id >= 0 && len(all) == 1
 }
 
-func bridgeQuery(household int64) string {
-	return "?" + householdQuery + "=" + strconv.FormatInt(household, 10)
+// BridgeChangeID names the registered device selected in the change wizard; 0 means setup.
+func BridgeChangeID(q url.Values) (int64, bool) {
+	all := q["change"]
+	if len(all) == 0 {
+		return 0, true
+	}
+	id, err := strconv.ParseInt(all[0], 10, 64)
+	return id, err == nil && id > 0 && len(all) == 1
+}
+
+func bridgeQuery(household int64, change ...int64) string {
+	out := "?" + householdQuery + "=" + strconv.FormatInt(household, 10)
+	if len(change) != 0 && change[0] != 0 {
+		out += "&change=" + strconv.FormatInt(change[0], 10)
+	}
+	return out
 }
 
 // BridgeInviteForm asks for an invitation of one's own bridge for a household; HouseholdID 0 (no
@@ -95,7 +109,16 @@ type YOWBridgeStatus struct {
 	Paired []YOWPairedBridge `json:"paired,omitempty"`
 	// Mats are the Sleep mats of the household, so that a set-up can see a mat check in; none while
 	// Sleep mats are off or for no household.
-	Mats []YOWBridgeMat `json:"mats,omitempty"`
+	Mats   []YOWBridgeMat   `json:"mats,omitempty"`
+	Change *YOWBridgeDevice `json:"change,omitempty"`
+}
+
+// YOWBridgeDevice is the public identity of the selected registered device, never its credentials.
+type YOWBridgeDevice struct {
+	Model     string `json:"model"`
+	MAC       string `json:"mac"`
+	Label     string `json:"label"`
+	Transport string `json:"transport"`
 }
 
 // YOWBridgeMat is a Sleep mat of a household: its MAC as 12 upper-case hex digits and its last
@@ -150,16 +173,16 @@ func (c *Client) BridgeInvite(ctx context.Context, f BridgeInviteForm) (YOWInvit
 
 // BridgeCommand sends a command to one's own bridge of a household: the envelope as the browser made
 // it.
-func (c *Client) BridgeCommand(ctx context.Context, household int64, command json.RawMessage) (YOWCommandResult, error) {
+func (c *Client) BridgeCommand(ctx context.Context, household int64, command json.RawMessage, change ...int64) (YOWCommandResult, error) {
 	var out YOWCommandResult
-	err := c.Post(ctx, ownerBridge+"/commands"+bridgeQuery(household), command, &out)
+	err := c.Post(ctx, ownerBridge+"/commands"+bridgeQuery(household, change...), command, &out)
 	return out, err
 }
 
 // BridgeStatus returns the state of one's own pairing for a household.
-func (c *Client) BridgeStatus(ctx context.Context, household int64) (YOWBridgeStatus, error) {
+func (c *Client) BridgeStatus(ctx context.Context, household int64, change ...int64) (YOWBridgeStatus, error) {
 	var out YOWBridgeStatus
-	err := c.Get(ctx, ownerBridge+"/status"+bridgeQuery(household), &out)
+	err := c.Get(ctx, ownerBridge+"/status"+bridgeQuery(household, change...), &out)
 	return out, err
 }
 

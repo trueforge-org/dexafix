@@ -104,7 +104,7 @@ func TestABrowserCannotSendWhatOnlyTheServerDoes(t *testing.T) {
 	if err := command(CmdSleepProbe, `{}`); err != nil {
 		t.Fatal(err)
 	}
-	if !Private(CmdSleepEnroll) || !IsCommand(CmdSleepProbe) || !IsSleepCommand(CmdSleepProbe) || IsSleepCommand(CmdProbe) || len(SleepCommands()) != 13 {
+	if !Private(CmdSleepEnroll) || !IsCommand(CmdSleepProbe) || !IsSleepCommand(CmdSleepProbe) || IsSleepCommand(CmdProbe) || len(SleepCommands()) != 15 {
 		t.Fatal("the sleep commands")
 	}
 }

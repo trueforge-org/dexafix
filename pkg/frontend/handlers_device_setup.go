@@ -39,6 +39,8 @@ func setupKindGiven(q url.Values) bool {
 }
 
 type scaleSetupView struct {
+	ChangeID  int64
+	Target    *apiclient.YOWBridgeDevice
 	Available bool // false when this server has no YOW support
 	Enabled   bool
 	Origin    string // the YOW public origin, without which there is no invitation
@@ -103,7 +105,7 @@ func scaleSetup(y apiclient.YOWView, zone string) *scaleSetupView {
 // only what is missing.
 func (v *scaleSetupView) Problems() bool {
 	return !v.Enabled || v.Origin == "" || v.BaseURL == "" ||
-		v.Sleep && (!v.WSM02 || v.Admin && (v.HouseholdID == 0 || !v.Owner))
+		v.Sleep && (!v.WSM02 || v.ChangeID == 0 && v.Admin && (v.HouseholdID == 0 || !v.Owner))
 }
 
 // DeviceHostsJSON is DeviceHosts as the JSON object the wizard script reads, or empty when there
@@ -124,6 +126,11 @@ func (s *Frontend) adminScaleSetup(w http.ResponseWriter, r *http.Request, u mod
 	v := scaleSetup(page.YOW, u.Timezone)
 	v.BaseURL = page.Server.BaseURL
 	v.KindGiven = setupKindGiven(r.URL.Query())
+	change, ok := apiclient.BridgeChangeID(r.URL.Query())
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
 	if setupKind(r.URL.Query()) == setupKindSleep {
 		v.Kind, v.Sleep = setupKindSleep, true
 	}
@@ -142,9 +149,16 @@ func (s *Frontend) adminScaleSetup(w http.ResponseWriter, r *http.Request, u mod
 			}
 		}
 		v.Owner = adminOwnsHousehold(households.Households, v.HouseholdID, u.ID)
-		if v.Recipes, err = s.setupRecipes(r, v.HouseholdID); err != nil {
-			s.fail(w, err)
-			return
+		if change == 0 {
+			if v.Recipes, err = s.setupRecipes(r, v.HouseholdID); err != nil {
+				s.fail(w, err)
+				return
+			}
+		} else {
+			st, err := s.api.BridgeStatus(r.Context(), v.HouseholdID, change)
+			if !s.setupChange(w, r, v, change, st, err, u.ID) {
+				return
+			}
 		}
 	}
 	if v.Sleep {
@@ -156,6 +170,13 @@ func (s *Frontend) adminScaleSetup(w http.ResponseWriter, r *http.Request, u mod
 	title := "Scale setup · DexaFix"
 	if v.Sleep {
 		title = "Sleep mat setup · DexaFix"
+	}
+	if change != 0 && v.Target == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if v.Target != nil {
+		title = "Change Wi-Fi or server · DexaFix"
 	}
 	s.render(w, "device_setup.html", http.StatusOK, pageData{Title: title, Tab: "admin", Section: "setup", User: &u, ScaleSetup: v})
 }
@@ -184,4 +205,14 @@ func (s *Frontend) setupRecipes(r *http.Request, household int64) ([]apiclient.Y
 		return nil, nil
 	}
 	return list.Recipes, err
+}
+
+func adminChangeBack(r *http.Request) string {
+	q := r.URL.Query()
+	id, ok := apiclient.BridgeChangeID(q)
+	household, valid := apiclient.BridgeHousehold(q)
+	if !ok || !valid || id == 0 {
+		return "/admin"
+	}
+	return "/admin/scales/setup?kind=" + setupKind(q) + "&household=" + strconv.FormatInt(household, 10) + "&change=" + strconv.FormatInt(id, 10)
 }

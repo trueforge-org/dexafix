@@ -219,8 +219,8 @@
   <p><a href="{{$base}}/{{.DeviceID}}/calibration">Calibrate presence thresholds</a></p>
   <div class="section">
     <h3>Setup actions</h3>
-    <p><a href="{{.SetupURL}}">Open setup wizard for Sleep mat</a></p>
-    <p class="help">To change Wi-Fi, open the wizard and use the BLE Wi-Fi setup again. To re-flash, use the BLE install while the bed is empty. These actions reuse the existing setup wizard; dedicated Sleep mat actions are still pending. Factory reset: hold the pinhole about 5 seconds until the LED blinks, then run the setup wizard.</p>
+    <p>{{if .ChangeURL}}<a href="{{.ChangeURL}}">Change Wi-Fi or server</a> · {{end}}<a href="{{.SetupURL}}">Open setup wizard for Sleep mat</a></p>
+    <p class="help">Change Wi-Fi or server without resetting the mat. To re-flash, use the BLE install while the bed is empty. Factory reset: hold the pinhole about 5 seconds until the LED blinks, then run the setup wizard.</p>
   </div>
   <div class="section">
     <h3>Name and sync</h3>

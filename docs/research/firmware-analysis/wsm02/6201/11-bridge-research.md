@@ -74,17 +74,20 @@ credential exchange, configuration or dump follows.
 
 ### Check what set-up stored
 
-For your own mat, after set-up:
+On the computer with a current DexaFix bridge pairing for the mat's household:
 
 ```sh
-dexafix-scale-diag settings --expect-server=https://mat.example.com --expect-ssid=HomeNet --target=prompt --allow-os-pairing
+dexafix-scale-diag settings --expect-server=https://mat.example.com --expect-ssid=HomeNet \
+  --target=prompt --allow-os-pairing --json --output=mat-report.json
 ```
 
-It prints the firmware, bootloader, factory state, stored server, saved
-Wi-Fi name and the signal the mat sees for that network. It writes nothing
-to the mat and prints no secret. A mat that has stored an account key
-answers `0x0128` and shows nothing more. The Wi-Fi password, account key
-and user id cannot be read back. Tested with the simulated mat only.
+The tool finds the local bridge pairing by default (or use `--bridge-state-dir=DIR`). It first
+asks the mat for its identity, then asks the server for the challenged mat's stored account key
+using the bridge credential. The key is held in memory only and never printed. For a mat without a
+stored key no server lookup is made. Instead of the pairing, `--account-key-file=FILE` gives a
+32-character hexadecimal key from a local file; the report needs one of the two sources.
+
+The report includes discovery and BLE RSSI, GATT/WPP link information, timings, authentication outcome, firmware, hardware, bootloader, rescue and factory state, stored server and transport, saved Wi-Fi name, and the mat's fresh 2.4 GHz scan: the saved network's signal, security and authentication flags, and a count of other named networks. `--nearby-networks` includes the other SSIDs. The JSON and `--output` file are private, created owner-only and never overwritten. It writes nothing to the mat. The report also lists what the mat does not expose on this interface: current Wi-Fi association and BSSID/link metrics, IP lease, gateway, DNS and TLS state, post-boot logs, automatic sync attempts and history. The Wi-Fi password, account key and user id cannot be read back. A scan is not proof that the mat joined Wi-Fi. Tested with the simulated mat only; the authenticated readback was tried on a real mat.
 
 ### Read Sleep metadata on either mat
 

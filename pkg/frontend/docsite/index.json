@@ -419,6 +419,11 @@
               "level": 3
             },
             {
+              "id": "yow-owner-sleep-change",
+              "title": "Changing Wi-Fi or server later",
+              "level": 3
+            },
+            {
               "id": "yow-owner-bridge-program",
               "title": "The DexaFix bridge",
               "level": 3
@@ -1245,6 +1250,11 @@
             {
               "id": "wsm02-setup",
               "title": "Setting up a mat in the browser",
+              "level": 2
+            },
+            {
+              "id": "wsm02-change",
+              "title": "Changing Wi-Fi or server later",
               "level": 2
             },
             {
@@ -2490,6 +2500,11 @@
             {
               "id": "get-apiv1bridgesocket",
               "title": "GET /api/v1/bridge/socket",
+              "level": 3
+            },
+            {
+              "id": "get-apiv1bridgesleepaccount-key",
+              "title": "GET /api/v1/bridge/sleep/account-key",
               "level": 3
             },
             {
@@ -16766,6 +16781,7 @@
     "withings-workers": "admin/the-admin-page",
     "wsm02-analysis-assumptions": "developer/wsm02-sleep-analysis",
     "wsm02-analysis-scores": "developer/wsm02-sleep-analysis",
+    "wsm02-change": "admin/wsm02-sleep-mats",
     "wsm02-extras-builds": "developer/wsm02-extras-protocol",
     "wsm02-extras-calibration": "developer/wsm02-extras-protocol",
     "wsm02-extras-calibration-workflow": "developer/wsm02-extras-protocol",
@@ -16863,6 +16879,7 @@
     "yow-owner-bridges": "admin/yow-scales",
     "yow-owner-setup": "user/yow-scales",
     "yow-owner-sleep": "user/yow-scales",
+    "yow-owner-sleep-change": "user/yow-scales",
     "yow-patch-internals": "developer/yow-internals",
     "yow-patching-added": "developer/yow-server-patching-plan",
     "yow-patching-current": "developer/yow-server-patching-plan",

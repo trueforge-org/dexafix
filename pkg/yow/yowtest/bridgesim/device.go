@@ -154,7 +154,7 @@ func (d *device) snapshot() map[string]any {
 		"backends": []string{}, "deviceId": id, "connectionGeneration": d.generation, "state": state, "device": identity,
 		"candidates": append([]map[string]any{}, d.candidates...), "activeOperation": d.active, "artifacts": artifacts}
 	if d.mat != nil {
-		out["sleep"] = map[string]any{"version": 1}
+		out["sleep"] = map[string]any{"version": 1, "change": true}
 		if d.toMat() && d.mat.identified {
 			out["mat"] = d.matIdentity()
 		}

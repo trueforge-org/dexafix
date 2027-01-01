@@ -323,7 +323,7 @@ func (a *Agent) snapshot() Snapshot {
 		HelperVersion: a.cfg.Version, OS: a.cfg.OS, Models: scale.Models(), Backends: a.cfg.Backends,
 		DeviceID: a.deviceID, ConnectionGeneration: a.generation, State: "disconnected",
 		Candidates: append([]scale.Candidate{}, a.candidates...), ActiveOperation: a.active, Artifacts: []Artifact{},
-		Sleep: bridgeproto.SleepCapability{Version: bridgeproto.SleepVersion},
+		Sleep: bridgeproto.SleepCapability{Version: bridgeproto.SleepVersion, Change: true},
 	}
 	if a.connected {
 		s.State = "connected"

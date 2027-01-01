@@ -162,9 +162,13 @@ func TestTheWizardScriptRunsTheStepsInOrder(t *testing.T) {
 	// Also capture the default request sent when the wizard has no recipe choice.
 	admin.fail(answering(200, `{"recipes":[]}`), "GET", "/bridge/recipes")
 	sleepOwnerPage := admin.get(setupPage + "?kind=sleep")
+	admin.fail(answering(200, `{"enabled":true,"origin":"https://yow.example.com","wsm02Enabled":true,"wsm02Host":"mat.example","change":{"model":"WSM02","mac":"020000000002","transport":"ble","label":"Bedroom"}}`), "GET", "/bridge/status")
+	changeMat := admin.get(setupPage + "?kind=sleep&change=17")
+	admin.fail(answering(200, `{"enabled":true,"origin":"https://yow.example.com","change":{"model":"WBS08","mac":"020000000001","transport":"ble","label":"Bathroom"}}`), "GET", "/bridge/status")
+	changeScale := admin.get(setupPage + "?kind=scale&change=19")
 	dir := t.TempDir()
 	args := []string{"testdata/device_setup_harness.js", "static/device-setup.js"}
-	for name, res := range map[string]result{"admin.html": adminPage, "owner.html": ownerPage, "sleep-admin.html": sleepAdminPage, "sleep-owner.html": sleepOwnerPage} {
+	for name, res := range map[string]result{"admin.html": adminPage, "owner.html": ownerPage, "sleep-admin.html": sleepAdminPage, "sleep-owner.html": sleepOwnerPage, "change-mat.html": changeMat, "change-scale.html": changeScale} {
 		if res.code != http.StatusOK {
 			t.Fatalf("%s: %d %s", name, res.code, res.body)
 		}
@@ -174,7 +178,7 @@ func TestTheWizardScriptRunsTheStepsInOrder(t *testing.T) {
 	}
 	commands := filepath.Join(dir, "commands.json")
 	args = append(args, filepath.Join(dir, "admin.html"), filepath.Join(dir, "owner.html"),
-		filepath.Join(dir, "sleep-admin.html"), filepath.Join(dir, "sleep-owner.html"), commands)
+		filepath.Join(dir, "sleep-admin.html"), filepath.Join(dir, "sleep-owner.html"), filepath.Join(dir, "change-mat.html"), filepath.Join(dir, "change-scale.html"), commands)
 	out, err := exec.Command(node, args...).CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "all checks passed") {
 		t.Fatalf("%v\n%s", err, out)

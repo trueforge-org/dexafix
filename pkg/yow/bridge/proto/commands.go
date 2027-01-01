@@ -276,7 +276,7 @@ func ParseBrowserCommand(raw []byte) (Command, error) {
 		}
 	}
 	c, err := commandFrom(m)
-	if err == nil && ServerOnly(c.Name) {
+	if err == nil && (ServerOnly(c.Name) || c.IsSleepChangeWrite()) {
 		return Command{}, fmt.Errorf("%w: only the server sends %s", ErrInvalid, c.Name)
 	}
 	return c, err

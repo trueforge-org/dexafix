@@ -8,6 +8,7 @@
 {{$members := .Members}}
 {{with .Scale}}
 <p class="help">Last seen: {{if .LastSeen}}{{.LastSeen}}{{else}}never{{end}}.{{if .Battery}} Battery {{.Battery}} %.{{end}} {{.PlacesTaken}} of 8 places taken.{{if .CaptureState}} Capture: {{.CaptureState}}.{{end}}</p>
+<p><a href="/u/{{$uid}}/households/{{$.OwnerScale.HouseholdID}}/setup?kind=scale&amp;change={{.DeviceID}}">Change Wi-Fi or server</a></p>
 {{if .CaptureError}}<p class="notice" role="alert">The last capture failed: {{.CaptureError}}</p>{{end}}
 {{end}}
 

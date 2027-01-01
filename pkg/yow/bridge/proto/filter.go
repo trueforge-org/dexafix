@@ -115,7 +115,7 @@ func snapshotShape(v any) (any, bool) {
 		"helperVersion": scalar, "os": scalar, "simulated": scalar, "models": list(scalar), "backends": list(scalar),
 		"deviceId": scalar, "connectionGeneration": scalar, "state": scalar, "device": identityShape,
 		"candidates": list(candidateShape), "activeOperation": operationShape, "artifacts": list(artifactShape),
-		"sleep": object(scalars("version")), "mat": sleepIdentityShape,
+		"sleep": object(scalars("version", "change")), "mat": sleepIdentityShape,
 	})(v)
 }
 
@@ -160,7 +160,7 @@ func resultShape(name string) shape {
 		return object(scalars("discarded"))
 	case CmdArtifactRead:
 		return object(scalars("dataBase64", "nextOffset", "done"))
-	case CmdSleepProbe:
+	case CmdSleepProbe, CmdSleepChangeProbe, CmdSleepSignIn:
 		return sleepIdentityShape
 	case CmdSleepInstall:
 		return object(scalars("transferred", "runningFirmwareConfirmed", "deviceDisconnected", "nextAction"))

@@ -18,6 +18,7 @@
     <div><dt>Capture</dt><dd>{{template "scalecapture" .}}</dd></div>
     <div><dt>State</dt><dd>{{if .Enabled}}On{{else}}Off{{end}}</dd></div>
   </dl>
+  <p><a href="/admin/scales/setup?kind=scale&amp;household={{.HouseholdID}}&amp;change={{.ID}}">Change Wi-Fi or server</a></p>
   {{if .Capture.Error}}<p class="notice" role="alert">The last capture failed: {{.Capture.Error}}</p>{{end}}
   {{if .HouseholdID}}<p class="help">Household: <a href="/admin/households/{{.HouseholdID}}">{{.Household}}</a>. A scale never changes household: remove it and add it again.</p>
   {{else}}<div class="section">

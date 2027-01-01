@@ -21,6 +21,8 @@ const (
 	CmdSleepConnect       = "sleep.connect"
 	CmdSleepDisconnect    = "sleep.disconnect"
 	CmdSleepProbe         = "sleep.probe"
+	CmdSleepChangeProbe   = "sleep.change.probe"
+	CmdSleepSignIn        = "sleep.sign_in"
 	CmdSleepArtifactBegin = "sleep.artifact.begin"
 	CmdSleepInstall       = "sleep.install"
 	CmdSleepWifiScan      = "sleep.wifi.scan"
@@ -39,25 +41,29 @@ const SleepModel = "WSM02"
 
 // SleepCapability is the "sleep" member of a snapshot.
 type SleepCapability struct {
-	Version int `json:"version"`
+	Version int  `json:"version"`
+	Change  bool `json:"change,omitempty"`
 }
 
 var sleepCommands = map[string]map[string]param{
-	CmdSleepScanStart:  {"durationSeconds": {kind: "integer", min: num(1), max: num(60)}},
-	CmdSleepScanStop:   none,
-	CmdSleepConnect:    none,
-	CmdSleepDisconnect: none,
-	CmdSleepProbe:      none,
+	CmdSleepScanStart:   {"durationSeconds": {kind: "integer", min: num(1), max: num(60)}},
+	CmdSleepScanStop:    none,
+	CmdSleepConnect:     none,
+	CmdSleepDisconnect:  none,
+	CmdSleepProbe:       none,
+	CmdSleepChangeProbe: none,
+	CmdSleepSignIn: {"mac": {kind: "string", required: true, pattern: `^[0-9A-F]{12}$`},
+		"secret": {kind: "string", required: true, pattern: `^[!-~]{32}$`}},
 	CmdSleepArtifactBegin: {"size": {kind: "integer", required: true, min: num(100), max: num(1_024_000)},
 		"sha256": {kind: "string", required: true, pattern: digest}, "filename": str},
 	CmdSleepInstall:  {"artifactId": str, "sha256": {kind: "string", required: true, pattern: digest}},
 	CmdSleepWifiScan: none,
-	CmdSleepWifiJoin: {"ssid": str, "password": str},
+	CmdSleepWifiJoin: {"ssid": str, "password": str, "change": {kind: "true"}},
 	CmdSleepSetServer: {"host": {kind: "string", required: true, pattern: `^[A-Za-z0-9.:-]{1,48}$`},
-		"transport": {kind: "enum", required: true, enum: []string{"http", "https"}}},
+		"transport": {kind: "enum", required: true, enum: []string{"http", "https"}}, "change": {kind: "true"}},
 	CmdSleepSetAccount: {"userId": {kind: "integer", required: true, min: num(1), max: num(1<<32 - 1)},
 		"secret": {kind: "string", required: true, pattern: `^[!-~]{32}$`}},
-	CmdSleepComplete: none,
+	CmdSleepComplete: {"change": {kind: "true"}},
 	CmdSleepEnroll:   {"approved": {kind: "true", required: true}, "label": {kind: "string"}, "timeZone": {kind: "string"}},
 }
 
@@ -77,7 +83,22 @@ func IsSleepCommand(name string) bool { _, ok := sleepCommands[name]; return ok 
 // ServerOnly reports whether only the server may send the command, never a browser: it carries the
 // account secret the server made, or starts the upload of an image.
 func ServerOnly(name string) bool {
-	return name == CmdSleepSetAccount || name == CmdSleepArtifactBegin
+	return name == CmdSleepSetAccount || name == CmdSleepArtifactBegin || name == CmdSleepSignIn
+}
+
+// SleepChangeWrite names the setup commands reused for an authenticated change.
+func SleepChangeWrite(name string) bool {
+	return name == CmdSleepSetServer || name == CmdSleepWifiJoin || name == CmdSleepComplete
+}
+
+// IsSleepChangeWrite reports whether the server marked a write for an associated mat.
+func (c Command) IsSleepChangeWrite() bool {
+	if !SleepChangeWrite(c.Name) {
+		return false
+	}
+	var p struct{ Change bool }
+	_ = json.Unmarshal(c.Parameters, &p)
+	return p.Change
 }
 
 // SleepRecordFormat is the format of a Sleep mat's enrolment record.

@@ -3,7 +3,7 @@
 <p><strong>Not tried on real hardware.</strong> No real scale and no Bluetooth hardware has been used. The protocol is tested with simulators that follow YOW's code, and <code>tools/yowcheck</code> runs YOW's own scale check and DexaFix's bridge on simulated scales. Where this page says what a scale does with a value, that is YOW's code, not something seen here.</p>
 <p>The YOW sources are pinned to the commit in <code>pkg/yow/upstream/UPSTREAM.md</code>.</p>
 <h2 id="yow-routes">Where the routes are</h2>
-<p>The <strong>YOW listeners</strong> (<code>--yow-listen</code>, plain HTTP, and <code>--yow-tls-listen</code>, HTTPS) serve the scale routes, and nothing else. The bridge uses two routes on the public listener instead (<a href="#yow-bridge-api">Bridge API</a>).</p>
+<p>The <strong>YOW listeners</strong> (<code>--yow-listen</code>, plain HTTP, and <code>--yow-tls-listen</code>, HTTPS) serve the scale routes, and nothing else. The bridge uses three routes on the public listener instead (<a href="#yow-bridge-api">Bridge API</a>).</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -809,7 +809,7 @@ MD5       1be09b3e9a22b39b5243d1005c29ec09
 <h2 id="device-settings-read-from-withings">Device settings read from Withings</h2>
 <p>Some models need what the scale had at Withings. A worker reads it once: see <a href="/docs/developer/yow-internals#yow-capture-internals">YOW internals</a>.</p>
 <h2 id="yow-bridge-api">Bridge API</h2>
-<p>The bridge is DexaFix's own program, <code>dexafix-bridge</code>. It uses two routes on the api's public listener (also through <code>serve web --api-upstream</code>, and in <code>dexafix serve</code>). The YOW listeners serve the scale routes only: the paths of YOW's own bridge (<code>/api/bridge/exchange</code>, <code>/api/bridge/socket</code>) answer 404 there, and so do the old <code>/internal/v1/yow/bridge/*</code> routes of the api.</p>
+<p>The bridge is DexaFix's own program, <code>dexafix-bridge</code>. It uses three routes on the api's public listener (also through <code>serve web --api-upstream</code>, and in <code>dexafix serve</code>). The YOW listeners serve the scale routes only: the paths of YOW's own bridge (<code>/api/bridge/exchange</code>, <code>/api/bridge/socket</code>) answer 404 there, and so do the old <code>/internal/v1/yow/bridge/*</code> routes of the api.</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -829,9 +829,14 @@ MD5       1be09b3e9a22b39b5243d1005c29ec09
 <td>bridge</td>
 <td><code>Authorization: Bearer &lt;credential&gt;</code></td>
 </tr>
+<tr>
+<td><code>GET /api/v1/bridge/sleep/account-key?mac=&lt;MAC&gt;</code></td>
+<td>scale diagnostic, with the bridge pairing</td>
+<td><code>Authorization: Bearer &lt;credential&gt;</code></td>
+</tr>
 </tbody>
 </table></div>
-<p>Both are outside the request budget and timeouts, except for the upgrade request itself, which is.</p>
+<p>The exchange and socket are outside the request budget and timeouts, except for the upgrade request itself, which is. The diagnostic route uses the public listener’s budget and request limits.</p>
 <h3 id="pairing">Pairing</h3>
 <pre><code class="language-text">browser (web)                 api                             bridge
   | POST /bridge/invitations    |                                 |
@@ -961,6 +966,13 @@ MD5       1be09b3e9a22b39b5243d1005c29ec09
 </tbody>
 </table></div>
 <p>One server process serves at most 32 bridge sockets (4 kept for administrators), 2 for one pairing and 4 for one person. Each address has a request rate limit (429, <code>Retry-After</code>).</p>
+<h3 id="get-apiv1bridgesleepaccount-key"><code>GET /api/v1/bridge/sleep/account-key</code></h3>
+<p>The read-only route of the local scale diagnostic (<code>dexafix-scale-diag settings</code>) for an already-registered Sleep mat. With its bridge pairing's credential, the diagnostic asks for the stored account key of the mat whose <code>0x0128</code> challenge named <code>mac</code> (12 hex digits), signing in to the mat with it without another user-supplied key. The route changes no credential, enrolment or registration.</p>
+<ul>
+<li>The credential must belong to a person who is an administrator or an active owner of the pairing's household, as for <code>/bridge/*</code>. A mat of another household, an unknown MAC, a pending mat and an invalid stored key answer 404.</li>
+<li>The answer is <code>{&quot;mac&quot;:&quot;&lt;12 upper-case hex&gt;&quot;,&quot;secret&quot;:&quot;&lt;32 printable ASCII&gt;&quot;}</code>. It is private: the response has <code>Cache-Control: no-store</code>, and the key is never written to the logs. The same key already reaches the bridge in the server-only <code>sleep.sign_in</code> command.</li>
+<li>A wrong credential answers 401 as on the socket (counted per address). A missing or invalid MAC answers 400, a pairing no longer allowed 403, and storage trouble 503.</li>
+</ul>
 <h3 id="yow-dexafix-door"><code>firmware.generate</code> and its errors</h3>
 <p><code>firmware.generate</code> is never sent to the bridge: the bridge makes no image. The server answers it: <code>accepted</code>, <code>progress</code> with the stage (<code>Waiting for the server to download the stock firmware</code>, <code>Waiting for the server to patch the firmware</code>, <code>Sending the stored image to the bridge</code>), then the <code>result</code>. It sends the image with <code>artifact.begin</code>, <code>chunk</code> and <code>finish</code>. It waits at most 5 minutes for the image.</p>
 <p>The model may also be <code>WSM02</code>, a Sleep mat, for an owner of the household only (else 403). Its image goes to the bridge with <code>sleep.artifact.begin</code>, which takes no <code>model</code>, instead of <code>artifact.begin</code>; the chunks and the finish are the same. <code>device.disconnect</code> or <code>sleep.disconnect</code> ends the wait.</p>

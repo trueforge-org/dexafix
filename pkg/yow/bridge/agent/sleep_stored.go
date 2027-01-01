@@ -75,7 +75,13 @@ func (a *Agent) readAfterRestart(ctx context.Context, backend scale.Backend, dev
 			a.cfg.Logf("Closing the link after the check failed: %v", err)
 		}
 	}()
-	_, asked, err := m.ProbeSignIn(ctx, written.key)
+	var asked bool
+	if written.changing {
+		_, _, err = m.ProbeChange(ctx, written.challengeMAC, written.key)
+		asked = true
+	} else {
+		_, asked, err = m.ProbeSignIn(ctx, written.key)
+	}
 	switch {
 	case errors.Is(err, sleep.ErrSignInRefused):
 		a.cfg.Logf("After restart: the mat asked for a sign-in and REFUSED the account key: it holds another one")
@@ -92,8 +98,12 @@ func (a *Agent) readAfterRestart(ctx context.Context, backend scale.Backend, dev
 	}
 	a.cfg.Logf("The account key and user number cannot be read back from the mat")
 	stored := a.logStored(ctx, m, stageAfterReboot)
-	a.persisted("server", written.host, stored.ServerErr, stored.Server.Host)
-	a.persisted("Wi-Fi network", written.ssid, stored.SSIDErr, &stored.SSID)
+	if !written.changing || written.server {
+		a.persisted("server", written.host, stored.ServerErr, stored.Server.Host)
+	}
+	if !written.changing || written.wifi {
+		a.persisted("Wi-Fi network", written.ssid, stored.SSIDErr, &stored.SSID)
+	}
 	return nil
 }
 

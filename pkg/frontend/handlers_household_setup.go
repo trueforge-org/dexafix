@@ -3,6 +3,7 @@ package frontend
 import (
 	"net/http"
 	"net/url"
+	"strconv"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
@@ -42,6 +43,11 @@ func (s *Frontend) householdScaleSetup(w http.ResponseWriter, r *http.Request, u
 		s.fail(w, &apiclient.Error{Status: http.StatusForbidden, Code: apiclient.CodeForbidden, Message: msg})
 		return
 	}
+	change, ok := apiclient.BridgeChangeID(r.URL.Query())
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
 	kind := setupKind(r.URL.Query())
 	v := &scaleSetupView{TimeZone: u.Timezone, HouseholdID: h.ID, HouseholdName: h.Name,
 		Back: householdPath(u.ID, hid), Verify: householdVerifyPath(u.ID, hid, true),
@@ -53,7 +59,10 @@ func (s *Frontend) householdScaleSetup(w http.ResponseWriter, r *http.Request, u
 		v.Verify += "&kind=sleep"
 		v.Switch = householdPath(u.ID, hid) + "/setup?kind=scale"
 	}
-	st, err := s.api.BridgeStatus(r.Context(), h.ID)
+	st, err := s.api.BridgeStatus(r.Context(), h.ID, change)
+	if change != 0 && !s.setupChange(w, r, v, change, st, err, u.ID) {
+		return
+	}
 	switch {
 	case apiclient.IsCode(err, apiclient.CodeNotFound): // no YOW support: the api has no such route
 	case err != nil:
@@ -62,9 +71,11 @@ func (s *Frontend) householdScaleSetup(w http.ResponseWriter, r *http.Request, u
 	default:
 		v.Available, v.Enabled, v.Origin = true, st.Enabled, st.Origin
 		v.Host, v.Transport = ownerServer(st.Origin)
-		if v.Recipes, err = s.setupRecipes(r, h.ID); err != nil {
-			s.fail(w, err)
-			return
+		if change == 0 {
+			if v.Recipes, err = s.setupRecipes(r, h.ID); err != nil {
+				s.fail(w, err)
+				return
+			}
 		}
 		v.WSM02, v.WSM02Host = st.WSM02Enabled && st.WSM02Host != "", st.WSM02Host
 		if len(st.DeviceHosts) > 0 {
@@ -75,5 +86,36 @@ func (s *Frontend) householdScaleSetup(w http.ResponseWriter, r *http.Request, u
 	if v.Sleep {
 		title = "Sleep mat setup · DexaFix"
 	}
+	if v.Target != nil {
+		title = "Change Wi-Fi or server · DexaFix"
+	}
 	s.render(w, "device_setup.html", http.StatusOK, pageData{Title: title, Tab: "households", User: &u, ScaleSetup: v})
+}
+
+// setupChange takes the registered identity from the backend, never the setup URL or browser.
+func (s *Frontend) setupChange(w http.ResponseWriter, r *http.Request, v *scaleSetupView, id int64, st apiclient.YOWBridgeStatus, err error, userID int64) bool {
+	if err != nil {
+		s.fail(w, err)
+		return false
+	}
+	if st.Change == nil || v.Sleep != (st.Change.Model == "WSM02") {
+		http.NotFound(w, r)
+		return false
+	}
+	v.ChangeID, v.Target = id, st.Change
+	device := strconv.FormatInt(id, 10)
+	if v.Admin {
+		v.Verify = "/admin/verify?household=" + strconv.FormatInt(v.HouseholdID, 10) + "&kind=" + v.Kind
+		if v.Sleep {
+			v.Back = "/admin/sleep/" + device
+		} else {
+			v.Back = "/admin/scales/" + device
+		}
+	} else if v.Sleep {
+		v.Back = householdSleepBase(userID, v.HouseholdID) + "/" + device
+	} else {
+		v.Back = ownerScalePath(userID, id)
+	}
+	v.Verify += "&change=" + device
+	return true
 }

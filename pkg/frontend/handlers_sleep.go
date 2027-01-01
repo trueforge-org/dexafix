@@ -140,7 +140,7 @@ type sleepDeviceRow struct {
 	// SnoringClips says that snoring clips are opted in.
 	SnoringClips                bool
 	Connection                  string
-	SetupURL                    string
+	SetupURL, ChangeURL         string
 	Updates                     string
 	Ind                         sleepIndView
 	Maintenance                 *apiclient.SleepMaintenance
@@ -604,6 +604,9 @@ func sleepDevicesViewOf(page apiclient.SleepDevicesPage, base string, admin bool
 			}
 		} else {
 			row.SetupURL = householdPath(u.ID, d.HouseholdID) + "/setup?kind=sleep"
+		}
+		if d.State == "active" {
+			row.ChangeURL = row.SetupURL + "&change=" + strconv.FormatInt(d.DeviceID, 10)
 		}
 		row.HasUnassigned = len(row.Unassigned) > 0
 		v.Devices = append(v.Devices, row)

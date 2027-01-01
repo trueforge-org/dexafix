@@ -153,6 +153,14 @@ Choose **Sleep mat** under **What**. The wizard lists what must be in place befo
 
 The mat must be new or factory-reset: see [Withings Sleep mats](../admin/13-wsm02-sleep-mats.md#wsm02-firmware). This has been tested with a simulated mat only.
 
+### Changing Wi-Fi or server later {#yow-owner-sleep-change}
+
+On the Sleep mat's page, **Change Wi-Fi or server** changes its Wi-Fi network, the server it sends
+to, or both, without setting the mat up again. Use the DexaFix bridge paired for that household,
+keep the mat powered nearby, and enter a second-factor code if your account has one. Its readings
+and sleepers stay with the mat. An administrator may need to do this if the server address itself
+changes. This has not been tried on a real mat yet.
+
 ### The DexaFix bridge {#yow-owner-bridge-program}
 
 Download the file for your computer from the [releases](https://github.com/trueforge-org/dexafix/releases) (Linux, Windows or macOS). The program is not signed, so Windows and macOS warn at the first start:

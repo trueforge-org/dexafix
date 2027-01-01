@@ -89,7 +89,7 @@ func sleepLink(raw json.RawMessage, c bridgeproto.Command) bool {
 	return s.State == "connected" && s.DeviceID != "" && c.DeviceID != nil && *c.DeviceID == s.DeviceID &&
 		s.ConnectionGeneration > 0 && c.ConnectionGeneration != nil && *c.ConnectionGeneration == s.ConnectionGeneration &&
 		(len(s.Device) == 0 || string(s.Device) == "null") &&
-		(c.Name == bridgeproto.CmdSleepProbe || c.Name == bridgeproto.CmdSleepDisconnect || s.Mat != nil && s.Mat.Model == bridgeproto.SleepModel)
+		(c.Name == bridgeproto.CmdSleepProbe || c.Name == bridgeproto.CmdSleepChangeProbe || c.Name == bridgeproto.CmdSleepDisconnect || s.Mat != nil && s.Mat.Model == bridgeproto.SleepModel)
 }
 
 // Scale administrators can manage raw scale artifacts. Never expose that path for a mat.

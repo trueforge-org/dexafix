@@ -71,6 +71,7 @@ func (s *Backend) initYowBridge() {
 		Store: s.yow.stores, Relay: s.store, Enrol: s.yowBridgeEnrol, Observe: s.yowObserveScale, Timings: yowBridgeTimings,
 		SleepOwner: s.yowSleepOwner, SleepHost: s.yowSleepHost, SleepBuild: sleepBuild,
 		SleepEnrol: s.yowBridgeSleepEnrol, SleepAccount: s.yowBridgeSleepAccount, SleepComplete: s.yowBridgeSleepComplete,
+		ChangeTarget: s.yowChangeTarget, ChangeKey: s.yowChangeKey,
 		Allowed: s.yowBridgeAllowed, Reserved: s.yowBridgeReserved, Paired: s.yowTellPaired, Firmware: yowFirmware{s},
 		Audit: func(ctx context.Context, a bridgebackend.Actor, detail string) {
 			s.yowActorAudit(ctx, a, auditYowCommand, detail)
@@ -386,8 +387,12 @@ func yowReadCommand(w http.ResponseWriter, r *http.Request, u models.User) (brid
 
 // yowSendCommand gives a command of a person to their bridge of a household and answers what became
 // of it.
-func (s *Backend) yowSendCommand(w http.ResponseWriter, r *http.Request, u models.User, household int64, cmd bridgeproto.Command) {
-	err := s.yow.bridge.Command(r.Context(), bridgebackend.Actor{UserID: u.ID, Household: household, IP: clientIP(r)}, cmd)
+func (s *Backend) yowSendCommand(w http.ResponseWriter, r *http.Request, u models.User, household int64, cmd bridgeproto.Command, change ...int64) {
+	a := bridgebackend.Actor{UserID: u.ID, Household: household, IP: clientIP(r)}
+	if len(change) != 0 {
+		a.ChangeID = change[0]
+	}
+	err := s.yow.bridge.Command(r.Context(), a, cmd)
 	var refused bridgebackend.Refusal
 	switch {
 	case errors.Is(err, bridgebackend.ErrSleepDenied):
@@ -402,7 +407,7 @@ func (s *Backend) yowSendCommand(w http.ResponseWriter, r *http.Request, u model
 	case err != nil:
 		internalError(w, err)
 	default:
-		s.yowTellOfCommand(r, u, household, cmd)
+		s.yowTellOfCommand(r, u, household, cmd, a.ChangeID != 0)
 		internalJSON(w, http.StatusAccepted, apiclient.YOWCommandResult{Accepted: true, ID: cmd.ID, OperationID: cmd.OperationID})
 	}
 }
@@ -493,11 +498,25 @@ func unixOrZero(t time.Time) int64 {
 }
 
 func (s *Backend) yowBridgeStatus(w http.ResponseWriter, r *http.Request, u models.User, household int64) {
+	change, ok := yowBridgeChangeID(w, r)
+	if !ok {
+		return
+	}
+	var target *apiclient.YOWBridgeDevice
+	if change != 0 {
+		t, err := s.yowChangeDevice(r.Context(), bridgebackend.Actor{UserID: u.ID, Household: household, ChangeID: change})
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		target = &t
+	}
 	st, err := s.yowBridgeState(r.Context(), u.ID, household)
 	if err != nil {
 		internalError(w, err)
 		return
 	}
+	st.Change = target
 	internalJSON(w, http.StatusOK, st)
 }
 

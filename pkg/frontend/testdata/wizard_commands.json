@@ -282,6 +282,15 @@
   {
     "id": "11111111111111111111111111111111",
     "operationId": "22222222222222222222222222222222",
+    "name": "sleep.change.probe",
+    "parameters": {},
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
     "name": "sleep.complete",
     "parameters": {},
     "replyTo": "c1",

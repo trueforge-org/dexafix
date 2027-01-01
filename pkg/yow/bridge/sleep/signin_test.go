@@ -191,3 +191,24 @@ func TestTheStoredSettingsAreLogLinesThatNameTheStage(t *testing.T) {
 		}
 	}
 }
+
+func TestChangeAuthenticatesTheChallengeAlreadyReadOnThisLink(t *testing.T) {
+	f := linked(func(f *fake, proof []byte) { f.reply(0x128, append(proof, goodProbe().payload()...)) })
+	if id, mac, err := f.s.ProbeChange(bg, "", ""); err != nil || mac != "AABBCCDDEEFF" || id.MAC != "" {
+		t.Fatalf("challenge: %+v %s %v", id, mac, err)
+	}
+	if _, err := f.s.Identity(); !errors.Is(err, ErrNotProbed) {
+		t.Fatalf("challenge unlocked the link: %v", err)
+	}
+	f.on(0x101, func([]byte) { t.Error("challenged again on the same connection") })
+	if id, _, err := f.s.ProbeChange(bg, "AABBCCDDEEFF", testKey); err != nil || id.MAC != "AABBCCDDEEFF" {
+		t.Fatalf("sign-in: %+v %v", id, err)
+	}
+}
+
+func TestChangeRefusesAChallengeForADifferentMatBeforeAnswering(t *testing.T) {
+	f := linked(func(*fake, []byte) { t.Error("answered another mat's challenge") })
+	if _, _, err := f.s.ProbeChange(bg, "AABBCCDDEE00", testKey); !errors.Is(err, ErrSignInMismatch) {
+		t.Fatalf("wrong challenge: %v", err)
+	}
+}

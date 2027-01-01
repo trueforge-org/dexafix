@@ -114,7 +114,11 @@ func (l *link) identityLocked(st State) {
 	data = append(data, number(uint32(st.Bootloader))...)
 	data = append(data, number(uint32(st.Firmware))...)
 	data = append(data, number(0)...)
-	reply := append(tlv(tlvProbeReply, data), tlv(tlvFactoryState, []byte{1})...)
+	factory := byte(1)
+	if st.SetupComplete {
+		factory = 0
+	}
+	reply := append(tlv(tlvProbeReply, data), tlv(tlvFactoryState, []byte{factory})...)
 	l.replyLocked(cmdProbe, reply)
 }
 
