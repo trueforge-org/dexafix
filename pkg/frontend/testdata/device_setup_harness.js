@@ -332,6 +332,16 @@ async function main() {
   await p.click("retry");
   check(p.since(mark) === "device.set_time device.enroll device.complete_setup device.complete_setup", "enrolled once: " + p.since(mark));
 
+  scenario = "the explicit Sleep mat wizard preselects the setup build";
+  p = load(sleepAdminPage);
+  await p.hello();
+  await p.connect("WSM02");
+  check(!p.ids["recipe-choice"].hidden, "the mat has a recipe choice");
+  check(p.ids["firmware-recipe"].value === "6201/ot105", "preselects the setup build: " + p.ids["firmware-recipe"].value);
+  await p.install();
+  const setupGenerate = p.bridge.sent.find((c) => c.name === "firmware.generate");
+  check(setupGenerate?.parameters.model === "WSM02" && setupGenerate.parameters.recipe === "6201/ot105", "generates the setup mat recipe: " + JSON.stringify(setupGenerate?.parameters));
+
   scenario = "the explicit Sleep mat wizard";
   p = load(sleepAdminPage);
   await p.hello();

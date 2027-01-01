@@ -349,6 +349,34 @@ func TestTheRecipesRouteListsEveryRecipeWithItsStorage(t *testing.T) {
 	}
 }
 
+// The Sleep mat's recipe list marks the factory set-up build the wizard preselects.
+func TestTheRecipeListMarksTheSleepMatSetupBuild(t *testing.T) {
+	r := newOwnerRig(t, nil)
+	ann := r.person("ann", true)
+	h := r.household("Home", ann)
+	out, err := r.client.BridgeRecipes(ann.ctx(), h.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := 0
+	for _, rec := range out.Recipes {
+		if rec.Model != "WSM02" {
+			if rec.Setup {
+				t.Errorf("%s %s marked as Sleep mat setup", rec.Model, rec.Reference)
+			}
+			continue
+		}
+		found++
+		wantSetup := rec.Reference == "6201/ot105"
+		if rec.Setup != wantSetup || rec.Default != (rec.Reference == "6201/ot129") {
+			t.Errorf("%s: Setup %v Default %v", rec.Reference, rec.Setup, rec.Default)
+		}
+	}
+	if found != 2 {
+		t.Fatalf("found %d Sleep mat recipes", found)
+	}
+}
+
 // An owner may install any image a shipped recipe gives, YOW's or DexaFix's own, and no other.
 func TestAnOwnerMayInstallAnyShippedRecipe(t *testing.T) {
 	def, newer := imagesim.New("WBS13"), imagesim.NewVersions("WBS13", imagesim.StockVersion, 101)

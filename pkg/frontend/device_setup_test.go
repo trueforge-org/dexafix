@@ -126,7 +126,7 @@ func TestTheAdminWizardOffersTheShippedRecipes(t *testing.T) {
 		t.Fatalf("%d %s", page.code, page.body)
 	}
 	for _, want := range []string{`id="recipe-choice"`, `id="firmware-recipe"`, `value="1311/yow103"`, `data-model="WBS13"`,
-		`data-default="true"`, "YOW release 103 (1311/yow103)", "not been released or tested on hardware"} {
+		`data-default="true"`, `value="6201/ot105"`, `data-setup="true"`, "YOW release 103 (1311/yow103)", "not been released or tested on hardware"} {
 		if !strings.Contains(page.body, want) {
 			t.Errorf("the page lacks %q", want)
 		}

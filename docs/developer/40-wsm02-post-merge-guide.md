@@ -266,11 +266,13 @@ truth for the capture questions (`C1`–`C16` in `docs/research/firmware-analysi
    the shared WBS12/WSM02 pair), confirm model WSM02, firmware 6201, bootloader 6, factory state 1,
    hardware `0xffffff`. Stop on a `0x0128` challenge.
 
-3. **Flash 129 (patched).** Build the patched image from OpenThings' recipe with `yow-patch` against the
-   pinned stock image; verify the build reproduces the pinned output SHA-256 byte-for-byte. Flash over
-   Bluetooth OTA (`0x0401` start, raw chunks, `0x0402` acks per window, `0x0403` done), report progress,
-   wait for the mat to drop the link itself. Keep build 105 as the set-up fallback (923,576 bytes for
-   129; 105 is known to have run on a real mat since 2026-12-28; 129 has not).
+3. **Flash 105 for factory set-up, 129 as the target.** OpenThings sets factory-reset mats up over
+   Bluetooth on build 105, not on 116 or newer whose Bluetooth Wi-Fi join is unproven. The wizard
+   preselects 105; 129 remains the target and recommended OTA build and can be chosen deliberately.
+   Build the patched image from OpenThings' recipe with `yow-patch` against the pinned stock image;
+   verify the build reproduces the pinned output SHA-256 byte-for-byte. Flash over Bluetooth OTA
+   (`0x0401` start, raw chunks, `0x0402` acks per window, `0x0403` done), report progress, wait for
+   the mat to drop the link itself. 105 is known to have run on a real mat since 2026-12-28; 129 has not.
 
 4. **Host / TLS proxy setup.** The mat gets its own DNS name (at most 48 ASCII characters, no scheme,
    port or path, not an IP, different from the YOW scales' host), e.g. `wsm02.example.com`. Put it in
@@ -356,8 +358,8 @@ truth for the capture questions (`C1`–`C16` in `docs/research/firmware-analysi
   Sleep data stays out of the DEXA calibration and the Withings model.
 - **A failed Wi-Fi change can strand a mat.** Recovery is Bluetooth setup after a pinhole reset. Key
   change writes flash in two non-atomic steps and failed on real mats with builds 112 and 113.
-- **Build 129 has run on no real mat yet; build 105 is the set-up fallback.** From build 116 the
-  Bluetooth Wi-Fi join changed and is unproven on a factory-reset mat.
+- **Build 129 has run on no real mat yet; build 105 is the set-up build the wizard preselects.**
+  From build 116 the Bluetooth Wi-Fi join changed and is unproven on a factory-reset mat.
 
 ## Link from the documentation index
 

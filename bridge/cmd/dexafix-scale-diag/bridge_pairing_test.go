@@ -81,7 +81,7 @@ func TestTheBridgePairingFailureStillShowsKeyRequired(t *testing.T) {
 	defer srv.Close()
 	dir := savePairing(t, srv.URL, strings.Repeat("c", 64))
 	code, text := settings(t, backend, "--bridge-state-dir="+dir)
-	if code != 1 || !strings.Contains(text, "not registered for the paired household") || !strings.Contains(text, "key-required") {
+	if code != 1 || !strings.Contains(text, "did not find this mat in the selected bridge pairing's household") || !strings.Contains(text, "key-required") {
 		t.Fatalf("server refusal: %d\n%s", code, text)
 	}
 	code, text = settings(t, backend, "--bridge-state-dir="+filepath.Join(dir, "absent"))
@@ -110,7 +110,7 @@ func TestBridgeAccountKeyReadsOnlyAValidAnswer(t *testing.T) {
 	}{
 		"unauthorized": {http.StatusUnauthorized, `{}`, "refused the bridge pairing"},
 		"forbidden":    {http.StatusForbidden, `{}`, "may not read"},
-		"not found":    {http.StatusNotFound, `{}`, "not registered"},
+		"not found":    {http.StatusNotFound, `{}`, "did not find this mat in the selected bridge pairing's household"},
 		"too many":     {http.StatusTooManyRequests, `{}`, "too many attempts"},
 		"server error": {http.StatusInternalServerError, `{}`, "HTTP 500"},
 		"garbage":      {http.StatusOK, `not json`, "invalid answer"},

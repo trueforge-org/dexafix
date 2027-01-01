@@ -72,9 +72,11 @@ func SleepLookup(name string) (SleepProfile, bool) {
 // wsm02_yow_<Version>.recipe.json in pkg/yow/upstream/openthings.
 type SleepBuild struct {
 	Image
-	// Target marks the build the server builds by default: for set-up and after the stock image
-	// arrives. Exactly one build of a model is the target.
+	// Target marks the build the server builds by default: after the stock image arrives and for
+	// recommended updates. Exactly one build of a model is the target.
 	Target bool
+	// Setup marks the build the set-up wizard preselects for a factory-reset mat.
+	Setup bool
 }
 
 // SleepFirmware pins the stock image of a sleep mat and its patched builds, in order. The patch
@@ -90,14 +92,14 @@ type SleepFirmware struct {
 }
 
 // pinWSM02 is the one stock image of the Withings Sleep mat and the pinned OpenThings builds:
-// 129 is the target, 105 the fallback for set-up.
+// 129 is the target, 105 the build the set-up wizard preselects for a factory-reset mat.
 var pinWSM02 = SleepFirmware{
 	Model:    "WSM02",
 	StockURL: "https://cdnfw.withings.net/wsm02/wsm02_6201_ecJHuz.bin",
 	Stock:    Image{Version: 6201, Size: 914360, SHA256: "d33481f3a0f6987c8e3f28182ccd5ecb87c6cea471e8ae21e6baf22716a413a3"},
 	Builds: []SleepBuild{
 		{Image: Image{Version: 129, Size: 923576, SHA256: "610f675c303960472bb55ebfb856723ba08389a0d88cc12446f74831c5a6a45a"}, Target: true},
-		{Image: Image{Version: 105, Size: 923576, SHA256: "c88f36ee021da4c59876e898d371cc28097b8aa7577ec5788ecb0a907129b603"}},
+		{Image: Image{Version: 105, Size: 923576, SHA256: "c88f36ee021da4c59876e898d371cc28097b8aa7577ec5788ecb0a907129b603"}, Setup: true},
 	},
 }
 

@@ -93,8 +93,9 @@ func (s *Backend) bridgeSleepAccountKey(w http.ResponseWriter, r *http.Request, 
 	internalJSON(w, http.StatusOK, sharedbridge.SleepAccountKey{MAC: mac, Secret: key})
 }
 
-// bridgeSleepKey uses the same registered mat lookup and key read as the authenticated change
-// flow: active mat of the household, its last confirmed key, never a new one.
+// bridgeSleepKey uses the same authorized household, enrolled device, model and MAC checks as the
+// change flow, but reads the last confirmed key of a pending or active mat and never activates,
+// creates or rotates anything.
 func (s *Backend) bridgeSleepKey(ctx context.Context, userID, householdID int64, mac, addr string) (string, error) {
 	if s.yow == nil || s.yow.mats == nil {
 		return "", store.ErrNotFound
@@ -103,7 +104,7 @@ func (s *Backend) bridgeSleepKey(ctx context.Context, userID, householdID int64,
 	if err != nil {
 		return "", err
 	}
-	return s.yowChangeKey(ctx, bridgebackend.Actor{UserID: userID, Household: householdID, ChangeID: mat.DeviceID, IP: addr}, mac)
+	return s.yowDiagnosticKey(ctx, bridgebackend.Actor{UserID: userID, Household: householdID, ChangeID: mat.DeviceID, IP: addr}, mac)
 }
 
 func normalizeBridgeMAC(value string) (string, bool) {

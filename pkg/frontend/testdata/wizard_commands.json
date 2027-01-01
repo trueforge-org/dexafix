@@ -238,6 +238,18 @@
     "name": "firmware.generate",
     "parameters": {
       "model": "WSM02",
+      "recipe": "6201/ot105"
+    },
+    "replyTo": "c1",
+    "deviceId": "dev1",
+    "connectionGeneration": 1
+  },
+  {
+    "id": "11111111111111111111111111111111",
+    "operationId": "22222222222222222222222222222222",
+    "name": "firmware.generate",
+    "parameters": {
+      "model": "WSM02",
       "recipe": "6201/ot129"
     },
     "replyTo": "c1",

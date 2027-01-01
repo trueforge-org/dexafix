@@ -266,9 +266,15 @@ func (s *Backend) yowBridgeRecipes(w http.ResponseWriter, r *http.Request, _ mod
 		if p, ok := yowprofile.Lookup(e.Model); ok {
 			label, code = p.Label, p.YOWKey
 		}
+		var setup bool
+		if mat, ok := yowprofile.SleepFirmwareFor(e.Model); ok {
+			if b, ok := mat.Build(int(e.Version)); ok && b.SHA256 == e.SHA256 {
+				setup = b.Setup
+			}
+		}
 		out.Recipes = append(out.Recipes, apiclient.YOWBridgeRecipe{Model: e.Model, Code: code, ModelLabel: label, Reference: e.Ref,
 			Label: e.Label, Description: e.Description, StockVersion: int(e.StockVersion), Version: int(e.Version),
-			ReleaseStatus: e.ReleaseStatus, Default: e.Default, Stored: stored[e.SHA256]})
+			ReleaseStatus: e.ReleaseStatus, Default: e.Default, Setup: setup, Stored: stored[e.SHA256]})
 	}
 	internalJSON(w, http.StatusOK, out)
 }
