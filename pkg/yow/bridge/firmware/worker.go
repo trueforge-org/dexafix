@@ -3,7 +3,8 @@
 // a recipe pins, the one Withings offers a real scale (the worker logs in as that scale, over
 // verified HTTPS, and only reads), or the one at an address an administrator pasted.
 //
-// It talks to two hosts only, follows no redirect and has no database. A scale's secret in a job is
+// It talks to Withings' hosts only (the shared scale server, a model's factory host for its lookup
+// and the firmware CDN), follows no redirect and has no database. A scale's secret in a job is
 // used for that job only and is never logged or put in an error. The backend checks the result again.
 package bridgefirmware
 
@@ -30,8 +31,20 @@ import (
 	yowprofile "github.com/trueforge-org/dexafix/pkg/yow/profile"
 )
 
-// origin is where a lookup logs in.
+// origin is where a lookup logs in, unless the model has a factory host of its own.
 const origin = "https://scalews.withings.net"
+
+const wbs08Origin = "https://wbs08-ws.withings.net"
+
+// lookupOrigins maps a model code to the factory host its lookup logs in to instead of origin.
+var lookupOrigins = map[string]string{"WBS08": wbs08Origin}
+
+func lookupOrigin(modelCode string) string {
+	if o, ok := lookupOrigins[modelCode]; ok {
+		return o
+	}
+	return origin
+}
 
 const (
 	// maxReply bounds each reply of the login.
@@ -110,16 +123,22 @@ func New(client *http.Client) *Worker {
 }
 
 // clientFor returns the client a lookup should use: the shared one, or, when a client certificate and
-// key are given, a one-off client that presents them over TLS, built from a clone of the base
-// transport. Only a cloneable *http.Transport base can be given a certificate; a test double that
-// replaces it is used unchanged, and no certificate is presented (the test checks that case itself).
-func (w *Worker) clientFor(certPEM, keyPEM string) (client *http.Client, hasCert bool, err error) {
-	if certPEM == "" && keyPEM == "" {
-		return w.http, false, nil
+// key are given or the model has its own root CA, a one-off client that presents them over TLS,
+// built from a clone of the base transport. Only a cloneable *http.Transport base can be given a
+// certificate or roots; a test double that replaces it is used unchanged, and no certificate is
+// presented (the test checks that case itself).
+func (w *Worker) clientFor(model, certPEM, keyPEM string) (client *http.Client, hasCert bool, err error) {
+	var pair *tls.Certificate
+	if certPEM != "" || keyPEM != "" {
+		c, err := tls.X509KeyPair([]byte(certPEM), []byte(keyPEM))
+		if err != nil {
+			return nil, false, runner.Permanent(errBadClientIdentity)
+		}
+		pair = &c
 	}
-	pair, err := tls.X509KeyPair([]byte(certPEM), []byte(keyPEM))
-	if err != nil {
-		return nil, false, runner.Permanent(errBadClientIdentity)
+	roots := rootsFor(model)
+	if pair == nil && roots == nil {
+		return w.http, false, nil
 	}
 	base, ok := w.base.(*http.Transport)
 	if !ok {
@@ -130,19 +149,30 @@ func (w *Worker) clientFor(certPEM, keyPEM string) (client *http.Client, hasCert
 	if t.TLSClientConfig == nil { // Clone has already copied one that is set
 		t.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 	}
-	t.TLSClientConfig.Certificates = []tls.Certificate{pair}
+	if roots != nil {
+		t.TLSClientConfig.RootCAs = roots
+	}
+	if pair != nil {
+		t.TLSClientConfig.Certificates = []tls.Certificate{*pair}
+	}
 	c := *w.http
 	c.Transport = allowed{t}
-	return &c, true, nil
+	return &c, pair != nil, nil
 }
 
 // allowed is the allow-list of scheme and host.
 type allowed struct{ next http.RoundTripper }
 
 func (a allowed) RoundTrip(r *http.Request) (*http.Response, error) {
-	switch r.URL.Scheme + "://" + r.URL.Host {
+	got := r.URL.Scheme + "://" + r.URL.Host
+	switch got {
 	case origin, "https://" + bridgeapi.FirmwareHost, "http://" + bridgeapi.FirmwareHost:
 		return a.next.RoundTrip(r)
+	}
+	for _, o := range lookupOrigins {
+		if got == o {
+			return a.next.RoundTrip(r)
+		}
 	}
 	return nil, errAddress
 }
@@ -312,7 +342,7 @@ func readReply(resp *http.Response, what string, limit int) ([]byte, error) {
 //
 // yow:mirror server/ts/withings_protocol.ts#lookupWithingsFirmware
 func (w *Worker) lookup(ctx context.Context, id bridgeapi.FirmwareIdentity, certPEM, keyPEM string) (address, sha string, offered bool, err error) {
-	client, hasCert, err := w.clientFor(certPEM, keyPEM)
+	client, hasCert, err := w.clientFor(id.ModelCode, certPEM, keyPEM)
 	if err != nil {
 		return "", "", false, err
 	}
@@ -403,7 +433,7 @@ func (w *Worker) call(ctx context.Context, client *http.Client, hasCert bool, id
 // the reply. hasCert says whether client already carries a presented client certificate, so a TLS
 // certificate alert is reported as a rejection of that certificate rather than as one missing.
 func (w *Worker) post(ctx context.Context, client *http.Client, hasCert bool, id bridgeapi.FirmwareIdentity, path string, form url.Values) ([]byte, error) {
-	target := origin + "/" + path + "?" + url.Values{"appliver": {strconv.Itoa(id.CurrentFirmware)}, "appname": {id.ModelCode}, "apppfm": {"device"}}.Encode()
+	target := lookupOrigin(id.ModelCode) + "/" + path + "?" + url.Values{"appliver": {strconv.Itoa(id.CurrentFirmware)}, "appname": {id.ModelCode}, "apppfm": {"device"}}.Encode()
 	req := must.Value(http.NewRequestWithContext(ctx, http.MethodPost, target, strings.NewReader(form.Encode()))) // a fixed address
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Cache-Control", "no-store")

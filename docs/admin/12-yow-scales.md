@@ -643,7 +643,7 @@ Each image shows its model, version, kind (stock or patched), where it came from
 
 ### Fetching firmware {#yow-firmware-fetch}
 
-A fetch needs YOW scales **On** and a running `yow-firmware` worker. The worker downloads from `cdnfw.withings.net` only. There are these ways:
+A fetch needs YOW scales **On** and a running `yow-firmware` worker. The worker downloads from `cdnfw.withings.net` only and, for a lookup, logs in at Withings' scale server (`scalews.withings.net`, or `wbs08-ws.withings.net` for a WBS08). There are these ways:
 
 | Way | What you give | Check |
 | --- | --- | --- |

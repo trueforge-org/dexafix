@@ -116,7 +116,9 @@ The api checks the result (`capturecheck.Check`) and seals it into `yow_scales.c
 
 The server always keeps stock and patched images in `yow_firmware`, at most 64 images and 120 MiB, 40 MiB each, for 90 days by default (0 keeps them). A bridge takes at most 2 MiB.
 
-The worker `yow-firmware` (job `yow.firmware`) downloads only from `cdnfw.withings.net` and, to look up an offer, `scalews.withings.net`. There are four modes:
+The worker `yow-firmware` (job `yow.firmware`) downloads only from `cdnfw.withings.net` and, to
+look up an offer, `scalews.withings.net` (for a WBS08, its factory host `wbs08-ws.withings.net`,
+trusting the `CN=WBS08` model CA). There are four modes:
 
 | Mode | Checked against |
 | --- | --- |
@@ -131,7 +133,9 @@ A `known` job holds the device and version only. The api fills in the address, s
 
 ### Client certificate of a lookup {#yow-lookup-client-certificate}
 
-A model with `yowprofile.Profile.RequiresClientCert` (today the WBS13) is asked for a TLS client certificate by `scalews.withings.net`. The repository ships none.
+A model with `yowprofile.Profile.RequiresClientCert` (the WBS13 and the WBS08) is asked for a TLS
+client certificate by Withings' scale server. The repository ships none for a model; the WBS08 model
+CA, which verifies that server, is embedded in the worker.
 
 - An administrator gives per model a certificate and key, the MAC address and secret of a real scale of that model, or both. `bridgeapi.ValidClientIdentity` refuses a pair that does not match and a certificate authority. Everything is kept in the setting `yow_firmware_client_certs`, encrypted like every setting when the server has an encryption key; what is not given on a save keeps what is stored.
 - Without a certificate, the api refuses to queue a lookup of a model that needs one. A lookup that names only the model uses the stored MAC address and secret.
