@@ -58,7 +58,7 @@ displayed or logged. Nearby networks are counted and only the saved SSID is
 shown unless --nearby-networks is given. Scan results are not a current link
 check. The mat does not expose post-boot logs, leases, gateway, DNS or TLS
 status, or an automatic sync history. --json and --output require a key source
-and save the private report to a new owner-only file. No join, reset or change
+and save the report to a new owner-only file. No join, reset or change
 is sent.
 Both rescan and prompt for one device. The OS may pair. Do not select an
 unidentified device. Use --json for compact JSON or --output for a new file.

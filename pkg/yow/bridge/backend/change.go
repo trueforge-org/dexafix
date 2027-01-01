@@ -23,12 +23,15 @@ const (
 )
 
 func (b *Broker) changeTarget(ctx context.Context, a Actor, c bridgeproto.Command) (ChangeTarget, error) {
-	if b.cfg.ChangeTarget == nil || b.cfg.ChangeKey == nil || bridgeproto.ServerOnly(c.Name) || c.IsSleepChangeWrite() {
+	if b.cfg.ChangeTarget == nil || bridgeproto.ServerOnly(c.Name) || c.IsSleepChangeWrite() {
 		return ChangeTarget{}, ErrSleepDenied
 	}
 	t, err := b.cfg.ChangeTarget(ctx, a, c)
 	if err != nil {
 		return ChangeTarget{}, err
+	}
+	if b.cfg.ChangeKey == nil {
+		return ChangeTarget{}, ErrSleepDenied
 	}
 	switch c.Name {
 	case bridgeproto.CmdDescribe, bridgeproto.CmdOperationCancel:

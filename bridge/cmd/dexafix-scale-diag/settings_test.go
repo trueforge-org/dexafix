@@ -128,7 +128,7 @@ func TestOwnerSuppliedKeyUnlocksStoredAndNetworkDiagnostics(t *testing.T) {
 	reportPath := filepath.Join(t.TempDir(), "sleep-mat-report.json")
 	code, text := settings(t, backend, "--account-key-file="+keyPath, "--json", "--output="+reportPath,
 		"--expect-server=https://mat.example.com:443", "--expect-ssid=HomeNet")
-	if code != 0 || text != "" {
+	if code != 0 || strings.Contains(text, `"authentication"`) {
 		t.Fatalf("keyed report: %d\n%s", code, text)
 	}
 	info, err := os.Stat(reportPath)

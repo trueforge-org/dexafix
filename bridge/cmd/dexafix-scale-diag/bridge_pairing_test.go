@@ -30,7 +30,7 @@ func TestTheLocalBridgePairingUnlocksARegisteredMatsSettings(t *testing.T) {
 	const mac = "24E42F5A1234"
 	const credential = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
 	backend := simulatedMat(t, matwppsim.Options{
-		Layout: matwppsim.LayoutModel63, Firmware: 129, MAC: mac, Secret: "1122334455667788",
+		Layout: matwppsim.LayoutModel63, Firmware: 129, MAC: "24:E4:2F:5A:12:34", Secret: "1122334455667788",
 		Linked: true, AccountSecret: pairedKey, UserID: 7,
 		ServerHost: "mat.example.com:443", ServerScheme: "https", SSID: "HomeNet", Password: "password123",
 	})

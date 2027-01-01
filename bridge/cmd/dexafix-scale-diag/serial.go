@@ -175,7 +175,11 @@ func runSerialCommand(ctx context.Context, args []string, out, stderr io.Writer,
 	} else {
 		logf = func(string) {}
 	}
-	result := runSerialSession(ctx, port, output, opts, logf)
+	var sink io.Writer
+	if output != nil {
+		sink = output
+	}
+	result := runSerialSession(ctx, port, sink, opts, logf)
 	if output != nil {
 		closeErr := output.Close()
 		result.OutputErr = errors.Join(result.OutputErr, closeErr)
