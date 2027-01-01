@@ -116,7 +116,7 @@ func TestOwnerSuppliedKeyUnlocksStoredAndNetworkDiagnostics(t *testing.T) {
 	const password = "password123"
 	backend := simulatedMat(t, matwppsim.Options{
 		Layout: matwppsim.LayoutModel63, Firmware: 129,
-		MAC: "24E42F5A1234", Secret: "1122334455667788",
+		MAC: "24:E4:2F:5A:12:34", Secret: "1122334455667788",
 		Linked: true, AccountSecret: key, UserID: 7,
 		ServerHost: "mat.example.com:443", ServerScheme: "https", SSID: "HomeNet", Password: password,
 		Networks: []matwppsim.WifiNetwork{
@@ -186,7 +186,7 @@ func TestSettingsKeyFileNeedsOneThirtyTwoDigitHexValue(t *testing.T) {
 	dir := t.TempDir()
 	for _, bad := range []string{"", "short", key + "\n\n", key + "x", "0123456789abcdef0123456789abcdeg", key[:31] + " ", "0123456789abcdef0123456789abcde\n"} {
 		_, err := loadSettingsKey(writeKeyFile(t, bad))
-		if err == nil || strings.Contains(err.Error(), bad) || strings.Contains(err.Error(), filepath.Dir(err.Error())) {
+		if err == nil || (bad != "" && strings.Contains(err.Error(), bad)) {
 			t.Errorf("bad key %q: %v", bad, err)
 		}
 	}

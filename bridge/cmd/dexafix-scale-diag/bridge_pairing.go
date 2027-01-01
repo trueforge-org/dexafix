@@ -65,7 +65,6 @@ func runBridgeSettings(ctx context.Context, selected scanner, candidate discover
 		defer func() { key = "" }()
 	}
 	report := settingsReport{Selected: candidate, BeforeConnectMS: discoveryTime.Milliseconds(), CandidateCount: len(found.Devices)}
-	report.Selected.deviceID = ""
 	code := report.collect(ctx, backend, key, expect, nearby)
 	if asJSON || outputPath != "" {
 		if err := writeDiagnostic(out, outputPath, asJSON, report); err != nil {

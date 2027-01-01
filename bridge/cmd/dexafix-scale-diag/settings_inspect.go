@@ -26,7 +26,6 @@ func runSelectedSettings(ctx context.Context, scan, selected scanner, candidate 
 		return 1
 	}
 	report := settingsReport{Selected: candidate, BeforeConnectMS: discoveryTime.Milliseconds(), CandidateCount: len(found.Devices)}
-	report.Selected.deviceID = ""
 	code := report.collect(ctx, backend, key, expect, nearby)
 	if asJSON || outputPath != "" {
 		if err := writeDiagnostic(out, outputPath, asJSON, report); err != nil {

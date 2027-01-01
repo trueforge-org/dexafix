@@ -23,7 +23,7 @@ const (
 )
 
 func (b *Broker) changeTarget(ctx context.Context, a Actor, c bridgeproto.Command) (ChangeTarget, error) {
-	if b.cfg.ChangeTarget == nil || bridgeproto.ServerOnly(c.Name) || c.IsSleepChangeWrite() {
+	if b.cfg.ChangeTarget == nil || b.cfg.ChangeKey == nil || bridgeproto.ServerOnly(c.Name) || c.IsSleepChangeWrite() {
 		return ChangeTarget{}, ErrSleepDenied
 	}
 	t, err := b.cfg.ChangeTarget(ctx, a, c)
@@ -137,9 +137,6 @@ func (b *Broker) startMatChange(w *changeProbe, e bridgeproto.Event, out bridgep
 
 func (b *Broker) signInMat(f *sleepFlow, w *changeProbe, out bridgeproto.BrowserEvent) bridgeproto.BrowserEvent {
 	failure := "The Sleep mat could not be signed in. Check that it is still set up with this server."
-	if b.cfg.ChangeKey == nil {
-		return sleepEnrolFailure(out, failure, false)
-	}
 	key, err := b.cfg.ChangeKey(f.ctx, w.actor, w.mac)
 	if err != nil || bridgeproto.ValidateParameters(bridgeproto.CmdSleepSignIn, marshal(map[string]string{"mac": w.mac, "secret": key})) != nil {
 		return sleepEnrolFailure(out, failure, false)

@@ -53,7 +53,9 @@ func TestChangeVerificationIsBoundToTheSelectedDeviceTheLinkAndTheConnection(t *
 		}
 	}
 	send(command(t, client, "c0", "device.enroll", `{"approved":true}`), ErrSleepDenied)
-	send(command(t, client, "c1", "sleep.set_account", `{"userId":1,"secret":"0123456789abcdef0123456789abcdef"}`), ErrSleepDenied)
+	serverOnly := bridgeproto.Command{ID: "c1", OperationID: "o-c1", Name: bridgeproto.CmdSleepSetAccount,
+		Parameters: []byte(`{"userId":1,"secret":"0123456789abcdef0123456789abcdef"}`)}
+	send(serverOnly, ErrSleepDenied)
 	bad := command(t, client, "c2", "device.probe", `{}`)
 	bad.DeviceID, bad.ConnectionGeneration = &dev, &gen
 	send(bad, ErrSleepDenied)
