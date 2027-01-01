@@ -33,6 +33,7 @@ const (
        dexafix-scale-diag settings [--expect-server=URL] [--expect-ssid=NAME] [--account-key-file=FILE] [--bridge-state-dir=DIR] [--nearby-networks] [--json] [--output=FILE] --target=prompt --allow-os-pairing [--all] [--duration=5s] [--verbose]
        dexafix-scale-diag inspect [--sleep] [--full] --target=prompt --allow-os-pairing [--duration=5s] [--json] [--output PATH] [--verbose]
        dexafix-scale-diag dump --target=prompt --allow-os-pairing [--duration=5s] [--raw-output PATH] [--reset-mask]
+       dexafix-scale-diag serial --port=PATH --confirm-uart [--diagnose] [--probe] [--baud=1000000] [--duration=2m] [--after-exit=30s] [--output PATH] [--verbose]
 
 Use only with your own device in Bluetooth lookup mode.
 --all lists unfiltered BLE candidates (up to 32); no names or addresses.
@@ -92,6 +93,24 @@ Use --output PATH to save the JSON report to a new file instead of stdout.
 The file is created only when there is a report; existing files are not overwritten.
 Use --verbose for redacted inspection progress on stderr.
 Identifiers and raw names are omitted. Scan duration must be from 1s to 15s.
+Serial is an explicit, experimental local UART mode for your own WSM02 Sleep mat.
+It opens only the named --port (no auto-detection) after --confirm-uart, so check
+the wiring first: 3.3V TTL is expected, never connect 5V or RS-232. Build 129
+statically contains a local shell; retail pinout and physical access are not
+verified. Passive capture is the default and writes nothing to the mat.
+Start it before the mat boots to capture boot output and see the prompt.
+--diagnose waits for the shell> prompt, sends only read-only commands one at a
+time (help, ls, debug_mask get, wlog get, wlog dump, bkp dump, boot_trace print,
+conso_log dump), then sends exit to release startup; --probe also sends probe,
+which can print the device secret, MAC and MCU ID. No-op build 129 commands and
+commands that change state are not sent. --duration bounds the whole session and
+--after-exit bounds passive capture after exit (0 disables it). Ctrl+C stops the
+session; in --diagnose exit is still attempted when the prompt was seen.
+--output saves the raw bytes verbatim to a new owner-only file (0600, never
+overwritten); only a summary is printed, and the raw log may contain identifiers
+or secrets and is not redacted. Supported on Linux and macOS; Windows reports
+unsupported. --baud accepts 9600, 19200, 38400, 57600, 115200, 230400, 460800,
+921600 or 1000000 (8N1, no flow control).
 `
 )
 

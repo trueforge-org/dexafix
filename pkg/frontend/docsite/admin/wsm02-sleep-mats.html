@@ -442,6 +442,20 @@ and scan signal and security. <code>--account-key-file</code> reads an explicit 
 <code>--nearby-networks</code> adds nearby SSIDs, and <code>--json</code> or <code>--output</code> saves the full report. It changes
 nothing. The mat does not report its current IP, DHCP lease, gateway, DNS, TLS state, last sync
 error or boot log over this interface. See <a href="/docs/research/firmware-analysis-wsm02-6201-11-bridge-research#check-what-set-up-stored">the diagnostic notes</a>.</p>
+<p>For local boot, log and network-attempt diagnostics on a build 129 mat,
+<code>dexafix-scale-diag serial</code> is an experimental opt-in UART mode. It needs
+physical access and wiring (firmware-derived PTD2/PTD3/GND, 3.3V TTL only,
+never 5V or RS-232; retail pinout and baud are not verified), an explicit
+<code>--port</code> and <code>--confirm-uart</code>; it never opens a port automatically. Start it
+before the mat boots to capture boot output. Passive capture is the default and
+writes nothing; <code>--diagnose</code> waits for the local
+<code>shell&gt;</code> prompt, sends only read-only shell commands, sends <code>exit</code> (the shell
+blocks startup and networking until exit), then captures passively after exit
+for a bounded time. <code>--output</code> saves the raw bytes verbatim to a new
+owner-only file (0600, never overwritten); raw output can contain identifiers
+or secrets and is not redacted, and only a summary is printed. The shell and
+its commands exist statically in build 129; this has not been tried on a real
+mat. See <a href="/docs/research/firmware-analysis-wsm02-6201-11-bridge-research#wsm02-serial-shell">local serial diagnostic shell</a>.</p>
 <p>None of this has been tried on a real mat; check these first:</p>
 <div class="scroll"><table>
 <thead>

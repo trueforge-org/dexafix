@@ -20,6 +20,9 @@ import (
 type gattReader func(context.Context, string, radio.GATTProgress) (radio.GATTReport, error)
 
 func runCommand(ctx context.Context, args []string, in io.Reader, out, stderr io.Writer, scan scanner, read gattReader) int {
+	if len(args) > 0 && args[0] == "serial" {
+		return runSerialCommand(ctx, args[1:], out, stderr, openSerialPort)
+	}
 	if len(args) > 0 && args[0] == "dump" {
 		var backend scale.Backend
 		if b, ok := scan.(scale.Backend); ok {

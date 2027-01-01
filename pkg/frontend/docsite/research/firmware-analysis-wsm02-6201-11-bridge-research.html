@@ -582,6 +582,63 @@ rule out a service. Do not copy the numeric ATT handles from 6251.</p>
 </tr>
 </tbody>
 </table></div>
+<h2 id="wsm02-serial-shell">Local serial diagnostic shell</h2>
+<p>This is an experimental, opt-in local UART workflow for your own WSM02.
+It needs physical access and wiring; no firmware change is involved and the
+tool never opens a serial port automatically. Everything below is from
+static analysis of build 129, not from a retail mat or a logic analyser.</p>
+<p>What the build 129 image shows:</p>
+<ul>
+<li>The application keeps an unauthenticated local serial diagnostic shell,
+separate from BLE and WPP. There is no standard USB-CDC interface.</li>
+<li>At boot the firmware checks PTD2 high; an attached UART with TX idle-high
+triggers the shell, and main startup blocks at the shell until it exits.
+Expect the shell to hold up networking until <code>exit</code> is sent.</li>
+<li>The firmware-derived wiring is PTD2, PTD3 and GND with UART2 at 1,000,000
+baud, 8N1 and no flow control. The pinout and 3.3V TTL levels are not
+verified on retail hardware: measure the pins before connecting and never
+connect 5V or RS-232. 8N1 is the conventional setting, not independently
+confirmed on the mat.</li>
+<li>Build 129 stubs these commands to no-ops: <code>bt</code>, <code>dblib</code>, <code>pressure</code>,
+<code>raw_data</code>, <code>reset_ctx</code>, <code>spiflash</code>, <code>update</code>, <code>wftl</code> and <code>wifi</code>. Do not
+rely on them.</li>
+<li>The read-only allow-list is <code>help</code>, <code>ls</code>, <code>debug_mask get</code>, <code>wlog get</code>,
+<code>wlog dump</code>, <code>bkp dump</code>, <code>boot_trace print</code> and <code>conso_log dump</code>. <code>probe</code>
+works but prints the device secret, MAC and MCU ID, so use it only as an
+explicit opt-in and treat its output as private.</li>
+<li>Do not send reset, flash, erase, log-level, calibration, clock or Wi-Fi
+commands. The shell line terminator is CR; Ctrl-D (<code>0x04</code>) also exits.
+Always send <code>exit</code> after collecting so startup and networking continue.</li>
+</ul>
+<p>Use the diagnostic tool with an explicit port and acknowledgement:</p>
+<pre><code class="language-sh">dexafix-scale-diag serial --port=/dev/ttyUSB0 --confirm-uart --diagnose \
+  --output=wsm02-serial.log
+</code></pre>
+<pre><code class="language-sh">dexafix-scale-diag serial --port=/dev/tty.usbserial-0001 --confirm-uart \
+  --output=wsm02-passive.log --duration=60s
+</code></pre>
+<pre><code class="language-sh">dexafix-scale-diag serial --port=/dev/ttyUSB0 --confirm-uart --diagnose \
+  --probe --output=wsm02-serial-with-probe.log
+</code></pre>
+<p>Start the tool before the mat boots to capture boot output and see the shell
+prompt. The default is passive capture: it opens only <code>--port</code> (Linux or macOS,
+not Windows), logs what arrives and writes nothing to the mat. <code>--diagnose</code> waits
+for the literal <code>shell&gt;</code> prompt, sends the allow-list one command at a time
+while waiting for the prompt again, sends <code>exit</code>, and then keeps capturing
+passively after exit for network attempts (<code>--after-exit</code>, default 30s; <code>0</code>
+disables it). <code>--duration</code> bounds the whole session (default 2m). If the
+prompt never appears no bytes are written. <code>--probe</code> adds <code>probe</code> and its
+warning. Ctrl+C stops the session; in <code>--diagnose</code> it still tries to send
+<code>exit</code> when the prompt was seen.</p>
+<p><code>--output</code> creates a new owner-only file (0600, never overwritten) containing
+the raw serial bytes verbatim; the summary printed to the terminal is separate
+metadata. The raw log may contain identifiers or secrets and is not redacted.
+Output is capped at 8 MiB and only a summary is printed, not the log itself.
+The tool does not parse or guess Wi-Fi, DHCP or server results, and reports a
+lost link without claiming that <code>exit</code> was sent. It waits for the prompt with
+a per-command timeout; a missing prompt skips later commands and is reported.
+<code>--baud</code> accepts 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600 or
+1000000 for wiring experiments. No real mat has been tried with this mode.</p>
 <h2 id="how-the-diagnostic-paths-fit-together">How the diagnostic paths fit together</h2>
 <ul>
 <li><code>bridge/internal/radio/tiny.go</code> checks advertised services against

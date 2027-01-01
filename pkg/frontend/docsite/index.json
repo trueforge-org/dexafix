@@ -16519,6 +16519,11 @@
               "level": 2
             },
             {
+              "id": "wsm02-serial-shell",
+              "title": "Local serial diagnostic shell",
+              "level": 2
+            },
+            {
               "id": "how-the-diagnostic-paths-fit-together",
               "title": "How the diagnostic paths fit together",
               "level": 2
@@ -16811,6 +16816,7 @@
     "wsm02-proxy-udp": "admin/reverse-proxy",
     "wsm02-remote": "admin/wsm02-sleep-mats",
     "wsm02-reverse-proxy": "admin/wsm02-sleep-mats",
+    "wsm02-serial-shell": "research/firmware-analysis-wsm02-6201-11-bridge-research",
     "wsm02-setup": "admin/wsm02-sleep-mats",
     "wsm02-sleep-mats": "admin/wsm02-sleep-mats",
     "wsm02-status": "admin/wsm02-sleep-mats",

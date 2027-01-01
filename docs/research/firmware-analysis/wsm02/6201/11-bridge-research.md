@@ -453,6 +453,74 @@ rule out a service. Do not copy the numeric ATT handles from 6251.
 | `00000005-0000-5749-5448-494e47530000` under the shared service | A candidate WPPS characteristic, not an authenticated channel | Record properties separately. Do not send ordinary WPP frames there as a fallback. |
 | Name only, unknown service, or incomplete service/characteristic pair | Not enough evidence for a protocol write | Report the missing observation and disconnect. |
 
+## Local serial diagnostic shell {#wsm02-serial-shell}
+
+This is an experimental, opt-in local UART workflow for your own WSM02.
+It needs physical access and wiring; no firmware change is involved and the
+tool never opens a serial port automatically. Everything below is from
+static analysis of build 129, not from a retail mat or a logic analyser.
+
+What the build 129 image shows:
+
+- The application keeps an unauthenticated local serial diagnostic shell,
+  separate from BLE and WPP. There is no standard USB-CDC interface.
+- At boot the firmware checks PTD2 high; an attached UART with TX idle-high
+  triggers the shell, and main startup blocks at the shell until it exits.
+  Expect the shell to hold up networking until `exit` is sent.
+- The firmware-derived wiring is PTD2, PTD3 and GND with UART2 at 1,000,000
+  baud, 8N1 and no flow control. The pinout and 3.3V TTL levels are not
+  verified on retail hardware: measure the pins before connecting and never
+  connect 5V or RS-232. 8N1 is the conventional setting, not independently
+  confirmed on the mat.
+- Build 129 stubs these commands to no-ops: `bt`, `dblib`, `pressure`,
+  `raw_data`, `reset_ctx`, `spiflash`, `update`, `wftl` and `wifi`. Do not
+  rely on them.
+- The read-only allow-list is `help`, `ls`, `debug_mask get`, `wlog get`,
+  `wlog dump`, `bkp dump`, `boot_trace print` and `conso_log dump`. `probe`
+  works but prints the device secret, MAC and MCU ID, so use it only as an
+  explicit opt-in and treat its output as private.
+- Do not send reset, flash, erase, log-level, calibration, clock or Wi-Fi
+  commands. The shell line terminator is CR; Ctrl-D (`0x04`) also exits.
+  Always send `exit` after collecting so startup and networking continue.
+
+Use the diagnostic tool with an explicit port and acknowledgement:
+
+```sh
+dexafix-scale-diag serial --port=/dev/ttyUSB0 --confirm-uart --diagnose \
+  --output=wsm02-serial.log
+```
+
+```sh
+dexafix-scale-diag serial --port=/dev/tty.usbserial-0001 --confirm-uart \
+  --output=wsm02-passive.log --duration=60s
+```
+
+```sh
+dexafix-scale-diag serial --port=/dev/ttyUSB0 --confirm-uart --diagnose \
+  --probe --output=wsm02-serial-with-probe.log
+```
+
+Start the tool before the mat boots to capture boot output and see the shell
+prompt. The default is passive capture: it opens only `--port` (Linux or macOS,
+not Windows), logs what arrives and writes nothing to the mat. `--diagnose` waits
+for the literal `shell>` prompt, sends the allow-list one command at a time
+while waiting for the prompt again, sends `exit`, and then keeps capturing
+passively after exit for network attempts (`--after-exit`, default 30s; `0`
+disables it). `--duration` bounds the whole session (default 2m). If the
+prompt never appears no bytes are written. `--probe` adds `probe` and its
+warning. Ctrl+C stops the session; in `--diagnose` it still tries to send
+`exit` when the prompt was seen.
+
+`--output` creates a new owner-only file (0600, never overwritten) containing
+the raw serial bytes verbatim; the summary printed to the terminal is separate
+metadata. The raw log may contain identifiers or secrets and is not redacted.
+Output is capped at 8 MiB and only a summary is printed, not the log itself.
+The tool does not parse or guess Wi-Fi, DHCP or server results, and reports a
+lost link without claiming that `exit` was sent. It waits for the prompt with
+a per-command timeout; a missing prompt skips later commands and is reported.
+`--baud` accepts 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600 or
+1000000 for wiring experiments. No real mat has been tried with this mode.
+
 ## How the diagnostic paths fit together
 
 - `bridge/internal/radio/tiny.go` checks advertised services against

@@ -392,6 +392,21 @@ and scan signal and security. `--account-key-file` reads an explicit 32-characte
 nothing. The mat does not report its current IP, DHCP lease, gateway, DNS, TLS state, last sync
 error or boot log over this interface. See [the diagnostic notes](../research/firmware-analysis/wsm02/6201/11-bridge-research.md#check-what-set-up-stored).
 
+For local boot, log and network-attempt diagnostics on a build 129 mat,
+`dexafix-scale-diag serial` is an experimental opt-in UART mode. It needs
+physical access and wiring (firmware-derived PTD2/PTD3/GND, 3.3V TTL only,
+never 5V or RS-232; retail pinout and baud are not verified), an explicit
+`--port` and `--confirm-uart`; it never opens a port automatically. Start it
+before the mat boots to capture boot output. Passive capture is the default and
+writes nothing; `--diagnose` waits for the local
+`shell>` prompt, sends only read-only shell commands, sends `exit` (the shell
+blocks startup and networking until exit), then captures passively after exit
+for a bounded time. `--output` saves the raw bytes verbatim to a new
+owner-only file (0600, never overwritten); raw output can contain identifiers
+or secrets and is not redacted, and only a summary is printed. The shell and
+its commands exist statically in build 129; this has not been tried on a real
+mat. See [local serial diagnostic shell](../research/firmware-analysis/wsm02/6201/11-bridge-research.md#wsm02-serial-shell).
+
 
 
 None of this has been tried on a real mat; check these first:
