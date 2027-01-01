@@ -46,7 +46,7 @@ func TestModelsMatchYOWsRegistry(t *testing.T) {
 		"WBS05S": {SHA256, 64, true, yowprofile.BLE, 48, true, false, false, false, false, false, IndFull, 3, 8, []int{171, 100}, true},
 		"WBS04":  {SHA256, 64, true, yowprofile.BLE, 48, false, false, false, true, true, false, IndFull, 131, 12, []int{2231, 100, 101, 102}, true},
 		"WBS06":  {SHA256, 64, true, yowprofile.BLE, 48, false, false, false, true, false, true, IndFull, 3, 4, []int{1181, 123, 124, 125, 126, 127}, true},
-		"WBS08":  {SHA256, 64, true, yowprofile.BLE, 48, true, false, false, false, false, false, IndShort, 3, 12, []int{3201, 3202}, true},
+		"WBS08":  {SHA256, 64, true, yowprofile.BLE, 48, true, false, false, false, false, false, IndShort, 3, 12, []int{101, 102, 3201}, true},
 		"WS30":   {MD5, 32, false, yowprofile.Classic, 59, false, false, true, false, false, false, IndNone, 3, 15, []int{921, 100, 101, 102}, false},
 		"WS50":   {MD5, 32, false, yowprofile.Classic, 59, false, true, true, false, false, false, IndNone, 3, 12, []int{1721, 1023}, false},
 	}

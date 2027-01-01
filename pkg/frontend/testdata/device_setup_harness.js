@@ -117,7 +117,7 @@ function load(page, options = {}) {
   let upload;
   let socket;
   const identity = () => bridge.sleep ? { ...MAT, firmwareVersion: bridge.flashed ? 129 : 6201, capabilities: matCaps(bridge.flashed) } :
-    bridge.wbs08 ? { ...SCALE, model: "WBS08", name: "Body Scan", firmwareVersion: bridge.flashed ? 3202 : 3201, capabilities: caps08(bridge.flashed) } :
+    bridge.wbs08 ? { ...SCALE, model: "WBS08", name: "Body Scan", firmwareVersion: bridge.flashed ? 102 : 3201, capabilities: caps08(bridge.flashed) } :
     { ...SCALE, firmwareVersion: bridge.flashed ? 103 : 1311, capabilities: caps(bridge.flashed) };
   bridge.identity = identity;
   const emit = (m) => socket.onmessage({ data: JSON.stringify(m) });
@@ -135,7 +135,7 @@ function load(page, options = {}) {
     case "device.probe": case "sleep.probe": return identity();
     case "firmware.generate": {
       const model = c.parameters.model, mat = model === "WSM02";
-      return { artifactId: "a1", model, filename: "f.bin", version: model === "WBS08" ? (c.parameters.recipe === "3201/df2" ? 3202 : 3201) : mat ? 129 : 103, size: 1000, sha256: mat ? MAT_SHA : SCALE_SHA,
+      return { artifactId: "a1", model, filename: "f.bin", version: model === "WBS08" ? (c.parameters.recipe === "3201/df2" ? 102 : 101) : mat ? 129 : 103, size: 1000, sha256: mat ? MAT_SHA : SCALE_SHA,
         classification: options.classification || "known_release", releaseStatus: null };
     }
     case "artifact.begin": upload = c.parameters; return { transferId: "t1" };
@@ -275,7 +275,7 @@ async function main() {
   check(p.step() === "4", "after the update: " + p.step() + " " + p.ids["activity-error"].textContent);
   const generate08 = p.bridge.sent.slice(mark08).find((c) => c.name === "firmware.generate");
   check(generate08?.parameters.model === "WBS08" && generate08.parameters.recipe === "3201/df2", "generates the Body Scan owner-host recipe: " + JSON.stringify(generate08?.parameters));
-  check(p.ids["firmware-state"].textContent.startsWith("The DexaFix firmware is installed (version 3202)"), "says it was installed: " + p.ids["firmware-state"].textContent);
+  check(p.ids["firmware-state"].textContent.startsWith("The DexaFix firmware is installed (version 102)"), "says it was installed: " + p.ids["firmware-state"].textContent);
   check(p.ids["server-summary"].textContent.startsWith("The scale will send its readings to "),
     "shows the server destination: " + p.ids["server-summary"].textContent);
   check(!p.ids["connect-wifi"].disabled, "Wi-Fi and the server can now be set");

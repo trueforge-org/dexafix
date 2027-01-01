@@ -84,7 +84,7 @@ var profiles = []Profile{
 	},
 	{
 		Name: "WBS08", YOWKey: "WBS08", Label: "Body Scan (WBS08)", Transport: BLE, HostnameLimit: 48,
-		Bootloader: 12, EnrolledFirmware: []int{3201, 3202}, OwnerFirmware: []int{3201, 3202},
+		Bootloader: 12, EnrolledFirmware: []int{101, 102, 3201}, OwnerFirmware: []int{102},
 		ExportFormat: bleExport, NamePattern: "^Body Scan$", RequiresClientCert: true,
 	},
 	{

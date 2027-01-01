@@ -135,10 +135,12 @@ func capabilitiesOf(id *identity, spec model, kind string) Capabilities {
 			CompleteSetup: true, Enrollment: flag(known && secret),
 		}
 	case spec.key == "WBS08":
-		// Stock 3201 and the TLS-only df1 recipe (also 3201) build Withings' host name in their own
-		// code. The df2 recipe reports 3202 and adds the owner-host WPP command; Wi-Fi, the clock
-		// and setup use the same WPP command family as the other BLE models. Not tried on hardware.
-		owner = owner && version >= 3202
+		// Stock (3201) and the TLS-only df1 recipe (101) build Withings' host name in their own code
+		// and are reached by name redirection, so neither is owner-capable. Only the df2 recipe (102)
+		// adds the owner-host WPP command, and it is the sole version in OwnerFirmware, so the owner
+		// flag already selects it. Wi-Fi, the clock and setup use the same WPP command family as the
+		// other BLE models. The DexaFix versions are below stock on purpose: the A/B bootloader boots
+		// the bank with the lowest valid version. Not tried on hardware.
 		limit := 0
 		if owner {
 			limit = spec.hostnameLimit

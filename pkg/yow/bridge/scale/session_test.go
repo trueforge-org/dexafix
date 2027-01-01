@@ -507,7 +507,7 @@ func TestWBS08BodyScanIsProbedAndHasNoServerCommand(t *testing.T) {
 }
 
 func TestWBS08OwnerFirmwareHasTheServerCommand(t *testing.T) {
-	f := newFake(t, "WBS06", profile("WBS08", "Body Scan", 12, 3202))
+	f := newFake(t, "WBS06", profile("WBS08", "Body Scan", 12, 102))
 	id := f.mustProbe()
 	c := id.Capabilities
 	if id.Model != "WBS08" || !id.Supported || !c.OTA || !c.ServerRead || !c.ServerWrite ||
@@ -524,7 +524,7 @@ func TestWBS08OwnerFirmwareHasTheServerCommand(t *testing.T) {
 		t.Fatal(got, err)
 	}
 
-	f = newFake(t, "WBS06", profile("WBS08", "Body Scan", 12, 3202))
+	f = newFake(t, "WBS06", profile("WBS08", "Body Scan", 12, 102))
 	f.mustProbe()
 	host := "wbs08.example.com" // 17 bytes: three chunks
 	ok := func(op byte) []byte { return []byte{1, op, 0, 1, 0} }
