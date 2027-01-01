@@ -992,7 +992,7 @@
 
   // findAgain are the parts after an update: the scale restarted and lost the link, so it is scanned
   // for, connected and probed again.
-  function findAgain(what) {
+  function findAgain(what, expectedVersion) {
     var sleep = isSleep(), id = snapshot.deviceId, found;
     var model = sleep ? "WSM02" : (device().model === "WBS06" ? "WBS06" : scanned);
     return [
@@ -1007,8 +1007,12 @@
       { name: "Connecting to the " + what + " again", run: function () { return connectTo(found); } },
       { name: "Checking the " + what, say: "Probing the " + what + ".", run: async function () {
         await probe();
+        var runningVersion = device().firmwareVersion;
+        if (expectedVersion > 0 && runningVersion !== expectedVersion) {
+          throw new Error("The firmware was transferred: expected version " + expectedVersion + ", but the " + what + " reports version " + runningVersion + ".");
+        }
         advance(3);
-        return yowReady(device()) ? "The firmware is installed." : "The firmware was transferred. Check what is said above.";
+        return expectedVersion > 0 && yowReady(device()) ? "The firmware is installed." : "The firmware was transferred. Check what is said above.";
       } },
     ];
   }
@@ -1036,7 +1040,7 @@
       snapshot.mat = null;
       showIdentity();
     } };
-    var again = findAgain(what);
+    var again = findAgain(what, image.version);
     again[0].say = "The firmware was transferred. When the " + what + " has restarted, it is checked again.";
     chain("Asking the bridge to install the firmware.", [install].concat(again));
   });

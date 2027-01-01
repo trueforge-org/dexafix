@@ -118,7 +118,7 @@ function load(page, options = {}) {
   let socket;
   const identity = () => bridge.sleep ? { ...MAT, firmwareVersion: bridge.flashed ? 129 : 6201, capabilities: matCaps(bridge.flashed) } :
     bridge.wbs08 ? { ...SCALE, model: "WBS08", name: "Body Scan", firmwareVersion: bridge.flashed ? 102 : 3201, capabilities: caps08(bridge.flashed) } :
-    { ...SCALE, firmwareVersion: bridge.flashed ? 103 : 1311, capabilities: caps(bridge.flashed) };
+    { ...SCALE, firmwareVersion: bridge.flashed ? (options.runningVersion ?? 103) : 1311, capabilities: caps(bridge.flashed) };
   bridge.identity = identity;
   const emit = (m) => socket.onmessage({ data: JSON.stringify(m) });
   bridge.emit = emit;
@@ -455,6 +455,15 @@ async function main() {
   await p.install();
   check(p.ids.retry.hidden && p.ids.generate.disabled && p.ids["flash-form"].hidden, "no second update");
   check(p.names().filter((n) => n === "firmware.install").length === 1 && p.names().slice(-1)[0] === "firmware.install", "nothing after it: " + p.since(0));
+
+  scenario = "transfer completes but the scale reports a different version";
+  p = load(adminPage, { runningVersion: 102 });
+  await p.hello();
+  await p.connect();
+  await p.install();
+  check(p.step() === "3" && p.ids["activity-error"].textContent.includes("expected version 103, but the scale reports version 102"),
+    "the transfer is not confirmed as installed: " + p.ids["activity-error"].textContent);
+  check(p.names().filter((n) => n === "firmware.install").length === 1, "no automatic retry");
 
   scenario = "the scale is not found after the update";
   p = load(adminPage);
