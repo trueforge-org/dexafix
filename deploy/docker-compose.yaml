@@ -229,7 +229,7 @@ services:
 
   db:
     <<: [*limits-db, *logging]
-    image: ghcr.io/trueforge-org/postgresql:18@sha256:369a705044cde1ffd300e8ce45976faa11a49e9baca70cfead627161813e0176
+    image: ghcr.io/trueforge-org/postgresql:18@sha256:6d47a4176235169564557f47f5390bb9baa1ca506557cbf49a872956a3c077f5
     restart: unless-stopped
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
