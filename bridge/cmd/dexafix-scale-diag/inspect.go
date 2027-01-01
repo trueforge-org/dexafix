@@ -31,7 +31,7 @@ func runCommand(ctx context.Context, args []string, in io.Reader, out, stderr io
 			return adapter.runWithOptions(ctx, confirm, opts)
 		})
 	}
-	if len(args) == 0 || (args[0] != "inspect" && args[0] != "gatt-layout" && args[0] != "probe") {
+	if len(args) == 0 || (args[0] != "inspect" && args[0] != "gatt-layout" && args[0] != "probe" && args[0] != "settings") {
 		return run(ctx, args, out, stderr, scan)
 	}
 	command := args[0]
@@ -43,6 +43,11 @@ func runCommand(ctx context.Context, args []string, in io.Reader, out, stderr io
 	}
 	if command == "probe" {
 		flags.BoolVar(&opts.sleep, "sleep", false, "use the experimental Sleep identity request")
+	}
+	var expect settingsExpect
+	if command == "settings" {
+		flags.StringVar(&expect.server, "expect-server", "", "the server set-up should have written, such as https://mat.example.com")
+		flags.StringVar(&expect.ssid, "expect-ssid", "", "the Wi-Fi network set-up should have written")
 	}
 	var all bool
 	if command != "inspect" {
@@ -67,7 +72,8 @@ func runCommand(ctx context.Context, args []string, in io.Reader, out, stderr io
 	if err := flags.Parse(args[1:]); errors.Is(err, flag.ErrHelp) {
 		fmt.Fprint(out, help)
 		return 0
-	} else if err != nil || flags.NArg() != 0 || *target != "prompt" || !*consent || *duration < time.Second || *duration > maxDuration {
+	} else if err != nil || flags.NArg() != 0 || *target != "prompt" || !*consent || *duration < time.Second || *duration > maxDuration ||
+		(command == "settings" && (*full || *asJSON || outputPath != "")) {
 		fmt.Fprint(stderr, help)
 		return 2
 	}
@@ -125,7 +131,7 @@ func runCommand(ctx context.Context, args []string, in io.Reader, out, stderr io
 	}
 	stop()
 	limit := 20 * time.Second
-	if command == "probe" {
+	if command == "probe" || command == "settings" {
 		limit = time.Minute // a person may have to answer the system's pairing prompt
 	}
 	inspectCtx, cancel := context.WithTimeout(ctx, limit)
@@ -159,6 +165,14 @@ func runCommand(ctx context.Context, args []string, in io.Reader, out, stderr io
 			return 1
 		}
 		return 0
+	}
+	if command == "settings" {
+		backend, ok := selectedRadio.(scale.Backend)
+		if !ok {
+			fmt.Fprintln(stderr, "WPP transport unavailable.")
+			return 1
+		}
+		return runSettings(inspectCtx, backend, candidate.deviceID, out, stderr, expect)
 	}
 	if command != "inspect" {
 		opts.hint = candidate.ModelHint

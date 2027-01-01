@@ -120,6 +120,15 @@ and no hardware, firmware or factory values. A Sleep advertisement is
 only a <code>modelHint</code>. Without that hint on the shared pair, the challenge
 alone does not select a Sleep workflow. The bridge stops as well: no
 credential exchange, configuration or dump follows.</p>
+<h3 id="check-what-set-up-stored">Check what set-up stored</h3>
+<p>For your own mat, after set-up:</p>
+<pre><code class="language-sh">dexafix-scale-diag settings --expect-server=https://mat.example.com --expect-ssid=HomeNet --target=prompt --allow-os-pairing
+</code></pre>
+<p>It prints the firmware, bootloader, factory state, stored server, saved
+Wi-Fi name and the signal the mat sees for that network. It writes nothing
+to the mat and prints no secret. A mat that has stored an account key
+answers <code>0x0128</code> and shows nothing more. The Wi-Fi password, account key
+and user id cannot be read back. Tested with the simulated mat only.</p>
 <h3 id="read-sleep-metadata-on-either-mat">Read Sleep metadata on either mat</h3>
 <p>On Linux or macOS with cgo, run the following separately on A and B:</p>
 <pre><code class="language-sh">dexafix-scale-diag inspect --sleep --target=prompt --allow-os-pairing --duration=5s --verbose --json

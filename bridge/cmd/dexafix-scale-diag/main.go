@@ -30,6 +30,7 @@ const (
 	help            = `Usage: dexafix-scale-diag scan [--all] [--full] [--duration=5s] [--json]
        dexafix-scale-diag gatt-layout --target=prompt --allow-os-pairing [--all] [--duration=5s] [--json] [--output PATH] [--verbose]
        dexafix-scale-diag probe [--sleep] [--full] --target=prompt --allow-os-pairing [--all] [--duration=5s] [--json] [--output PATH] [--verbose]
+       dexafix-scale-diag settings [--expect-server=URL] [--expect-ssid=NAME] --target=prompt --allow-os-pairing [--all] [--duration=5s] [--verbose]
        dexafix-scale-diag inspect [--sleep] [--full] --target=prompt --allow-os-pairing [--duration=5s] [--json] [--output PATH] [--verbose]
        dexafix-scale-diag dump --target=prompt --allow-os-pairing [--duration=5s] [--raw-output PATH] [--reset-mask]
 
@@ -44,6 +45,10 @@ complete identity (MAC, secret, rescue version); scan --full adds raw names
 and addresses. Without --full these are omitted so a shared report stays clean.
 Probe --sleep adds the extra identity TLV observed during Sleep setup on firmware
 6251. Only for a known Sleep mat; no automatic retry or transport switch.
+Settings is for your own Sleep mat. It reads the firmware, the stored server
+and the saved Wi-Fi name, compares them with --expect-server and
+--expect-ssid, and writes nothing. A mat that stored an account key asks for
+authentication and shows nothing more.
 Both rescan and prompt for one device. The OS may pair. Do not select an
 unidentified device. Use --json for compact JSON or --output for a new file.
 Probe and dump stop on an authentication challenge (0x0128).

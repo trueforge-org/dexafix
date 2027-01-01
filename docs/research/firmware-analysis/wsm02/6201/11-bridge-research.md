@@ -72,6 +72,20 @@ only a `modelHint`. Without that hint on the shared pair, the challenge
 alone does not select a Sleep workflow. The bridge stops as well: no
 credential exchange, configuration or dump follows.
 
+### Check what set-up stored
+
+For your own mat, after set-up:
+
+```sh
+dexafix-scale-diag settings --expect-server=https://mat.example.com --expect-ssid=HomeNet --target=prompt --allow-os-pairing
+```
+
+It prints the firmware, bootloader, factory state, stored server, saved
+Wi-Fi name and the signal the mat sees for that network. It writes nothing
+to the mat and prints no secret. A mat that has stored an account key
+answers `0x0128` and shows nothing more. The Wi-Fi password, account key
+and user id cannot be read back. Tested with the simulated mat only.
+
 ### Read Sleep metadata on either mat
 
 On Linux or macOS with cgo, run the following separately on A and B:
