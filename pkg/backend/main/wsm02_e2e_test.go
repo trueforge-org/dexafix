@@ -64,6 +64,8 @@ func e2eMatPost(t *testing.T, addr, host, path, form string) (int, string, []byt
 		t.Fatal(err)
 	}
 	req.Host = host
+	// A fresh connection per request: the gateway may close after a reply that still says keep-alive.
+	req.Close = true
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

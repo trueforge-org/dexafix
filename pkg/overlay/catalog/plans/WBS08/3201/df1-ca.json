@@ -7,7 +7,7 @@
     "model": "WBS08",
     "stockVersion": 3201,
     "id": "df1",
-    "outputSha256": "92a7fb4a5d93be6145e215278a8667ceb61070ee6e600b456de69192fa7d4789"
+    "outputSha256": "0027f1de8d7b9da199f661a41e0a04fde2e90b5e034ea0fbd8899851a3e8d397"
   },
   "config": {
     "pointer": { "offset": 599776, "width": 4 },

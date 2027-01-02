@@ -3,8 +3,8 @@ package bridgebackend
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
-	"time"
 
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
 )
@@ -41,8 +41,10 @@ func TestChangeVerificationIsBoundToTheSelectedDeviceTheLinkAndTheConnection(t *
 	change := admin
 	change.ChangeID = 17
 	dev, gen := "sim-mat", int64(7)
+	seq := 0
 	cmd := func(name, params string) bridgeproto.Command {
-		c := command(t, client, "c-"+name+time.Now().Format("150405.000000000"), name, params)
+		seq++
+		c := command(t, client, "c-"+strconv.Itoa(seq), name, params)
 		c.DeviceID, c.ConnectionGeneration = &dev, &gen
 		return c
 	}
@@ -84,27 +86,24 @@ func TestChangeVerificationIsBoundToTheSelectedDeviceTheLinkAndTheConnection(t *
 	// A mismatched MAC never obtains the key and does not establish the grant.
 	br.send(map[string]any{"protocol": "yow.bridge", "version": 1, "kind": "result", "id": p["id"], "operationId": p["operationId"], "name": "sleep.change.probe", "deviceId": dev, "connectionGeneration": 7, "result": map[string]any{"mac": "24E42F5A0002"}})
 	ui.next("error")
+	if len(keys) != 0 {
+		t.Fatalf("wrong challenge read key %d", len(keys))
+	}
 	probe.ID += "-2"
 	probe.OperationID += "-2"
 	send(probe, nil)
 	br.next("command")
 	br.send(map[string]any{"protocol": "yow.bridge", "version": 1, "kind": "result", "id": probe.ID, "operationId": probe.OperationID, "name": "sleep.change.probe", "deviceId": dev, "connectionGeneration": 7, "result": map[string]any{"mac": "24E42F5A0001"}})
-	ui.next("result")
-	if len(keys) != 0 || len(asked) == 0 {
-		t.Fatalf("wrong challenge read key %d", len(keys))
-	}
 	// The server signs in with its own marker, and the browser cannot submit that marker.
-	probe.ID += "-3"
-	probe.OperationID += "-3"
-	send(probe, nil)
-	p = br.next("command")
-	br.send(map[string]any{"protocol": "yow.bridge", "version": 1, "kind": "result", "id": p["id"], "operationId": p["operationId"], "name": "sleep.change.probe", "deviceId": dev, "connectionGeneration": 7, "result": map[string]any{"mac": "24E42F5A0001"}})
 	sign := br.next("command")
 	if sign["name"] != "sleep.sign_in" || sign["parameters"].(map[string]any)["secret"] != "0123456789abcdef0123456789abcdef" {
 		t.Fatal("server did not sign in")
 	}
 	br.send(map[string]any{"protocol": "yow.bridge", "version": 1, "kind": "result", "id": sign["id"], "operationId": sign["operationId"], "name": "sleep.sign_in", "deviceId": dev, "connectionGeneration": 7, "result": map[string]any{"mac": "24E42F5A0001", "model": "WSM02"}})
 	ui.next("result")
+	if len(keys) != 1 || len(asked) == 0 {
+		t.Fatalf("wrong challenge read key %d", len(keys))
+	}
 	if _, err := bridgeproto.ParseBrowserCommand([]byte(`{"id":"b1","operationId":"bo1","name":"sleep.sign_in","parameters":{"mac":"24E42F5A0001","secret":"0123456789abcdef0123456789abcdef"}}`)); err == nil {
 		t.Fatal("browser sign-in accepted")
 	}
