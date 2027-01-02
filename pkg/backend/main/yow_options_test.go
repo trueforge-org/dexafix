@@ -182,8 +182,8 @@ func TestScaleOptionsViewsExposeScreensAndFeatures(t *testing.T) {
 	admin := newAdminRig(t)
 	r := &devRig{adminRig: admin, scale: admin.enroll("WBS08", devScaleMAC, "Bathroom").ID}
 	alex, sam, _ := r.household()
-	r.profile(alex.User)
-	r.profile(sam.User)
+	r.adminRig.profile(alex.User)
+	r.adminRig.profile(sam.User)
 	res, err := r.api.AdminYOWSaveSlots(r.ctx(), r.scale, []apiclient.YOWSlot{{UserID: sam.ID, ShortName: "SA", Screens: "2,20,1,23", BodyType: "athlete", Pacemaker: true, ReferenceKg: 70}})
 	if err != nil || res.Scale == nil || len(res.Scale.Slots) != 1 {
 		t.Fatalf("save: %+v %v", res, err)
@@ -258,7 +258,7 @@ func TestCompositionLockKeepsTheSavedChoiceUntilThePersonQualifies(t *testing.T)
 		t.Fatalf("owner locked choice: %+v", m.ScreenChoice)
 	}
 
-	r.profile(sam.User)
+	r.adminRig.profile(sam.User)
 	res, err = r.api.AdminYOWSaveSlots(r.ctx(), r.scale, []apiclient.YOWSlot{{UserID: sam.ID, YOWUserID: slotID, ShortName: "SA", Screens: "2,3", ReferenceKg: 70}})
 	if err != nil || res.Scale == nil || len(res.Scale.Slots) != 1 {
 		t.Fatalf("save eligible: %+v %v", res, err)
@@ -400,8 +400,8 @@ func TestWBS08SavedOptionsReachTheScaleSessionAndMemberSummary(t *testing.T) {
 	admin := newAdminRig(t)
 	r := &devRig{adminRig: admin, scale: admin.enroll("WBS08", flowMAC, "Bathroom").ID}
 	alex, sam, _ := r.household()
-	r.profile(alex.User)
-	r.profile(sam.User)
+	r.adminRig.profile(alex.User)
+	r.adminRig.profile(sam.User)
 	addr := r.gateway()
 
 	res, err := r.api.AdminYOWSaveSlots(r.ctx(), r.scale, []apiclient.YOWSlot{{UserID: sam.ID, ShortName: "SA", Screens: "2,20,1,23", BodyType: "athlete", Pacemaker: true, ReferenceKg: 70}})
