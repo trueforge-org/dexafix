@@ -259,6 +259,9 @@ func (s *Backend) StartMaintenance() {
 				}
 			}
 			s.purgeState(s.bg.Ctx)
+			if err := s.store.PurgeDiagnostics(s.bg.Ctx, time.Now()); err != nil && s.bg.Ctx.Err() == nil {
+				log.Error().Err(err).Msg("purge diagnostics")
+			}
 			s.purgeSharedDevices(s.bg.Ctx)
 			s.purgeFirmware(s.bg.Ctx)
 			s.purgeShares(s.bg.Ctx)

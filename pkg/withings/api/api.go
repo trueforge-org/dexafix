@@ -28,6 +28,7 @@ import (
 	"strings"
 
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/shared/diagnostics"
 	"github.com/trueforge-org/dexafix/pkg/shared/must"
 	"github.com/trueforge-org/dexafix/pkg/shared/yowapi"
 	matapi "github.com/trueforge-org/dexafix/pkg/withings/wsm02/api"
@@ -39,6 +40,7 @@ const (
 	PathConfig      = yowapi.Prefix + "/config"
 	PathHeartbeat   = yowapi.Prefix + "/heartbeat"
 	PathUnsupported = yowapi.Prefix + "/unsupported-calls"
+	PathDiagnostics = yowapi.Prefix + "/diagnostics"
 )
 
 // HeaderRequestID carries the id the gateway made for the request, to the api and the body service.
@@ -181,6 +183,15 @@ func (c *Client) ReportUnsupported(ctx context.Context, in UnsupportedCallsRepor
 	return c.do(ctx, http.MethodPost, PathUnsupported, in, nil)
 }
 
+// ReportDiagnostics sends a bounded batch of operational events from the gateway. The api assigns
+// the yow source itself.
+func (c *Client) ReportDiagnostics(ctx context.Context, events []diagnostics.Event) error {
+	if events == nil {
+		events = []diagnostics.Event{}
+	}
+	return c.do(ctx, http.MethodPost, PathDiagnostics, events, nil)
+}
+
 func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
 	var body io.Reader
 	if in != nil {
@@ -206,6 +217,8 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 	switch {
 	case resp.StatusCode >= 500:
 		return fmt.Errorf("%w: status %d", ErrUnavailable, resp.StatusCode)
+	case resp.StatusCode == http.StatusNoContent && out == nil:
+		return nil
 	case resp.StatusCode != http.StatusOK:
 		return &Error{Status: resp.StatusCode}
 	case out == nil:

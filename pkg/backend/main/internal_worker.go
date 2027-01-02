@@ -160,6 +160,7 @@ func (s *Backend) workerHandler() http.Handler {
 	mux.HandleFunc("POST "+p+"/jobs/{id}/credentials", s.workerCredentials)
 	mux.HandleFunc("POST "+p+"/jobs/{id}/complete", s.workerComplete)
 	mux.HandleFunc("POST "+p+"/jobs/{id}/release", s.workerRelease)
+	mux.HandleFunc("POST "+p+"/diagnostics", s.internalWorkerDiagnostics)
 	mux.HandleFunc(p+"/", func(w http.ResponseWriter, r *http.Request) {
 		internalFail(w, http.StatusNotFound, apiclient.CodeNotFound, "not found")
 	})

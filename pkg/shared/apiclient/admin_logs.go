@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/url"
 	"time"
+
+	"github.com/trueforge-org/dexafix/pkg/shared/diagnostics"
 )
 
 // AdminLogEntry is a recent operational event, not an audit or console log entry.
@@ -38,4 +40,13 @@ func (c *Client) AdminLogs(ctx context.Context, source, level string) (AdminLogs
 	var page AdminLogsPage
 	err := c.Get(ctx, path, &page)
 	return page, err
+}
+
+// ReportDiagnostics sends a bounded batch of operational events from the web process over the
+// frontend's service-authenticated internal link. The backend assigns the web source itself.
+func (c *Client) ReportDiagnostics(ctx context.Context, events []diagnostics.Event) error {
+	if events == nil {
+		events = []diagnostics.Event{}
+	}
+	return c.Post(ctx, "/service/diagnostics", events, nil)
 }

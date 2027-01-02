@@ -692,3 +692,11 @@ func (c *Client) PurgeUnattributed(ctx context.Context, days int) (int, error) {
 	_, err := c.call(ctx, http.MethodPost, "/unattributed/purge", nil, 0, ScopeAdmin, nil, nil, PurgeRequest{Days: days}, &out)
 	return out.Deleted, err
 }
+
+// Diagnostics returns the body service's bounded snapshot of recent operational events. It is a
+// passive read: the body service keeps the events in its own buffer and makes no call back here.
+func (c *Client) Diagnostics(ctx context.Context) (DiagnosticsSnapshot, error) {
+	var out DiagnosticsSnapshot
+	_, err := c.call(ctx, http.MethodGet, "/diagnostics", nil, 0, ScopeDiagnostics, nil, nil, nil, &out)
+	return out, err
+}

@@ -21,6 +21,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/trueforge-org/dexafix/pkg/shared/bodyapi"
+	"github.com/trueforge-org/dexafix/pkg/shared/diagnostics"
 	"github.com/trueforge-org/dexafix/pkg/store"
 )
 
@@ -33,6 +34,7 @@ type Service struct {
 	version string
 	est     *estimateCache
 	now     func() time.Time
+	diag    *diagnostics.Buffer // recent operational events, read by the main backend
 
 	// Separate slots keep one kind of work from taking every slot of another: estimates are
 	// CPU-bound, imports and exports are long, reads are short.
@@ -75,7 +77,7 @@ func New(st store.BodyStore, secret string, verifier *bodyapi.Verifier, opts ...
 	}
 	s := &Service{
 		store: st, secret: secret, verify: verifier, version: "dev",
-		est: newEstimateCache(), now: time.Now,
+		est: newEstimateCache(), now: time.Now, diag: diagnostics.NewBuffer(),
 		estimateSlots: make(chan struct{}, max(1, runtime.GOMAXPROCS(0))),
 		bulkSlots:     make(chan struct{}, bulkConcurrency),
 	}
@@ -125,6 +127,7 @@ func (s *Service) Handler() http.Handler {
 	mux.HandleFunc("GET "+p+"/users/{id}/estimates", user(bodyapi.ScopeRead, s.estimatesHandler))
 	mux.HandleFunc("GET "+p+"/users/{id}/export", user(bodyapi.ScopeRead, s.exportHandler))
 	mux.HandleFunc("DELETE "+p+"/users/{id}", user(bodyapi.ScopeAdmin, s.deleteUserHandler))
+	mux.HandleFunc("GET "+p+"/diagnostics", s.guard(bodyapi.ScopeDiagnostics, false, s.diagnosticsHandler))
 	mux.HandleFunc("GET "+p+"/stats", global(s.statsHandler))
 	mux.HandleFunc("GET "+p+"/users", global(s.userIDsHandler))
 	mux.HandleFunc("POST "+p+"/withings-model", global(s.withingsModelHandler))

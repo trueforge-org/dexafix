@@ -31,6 +31,7 @@ var providerSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 func (s *Backend) internalAdminRoutes(mux *http.ServeMux) {
 	p := apiclient.Prefix + "/admin"
 	mux.HandleFunc("GET "+p+"/page", s.internalAdmin(s.internalAdminPage))
+	mux.HandleFunc("GET "+p+"/logs", s.internalAdmin(s.internalAdminLogs))
 	mux.HandleFunc("POST "+p+"/users", s.internalAdmin(s.internalAdminAddUser))
 	mux.HandleFunc("POST "+p+"/users/{id}/role", s.internalAdmin(s.internalAdminSetRole))
 	mux.HandleFunc("POST "+p+"/users/{id}/strengthlevel", s.internalAdmin(s.internalAdminSetStrengthLevel))

@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/shared/diagnostics"
 )
 
 // Client is what a worker uses to talk to the backend. It is safe for concurrent use.
@@ -143,5 +144,16 @@ func (c *Client) Complete(ctx context.Context, id, token string, comp Completion
 // Release gives the job back without counting the attempt, for a worker that is shutting down.
 func (c *Client) Release(ctx context.Context, id, token string) error {
 	_, err := c.do(ctx, http.MethodPost, jobPath(id, "release"), token, nil, nil)
+	return err
+}
+
+// ReportDiagnostics sends a bounded batch of operational events over the worker's authenticated
+// link. The backend assigns the source and the provider from the worker secret, never from the
+// worker's request.
+func (c *Client) ReportDiagnostics(ctx context.Context, events []diagnostics.Event) error {
+	if events == nil {
+		events = []diagnostics.Event{}
+	}
+	_, err := c.do(ctx, http.MethodPost, "/diagnostics", "", events, nil)
 	return err
 }

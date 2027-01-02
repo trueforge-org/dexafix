@@ -11,6 +11,7 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/estimate"
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/bodyapi"
+	"github.com/trueforge-org/dexafix/pkg/shared/diagnostics"
 	"github.com/trueforge-org/dexafix/pkg/store"
 )
 
@@ -170,6 +171,15 @@ func (b bodyService) Export(ctx context.Context, u models.User) (bodyapi.Export,
 func (b bodyService) Stats(ctx context.Context) (bodyapi.Stats, error) {
 	s, err := b.c.Stats(ctx)
 	return s, bodyErr(err)
+}
+
+// Diagnostics reads the body service's bounded recent operational events.
+func (b bodyService) Diagnostics(ctx context.Context) ([]diagnostics.Event, error) {
+	snap, err := b.c.Diagnostics(ctx)
+	if err != nil {
+		return nil, bodyErr(err)
+	}
+	return snap.Events, nil
 }
 
 // computeEstimates asks the body service for a user's estimates. The result is shared with the

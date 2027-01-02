@@ -9,7 +9,9 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/trueforge-org/dexafix/pkg/shared/diagnostics"
 	"github.com/trueforge-org/dexafix/pkg/shared/yowapi"
 )
 
@@ -39,6 +41,10 @@ func door(t *testing.T) (*Client, *http.Request) {
 			body, _ := io.ReadAll(r.Body)
 			last.Header.Set("X-Test-Report", string(body))
 			io.WriteString(w, `{"ok":true}`)
+		case PathDiagnostics:
+			body, _ := io.ReadAll(r.Body)
+			last.Header.Set("X-Test-Diagnostics", string(body))
+			w.WriteHeader(http.StatusNoContent)
 		case "/internal/v1/yow/garbage":
 			io.WriteString(w, "not json")
 		}
@@ -142,5 +148,33 @@ func TestTheInProcessClientRunsAgainstAHandler(t *testing.T) {
 	cfg, err := InProcess(h, secret).Config(context.Background())
 	if err != nil || !cfg.Enabled {
 		t.Fatalf("%+v %v", cfg, err)
+	}
+}
+
+func TestReportDiagnosticsSendsTheBatchAndAcceptsAnEmptyNoContentAnswer(t *testing.T) {
+	c, last := door(t)
+	ev := diagnostics.Event{ID: strings.Repeat("a", 32), At: time.Date(2026, 7, 26, 12, 0, 0, 0, time.UTC), Code: diagnostics.CodeStarted}
+	if err := c.ReportDiagnostics(context.Background(), []diagnostics.Event{ev}); err != nil {
+		t.Fatalf("report: %v", err)
+	}
+	if last.Method != http.MethodPost || last.URL.Path != PathDiagnostics || last.Header.Get(yowapi.HeaderYow) != secret ||
+		last.Header.Get("Content-Type") != "application/json" {
+		t.Fatalf("request = %s %s headers %v", last.Method, last.URL.Path, last.Header)
+	}
+	var got []diagnostics.Event
+	if err := json.Unmarshal([]byte(last.Header.Get("X-Test-Diagnostics")), &got); err != nil || len(got) != 1 || got[0] != ev {
+		t.Fatalf("events = %s (%v)", last.Header.Get("X-Test-Diagnostics"), err)
+	}
+	if err := c.ReportDiagnostics(context.Background(), nil); err != nil {
+		t.Fatalf("empty report: %v", err)
+	}
+	if got := last.Header.Get("X-Test-Diagnostics"); got != "[]" {
+		t.Fatalf("empty body = %q", got)
+	}
+	c.secret = "wrong"
+	err := c.ReportDiagnostics(context.Background(), nil)
+	var e *Error
+	if !errors.As(err, &e) || e.Status != 401 {
+		t.Fatalf("wrong secret: %v", err)
 	}
 }
