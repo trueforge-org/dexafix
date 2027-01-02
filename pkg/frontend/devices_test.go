@@ -19,7 +19,7 @@ func recording(sent *[]string, status int, body string) faultFn {
 }
 
 const myScalesJSON = `{
- "devices":[{"device_id":1,"label":"Bathroom","short_name":"RT","screens":"2,1","owner":true},{"device_id":2,"label":"Gym","owner":false}],
+ "devices":[{"device_id":1,"label":"Bathroom","short_name":"RT","screens":"2,1","screen_names":[{"id":2,"name":"Weight + BMI"},{"id":1,"name":"Body fat"}],"owner":true},{"device_id":2,"label":"Gym","owner":false}],
  "unassigned":[{"id":11,"device_id":1,"label":"Bathroom","measured_at":"2026-12-03T07:12:00Z","weight_kg":72.34,"fat_ratio_pct":20.5},{"id":12,"device_id":2,"label":"Gym","measured_at":"2026-12-04T07:12:00Z"}],
  "received":[{"reading_id":21,"device_id":1,"label":"Bathroom","by":"Sam","at":"2026-12-05T07:00:00Z","measured_at":"2026-12-04T06:00:00Z","weight_kg":80}],
  "notices":[{"id":31,"device_id":1,"kind":"device.move","text":"Sam moved a reading to you","at":"2026-12-05T07:00:00Z","read":false},{"id":32,"device_id":1,"kind":"x","text":"An old notice","at":"2026-12-01T07:00:00Z","read":true}]}`
@@ -47,7 +47,7 @@ func TestThePersonsScalesPageShowsEverySection(t *testing.T) {
 		t.Fatalf("%d %s", res.code, res.body)
 	}
 	contains(t, res.body,
-		`href="/u/1/scales/1"`, "Owner</span>", "Gym", "2,1",
+		`href="/u/1/scales/1"`, "Owner</span>", "Gym", `<ol><li>Weight + BMI</li><li>Body fat</li></ol>`,
 		`action="/u/1/scale-weighins/11"`, "This was me", "Not me", "72.3", "20.5",
 		`action="/u/1/scales/1/readings/21/reject"`, "Sam", "80.0",
 		"Sam moved a reading to you", "An old notice", `value="31"`, "Mark all as read")
