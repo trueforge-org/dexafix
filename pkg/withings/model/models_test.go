@@ -155,6 +155,36 @@ func TestSameHex(t *testing.T) {
 	}
 }
 
+func TestScreenOffersAndCompositionLockTraits(t *testing.T) {
+	wantScreens := map[string][]int{
+		"WBS05":  {6, 1, 14, 15, 16, 10, 2, 8},
+		"WBS05S": {6, 1, 14, 15, 16, 10, 2, 8},
+		"WBS13":  {6, 1, 14, 15, 16, 22, 3, 2},
+		"WBS08":  {1, 3, 12, 14, 15, 16, 18, 19, ScreenECG, 22, 23},
+		"WBS04":  {3, 12, 6, 1, 14, 15, 16, 10, 2, 8, 18},
+		"WS50":   {6, 1, 10, 3, 4, 5, 8},
+	}
+	for _, m := range Models() {
+		want, listed := wantScreens[m.Name]
+		if listed {
+			if !reflect.DeepEqual(m.Screens, want) {
+				t.Errorf("%s: screens %v, want %v", m.Name, m.Screens, want)
+			}
+		} else if m.Screens != nil {
+			t.Errorf("%s: unexpected screens %v", m.Name, m.Screens)
+		}
+		wantComposition := m.Name == "WBS05" || m.Name == "WBS05S" || m.Name == "WBS13"
+		if m.CompositionNeedsScreen != wantComposition {
+			t.Errorf("%s: CompositionNeedsScreen %v, want %v", m.Name, m.CompositionNeedsScreen, wantComposition)
+		}
+	}
+	a, _ := Lookup("WBS05")
+	a.Screens[0] = 99
+	if b, _ := Lookup("WBS05"); b.Screens[0] != 6 {
+		t.Error("Lookup shares the screen offer")
+	}
+}
+
 func TestOnlyABodyScanHasTheBodyScanTraits(t *testing.T) {
 	for _, m := range Models() {
 		scan := m.Name == "WBS08"

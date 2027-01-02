@@ -71,7 +71,7 @@ func yowScaleView(sc yowstore.Scale, dev models.SharedDevice, household string, 
 	}
 	if m, ok := devicemodel.Lookup(sc.Model); ok {
 		v.ModelLabel, v.Transport = m.Label, string(m.Transport)
-		v.NeedsCapture, v.CanChoose = scalebackend.NeedsCapture(m), len(m.Screens) > 0
+		v.NeedsCapture = scalebackend.NeedsCapture(m)
 		v.CanBodyType = m.BodyTypes
 		v.CanPacemaker = m.Features
 		v.CanCapture = !m.LocalRoster
@@ -101,9 +101,15 @@ func yowScaleView(sc yowstore.Scale, dev models.SharedDevice, household string, 
 
 // yowMarkLeftOut says on each slot what keeps its person from being sent to the scale.
 func (s *Backend) yowMarkLeftOut(ctx context.Context, v *apiclient.YOWScale) error {
+	options, people, err := s.devices.Options(ctx, v.ID)
+	if err != nil {
+		return err
+	}
+	v.ScaleOptions = options
 	leftOut, err := s.yow.svc.LeftOut(ctx, v.ID)
 	for i := range v.Slots {
 		v.Slots[i].Missing = leftOut[v.Slots[i].UserID]
+		v.Slots[i].SlotOptions = people[v.Slots[i].UserID].SlotOptions
 	}
 	return err
 }
@@ -387,7 +393,7 @@ func (s *Backend) yowAdminSlots(w http.ResponseWriter, r *http.Request, _ models
 		}
 	}
 	capturedNow, _ := scalebackend.ForgetCaptured(sc.Captured, removed)
-	slots, err := scalebackend.CheckSlots(model, id, inputs, scalebackend.KeptIDs(model, capturedNow, nil)...)
+	slots, err := scalebackend.CheckSlotsWithCapture(model, id, inputs, capturedNow, scalebackend.KeptIDs(model, capturedNow, nil)...)
 	if err != nil {
 		refuse(err.Error())
 		return

@@ -3,8 +3,11 @@ package scaleproto
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
+
+	devicemodel "github.com/trueforge-org/dexafix/pkg/withings/model"
 )
 
 func TestWBS08MeasureLimit(t *testing.T) {
@@ -69,6 +72,28 @@ func FuzzParseStore(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestFeatureIDsHelper(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		u    RosterUser
+		want []int
+	}{
+		{"ecg", RosterUser{CS: "2,1,20"}, []int{devicemodel.FeatureECG}},
+		{"pacemaker", RosterUser{Pacemaker: true}, []int{devicemodel.FeaturePacemaker}},
+		{"athlete", RosterUser{BodyType: BodyAthlete}, []int{devicemodel.FeatureAthlete}},
+		{"nerve 19", RosterUser{CS: "2,19"}, []int{devicemodel.FeatureNerveResponse}},
+		{"nerve 23", RosterUser{CS: "2,23"}, []int{devicemodel.FeatureNerveResponse}},
+		{"nerve both", RosterUser{CS: "2,19,23"}, []int{devicemodel.FeatureNerveResponse}},
+		{"all in order", RosterUser{CS: "2,1,20,19", Pacemaker: true, BodyType: BodyAthlete},
+			[]int{devicemodel.FeatureECG, devicemodel.FeaturePacemaker, devicemodel.FeatureAthlete, devicemodel.FeatureNerveResponse}},
+		{"none", RosterUser{CS: "2,1,3"}, nil},
+	} {
+		if got := FeatureIDs(c.u); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
 }
 
 func TestWBS08FeatureReplyAndScreenChoice(t *testing.T) {

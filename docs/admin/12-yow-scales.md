@@ -789,13 +789,26 @@ A scale never changes household. To move one, remove it and add it again: it get
 
 ## Putting people on a scale {#yow-slots}
 
-A scale knows people by a **slot**: a number it echoes back with each weigh-in, a short name of up to three letters or digits that it shows, and, on the WBS04 and WS-50, the screens each person sees. A scale has room for 8 people. Members of the household get a slot by themselves, when there is room.
+A scale knows people by a **slot**: a number it echoes back with each weigh-in, a short name of up to three letters or digits that it shows, and, on some models, the screens each person sees. A scale has room for 8 people. Members of the household get a slot by themselves, when there is room.
 
-On the scale's page, fill one row per person: the user name, the slot number (leave it empty to take the next free one), the short name (unique on that scale) and the screens, a list such as `2,1,3` (empty is the model's default). Only an active member of the scale's household can have a slot. To take someone off a slot, empty their user name; they stay a member of the household.
+On the scale's page, fill one row per person: the user name, the slot number (leave it empty to take the next free one), the short name (unique on that scale) and the configuration options the model offers. Only an active member of the scale's household can have a slot. To take someone off a slot, empty their user name; they stay a member of the household.
 
-On a Body+ and a Body Cardio the page also has a **Body type** per person: **Standard** or **Athlete**, the formula the scale calculates body fat with. **Not set** keeps the value copied from Withings, or standard. The scale gets a change at its next weigh-in and uses it from the one after. A weigh-in records the formula the scale had when it weighed, and that sets the athlete mode of its reading: **Athlete** is athlete mode, **Standard** is not. A reading without a known formula gets the person's default athlete mode, and a mode somebody gave a reading themselves is kept.
+A model that offers screens has a **Choose screens** editor for each person. Screens have names, can be switched on or off and can be put in display order; the first entry (shown as **Weight + BMI** or **Weight**) is always first. **Use device defaults** removes a custom choice; leaving every optional screen off keeps only the first entry. The saved choice is normalised by the backend before it is stored. Screen choices are sent in the person's `cs` list at the next weigh-in; turning a screen off can also stop the scale taking that measurement. The page warns on models that need one of Body fat, Body water, Bone mass or Muscle mass to keep measuring body composition. On those models a person outside the age, height or reference-weight limits for body composition keeps the basic `2` screen list and their saved choice applies again once they qualify. The models with a screen choice are:
 
-These scales are also sent the setup settings `imt`, `f` and `g` (impedance measurement and local gravity), which a factory reset clears and without which a Body+ stops measuring body composition. A scale with a capture gets its own captured values; if its capture was made by an earlier version of DexaFix, **Recapture settings** records them. Without a capture the scale gets the defaults, with standard gravity, so a scale that was set up with its local gravity may then show a slightly different weight.
+| Model | Screens a person can choose |
+| --- | --- |
+| Body Cardio (WBS04) | heart rate, pulse wave velocity, weight trend, body fat, body water, bone mass, muscle mass, weather, BMI, steps, vascular age |
+| Body+ (WBS05) | weight trend, body fat, body water, bone mass, muscle mass, weather, BMI, steps (from YOW PR 81) |
+| Body+ (WBS05S) | the same list as WBS05; not confirmed on this revision's hardware |
+| Body Smart (WBS13) | weight trend, body fat, body water, bone mass, muscle mass, visceral fat, heart rate, BMI (research-based; not confirmed on hardware) |
+| Body Scan (WBS08) | body fat, heart rate, pulse wave velocity, body water, bone mass, muscle mass, vascular age, nerve health (19), ECG, visceral fat, nerve health (23) |
+| WS-50 | weight trend, body fat, weather, heart rate, CO2, umbrella, steps |
+
+The WBS04 and WS-50 lists come from the protocol and research; the Body+ list follows YOW PR 81; the Body Smart and Body Scan entries come from the Withings BLE research and are **not verified on real hardware**. Unknown screen IDs are shown as `Screen N` rather than given an invented name.
+
+On a Body+ and a Body Cardio the page also has a **Body type** per person: **Standard** or **Athlete**, the formula the scale calculates body fat with. **Not set** keeps the value copied from Withings, or standard. The scale gets a change at its next weigh-in and uses it from the one after. A weigh-in records the formula the scale had when it weighed, and that sets the athlete mode of its reading: **Athlete** is athlete mode, **Standard** is not. A reading without a known formula gets the person's default athlete mode, and a mode somebody gave a reading themselves is kept. On a Body Scan the page also has a **Pacemaker setting** per person and a read-only summary of the features DexaFix will send: **ECG** when the ECG screen is selected, **Nerve response (EDA)** when a nerve health screen is selected, **Athlete** for the Athlete body type and **Pacemaker** when the setting is on. This mapping is a best reading of the research and is not verified on hardware. The pacemaker setting does not establish medical safety. Saving a setting only stores it; it does not prove the scale has applied it.
+
+These scales are also sent the setup settings `imt`, `f` and `g` (impedance measurement and local gravity), which a factory reset clears and without which a Body+ stops measuring body composition. A scale with a capture gets its own captured values; if its capture was made by an earlier version of DexaFix, **Recapture settings** records them. Without a capture the scale gets the defaults, with standard gravity, so a scale that was set up with its local gravity may then show a slightly different weight. On a WBS04, WBS05 or WBS05S the scale's page (administrator or household owner) has a **Scale settings** form that saves an override for `imt` (0 or 1), `f` (0 to 2147483647) and `g` (97600 to 98400), or **Reset**s it. An override takes precedence over the captured values and the model default; the page names the source currently used. If a capture exists but lacks one of the three values, none are sent until a complete one is captured or an override is saved. A saved override applies at the scale's next login, not immediately.
 
 The scale recognises people by weight. A new slot starts with the person's latest reading. The weight field sets another one (2 to 500 kg), for example for someone without readings; their next reading from the scale replaces it. It is never shown back. The scale measures body composition only for a person whose profile has a height, a birth date and a sex, and who has a weight. Others are left off the scale, and the page says what is missing.
 
@@ -826,6 +839,7 @@ What a later copy changes:
 
 - The list of people is kept from the first successful copy.
 - The settings of a WBS06 or WBS04 are taken only while the scale has none.
+- A setup-settings override saved on the scale's page keeps precedence over the copied `imt`, `f` and `g` until it is **Reset**.
 - The copy is stored sealed. The secret leaves the api process only inside the worker's lease.
 
 The captured people are listed on the scale's page with their number, short name and name. The scale keeps them:

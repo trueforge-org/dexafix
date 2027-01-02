@@ -36,6 +36,7 @@ type scaleRow struct {
 	OwnerHost         string    `bun:"owner_host"`
 	OwnerTransport    string    `bun:"owner_transport"`
 	Captured          string    `bun:"captured"`
+	SetupSettings     string    `bun:"setup_settings"`
 	CapturedAt        time.Time `bun:"captured_at,nullzero"`
 	CaptureState      string    `bun:"capture_state"`
 	CaptureError      string    `bun:"capture_error"`
@@ -121,7 +122,7 @@ func one(res sql.Result, err error) error {
 func (r *scaleRow) scale() Scale {
 	return Scale{DeviceID: r.DeviceID, MAC: r.MAC, Model: r.Model, Secret: r.Secret,
 		HardwareVersion: r.HardwareVersion, BootloaderVersion: r.BootloaderVersion, FirmwareVersion: r.FirmwareVersion,
-		OwnerHost: r.OwnerHost, OwnerTransport: r.OwnerTransport, Captured: r.Captured,
+		OwnerHost: r.OwnerHost, OwnerTransport: r.OwnerTransport, Captured: r.Captured, SetupSettings: r.SetupSettings,
 		CapturedAt: utc(r.CapturedAt), CaptureState: r.CaptureState, CaptureError: r.CaptureError}
 }
 
@@ -153,7 +154,7 @@ func (s *SQL) UpsertScale(ctx context.Context, sc Scale) error {
 		}
 		switch {
 		case len(same) == 0:
-			_, err := tx.NewInsert().Model(row).Exec(ctx)
+			_, err := tx.NewInsert().Model(row).ExcludeColumn("setup_settings").Exec(ctx)
 			return err
 		case len(same) == 1 && same[0].MAC == sc.MAC && same[0].DeviceID == sc.DeviceID:
 			_, err := tx.NewUpdate().Model(row).Column("model", "secret", "hardware_version", "bootloader_version",
@@ -166,7 +167,7 @@ func (s *SQL) UpsertScale(ctx context.Context, sc Scale) error {
 
 func (s *SQL) scaleWhere(ctx context.Context, col string, v any) (Scale, error) {
 	var r scaleRow
-	if err := s.db.NewSelect().Model(&r).Where(col+" = ?", v).Scan(ctx); err != nil {
+	if err := s.db.NewSelect().Model(&r).ColumnExpr("*").Where(col+" = ?", v).Scan(ctx); err != nil {
 		return Scale{}, notFound(err)
 	}
 	return s.openScale(&r)
@@ -210,6 +211,10 @@ func (s *SQL) SetCaptured(ctx context.Context, deviceID int64, captured string, 
 		Where("device_id = ?", deviceID).Exec(ctx))
 }
 
+func (s *SQL) SetSetupSettings(ctx context.Context, deviceID int64, settings string) error {
+	return one(s.db.NewUpdate().Model((*scaleRow)(nil)).Set("setup_settings = ?", settings).Where("device_id = ?", deviceID).Exec(ctx))
+}
+
 func (s *SQL) SetCaptureState(ctx context.Context, deviceID int64, state, errText string) error {
 	return one(s.db.NewUpdate().Model((*scaleRow)(nil)).Set("capture_state = ?", state).Set("capture_error = ?", errText).
 		Where("device_id = ?", deviceID).Exec(ctx))
@@ -221,7 +226,7 @@ func (s *SQL) ReplaceSlots(ctx context.Context, deviceID int64, slots []Slot) er
 		return err
 	}
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		exists, err := tx.NewSelect().Model((*scaleRow)(nil)).Where("device_id = ?", deviceID).Exists(ctx)
+		exists, err := tx.NewSelect().TableExpr("yow_scales").Where("device_id = ?", deviceID).Exists(ctx)
 		if err != nil {
 			return err
 		}

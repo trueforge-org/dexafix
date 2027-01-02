@@ -43,7 +43,7 @@ func TestSlotsAreRefused(t *testing.T) {
 		{"same short", "WBS04", []SlotInput{{UserID: 1, ShortName: "ab"}, {UserID: 2, ShortName: "AB"}}, "already used"},
 		{"junk screens", "WBS04", []SlotInput{{UserID: 1, ShortName: "A", Screens: "x"}}, "list of numbers"},
 		{"not offered", "WBS04", []SlotInput{{UserID: 1, ShortName: "A", Screens: "2,99"}}, "does not offer"},
-		{"no choice", "WBS13", []SlotInput{{UserID: 1, ShortName: "A", Screens: "2,1"}}, "no choice of screens"},
+		{"no choice", "WBS06", []SlotInput{{UserID: 1, ShortName: "A", Screens: "2,1"}}, "no choice of screens"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

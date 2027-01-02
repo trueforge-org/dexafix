@@ -50,6 +50,7 @@ func (s *Backend) yowAdminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+p+"/{id}", s.internalAdmin(s.yowAdminSave))
 	mux.HandleFunc("DELETE "+p+"/{id}", s.internalAdmin(s.yowAdminDelete))
 	mux.HandleFunc("POST "+p+"/{id}/slots", s.internalAdmin(s.yowAdminSlots))
+	mux.HandleFunc("POST "+p+"/{id}/setup", s.internalAdmin(s.yowAdminSetup))
 	mux.HandleFunc("POST "+p+"/{id}/capture", s.internalAdmin(s.yowAdminCapture))
 	mux.HandleFunc("POST "+p+"/{id}/household", s.internalAdmin(s.yowAdminBind))
 }

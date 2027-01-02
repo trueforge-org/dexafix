@@ -99,21 +99,24 @@ func NewFrontend(api *apiclient.Client) (*Frontend, error) {
 	static, _ := fs.Sub(assets, "static")
 	s.assetVer = staticVersions(static)
 	funcs := template.FuncMap{
-		"initial":    initial,
-		"weightUnit": weightUnit,
-		"heightUnit": heightUnit,
-		"heightForm": heightForm,
-		"help":       s.docs.help,
-		"docsURL":    s.docs.url,
-		"timezones":  func() []string { return timezones.Common },
-		"asset":      s.assetURL,
-		"deviceHost": deviceHostOf,
-		"repoURL":    func() string { return repoURL },
-		"sponsorURL": func() string { return sponsorURL },
+		"initial":      initial,
+		"weightUnit":   weightUnit,
+		"heightUnit":   heightUnit,
+		"heightForm":   heightForm,
+		"help":         s.docs.help,
+		"docsURL":      s.docs.url,
+		"timezones":    func() []string { return timezones.Common },
+		"asset":        s.assetURL,
+		"deviceHost":   deviceHostOf,
+		"screenPicker": screenPickerOf,
+		"derefBool":    func(b *bool) bool { return b != nil && *b },
+		"scaleSetup":   scaleSetupOf,
+		"repoURL":      func() string { return repoURL },
+		"sponsorURL":   func() string { return sponsorURL },
 	}
 	for _, p := range pages {
 		// The templates are embedded in the binary, so a parse error is a bug found by any test.
-		s.tmpl[p] = must.Value(template.New(p).Funcs(funcs).ParseFS(assets, "templates/base.html", "templates/"+p))
+		s.tmpl[p] = must.Value(template.New(p).Funcs(funcs).ParseFS(assets, "templates/base.html", "templates/scale_options.html", "templates/"+p))
 	}
 	s.swapSettings(&frontendSettings{tlsMode: apiclient.TLSOff, httpsPort: defaultHTTPSPort})
 	return s, nil

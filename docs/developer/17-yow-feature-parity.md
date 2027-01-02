@@ -198,7 +198,6 @@ The importer accepts the first two (a person's body type goes to their slots) an
 
 | Feature | Upstream | DexaFix today | Note |
 | --- | --- | --- | --- |
-| Screen choice on the Body+ (WBS05), a warning when no body composition screen is left (the scale then measures weight only), no choice for people without body composition | [PR 81](https://github.com/TomAnthony/YourOwnWeigh/pull/81), open, tested on two scales | Choice on WBS04 and WS-50 only | Take over once merged. The warning may also apply to the WBS04 (unconfirmed) |
 | Import of a person's Withings "Download my data" ZIP | [PR 75](https://github.com/TomAnthony/YourOwnWeigh/pull/75) | Cloud import only | Useful without API access. Its CSV mapping is MIT, from a third project |
 | Scales in the API: battery, firmware, last sync | [PR 95](https://github.com/TomAnthony/YourOwnWeigh/pull/95), [PR 96](https://github.com/TomAnthony/YourOwnWeigh/pull/96) | `/api/v1` has no devices route | Small. Helps Home Assistant |
 | Webhook on a new or assigned reading, without values | [PR 62](https://github.com/TomAnthony/YourOwnWeigh/pull/62) | None | Would be a worker job: the backend makes no outgoing connection |
@@ -212,7 +211,7 @@ The importer accepts the first two (a person's body type goes to their slots) an
 | Pull request | What | What it would need here |
 | --- | --- | --- |
 | [92](https://github.com/TomAnthony/YourOwnWeigh/pull/92) (draft) | WS-50 firmware v1024 uploads the scale's own body fat, fat mass and fat-free mass. Replaces PR 70. Not tried on a scale | Add 1024 to the pins and profile (`pkg/yow/profile/firmware.go` has 1023), or enrolment and flashing of 1024 are not possible. Check the three types are stored |
-| [81](https://github.com/TomAnthony/YourOwnWeigh/pull/81) | Body+ screens, see above | Model screens and the slot editor |
+| [81](https://github.com/TomAnthony/YourOwnWeigh/pull/81) | Body+ screens | Taken over: WBS05 and WBS05S have a named, ordered screen editor, the composition warning and the lock for people without body composition; see [Putting people on a scale](../admin/12-yow-scales.md#yow-slots). The research-based Body Scan and other model lists are not confirmed by this pull request |
 | [80](https://github.com/TomAnthony/YourOwnWeigh/pull/80) | Apple Health metrics | Nothing, unless we add the sync. Changes the backup (receipts per metric) |
 | [70](https://github.com/TomAnthony/YourOwnWeigh/pull/70) | WS-50 body composition on the server | Not taken: to be closed for PR 92 |
 | [31](https://github.com/TomAnthony/YourOwnWeigh/pull/31) (draft) | WS-30 backup Wi-Fi: firmware and new bridge commands | New commands in the copied contract and the setup wizard. Unlikely to merge soon |

@@ -48,6 +48,7 @@ func (s *Frontend) yowScaleRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/scales/{id}", s.admin(s.adminScaleSave))
 	mux.HandleFunc("POST /admin/scales/{id}/delete", s.admin(s.adminScaleDelete))
 	mux.HandleFunc("POST /admin/scales/{id}/slots", s.admin(s.adminScaleSlots))
+	mux.HandleFunc("POST /admin/scales/{id}/setup", s.admin(s.adminScaleSetupSettings))
 	mux.HandleFunc("POST /admin/scales/{id}/capture", s.admin(s.adminScaleCapture))
 	mux.HandleFunc("POST /admin/scales/{id}/household", s.admin(s.adminScaleBind))
 	mux.HandleFunc("POST /admin/scales/bridges/{helper}/revoke", s.admin(s.adminScaleBridgeRevoke))

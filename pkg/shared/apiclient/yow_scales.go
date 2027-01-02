@@ -28,6 +28,7 @@ type YOWCaptured struct {
 // YOWSlot is a person's place on a scale. In a request either UserID or Username names the person;
 // YOWUserID 0 takes the lowest free number.
 type YOWSlot struct {
+	SlotOptions
 	YOWUserID int    `json:"yow_user_id"`
 	UserID    int64  `json:"user_id"`
 	Username  string `json:"username,omitempty"`
@@ -62,7 +63,7 @@ type YOWScale struct {
 	// CanCapture is false for the models that keep their own list of people.
 	CanCapture bool          `json:"can_capture"`
 	Captured   []YOWCaptured `json:"captured,omitempty"`
-	CanChoose  bool          `json:"can_choose_screens"`
+	ScaleOptions
 	// CanBodyType: the scale picks its body-fat calculation by each person's body type.
 	CanBodyType  bool      `json:"can_body_type,omitempty"`
 	CanPacemaker bool      `json:"can_pacemaker,omitempty"`
@@ -150,4 +151,9 @@ func (c *Client) AdminYOWSaveSlots(ctx context.Context, id int64, slots []YOWSlo
 // AdminYOWCapture asks for the scale's settings to be captured from Withings again.
 func (c *Client) AdminYOWCapture(ctx context.Context, id int64) (AdminResult, error) {
 	return c.adminDo(ctx, http.MethodPost, yowScalePath(id, "/capture"), nil)
+}
+
+// AdminYOWSetup saves or clears a scale-wide setup override.
+func (c *Client) AdminYOWSetup(ctx context.Context, id int64, f ScaleSetupForm) (DeviceResult, error) {
+	return c.deviceDo(ctx, yowScalePath(id, "/setup"), f)
 }

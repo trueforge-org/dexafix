@@ -81,7 +81,7 @@ func TestSlotRefusalsAreMessagesAndChangeNothing(t *testing.T) {
 		"declined":     {{UserID: dec.ID, ShortName: "D"}},
 		"bad short":    {{UserID: ana.ID, ShortName: "LONG"}},
 		"duplicate":    {{UserID: ana.ID, ShortName: "A"}, {Username: "ana", ShortName: "B"}},
-		"screens":      {{UserID: ana.ID, ShortName: "A", Screens: "2,3"}},
+		"screens":      {{UserID: ana.ID, ShortName: "A", Screens: "2,99"}},
 		"nine people":  make([]apiclient.YOWSlot, 9),
 	}
 	for name, in := range cases {

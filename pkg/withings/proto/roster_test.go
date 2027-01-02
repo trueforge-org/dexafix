@@ -73,6 +73,60 @@ func TestRosterEntryWithoutBodyCompositionOnlyShowsTheWeight(t *testing.T) {
 	}
 }
 
+func TestRosterChoicesApplyAndRespectTheCompositionLock(t *testing.T) {
+	u := RosterUser{ID: 7, ShortName: "ANN", Name: "Ann", HeightCM: 170, AgeYears: 30, ReferenceKg: 70, CS: "6,1"}
+	for _, name := range []string{"WBS13", "WBS05", "WBS05S"} {
+		e, err := NewRosterEntry(model(t, name), u, now2026)
+		if err != nil || e.CS != "2,6,1" {
+			t.Errorf("%s: cs %q, %v, want %q", name, e.CS, err, "2,6,1")
+		}
+	}
+	// A malformed stored choice keeps the base list; no stored choice does too.
+	for _, cs := range []string{"garbage", ""} {
+		uu := u
+		uu.CS = cs
+		if e, _ := NewRosterEntry(model(t, "WBS13"), uu, now2026); e.CS != "2,1,3" {
+			t.Errorf("choice %q: %q, want %q", cs, e.CS, "2,1,3")
+		}
+	}
+	// Not eligible for composition: the base is "2" and the stored choice is ignored.
+	ineligible := u
+	ineligible.AgeYears = 17
+	if CompositionEligible(ineligible, now2026) {
+		t.Error("an ineligible person is reported eligible")
+	}
+	for _, name := range []string{"WBS13", "WBS05", "WBS05S"} {
+		e, _ := NewRosterEntry(model(t, name), ineligible, now2026)
+		if e.CS != "2" {
+			t.Errorf("%s ineligible: cs %q, want %q", name, e.CS, "2")
+		}
+		// When they qualify, the same stored choice applies again.
+		e, _ = NewRosterEntry(model(t, name), u, now2026)
+		if e.CS != "2,6,1" || !CompositionEligible(u, now2026) {
+			t.Errorf("%s eligible: cs %q, want %q", name, e.CS, "2,6,1")
+		}
+	}
+	// A birth date takes precedence over AgeYears, and an unreadable one is not eligible.
+	born := u
+	born.AgeYears, born.Birth = 30, "2010-01-01"
+	if CompositionEligible(born, now2026) {
+		t.Error("a 17-year-old birth date is reported eligible")
+	}
+	if e, _ := NewRosterEntry(model(t, "WBS13"), born, now2026); e.CS != "2" {
+		t.Errorf("birth date: cs %q, want %q", e.CS, "2")
+	}
+	bad := u
+	bad.Birth = "not a date"
+	if CompositionEligible(bad, now2026) {
+		t.Error("an unreadable birth date is reported eligible")
+	}
+	// The WBS08 has no composition lock: an ineligible person keeps their chosen screens.
+	scan := RosterUser{ID: 7, ShortName: "ANN", Name: "Ann", HeightCM: 170, AgeYears: 17, ReferenceKg: 70, CS: "2,1,20"}
+	if e, _ := NewRosterEntry(model(t, "WBS08"), scan, now2026); e.CS != "2,1,20" {
+		t.Errorf("WBS08 ineligible: cs %q, want %q", e.CS, "2,1,20")
+	}
+}
+
 func TestRosterEntryOfAnOverlayModel(t *testing.T) {
 	u := RosterUser{ID: 4, ShortName: "bob", Name: "Bob Ünder", HeightCM: 175.5, Sex: 1, Birth: "2000-01-01", ReferenceKg: 80.5, ReferenceAt: 1765000000, CS: "11,6,1"}
 	// 2000-01-01 to 2026-12-16 is 9846 days, 26.96 years

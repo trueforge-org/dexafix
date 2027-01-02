@@ -35,6 +35,12 @@ const MaxYOWUserID = 2147483647
 // model offers. A slot without a number gets the lowest one that is free and not in reserved (the
 // numbers of captured people). The user of each slot is checked by the caller (an active member).
 func CheckSlots(m devicemodel.Model, deviceID int64, in []SlotInput, reserved ...int) ([]yowstore.Slot, error) {
+	return CheckSlotsWithCapture(m, deviceID, in, "", reserved...)
+}
+
+// CheckSlotsWithCapture validates choices against the person’s captured base when one is used.
+func CheckSlotsWithCapture(m devicemodel.Model, deviceID int64, in []SlotInput, capture string, reserved ...int) ([]yowstore.Slot, error) {
+	bases := capturedScreenBases(m, parseCaptured(capture))
 	if len(in) > yowstore.MaxSlots {
 		return nil, errors.New("A scale has room for at most 8 people.")
 	}
@@ -76,7 +82,7 @@ func CheckSlots(m devicemodel.Model, deviceID int64, in []SlotInput, reserved ..
 			return nil, errors.New("The short name " + short + " is already used by another person on this scale.")
 		}
 		usedShort[short] = true
-		screens, err := checkScreens(m, s.Screens)
+		screens, err := checkScreens(m, bases.forSlot(int64(id)), s.Screens)
 		if err != nil {
 			return nil, err
 		}
@@ -105,8 +111,9 @@ func CheckSlots(m devicemodel.Model, deviceID int64, in []SlotInput, reserved ..
 
 // checkScreens normalises a screen choice with the rules the scale applies (scaleproto.ScreenChoice):
 // the weight screen is first and always there, the others must be ones the model offers. Empty is
-// "the model's default". A model with nothing to choose takes no list.
-func checkScreens(m devicemodel.Model, chosen string) (string, error) {
+// "the model's default". A model with nothing to choose takes no list. ID 2 can also be the
+// fixed-weight marker stored by older slot editors, even when a capture uses a different first screen.
+func checkScreens(m devicemodel.Model, base, chosen string) (string, error) {
 	chosen = strings.ReplaceAll(strings.TrimSpace(chosen), " ", "")
 	if chosen == "" {
 		return "", nil
@@ -117,17 +124,17 @@ func checkScreens(m devicemodel.Model, chosen string) (string, error) {
 	if len(m.Screens) == 0 {
 		return "", errors.New(m.Label + " has no choice of screens.")
 	}
-	c, ok := scaleproto.ScreenChoice("2", &chosen, m.Screens)
+	c, ok := scaleproto.ScreenChoice(base, &chosen, m.Screens)
 	if !ok {
 		return "", errors.New(m.Label + " has no choice of screens.")
 	}
 	got, _ := scaleproto.ScreenIDs(chosen)
 	for _, id := range got {
-		if id != c.Fixed && !contains(c.Shown, id) {
+		if id != c.Fixed && id != 2 && !contains(c.Shown, id) {
 			return "", errors.New("This scale does not offer every screen in the list.")
 		}
 	}
-	return scaleproto.ShownScreens("2", &chosen, m.Screens), nil
+	return scaleproto.ShownScreens(base, &chosen, m.Screens), nil
 }
 
 func contains(ids []int, id int) bool {

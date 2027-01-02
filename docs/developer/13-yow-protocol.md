@@ -169,7 +169,7 @@ The same material with `auth=24E42F123456` gives other hashes: `09b9a172e9f277dd
 | `fm` | the body-fat method: 3, or 131 on WBS04; see [body type](#yow-fm) |
 | `att` | 0 |
 | `ft` | `[]` on WBS04 and WBS06 |
-| `cs` | the screen list. On WBS13, WBS05 and WBS05S it is `2`, `2,1` (Body+) or `2,1,3` |
+| `cs` | the screen list. On a local-roster model the base is `2`, `2,1` (Body+) or `2,1,3` (body composition allowed); a stored choice on a model with an offer replaces the optional screens after the fixed `2`. A model with `CompositionNeedsScreen` keeps `2` for a person outside the age, height and reference-weight limits and ignores their saved choice until they qualify. The model's offer and the composition warning are described under [scale configuration](../admin/12-yow-scales.md#yow-slots) |
 | `bd` | the birth date in Unix seconds, WBS04 only |
 
 A member without a height, birth date, sex or weight is not sent, because a scale takes 0 as a real value. On a model with a captured list, a captured person is still sent, with the captured values where ours are missing, and keeps any field we do not know. The WBS04 and WBS06 also receive members who are not in the list. A WS-50 receives only the captured places. A WBS04, WBS06 or WS-50 without a captured list gets no `sp`. A WS-30 never gets one.
@@ -179,6 +179,8 @@ A member without a height, birth date, sex or weight is not sent, because a scal
 `imt` switches impedance measurement on, `g` is the local gravity in 1e-4 m/s2, and `f` is sent as YOW sends it. A factory reset clears them, and without them a Body+ stops measuring body composition ([YOW issue 82](https://github.com/tomanthony/YourOwnWeigh/issues/82)).
 
 They go to the WBS04, WBS05 and WBS05S only. A scale without a capture gets `1`, `0`, `98067`. A scale with a capture gets the captured three, or none of them if one is missing or implausible (gravity must be 97600 to 98400).
+
+An administrator or household owner can save an explicit override in `yow_scales.setup_settings` (plain JSON `{"imt","f","g"}`, migration `00010_scale_setup`). The session uses the override first, then the captured values, then the model default. The editor accepts `imt` 0 or 1, `f` from 0 to 2147483647 and `g` from 97600 to 98400; **Reset** clears the override. A scale with a capture that lacks one of the three sends none until a complete capture or override exists. A change is seen at the next `/session action=new`.
 
 ### Time zone (`ctp`) {#yow-ctp}
 
@@ -280,7 +282,7 @@ Only the following ids are ever sent, and only when active:
 | 67 (athlete) | the person's body type on the scale is athlete |
 | 30 (EDA / nerve response) | the person's screens include 19 or 23 |
 
-A person with none of these gets an empty `featureids`. This mapping is the best reading of the firmware research and has not been verified on hardware (see [the WBS08 ECG and signal trace](../research/firmware-analysis/wbs08/3201/17-ecg-signal-protocol.md)).
+A person with none of these gets an empty `featureids`. This mapping is the best reading of the firmware research and has not been verified on hardware (see [the WBS08 ECG and signal trace](../research/firmware-analysis/wbs08/3201/17-ecg-signal-protocol.md)). The same calculation is shown read-only on the scale's owner and admin pages, beside the person's Body type and Pacemaker setting; it describes what DexaFix will send, not what the scale has confirmed.
 
 ## ECG results and signals (WBS08) {#yow-ecg}
 
