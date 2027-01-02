@@ -693,8 +693,9 @@ patterns last seen more than 90 days ago in maintenance. <strong>Clear observati
 removes all patterns. Dropping an observation never delays or changes the reply to
 the scale.</p>
 <h2 id="yow-firmware-store">The firmware store</h2>
-<p>The server keeps firmware images, so that a set-up does not depend on the bridge building one: the <a href="#yow-bridge-program-firmware">DexaFix bridge</a> never builds an image. <strong>Admin</strong>, then <strong>Firmware</strong>, has the images and the jobs: downloads, patches and checks. If you have two-step verification you are asked for a code first.</p>
+<p>The server keeps firmware images, so that a set-up does not depend on the bridge building one: the <a href="#yow-bridge-program-firmware">DexaFix bridge</a> never builds an image. Open <strong>Admin → Firmware</strong> to see your stored images. Use <strong>Fetch firmware</strong> or <strong>Upload firmware</strong> to add one. <strong>Jobs</strong> shows downloads, patches and checks. If you have two-step verification you are asked for a code first.</p>
 <p><strong>Upgrading.</strong> Earlier versions had a switch to turn the store off, which only worked with YOW's bridge. The switch is gone: a saved &quot;off&quot; is ignored and the server always stores and sends the images.</p>
+<p>Under <strong>Settings</strong>, choose how long to keep stored images:</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -779,7 +780,7 @@ the scale.</p>
 <p>The MAC address, secret and certificate are kept sealed with the server and are used only for a lookup of that model; the secret is never shown again. <strong>Jobs</strong> lists the latest downloads, patches and checks with their state and the reason of a failure; reload the page to see a new state.</p>
 <h4 id="yow-firmware-client-cert">Lookup settings and client certificate</h4>
 <p>The lookup settings of a model are what Withings needs to treat the request as a real scale of that model: the scale's MAC address and secret, and for some models (the WBS13 and the Body Scan WBS08, for example) a TLS client certificate it asks for during the handshake. The certificate and private key belong to one physical device and are kept in its own secure storage, never in a firmware image. <strong>DexaFix ships none, for any model.</strong></p>
-<p>On <strong>Firmware recipes</strong>, each model row has <strong>Add lookup settings</strong> (or <strong>Change lookup settings</strong> when something is saved). The Body Scan (WBS08) is listed there too, so its lookup settings can be saved even though no stock image is pinned for it yet:</p>
+<p>Under <strong>Ask Withings what it offers a scale</strong> on the <strong>Firmware</strong> page, each model that supports a lookup has <strong>Add lookup settings</strong> (or <strong>Change lookup settings</strong> when something is saved). The Body Scan (WBS08) is listed there too, so its lookup settings can be saved even though no stock image is pinned for it yet:</p>
 <ul>
 <li>Upload the certificate and private key as files (the certificate as PEM or DER; the key as PEM, PKCS#8 DER, or the 32-byte Ed25519 seed of a scale's DBLIB item <code>0x12C</code>), or paste them as PEM (<code>-----BEGIN CERTIFICATE-----</code> ... and <code>-----BEGIN PRIVATE KEY-----</code> ...). DexaFix refuses a certificate that has no matching key, and a certificate authority (such as the trust anchors a scale uses to verify Withings' server), because neither can stand in for the scale's own client identity.</li>
 <li>Give the scale's MAC address and its secret. The MAC address and secret can be saved without the certificate files; a model that needs a certificate still needs it before a lookup is offered.</li>
@@ -801,11 +802,11 @@ the scale.</p>
 <tbody>
 <tr>
 <td>One recipe's patched image</td>
-<td><strong>Models with a recipe</strong>, <strong>Patch</strong> beside the recipe whose stock image is stored, then <strong>Build patched image</strong></td>
+<td><strong>Firmware recipes</strong>, under the model and stock image whose stock is stored, <strong>Patch</strong> beside the recipe, then <strong>Build patched image</strong></td>
 </tr>
 <tr>
 <td>Every missing image</td>
-<td><strong>Patch stored firmware</strong>, then <strong>Patch all</strong></td>
+<td><strong>Firmware recipes</strong>, <strong>Patch all</strong></td>
 </tr>
 </tbody>
 </table></div>
