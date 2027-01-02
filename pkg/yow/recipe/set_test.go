@@ -104,8 +104,8 @@ func TestEveryEmbeddedRecipeCanBeInstalledByTheBridge(t *testing.T) {
 			t.Errorf("%s %s: the profile cannot update from %d", e.Model, e.Ref, stock)
 		}
 		derivedOnStock := e.Recipe.Derived() && e.Recipe.Base == recipe.BaseStock
-		if !derivedOnStock && !slices.Contains(p.OwnerFirmware, int(e.Version)) {
-			t.Errorf("%s %s: %d is not an owner version of the profile", e.Model, e.Ref, e.Version)
+		if !derivedOnStock && !slices.Contains(p.EnrolledFirmware, int(e.Version)) {
+			t.Errorf("%s %s: %d is not an enrolled version of the profile", e.Model, e.Ref, e.Version)
 		}
 	}
 }

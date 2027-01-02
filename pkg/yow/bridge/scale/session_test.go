@@ -498,6 +498,13 @@ func TestWBS08BodyScanIsProbedAndHasNoServerCommand(t *testing.T) {
 	if rec, err := f.session.Export(); err != nil || rec.Model != "WBS08" || rec.FirmwareVersion != 3201 || rec.BootloaderVersion != 12 || rec.SessionSecret != "0123456789abcdef" {
 		t.Fatal(rec, err)
 	}
+	// The TLS-only recipe reports 101: it is enrolable, but has no owner-host command.
+	f = newFake(t, "WBS06", profile("WBS08", "Body Scan", 12, 101))
+	id = f.mustProbe()
+	c = id.Capabilities
+	if !id.Supported || !c.OTA || c.ServerRead || c.ServerWrite || len(c.ServerTransports) != 0 || c.HostnameMaxBytes != 0 || c.Enrollment == nil || !*c.Enrollment {
+		t.Fatal(id)
+	}
 	// Another stock version is supported, but not flashable or enrolable until a recipe is added.
 	f = newFake(t, "WBS06", profile("WBS08", "Body Scan", 12, 9999))
 	id = f.mustProbe()
