@@ -78,8 +78,10 @@ func TestTheFirmwarePageStartsWithTheImageLibrary(t *testing.T) {
 	}
 	library, _, _ = strings.Cut(library, `</section>`)
 	contains(t, library, "No image is stored", `href="#fetch">Fetch firmware`, `href="#upload">Upload firmware`)
-	if strings.Contains(body, `href="#sleep"`) {
-		t.Error("the navigation links to a section that does not exist")
+	for _, id := range []string{"images", "recipes", "sleep", "downloads", "store"} {
+		if strings.Contains(body, `href="#`+id+`"`) && !strings.Contains(body, `id="`+id+`"`) {
+			t.Errorf("the navigation links to the missing section %q", id)
+		}
 	}
 }
 
