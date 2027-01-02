@@ -3,8 +3,8 @@ package bridgebackend
 import (
 	"context"
 	"errors"
+	"strconv"
 	"testing"
-	"time"
 
 	bridgeproto "github.com/trueforge-org/dexafix/pkg/yow/bridge/proto"
 )
@@ -41,8 +41,10 @@ func TestChangeVerificationIsBoundToTheSelectedDeviceTheLinkAndTheConnection(t *
 	change := admin
 	change.ChangeID = 17
 	dev, gen := "sim-mat", int64(7)
+	seq := 0
 	cmd := func(name, params string) bridgeproto.Command {
-		c := command(t, client, "c-"+name+time.Now().Format("150405.000000000"), name, params)
+		seq++
+		c := command(t, client, "c-"+strconv.Itoa(seq), name, params)
 		c.DeviceID, c.ConnectionGeneration = &dev, &gen
 		return c
 	}
