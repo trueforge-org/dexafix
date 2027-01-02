@@ -73,14 +73,18 @@ func TestAddADeviceStartsWithWhatThenWhere(t *testing.T) {
 	// What first, even for one owned household, and carrying a known source household.
 	body := households(page+"?hid=7", `{"households":[{"id":7,"name":"Home","owner":true}],"can_create":true}`).body
 	contains(t, body, "wizard-head", "wizard-steps", `aria-current="step">What`, "What are you adding?",
-		`href="/u/1/devices/add?kind=scale&amp;hid=7">Scale`, `href="/u/1/devices/add?kind=sleep&amp;hid=7">Sleep mat`)
+		`class="device-options"`, `class="device-option" href="/u/1/devices/add?kind=scale&amp;hid=7"`, `<strong>Scale</strong>`,
+		`class="device-option" href="/u/1/devices/add?kind=sleep&amp;hid=7"`, `<strong>Sleep mat</strong>`)
+	if strings.Contains(body, "button secondary start") || strings.Contains(body, `class="button" href="/u/1/devices/add`) {
+		t.Error("the device choices have unequal button styling")
+	}
 	if strings.Contains(body, "Create and continue") || strings.Contains(body, `id="invitation-9"`) {
 		t.Error("the What step shows a later step")
 	}
 	body = households(page+"?kind=phone", `{"households":[{"id":7,"name":"Home","owner":true}],"can_create":true}`).body
-	contains(t, body, `aria-current="step">What`, `href="/u/1/devices/add?kind=scale">Scale`)
+	contains(t, body, `aria-current="step">What`, `class="device-option" href="/u/1/devices/add?kind=scale"`, `<strong>Scale</strong>`)
 	body = households(page+"?hid=8", `{"households":[{"id":7,"name":"Home","owner":true}],"can_create":true}`).body
-	contains(t, body, `href="/u/1/devices/add?kind=scale">Scale`)
+	contains(t, body, `class="device-option" href="/u/1/devices/add?kind=scale"`, `<strong>Scale</strong>`)
 	if strings.Contains(body, "hid=8") {
 		t.Error("a household that is not the person's was carried along")
 	}

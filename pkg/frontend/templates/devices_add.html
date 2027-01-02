@@ -21,9 +21,17 @@
 <section class="card" id="what">
   <h2>What are you adding?</h2>
   <p class="help">A scale on YOW firmware or a Sleep mat. The next step picks its household, then the bridge and device set-up follows.</p>
-  <div class="form-actions">
-    <a class="button secondary start" href="{{.SleepHref}}">Sleep mat</a>
-    <a class="button" href="{{.ScaleHref}}">Scale</a>
+  <div class="device-options">
+    <a class="device-option" href="{{.SleepHref}}">
+      <span class="device-option-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="2.5" y="7" width="19" height="10" rx="4"/><path d="M6 12h2l1.5-2 2 4 1.5-2H18"/></svg></span>
+      <span class="device-option-body"><strong>Sleep mat</strong><small>Withings Sleep mat</small></span>
+      <span class="device-option-arrow" aria-hidden="true">&rarr;</span>
+    </a>
+    <a class="device-option" href="{{.ScaleHref}}">
+      <span class="device-option-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M9 8h6M8 16h.01M16 16h.01"/></svg></span>
+      <span class="device-option-body"><strong>Scale</strong><small>Withings scale on YOW firmware</small></span>
+      <span class="device-option-arrow" aria-hidden="true">&rarr;</span>
+    </a>
   </div>
 </section>
 {{else}}
