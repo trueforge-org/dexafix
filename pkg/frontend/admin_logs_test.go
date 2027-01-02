@@ -16,7 +16,7 @@ type adminLogsMock struct {
 	t      *testing.T
 	role   string
 	stepUp bool
-	logs   http.HandlerFunc
+	logs   faultFn
 }
 
 func (m *adminLogsMock) ServeHTTP(w http.ResponseWriter, r *http.Request) {
