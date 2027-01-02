@@ -177,6 +177,7 @@ var adminSections = []struct {
 	{Group: "System", Section: "workers", Label: "Workers", Path: "/admin/workers"},
 	{Section: "withings-model", Label: "Withings model", Path: "/admin/withings-model"},
 	{Section: "audit", Label: "Audit log", Path: "/admin/audit"},
+	{Section: "logs", Label: "Logs", Path: "/admin/logs"},
 	{Section: "status", Label: "Status", Path: "/admin/status"},
 }
 

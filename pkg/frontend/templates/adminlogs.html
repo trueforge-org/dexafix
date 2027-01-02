@@ -1,0 +1,25 @@
+{{define "content"}}
+<div class="page-head"><h1>Logs</h1></div>
+{{with .AdminLogs}}
+<section class="card" id="log-filters">
+  <h2>Recent logs</h2>
+  <p class="help">Recent operational events from DexaFix services, newest first. The last 24 hours are kept. This is separate from the <a href="/admin/audit">Audit log</a>; container output is authoritative for full process logs.</p>
+  <form method="get" action="/admin/logs" class="stack">
+    <div class="form-row">
+      <label>Service <select name="source"><option value="">All services</option>{{range .Sources}}<option value="{{.}}"{{if eq . $.AdminLogs.Source}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+      <label>Level <select name="level"><option value="">All levels</option><option value="info"{{if eq $.AdminLogs.Level "info"}} selected{{end}}>Info</option><option value="warn"{{if eq $.AdminLogs.Level "warn"}} selected{{end}}>Warning</option><option value="error"{{if eq $.AdminLogs.Level "error"}} selected{{end}}>Error</option></select></label>
+    </div>
+    <div class="form-actions"><a class="button secondary" href="{{.Refresh}}">Refresh</a><button type="submit">Apply</button></div>
+  </form>
+</section>
+<section class="card flush" id="log-entries">
+  <div class="card-head"><h2>Entries</h2></div>
+  {{if .Entries}}<div class="scroll" tabindex="0" role="region" aria-label="Recent log entries"><table>
+    <thead><tr><th>Time (UTC)</th><th>Service</th><th>Level</th><th>Message</th></tr></thead>
+    <tbody>{{range .Entries}}<tr>
+      <td>{{.Time}}</td><td><code>{{.Source}}</code></td><td>{{.Label}}</td><td>{{.Message}}</td>
+    </tr>{{end}}</tbody>
+  </table></div>{{else if .Filtered}}<p class="notice" role="status">No recent log entries match these filters.</p>{{else}}<p class="notice" role="status">No recent log entries.</p>{{end}}
+</section>
+{{end}}
+{{end}}
