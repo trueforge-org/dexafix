@@ -13,13 +13,73 @@ import (
 
 // MyDevice is a scale of a household the person is an active member of.
 type MyDevice struct {
-	DeviceID    int64  `json:"device_id"`
-	HouseholdID int64  `json:"household_id"`
-	Label       string `json:"label"`
-	ShortName   string `json:"short_name,omitempty"`
-	Screens     string `json:"screens,omitempty"`
-	BodyType    string `json:"body_type,omitempty"`
-	Owner       bool   `json:"owner"`
+	ScreenNames []ScreenOption `json:"screen_names,omitempty"`
+	Pacemaker   *bool          `json:"pacemaker,omitempty"`
+	Features    []ScaleFeature `json:"features,omitempty"`
+	DeviceID    int64          `json:"device_id"`
+	HouseholdID int64          `json:"household_id"`
+	Label       string         `json:"label"`
+	ShortName   string         `json:"short_name,omitempty"`
+	Screens     string         `json:"screens,omitempty"`
+	BodyType    string         `json:"body_type,omitempty"`
+	Owner       bool           `json:"owner"`
+}
+
+// ScreenOption is a named screen in a scale's configuration.
+type ScreenOption struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
+type ScreenChoiceView struct {
+	Fixed       ScreenOption   `json:"fixed"`
+	Shown       []ScreenOption `json:"shown"`
+	Hidden      []ScreenOption `json:"hidden"`
+	Locked      bool           `json:"locked,omitempty"`
+	UseDefaults bool           `json:"use_defaults"`
+	Stored      string         `json:"stored,omitempty"`
+}
+
+type ScaleFeature struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
+type SlotOptions struct {
+	ScreenChoice *ScreenChoiceView `json:"screen_choice,omitempty"`
+	Features     []ScaleFeature    `json:"features,omitempty"`
+}
+
+type ScaleSetupValues struct {
+	IMT int64 `json:"imt"`
+	F   int64 `json:"f"`
+	G   int64 `json:"g"`
+}
+
+type ScaleSetupSettings struct {
+	Values   *ScaleSetupValues `json:"values,omitempty"`
+	Source   string            `json:"source"`
+	Editable bool              `json:"editable"`
+	Override bool              `json:"override,omitempty"`
+}
+
+type ScaleSetupInput struct {
+	IMT *int64 `json:"imt"`
+	F   *int64 `json:"f"`
+	G   *int64 `json:"g"`
+}
+
+type ScaleSetupForm struct {
+	Values *ScaleSetupInput `json:"values,omitempty"`
+	Reset  bool             `json:"reset,omitempty"`
+}
+
+type ScaleOptions struct {
+	CanChoose              bool                `json:"can_choose_screens"`
+	CompositionNeedsScreen bool                `json:"composition_needs_screen,omitempty"`
+	Catalogue              []ScreenOption      `json:"screen_catalogue,omitempty"`
+	NewScreenChoice        *ScreenChoiceView   `json:"new_screen_choice,omitempty"`
+	Setup                  *ScaleSetupSettings `json:"setup,omitempty"`
 }
 
 // DeviceWeighIn is a weigh-in of a device that nobody owns. The weight is set only for an owner of
@@ -69,6 +129,7 @@ type DevicesPage struct {
 
 // DevicePerson is an active member as an owner sees them.
 type DevicePerson struct {
+	SlotOptions
 	UserID    int64  `json:"user_id"`
 	Name      string `json:"name"`
 	ShortName string `json:"short_name,omitempty"`
@@ -94,8 +155,10 @@ type DeviceOwnerReading struct {
 // last 90 days (a page of them; Next asks for the older ones) and, on the first page, the weigh-ins
 // nobody owns.
 type OwnerDeviceView struct {
-	DeviceID int64  `json:"device_id"`
-	Label    string `json:"label"`
+	ScaleOptions
+	HouseholdID int64  `json:"household_id"`
+	DeviceID    int64  `json:"device_id"`
+	Label       string `json:"label"`
 	// CanBodyType says that the scale picks its body-fat calculation by each member's body type.
 	CanBodyType  bool                 `json:"can_body_type,omitempty"`
 	CanPacemaker bool                 `json:"can_pacemaker,omitempty"`
@@ -226,4 +289,10 @@ func (c *Client) DeviceDiscard(ctx context.Context, userID, deviceID, weighInID 
 // DeviceSlot changes the slot of a member on a scale (owners).
 func (c *Client) DeviceSlot(ctx context.Context, userID, deviceID int64, f DeviceSlotForm) (DeviceResult, error) {
 	return c.deviceDo(ctx, ownedDevicePath(userID, deviceID, "/slots"), f)
+}
+
+// DeviceSetup saves or clears the owner's scale-wide setup override.
+func (c *Client) DeviceSetup(ctx context.Context, userID, householdID, deviceID int64, f ScaleSetupForm) (DeviceResult, error) {
+	path := "/users/" + strconv.FormatInt(userID, 10) + "/households/" + strconv.FormatInt(householdID, 10) + "/devices/" + strconv.FormatInt(deviceID, 10) + "/setup"
+	return c.deviceDo(ctx, path, f)
 }

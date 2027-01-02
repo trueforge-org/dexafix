@@ -251,17 +251,10 @@ func FeatureReply(m devicemodel.Model, users []RosterUser) Reply {
 	list := make([]userFeatures, 0, len(users))
 	if m.Features {
 		for _, u := range users {
-			ids, _ := ScreenIDs(u.CS)
 			fs := []feature{}
-			add := func(id int, enabled bool) {
-				if enabled {
-					fs = append(fs, feature{id, true})
-				}
+			for _, id := range FeatureIDs(u) {
+				fs = append(fs, feature{id, true})
 			}
-			add(devicemodel.FeatureECG, has(ids, devicemodel.ScreenECG))
-			add(devicemodel.FeaturePacemaker, u.Pacemaker)
-			add(devicemodel.FeatureAthlete, u.BodyType == BodyAthlete)
-			add(30, has(ids, 19) || has(ids, 23))
 			list = append(list, userFeatures{u.ID, fs})
 		}
 	}
@@ -269,6 +262,25 @@ func FeatureReply(m devicemodel.Model, users []RosterUser) Reply {
 		DeviceFeatures []int          `json:"device_features"`
 		UserFeatures   []userFeatures `json:"user_features"`
 	}{[]int{}, list})
+}
+
+// FeatureIDs is the active feature list for a WBS08 user's saved options.
+func FeatureIDs(u RosterUser) []int {
+	ids, _ := ScreenIDs(u.CS)
+	var out []int
+	if has(ids, devicemodel.ScreenECG) {
+		out = append(out, devicemodel.FeatureECG)
+	}
+	if u.Pacemaker {
+		out = append(out, devicemodel.FeaturePacemaker)
+	}
+	if u.BodyType == BodyAthlete {
+		out = append(out, devicemodel.FeatureAthlete)
+	}
+	if has(ids, 19) || has(ids, 23) {
+		out = append(out, devicemodel.FeatureNerveResponse)
+	}
+	return out
 }
 
 // EventReply is the reply of /v2/event action=fire (and of any other call that only needs "ok").

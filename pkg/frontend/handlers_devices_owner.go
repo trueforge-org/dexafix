@@ -16,6 +16,7 @@ import (
 const moveAsksCode = "Moving readings asks for your two-step code."
 
 type ownerScaleView struct {
+	apiclient.ScaleOptions
 	DeviceID int64
 	Label    string
 	// CanBodyType: the scale calculates body fat by each member's body type.
@@ -49,6 +50,7 @@ func (s *Frontend) deviceOwnerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /u/{id}/scales/{scale}/assign/{item}", s.user(s.ownerScaleAssign))
 	mux.HandleFunc("POST /u/{id}/scales/{scale}/unassigned/{item}/delete", s.user(s.ownerScaleDiscard))
 	mux.HandleFunc("POST /u/{id}/scales/{scale}/slots", s.user(s.ownerScaleSlot))
+	mux.HandleFunc("POST /u/{id}/scales/{scale}/setup", s.user(s.ownerScaleSetup))
 }
 
 func ownerScalePath(userID, scale int64) string {
@@ -67,7 +69,7 @@ func (s *Frontend) ownerScalePage(w http.ResponseWriter, r *http.Request, u mode
 		s.fail(w, err)
 		return
 	}
-	v := &ownerScaleView{DeviceID: p.DeviceID, Label: p.Label, CanBodyType: p.CanBodyType, CanPacemaker: p.CanPacemaker, Members: p.Members, Pager: pager{Paged: before != "", Next: p.Next},
+	v := &ownerScaleView{ScaleOptions: p.ScaleOptions, HouseholdID: p.HouseholdID, DeviceID: p.DeviceID, Label: p.Label, CanBodyType: p.CanBodyType, CanPacemaker: p.CanPacemaker, Members: p.Members, Pager: pager{Paged: before != "", Next: p.Next},
 		Waiting: pager{Paged: waiting != "", Next: p.WaitingNext}}
 	names := map[int64]string{}
 	for _, m := range p.Members {

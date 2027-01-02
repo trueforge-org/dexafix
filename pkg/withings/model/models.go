@@ -77,6 +77,8 @@ type Model struct {
 	Rechargeable bool
 	// Screens are the screens a person can choose on top of the base list; nil turns the choice off.
 	Screens []int
+	// CompositionNeedsScreen locks choices to weight when a person is not eligible for composition.
+	CompositionNeedsScreen bool
 	// TrailingNewline: the compact JSON replies end with a newline (the WBS13 capture tool does, the
 	// WS-30 one does not; whether any model needs either is unverified).
 	TrailingNewline bool
@@ -102,18 +104,21 @@ const defaultMaxMeasures = 32
 const (
 	ScreenECG = 20
 
-	FeatureECG       = 4
-	FeaturePacemaker = 50
-	FeatureAthlete   = 67
+	FeatureECG           = 4
+	FeaturePacemaker     = 50
+	FeatureAthlete       = 67
+	FeatureNerveResponse = 30
 )
 
 // traits is what each profile speaks, by name.
 var traits = map[string]Model{
-	"WBS13": {Hash: SHA256, HashLength: 64, SendsHashMethod: true, LocalRoster: true, Ind: IndShort, RosterFeatureMask: 3, TrailingNewline: true, Queries: true},
+	// Body Smart screens seen in the Withings exchanges and shared names: weight trend, fat, water,
+	// bone, muscle, visceral fat, heart rate, BMI. Not confirmed on hardware.
+	"WBS13": {CompositionNeedsScreen: true, Screens: []int{6, 1, 14, 15, 16, 22, 3, 2}, Hash: SHA256, HashLength: 64, SendsHashMethod: true, LocalRoster: true, Ind: IndShort, RosterFeatureMask: 3, TrailingNewline: true, Queries: true},
 	"WBS05": {Hash: SHA256, HashLength: 64, SendsHashMethod: true, LocalRoster: true, Ind: IndFull, RosterFeatureMask: 3, TrailingNewline: true,
-		IndFM: 3, IndTemp: 11, IndWeight: 1, BodyTypes: true, SetupSettings: &defaultSetup},
+		IndFM: 3, IndTemp: 11, IndWeight: 1, BodyTypes: true, SetupSettings: &defaultSetup, CompositionNeedsScreen: true, Screens: []int{6, 1, 14, 15, 16, 10, 2, 8}},
 	"WBS05S": {Hash: SHA256, HashLength: 64, SendsHashMethod: true, LocalRoster: true, Ind: IndFull, RosterFeatureMask: 3, TrailingNewline: true,
-		IndFM: 3, IndTemp: 11, IndWeight: 1, BodyTypes: true, SetupSettings: &defaultSetup},
+		IndFM: 3, IndTemp: 11, IndWeight: 1, BodyTypes: true, SetupSettings: &defaultSetup, CompositionNeedsScreen: true, Screens: []int{6, 1, 14, 15, 16, 10, 2, 8}},
 	"WBS04": {Hash: SHA256, HashLength: 64, SendsHashMethod: true, AppendsLocalUsers: true, SendsBirthDate: true, Ind: IndFull,
 		RosterFeatureMask: 131, Rechargeable: true, Screens: []int{3, 12, 6, 1, 14, 15, 16, 10, 2, 8, 18}, TrailingNewline: true,
 		BodyTypes: true, SetupSettings: &defaultSetup},

@@ -643,7 +643,7 @@ func (y yowDevices) SetSlot(ctx context.Context, deviceID int64, u models.User, 
 		for k, sl := range slots {
 			all[k] = scalebackend.SlotInput{YOWUserID: sl.YOWUserID, UserID: sl.UserID, ShortName: sl.ShortName, Screens: sl.Screens, BodyType: sl.BodyType, Pacemaker: sl.Pacemaker}
 		}
-		checked, err := scalebackend.CheckSlots(model, deviceID, all)
+		checked, err := scalebackend.CheckSlotsWithCapture(model, deviceID, all, sc.Captured)
 		if err != nil {
 			refusal = err.Error()
 			return nil, errSlotRefused

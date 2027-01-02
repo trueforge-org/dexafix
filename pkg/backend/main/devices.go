@@ -34,6 +34,9 @@ type deviceHooks interface {
 	BodyTypes(ctx context.Context, deviceID int64) (bool, error)
 	// Pacemakers says whether the device accepts a pacemaker feature setting.
 	Pacemakers(ctx context.Context, deviceID int64) (bool, error)
+	// Options returns the scale settings and a configuration preview by member.
+	Options(ctx context.Context, deviceID int64) (apiclient.ScaleOptions, map[int64]deviceOptions, error)
+	SetSetup(ctx context.Context, deviceID int64, form apiclient.ScaleSetupForm) (refusal string, err error)
 	// SetSlot changes the slot of a member; refusal is a message for the person.
 	SetSlot(ctx context.Context, deviceID int64, u models.User, slot deviceSlot) (refusal string, err error)
 	// AddMember gives a new active member a slot, if the device has room.
@@ -50,7 +53,22 @@ type deviceSlot struct {
 }
 
 // noDeviceHooks stands in while no feature runs devices: there are none to have members.
+type deviceOptions struct {
+	apiclient.SlotOptions
+	Screens   []apiclient.ScreenOption
+	BodyType  string
+	Pacemaker *bool
+}
+
 type noDeviceHooks struct{}
+
+func (noDeviceHooks) Options(context.Context, int64) (apiclient.ScaleOptions, map[int64]deviceOptions, error) {
+	return apiclient.ScaleOptions{}, nil, nil
+}
+
+func (noDeviceHooks) SetSetup(context.Context, int64, apiclient.ScaleSetupForm) (string, error) {
+	return "", store.ErrNotFound
+}
 
 func (noDeviceHooks) DeviceID(context.Context, int64) (string, error) { return "", store.ErrNotFound }
 func (noDeviceHooks) Slots(context.Context, int64) (map[int64]deviceSlot, error) {
@@ -105,6 +123,7 @@ const (
 	auditHouseholdRemove  = "household.remove"
 	auditHouseholdOwner   = "household.owner"
 	auditDeviceSlot       = "device.slot"
+	auditDeviceSetup      = "device.setup"
 	auditDeviceView       = "device.view"
 	auditDeviceMove       = "device.move"
 	auditDeviceReceived   = "device.move_received"
@@ -121,8 +140,9 @@ func init() {
 		auditHouseholdAccept: "Invitation to a household accepted", auditHouseholdDecline: "Invitation to a household declined",
 		auditHouseholdCancel: "Invitation to a household withdrawn", auditHouseholdAdd: "Member added to a household by an administrator",
 		auditHouseholdLeave: "Left a household", auditHouseholdRemove: "Removed from a household", auditHouseholdOwner: "Owner role of a household changed",
-		auditDeviceSlot: "Place on a shared device changed",
-		auditDeviceView: "Readings of a shared device viewed by an owner", auditDeviceMove: "Reading moved on a shared device",
+		auditDeviceSlot:  "Place on a shared device changed",
+		auditDeviceSetup: "Shared scale settings changed",
+		auditDeviceView:  "Readings of a shared device viewed by an owner", auditDeviceMove: "Reading moved on a shared device",
 		auditDeviceReceived: "Reading moved to you on a shared device", auditDeviceAssign: "Weigh-in of a shared device assigned",
 		auditDeviceClaim: "Weigh-in of a shared device claimed", auditDeviceReject: "Reading of a shared device sent back",
 		auditDeviceDiscard: "Unassigned weigh-in of a shared device deleted",

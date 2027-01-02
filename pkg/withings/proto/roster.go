@@ -201,7 +201,7 @@ func NewRosterEntry(m devicemodel.Model, u RosterUser, now time.Time) (RosterEnt
 	if m.LocalRoster {
 		e.SN = strings.ToUpper(u.ShortName)
 		e.FN = foldName(u.Name, u.ShortName)
-		composition := age >= 18 && age <= 99 && u.HeightCM >= 90 && u.HeightCM <= 249 && u.ReferenceKg >= 29 && u.ReferenceKg <= 270
+		composition := compositionEligible(age, u)
 		switch {
 		case !composition:
 			e.CS = "2"
@@ -210,7 +210,7 @@ func NewRosterEntry(m devicemodel.Model, u RosterUser, now time.Time) (RosterEnt
 		default:
 			e.CS = "2,1,3"
 		}
-		if m.Features && u.CS != "" {
+		if len(m.Screens) != 0 && u.CS != "" && (composition || !m.CompositionNeedsScreen) {
 			e.CS = ShownScreens(e.CS, &u.CS, m.Screens)
 		}
 	} else if e.CS == "" {
@@ -223,4 +223,21 @@ func NewRosterEntry(m devicemodel.Model, u RosterUser, now time.Time) (RosterEnt
 		e.BD = &born
 	}
 	return e, nil
+}
+
+// CompositionEligible reports whether the local roster allows composition for the person.
+func CompositionEligible(u RosterUser, now time.Time) bool {
+	age := u.AgeYears
+	if u.Birth != "" {
+		born, err := BirthTime(u.Birth)
+		if err != nil {
+			return false
+		}
+		age = AgeFromBirthDate(born, now)
+	}
+	return compositionEligible(age, u)
+}
+
+func compositionEligible(age float64, u RosterUser) bool {
+	return age >= 18 && age <= 99 && u.HeightCM >= 90 && u.HeightCM <= 249 && u.ReferenceKg >= 29 && u.ReferenceKg <= 270
 }

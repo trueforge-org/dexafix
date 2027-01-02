@@ -142,15 +142,19 @@ func (s *Service) rosterEntries(ctx context.Context, sc *sessionCtx, now time.Ti
 	if err != nil {
 		return nil, err
 	}
-	if !sc.model.LocalRoster && len(sc.captured.Roster) > 0 {
-		return scaleproto.OverlayRoster(sc.model, sc.captured.Roster, r.users, sc.captured.Left, now)
+	return entriesFor(sc.model, sc.captured, r.users, now)
+}
+
+func entriesFor(m devicemodel.Model, capt captured, users []scaleproto.RosterUser, now time.Time) ([]scaleproto.RosterEntry, error) {
+	if !m.LocalRoster && len(capt.Roster) > 0 {
+		return scaleproto.OverlayRoster(m, capt.Roster, users, capt.Left, now)
 	}
-	out := make([]scaleproto.RosterEntry, 0, len(r.users))
-	for _, u := range r.users {
+	out := make([]scaleproto.RosterEntry, 0, len(users))
+	for _, u := range users {
 		if u.Missing(now) != "" {
 			continue
 		}
-		e, _ := scaleproto.NewRosterEntry(sc.model, u, now) // its only error is a birth date that does not parse, which is a gap
+		e, _ := scaleproto.NewRosterEntry(m, u, now) // its only error is a birth date that does not parse, which is a gap
 		out = append(out, e)
 	}
 	return out, nil

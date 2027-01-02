@@ -1,0 +1,64 @@
+{{define "screen-picker"}}
+{{with .Choice}}
+{{if .Locked}}
+<p class="help">Screens are locked to {{.Fixed.Name}} until this person qualifies for body composition. Their saved choice is kept.</p>
+<input type="hidden" name="{{$.Name}}" value="{{.Stored}}"{{if $.Form}} form="{{$.Form}}"{{end}}>
+{{else}}
+<details data-screen-picker>
+  <summary>Choose screens</summary>
+  <label data-screen-fallback>Screen IDs in order (blank for defaults; {{.Fixed.ID}} for weight only)
+    <input type="text" name="{{$.Name}}" value="{{.Stored}}" maxlength="64" data-screen-value{{if $.Form}} form="{{$.Form}}"{{end}}>
+  </label>
+  <div data-screen-controls hidden>
+    <label class="check"><input type="checkbox" data-screen-defaults{{if .UseDefaults}} checked{{end}}> Use device defaults</label>
+    <fieldset data-screen-custom>
+      <legend>Screen order</legend>
+      <label class="check"><input type="checkbox" checked disabled data-screen-fixed="{{.Fixed.ID}}"> {{.Fixed.Name}} (always first)</label>
+      <ol data-screen-shown>{{range .Shown}}{{template "screen-toggle" .}}{{end}}</ol>
+      <p class="help">Available screens</p>
+      <ul data-screen-hidden>{{range .Hidden}}{{template "screen-toggle" .}}{{end}}</ul>
+    </fieldset>
+  </div>
+</details>
+{{end}}
+{{end}}
+{{end}}
+
+{{define "screen-toggle"}}
+<li>
+  <label class="check"><input type="checkbox" data-screen-id="{{.ID}}"> {{.Name}}</label>
+  <button class="secondary" type="button" data-screen-up aria-label="Move {{.Name}} up">Up</button>
+  <button class="secondary" type="button" data-screen-down aria-label="Move {{.Name}} down">Down</button>
+</li>
+{{end}}
+
+{{define "scale-setup"}}
+<div class="section" id="scale-settings">
+  <h3>Scale settings</h3>
+  <p class="help">Source: {{.Settings.Source}}. Saved settings are sent when the scale next connects.</p>
+  {{if .Settings.Editable}}
+  <form method="post" action="{{.Action}}" class="stack">
+    <input type="hidden" name="household" value="{{.HouseholdID}}">
+    {{$v := .Settings.Values}}
+    <div class="form-row">
+      <label>Impedance (imt) <select name="imt" required>
+        {{if not $v}}<option value="">Choose a setting</option>{{end}}
+        <option value="1"{{if and $v (eq $v.IMT 1)}} selected{{end}}>On</option>
+        <option value="0"{{if and $v (eq $v.IMT 0)}} selected{{end}}>Off</option>
+      </select></label>
+      <label>Setup value (f) <input type="number" class="narrow" name="f" min="0" max="2147483647"{{with $v}} value="{{.F}}"{{end}} required></label>
+      <label>Gravity (g) <input type="number" class="narrow" name="g" min="97600" max="98400"{{with $v}} value="{{.G}}"{{end}} required></label>
+    </div>
+    <p class="help">The scale uses these values to set up measurements. Reset removes the override and restores captured values or the model default, if available. Saved does not mean the scale has applied the settings yet.</p>
+    <div class="form-actions">
+      {{if .Settings.Override}}<button type="submit" name="reset" value="1" formnovalidate class="secondary start">Reset</button>{{end}}
+      <button type="submit">Save settings</button>
+    </div>
+  </form>
+  {{end}}
+</div>
+{{end}}
+
+{{define "scale-features"}}
+<p class="help">Features sent (unverified on hardware): {{range $i, $f := .}}{{if $i}}, {{end}}{{$f.Name}}{{else}}none{{end}}.</p>
+{{end}}

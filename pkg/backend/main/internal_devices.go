@@ -32,6 +32,7 @@ func (s *Backend) internalDeviceRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+p+"/scales/{device}/unassigned/{uid}/assign", s.internalUser(s.internalDeviceAssign))
 	mux.HandleFunc("DELETE "+p+"/scales/{device}/unassigned/{uid}", s.internalUser(s.internalDeviceDiscard))
 	mux.HandleFunc("POST "+p+"/scales/{device}/slots", s.internalUser(s.internalDeviceSlot))
+	mux.HandleFunc("POST "+apiclient.Prefix+"/users/{id}/households/{hid}/devices/{device}/setup", s.internalUser(s.internalDeviceSetup))
 }
 
 func deviceDone(w http.ResponseWriter, msg string) {
@@ -125,8 +126,17 @@ func (s *Backend) internalDevices(w http.ResponseWriter, r *http.Request, u mode
 			internalError(w, err)
 			return
 		}
+		_, options, err := s.devices.Options(ctx, d.ID)
+		if err != nil {
+			internalError(w, err)
+			return
+		}
+		p := options[u.ID]
+		if p.BodyType == "" {
+			p.BodyType = slots[u.ID].BodyType
+		}
 		labels[d.ID], owns[d.ID] = d.Label, m.Owner
-		page.Devices = append(page.Devices, apiclient.MyDevice{DeviceID: d.ID, HouseholdID: m.HouseholdID, Label: d.Label, ShortName: slots[u.ID].ShortName, Screens: slots[u.ID].Screens, BodyType: slots[u.ID].BodyType, Owner: m.Owner})
+		page.Devices = append(page.Devices, apiclient.MyDevice{DeviceID: d.ID, HouseholdID: m.HouseholdID, Label: d.Label, ShortName: slots[u.ID].ShortName, Screens: slots[u.ID].Screens, BodyType: p.BodyType, Owner: m.Owner, ScreenNames: p.Screens, Pacemaker: p.Pacemaker, Features: p.Features})
 	}
 	refs, err := s.claimableWeighIns(ctx, u.ID, scales)
 	if err != nil {
@@ -341,9 +351,14 @@ func (s *Backend) internalOwnerDevice(w http.ResponseWriter, r *http.Request, u 
 		internalError(w, err)
 		return
 	}
-	view := apiclient.OwnerDeviceView{DeviceID: d.ID, Label: d.Label, CanBodyType: bodyTypes, CanPacemaker: pacemakers, Members: []apiclient.DevicePerson{}, Readings: []apiclient.DeviceOwnerReading{}, Unassigned: []apiclient.DeviceWeighIn{}}
+	options, people, err := s.devices.Options(ctx, d.ID)
+	if err != nil {
+		internalError(w, err)
+		return
+	}
+	view := apiclient.OwnerDeviceView{ScaleOptions: options, DeviceID: d.ID, HouseholdID: d.HouseholdID, Label: d.Label, CanBodyType: bodyTypes, CanPacemaker: pacemakers, Members: []apiclient.DevicePerson{}, Readings: []apiclient.DeviceOwnerReading{}, Unassigned: []apiclient.DeviceWeighIn{}}
 	for id, m := range members {
-		view.Members = append(view.Members, apiclient.DevicePerson{UserID: id, Name: userDisplayName(names[id]), ShortName: slots[id].ShortName, Screens: slots[id].Screens, BodyType: slots[id].BodyType, Pacemaker: slots[id].Pacemaker, Owner: m.Owner, Missing: leftOut[id]})
+		view.Members = append(view.Members, apiclient.DevicePerson{UserID: id, Name: userDisplayName(names[id]), ShortName: slots[id].ShortName, Screens: slots[id].Screens, BodyType: slots[id].BodyType, Pacemaker: slots[id].Pacemaker, Owner: m.Owner, Missing: leftOut[id], SlotOptions: people[id].SlotOptions})
 		if id == u.ID || names[id].IsProfile() {
 			continue
 		}
@@ -849,5 +864,38 @@ func (s *Backend) internalDeviceSlot(w http.ResponseWriter, r *http.Request, u m
 	default:
 		s.audit(r, f.UserID, auditDeviceSlot, deviceDetail(d.ID))
 		deviceDone(w, "Saved.")
+	}
+}
+
+func (s *Backend) internalDeviceSetup(w http.ResponseWriter, r *http.Request, u models.User) {
+	hid, ok := pathID(w, r, "hid")
+	if !ok {
+		return
+	}
+	d, ok := s.ownerOf(w, r, u)
+	if !ok {
+		return
+	}
+	if hid != d.HouseholdID {
+		internalError(w, store.ErrNotFound)
+		return
+	}
+	s.saveDeviceSetup(w, r, d.ID)
+}
+
+func (s *Backend) saveDeviceSetup(w http.ResponseWriter, r *http.Request, id int64) {
+	var f apiclient.ScaleSetupForm
+	if !internalDecode(w, r, &f) {
+		return
+	}
+	refusal, err := s.devices.SetSetup(r.Context(), id, f)
+	switch {
+	case err != nil:
+		internalError(w, err)
+	case refusal != "":
+		deviceRefused(w, refusal)
+	default:
+		s.audit(r, 0, auditDeviceSetup, deviceDetail(id))
+		deviceDone(w, "Saved. The scale receives these settings the next time it connects.")
 	}
 }

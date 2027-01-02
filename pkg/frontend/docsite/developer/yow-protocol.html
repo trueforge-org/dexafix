@@ -450,7 +450,7 @@ MD5       1be09b3e9a22b39b5243d1005c29ec09
 </tr>
 <tr>
 <td><code>cs</code></td>
-<td>the screen list. On WBS13, WBS05 and WBS05S it is <code>2</code>, <code>2,1</code> (Body+) or <code>2,1,3</code></td>
+<td>the screen list. On a local-roster model the base is <code>2</code>, <code>2,1</code> (Body+) or <code>2,1,3</code> (body composition allowed); a stored choice on a model with an offer replaces the optional screens after the fixed <code>2</code>. A model with <code>CompositionNeedsScreen</code> keeps <code>2</code> for a person outside the age, height and reference-weight limits and ignores their saved choice until they qualify. The model's offer and the composition warning are described under <a href="/docs/admin/yow-scales#yow-slots">scale configuration</a></td>
 </tr>
 <tr>
 <td><code>bd</code></td>
@@ -462,6 +462,7 @@ MD5       1be09b3e9a22b39b5243d1005c29ec09
 <h3 id="yow-setup-settings">Setup settings (<code>imt</code>, <code>f</code>, <code>g</code>)</h3>
 <p><code>imt</code> switches impedance measurement on, <code>g</code> is the local gravity in 1e-4 m/s2, and <code>f</code> is sent as YOW sends it. A factory reset clears them, and without them a Body+ stops measuring body composition (<a href="https://github.com/tomanthony/YourOwnWeigh/issues/82">YOW issue 82</a>).</p>
 <p>They go to the WBS04, WBS05 and WBS05S only. A scale without a capture gets <code>1</code>, <code>0</code>, <code>98067</code>. A scale with a capture gets the captured three, or none of them if one is missing or implausible (gravity must be 97600 to 98400).</p>
+<p>An administrator or household owner can save an explicit override in <code>yow_scales.setup_settings</code> (plain JSON <code>{&quot;imt&quot;,&quot;f&quot;,&quot;g&quot;}</code>, migration <code>00010_scale_setup</code>). The session uses the override first, then the captured values, then the model default. The editor accepts <code>imt</code> 0 or 1, <code>f</code> from 0 to 2147483647 and <code>g</code> from 97600 to 98400; <strong>Reset</strong> clears the override. A scale with a capture that lacks one of the three sends none until a complete capture or override exists. A change is seen at the next <code>/session action=new</code>.</p>
 <h3 id="yow-ctp">Time zone (<code>ctp</code>)</h3>
 <p><code>goff</code> is the current UTC offset in seconds. <code>dst</code> is the Unix time of the next change of offset (0 if there is none within 157 weeks). <code>ngoff</code> is the offset after that change. The zone is the scale's time zone setting. A scale without one gets UTC, or the captured <code>ctp</code>; the WS-30 and WS-50 get none.</p>
 <p>Examples from YOW's test vectors (<code>pkg/yow/upstream/data/contracts/time/v1/vectors.json</code>):</p>
@@ -705,7 +706,7 @@ MD5       1be09b3e9a22b39b5243d1005c29ec09
 </tr>
 </tbody>
 </table></div>
-<p>A person with none of these gets an empty <code>featureids</code>. This mapping is the best reading of the firmware research and has not been verified on hardware (see <a href="/docs/research/firmware-analysis-wbs08-3201-17-ecg-signal-protocol">the WBS08 ECG and signal trace</a>).</p>
+<p>A person with none of these gets an empty <code>featureids</code>. This mapping is the best reading of the firmware research and has not been verified on hardware (see <a href="/docs/research/firmware-analysis-wbs08-3201-17-ecg-signal-protocol">the WBS08 ECG and signal trace</a>). The same calculation is shown read-only on the scale's owner and admin pages, beside the person's Body type and Pacemaker setting; it describes what DexaFix will send, not what the scale has confirmed.</p>
 <h2 id="yow-ecg">ECG results and signals (WBS08)</h2>
 <p>A Body Scan sends an ECG as two requests: a classification result at <code>/measure action=store</code>, then its recording at <code>/v2/signal action=store</code>. The wire facts come from static analysis of the firmware (<a href="/docs/research/firmware-analysis-wbs08-3201-17-ecg-signal-protocol">ECG and signal trace</a>) and are not verified on real hardware. A stored recording appears on the Heart page as four separate channel rows, each drawn without a result, heart rate, lead label or millivolt axis.</p>
 <h3 id="yow-ecg-result">Result: <code>/measure</code> <code>action=store</code></h3>

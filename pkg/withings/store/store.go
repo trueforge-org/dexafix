@@ -174,6 +174,7 @@ type Scale struct {
 	HardwareVersion, BootloaderVersion, FirmwareVersion int
 	OwnerHost, OwnerTransport                           string
 	Captured                                            string // sealed JSON; empty from ListScales
+	SetupSettings                                       string // JSON override; empty keeps capture/default behavior
 	CapturedAt                                          time.Time
 	CaptureState, CaptureError                          string
 }
@@ -264,6 +265,7 @@ type Registry interface {
 	DeleteScale(ctx context.Context, deviceID int64) error
 	// SetCaptured stores the captured settings and marks the capture done.
 	SetCaptured(ctx context.Context, deviceID int64, captured string, at time.Time) error
+	SetSetupSettings(ctx context.Context, deviceID int64, settings string) error
 	SetCaptureState(ctx context.Context, deviceID int64, state, errText string) error
 
 	// ReplaceSlots replaces the whole set of a scale (at most MaxSlots).
