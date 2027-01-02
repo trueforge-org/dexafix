@@ -686,7 +686,7 @@ The MAC address, secret and certificate are kept sealed with the server and are 
 
 The lookup settings of a model are what Withings needs to treat the request as a real scale of that model: the scale's MAC address and secret, and for some models (the WBS13 and the Body Scan WBS08, for example) a TLS client certificate it asks for during the handshake. The certificate and private key belong to one physical device and are kept in its own secure storage, never in a firmware image. **DexaFix ships none, for any model.**
 
-On **Firmware recipes**, each model row has **Add lookup settings** (or **Change lookup settings** when something is saved). The Body Scan (WBS08) is listed there too, so its lookup settings can be saved even though no stock image is pinned for it yet:
+Under **Ask Withings what it offers a scale** on the **Firmware** page, each model that supports a lookup has **Add lookup settings** (or **Change lookup settings** when something is saved). The Body Scan (WBS08) is listed there too, so its lookup settings can be saved even though no stock image is pinned for it yet:
 
 - Upload the certificate and private key as files (the certificate as PEM or DER; the key as PEM, PKCS#8 DER, or the 32-byte Ed25519 seed of a scale's DBLIB item `0x12C`), or paste them as PEM (`-----BEGIN CERTIFICATE-----` ... and `-----BEGIN PRIVATE KEY-----` ...). DexaFix refuses a certificate that has no matching key, and a certificate authority (such as the trust anchors a scale uses to verify Withings' server), because neither can stand in for the scale's own client identity.
 - Give the scale's MAC address and its secret. The MAC address and secret can be saved without the certificate files; a model that needs a certificate still needs it before a lookup is offered.
@@ -706,8 +706,8 @@ It needs YOW scales **On** and a running `yow-patch` worker. `dexafix serve` sta
 
 | To build | Where |
 | --- | --- |
-| One recipe's patched image | **Models with a recipe**, **Patch** beside the recipe whose stock image is stored, then **Build patched image** |
-| Every missing image | **Patch stored firmware**, then **Patch all** |
+| One recipe's patched image | **Firmware recipes**, under the model and stock image whose stock is stored, **Patch** beside the recipe, then **Build patched image** |
+| Every missing image | **Firmware recipes**, **Patch all** |
 
 The work is queued: follow it under **Jobs** and reload the page. Fetch the stock image [first](#yow-firmware-fetch).
 
