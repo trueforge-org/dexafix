@@ -773,6 +773,11 @@
               "level": 3
             },
             {
+              "id": "recent-logs-across-the-services",
+              "title": "Recent logs across the services",
+              "level": 3
+            },
+            {
               "id": "versions-differ",
               "title": "Versions differ",
               "level": 3
@@ -1028,6 +1033,11 @@
             {
               "id": "audit-log",
               "title": "Audit log",
+              "level": 2
+            },
+            {
+              "id": "admin-logs",
+              "title": "Recent logs",
               "level": 2
             }
           ]
@@ -16644,6 +16654,7 @@
     "admin-covariates": "admin/the-admin-page",
     "admin-email": "admin/the-admin-page",
     "admin-forbes": "admin/the-admin-page",
+    "admin-logs": "admin/the-admin-page",
     "admin-network": "admin/the-admin-page",
     "admin-pages": "admin/the-admin-page",
     "admin-password-login": "admin/the-admin-page",

@@ -858,5 +858,13 @@ limit on requests in progress. That is normal under a flood. If it lasts, limit
 the traffic at the reverse proxy.</p>
 <p>A <code>429 Too Many Requests</code> comes from web's per-client rate limit, or from its
 limit on sign-in attempts. Wait for <code>Retry-After</code>.</p>
+<h3 id="recent-logs-across-the-services">Recent logs across the services</h3>
+<p>Admin → <strong>Logs</strong> (<code>/admin/logs</code>) gathers recent operational events from web,
+api, body, the optional YOW gateway and each configured worker provider over
+their existing authenticated internal links. It keeps 24 hours and at most 200
+entries per service or provider. An unreachable body service only hides its own
+entries; the other services continue to show. Container output
+(<code>docker compose logs</code>) remains the full log, including PostgreSQL, Valkey and
+the setup containers.</p>
 <h3 id="versions-differ">Versions differ</h3>
 <p>Web logs <code>the frontend and the backend run different versions: deploy both from the same release</code> at start. Deploy both processes from the same image tag.</p>
