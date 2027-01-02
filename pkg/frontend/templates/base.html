@@ -29,6 +29,7 @@
     <details class="user-menu">
       <summary><span class="avatar" aria-hidden="true">{{initial .User.DisplayName}}</span><span class="attention" hx-get="/u/{{.User.ID}}/attention" hx-trigger="load"></span><span class="user-name">{{.User.DisplayName}}</span><span class="caret" aria-hidden="true"></span></summary>
       <div class="menu">
+        <a href="/u/{{.User.ID}}#attention">Notifications</a>
         <a href="/u/{{.User.ID}}/settings"{{if eq .Tab "settings"}} class="active" aria-current="{{if .Section}}true{{else}}page{{end}}"{{end}}>Settings</a>
         <a href="/u/{{.User.ID}}/households?open=1"{{if eq .Tab "households"}} class="active" aria-current="page"{{end}}>Households</a>
         <a href="/u/{{.User.ID}}/scales"{{if eq .Tab "scales"}} class="active" aria-current="page"{{end}}>My devices</a>

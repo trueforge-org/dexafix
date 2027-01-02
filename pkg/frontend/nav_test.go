@@ -15,7 +15,7 @@ func TestSignedInPagesDrawTheAreasTheirSubTabsAndASkipLink(t *testing.T) {
 	contains(t, body, `class="signed-in"`, `<nav class="tabs" aria-label="Main">`,
 		`<a href="/u/1/estimates" class="active" aria-current="true">Body</a>`, `<a href="/u/1/heart">Health</a>`,
 		`<nav class="subtabs" aria-label="Body">`, `<a href="/u/1/scale" class="active" aria-current="page">Scale readings</a>`,
-		`>Daily estimates</a>`, `>DEXA scans</a>`, `href="/u/1/households?open=1"`, `>My devices</a>`,
+		`>Daily estimates</a>`, `>DEXA scans</a>`, `href="/u/1#attention">Notifications</a>`, `href="/u/1/households?open=1"`, `>My devices</a>`,
 		`hx-get="/u/1/attention" hx-trigger="load"`, `id="content" tabindex="-1"`)
 	if first := body[strings.Index(body, "<body"):]; !strings.HasPrefix(first[strings.Index(first, "\n")+1:], `<a class="skip" href="#content">Skip to content</a>`) {
 		t.Error("the skip link is not the first thing on the page")

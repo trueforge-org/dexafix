@@ -39,10 +39,11 @@ The pages are grouped in areas. The header names them, and each shows its pages 
 
 On a phone the areas are in a bar at the bottom of the screen, where the last one is called **+ Add**.
 
-Settings, Households, [My devices](07-yow-scales.md) and Admin are in a menu under your first name (or your
+Notifications, Settings, Households, [My devices](07-yow-scales.md) and Admin are in a menu under your first name (or your
 username, when you have not set one) in the header, which also has **Sign out**. A number on your
 initial there counts what waits for you: invitations to a household, shares to
-answer, weigh-ins to claim and unread notices. With one household and no invitation, **Households** opens that household; **&larr; Households**
+answer, weigh-ins to claim and unread notices. **Notifications** opens the
+[Needs attention](#home-page) list on Home. With one household and no invitation, **Households** opens that household; **&larr; Households**
 on it leads to the list.
 
 - `/`: the home page for visitors: a short introduction next to the sign-in

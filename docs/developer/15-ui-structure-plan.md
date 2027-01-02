@@ -60,6 +60,7 @@ Add data                   /u/{id}/add
   DEXA scan                /u/{id}/add/dexa
   Scale reading            /u/{id}/add/reading
 [Avatar menu]
+  Notifications            /u/{id}#attention
   Settings                 /u/{id}/settings
   Households               /u/{id}/households
   My scales                /u/{id}/scales
