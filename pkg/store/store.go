@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
+	"github.com/trueforge-org/dexafix/pkg/shared/diagnostics"
 )
 
 var (
@@ -705,6 +706,15 @@ type Store interface {
 
 	// PurgeAuditEvents deletes events older than the cutoff and returns how many.
 	PurgeAuditEvents(ctx context.Context, before time.Time) (int64, error)
+
+	// AddDiagnostics stores a validated batch for an authenticated source, ignoring repeated IDs
+	// and keeping only that source's newest 200 events within 24 hours of now.
+	AddDiagnostics(ctx context.Context, source diagnostics.Source, events []diagnostics.Event, now time.Time) error
+	// ListDiagnostics returns matching events within 24 hours of now, newest first and bounded
+	// (100 by default, at most 200).
+	ListDiagnostics(ctx context.Context, filter diagnostics.Filter, now time.Time) ([]diagnostics.Entry, error)
+	// PurgeDiagnostics deletes diagnostic events older than 24 hours before now.
+	PurgeDiagnostics(ctx context.Context, now time.Time) error
 
 	Stats(ctx context.Context) (Stats, error)
 

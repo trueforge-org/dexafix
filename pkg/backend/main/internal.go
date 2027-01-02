@@ -56,6 +56,7 @@ func (s *Backend) InternalHandler() http.Handler {
 	mux.HandleFunc("GET "+apiclient.Prefix+"/healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
 	mux.HandleFunc("GET "+apiclient.Prefix+"/session", s.internalSession)
 	mux.HandleFunc("GET "+apiclient.Prefix+"/frontend-config", s.internalFrontendConfig)
+	mux.HandleFunc("POST "+apiclient.Prefix+"/service/diagnostics", s.internalServiceDiagnostics)
 	s.internalRoutes(mux)
 	mux.HandleFunc(apiclient.Prefix+"/", func(w http.ResponseWriter, r *http.Request) {
 		internalFail(w, http.StatusNotFound, apiclient.CodeNotFound, "not found")

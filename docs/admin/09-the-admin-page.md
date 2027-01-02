@@ -25,6 +25,7 @@ A list beside every Admin page leads to the others, under the headings below. On
 | System | Workers | `/admin/workers` | [Workers](#admin-workers) |
 | System | Withings model | `/admin/withings-model` | [The Withings model](#withings-model-page) |
 | System | Audit log | `/admin/audit` | [Audit log](#audit-log) |
+| System | Logs | `/admin/logs` | [Recent logs](#admin-logs) |
 | System | Status | `/admin/status` | The state of every part, with the workers |
 
 A form answers on the page it is on. The old address `/admin?edit=...` of a provider leads to the Sign-in page, and the old list of Sleep mats (`/admin/sleep`) leads to **Scales and mats**.
@@ -378,3 +379,24 @@ Network page (365 by default; `0` keeps them forever). When a user
 is deleted, the IP addresses in the events about them are cleared and the
 events no longer refer to them. Recording an event never fails the request
 that caused it; a failed write is logged.
+
+## Recent logs {#admin-logs}
+
+The **Logs** page of Admin shows recent operational events from the DexaFix
+services: web, api, body, the optional YOW gateway and each configured worker
+provider. It is separate from the audit log. Entries are newest first, with a
+time in UTC, service, level and a fixed message; you can filter by service and
+level.
+
+The last 24 hours are kept, with at most 200 entries for each service or worker
+provider. Each service reports when it starts and stops, when its connection to
+the backend is unavailable or recovers, and each worker reports whether a job
+succeeded or failed with its duration. The page never shows request bodies,
+headers, credentials or raw process output. An event that cannot be delivered
+or stored is dropped, so the page is a recent troubleshooting view, not an
+archive. Use the container logs (`docker compose logs`) for the full output and
+for PostgreSQL, Valkey and the one-time setup containers.
+
+In a split deployment, the body entries come from the body service reached at
+the configured body address. A body service that is unreachable leaves the
+other services' entries on the page.

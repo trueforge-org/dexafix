@@ -25,7 +25,7 @@ import (
 //go:embed templates static
 var assets embed.FS
 
-var pages = []string{"index.html", "home.html", "dexa.html", "scale.html", "add.html", "heart.html", "ecg.html", "sleep.html", "sleep_night.html", "sleep_live.html", "sleep_calibration.html", "wellbeing.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "yow_scales.html", "admin_sleep.html", "device_setup.html", "devices.html", "devices_owner.html", "devices_add.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html", "email_confirm.html", "households.html", "household.html", "household_import.html", "household_profile.html", "admin_households.html", "admin_firmware.html", "admin_overlays.html", "admin_scale_observations.html", "admin_scale_unsupported_calls.html", "friends.html", "friend.html", "share_invite.html"}
+var pages = []string{"index.html", "home.html", "dexa.html", "scale.html", "add.html", "heart.html", "ecg.html", "sleep.html", "sleep_night.html", "sleep_live.html", "sleep_calibration.html", "wellbeing.html", "withings_details.html", "other.html", "estimates.html", "settings.html", "admin.html", "adminworkers.html", "adminlogs.html", "yow_scales.html", "admin_sleep.html", "device_setup.html", "devices.html", "devices_owner.html", "devices_add.html", "adminwithingsmodel.html", "adminwithingsversions.html", "status.html", "docs.html", "docsindex.html", "terms.html", "privacy.html", "twofactor.html", "reset.html", "email_confirm.html", "households.html", "household.html", "household_import.html", "household_profile.html", "admin_households.html", "admin_firmware.html", "admin_overlays.html", "admin_scale_observations.html", "admin_scale_unsupported_calls.html", "friends.html", "friend.html", "share_invite.html"}
 
 // assetURL returns the cache-busting URL of an embedded static file.
 func (s *Frontend) assetURL(name string) string {
@@ -238,6 +238,7 @@ type pageData struct {
 	StrengthLevel *slView                // Add data: only for users an administrator has enabled it for
 	Security      *securityView          // settings page: password, tokens and linked accounts
 	Workers       *apiclient.WorkersPage // the workers page of the Admin section
+	AdminLogs     *adminLogsView         // the logs page of the Admin section
 	YOWScales     *yowScalesView         // the scales page of the Admin section
 	ScaleSetup    *scaleSetupView        // the scale setup wizard of the Admin section
 	MyScales      *devicesView           // the person's own Scales page
@@ -302,6 +303,7 @@ func (s *Frontend) fail(w http.ResponseWriter, err error) {
 	var apiErr *apiclient.Error
 	switch {
 	case errors.Is(err, apiclient.ErrUnavailable):
+		s.noteBackend(false)
 		log.Error().Err(err).Msg("backend request failed")
 		w.Header().Set("Retry-After", "5")
 		http.Error(w, "DexaFix is temporarily unavailable, try again in a moment", http.StatusServiceUnavailable)

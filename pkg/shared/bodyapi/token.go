@@ -125,10 +125,10 @@ func (v *Verifier) Verify(token string, now time.Time) (Claims, error) {
 }
 
 // validScopeDevice says whether a scope and a device go together: a ranked scope has no device, a
-// device scope has one, and any other scope is unknown.
+// device scope has one, the diagnostic scope has none, and any other scope is unknown.
 func validScopeDevice(scope Scope, device string) bool {
 	if scope.IsDevice() {
 		return device != ""
 	}
-	return scope.rank() > 0 && device == ""
+	return (scope.rank() > 0 || scope == ScopeDiagnostics) && device == ""
 }

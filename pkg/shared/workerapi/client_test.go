@@ -2,6 +2,7 @@ package workerapi
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/shared/diagnostics"
 )
 
 func clientFor(t *testing.T, h http.HandlerFunc) *Client {
@@ -126,4 +128,57 @@ func TestOptionMillisFallsBackForMissingOrInvalidValues(t *testing.T) {
 			t.Errorf("%s: got %v, want %v", name, got, want)
 		}
 	}
+}
+
+func TestReportDiagnosticsPostsTheBatchToTheWorkerDoor(t *testing.T) {
+	ev := diagnostics.Event{ID: "0123456789abcdef0123456789abcdef", At: time.Date(2026, 7, 26, 12, 0, 0, 0, time.UTC), Code: diagnostics.CodeJobSucceeded, DurationMS: 1500}
+	for _, tc := range []struct {
+		name    string
+		events  []diagnostics.Event
+		wantLen int
+	}{
+		{"a batch", []diagnostics.Event{ev}, 1},
+		{"an empty batch", nil, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := clientFor(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodPost || r.URL.Path != Prefix+"/diagnostics" || r.Header.Get(HeaderWorker) != "worker-secret" {
+					t.Errorf("request = %s %s headers %v", r.Method, r.URL.Path, r.Header)
+				}
+				var got []diagnostics.Event
+				if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+					t.Errorf("decode: %v", err)
+				}
+				if len(got) != tc.wantLen || (tc.wantLen == 1 && got[0] != ev) {
+					t.Errorf("events = %+v", got)
+				}
+				w.WriteHeader(http.StatusNoContent)
+			})
+			if err := c.ReportDiagnostics(context.Background(), tc.events); err != nil {
+				t.Fatalf("report: %v", err)
+			}
+		})
+	}
+	t.Run("a chosen provider", func(t *testing.T) {
+		c := clientFor(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodPost || r.URL.Path != Prefix+"/diagnostics" ||
+				r.Header.Get(HeaderWorker) != "worker-secret" || r.Header.Get(HeaderProvider) != "mail" {
+				t.Errorf("request = %s %s headers %v", r.Method, r.URL.Path, r.Header)
+			}
+			w.WriteHeader(http.StatusNoContent)
+		})
+		if err := c.ReportDiagnosticsFor(context.Background(), "mail", nil); err != nil {
+			t.Fatalf("report: %v", err)
+		}
+	})
+	t.Run("a refused secret", func(t *testing.T) {
+		c := clientFor(t, func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusForbidden)
+			w.Write([]byte(`{"code":"forbidden","message":"the worker secret must open exactly one provider"}`))
+		})
+		err := c.ReportDiagnostics(context.Background(), nil)
+		if !apiclient.IsCode(err, apiclient.CodeForbidden) || !strings.Contains(err.Error(), "exactly one provider") {
+			t.Fatalf("got %v", err)
+		}
+	})
 }

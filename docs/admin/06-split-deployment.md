@@ -874,6 +874,16 @@ the traffic at the reverse proxy.
 A `429 Too Many Requests` comes from web's per-client rate limit, or from its
 limit on sign-in attempts. Wait for `Retry-After`.
 
+### Recent logs across the services
+
+Admin → **Logs** (`/admin/logs`) gathers recent operational events from web,
+api, body, the optional YOW gateway and each configured worker provider over
+their existing authenticated internal links. It keeps 24 hours and at most 200
+entries per service or provider. An unreachable body service only hides its own
+entries; the other services continue to show. Container output
+(`docker compose logs`) remains the full log, including PostgreSQL, Valkey and
+the setup containers.
+
 ### Versions differ
 
 Web logs `the frontend and the backend run different versions: deploy both

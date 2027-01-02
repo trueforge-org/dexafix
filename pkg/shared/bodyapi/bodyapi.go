@@ -18,6 +18,7 @@ import (
 
 	"github.com/trueforge-org/dexafix/pkg/estimate"
 	"github.com/trueforge-org/dexafix/pkg/models"
+	"github.com/trueforge-org/dexafix/pkg/shared/diagnostics"
 )
 
 const (
@@ -66,6 +67,10 @@ const (
 	ScopeDeviceSleep Scope = "device-sleep"
 )
 
+// ScopeDiagnostics is the non-ranked scope for the body service's passive diagnostic snapshot: a
+// token of it allows only that read, with subject 0, and a ranked scope allows nothing of it.
+const ScopeDiagnostics Scope = "diagnostics"
+
 // IsDevice reports whether s is one of the device scopes.
 func (s Scope) IsDevice() bool {
 	return s == ScopeDeviceUnattributed || s == ScopeDeviceMove || s == ScopeDeviceSleep
@@ -84,10 +89,14 @@ func (s Scope) rank() int {
 }
 
 // Allows reports whether a token of scope s may do what need asks for. A device scope allows only
-// itself, and only together with a matching device: see Claims.AllowsDevice.
+// itself, and only together with a matching device: see Claims.AllowsDevice. The diagnostic scope
+// is non-ranked too: it allows only itself, and no ranked scope allows it.
 func (s Scope) Allows(need Scope) bool {
 	if need.IsDevice() || s.IsDevice() {
 		return false
+	}
+	if need == ScopeDiagnostics || s == ScopeDiagnostics {
+		return s == ScopeDiagnostics && need == ScopeDiagnostics
 	}
 	return s.rank() > 0 && s.rank() >= need.rank()
 }
@@ -278,6 +287,11 @@ type Export struct {
 type Stats struct {
 	DexaScans     int `json:"dexa_scans"`
 	ScaleReadings int `json:"scale_readings"`
+}
+
+// DiagnosticsSnapshot is the body service's bounded recent operational events, newest first.
+type DiagnosticsSnapshot struct {
+	Events []diagnostics.Event `json:"events"`
 }
 
 // WithingsModelUser is one user the Withings model is fitted for. The body service knows nothing

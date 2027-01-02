@@ -15,6 +15,7 @@ import (
 	"github.com/rs/zerolog/log"
 	"github.com/spf13/cobra"
 
+	"github.com/trueforge-org/dexafix/pkg/shared/diagnostics"
 	"github.com/trueforge-org/dexafix/pkg/shared/workerapi"
 	"github.com/trueforge-org/dexafix/pkg/workers/builtin"
 	"github.com/trueforge-org/dexafix/pkg/workers/runner"
@@ -74,10 +75,17 @@ job to exactly one.`,
 				"the link carries credentials of users' accounts at the providers; use a private network or mutual TLS (dexafix secrets mtls)")
 		}
 		id, _ := cmd.Flags().GetString("worker-id")
-		r := runner.New(client, runner.Options{ID: id, Version: Version, Concurrency: concurrency})
+		diag := diagnostics.NewBuffer()
+		r := runner.New(client, runner.Options{ID: id, Version: Version, Concurrency: concurrency, Diagnostics: diag})
 		if err := builtin.Register(r, names, builtin.Options{}); err != nil {
 			return err
 		}
+		providers := names
+		if len(providers) == 0 {
+			providers = builtin.Names()
+		}
+		diagStop := startDiagnosticsReporter(diag, workerDiagnosticsSender(client, providers))
+		defer diagStop() // after r.Run returns and records "stopped"
 		ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		healthErr := make(chan error, 1)

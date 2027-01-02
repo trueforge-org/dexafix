@@ -33,6 +33,7 @@ func TestPersonalResponsesAreNotCacheable(t *testing.T) {
 		{"status page signed in", "GET", "/status", alice, nil},
 		{"status detail for an administrator", "GET", "/admin/status", alice, nil},
 		{"status detail for nobody", "GET", "/admin/status", anon, nil},
+		{"admin logs page", "GET", "/admin/logs", alice, nil},
 		{"wrong password sets or clears cookies", "POST", "/login", anon, form(url.Values{"email": {"alice@example.com"}, "password": {"wrong password!"}})},
 		{"signed-in page", "GET", "/u/1/scale", alice, nil},
 		{"estimates page", "GET", "/u/1/estimates", alice, nil},

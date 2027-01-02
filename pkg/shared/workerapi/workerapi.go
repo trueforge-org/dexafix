@@ -30,6 +30,10 @@ const (
 	// HeaderLease carries the lease token of the job a call is about: the secret only the worker
 	// that leased the job knows. A call with another token fails with ErrLeaseLost.
 	HeaderLease = "X-Dexafix-Lease"
+	// HeaderProvider names the provider of a worker diagnostics report when the worker's secret
+	// opens more than one provider. The backend accepts it only if that same secret opens the
+	// named provider too.
+	HeaderProvider = "X-Dexafix-Provider"
 )
 
 // ErrLeaseLost: the worker no longer holds the job (its lease ran out and the job was handed on,

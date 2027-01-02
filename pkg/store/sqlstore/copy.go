@@ -49,7 +49,7 @@ type nonceRow struct {
 //
 // Not copied, because they mean nothing on another database or are rebuilt: sessions (people sign in
 // again), password reset and e-mail verification links, failed-attempt counters, worker jobs (queued ones are made again by
-// the schedules) and worker instances.
+// the schedules), worker instances and recent diagnostic events (ephemeral, bounded operational data).
 func Copy(ctx context.Context, src, dst *Store) (CopyStats, error) {
 	var stats CopyStats
 

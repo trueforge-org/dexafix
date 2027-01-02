@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/trueforge-org/dexafix/pkg/models"
+	"github.com/trueforge-org/dexafix/pkg/shared/diagnostics"
 	"github.com/trueforge-org/dexafix/pkg/store"
 )
 
@@ -487,6 +488,17 @@ func faultOps() []faultOp {
 		{"DeleteUserBodyData", func(c context.Context, s *Store, f faultData) error { return s.DeleteUserBodyData(c, f.user) }},
 		{"BodyUserIDs", func(c context.Context, s *Store, f faultData) error { return e1(s.BodyUserIDs(c)) }},
 		{"BodyStats", func(c context.Context, s *Store, f faultData) error { return e1(s.BodyStats(c)) }},
+		{"AddDiagnostics", func(c context.Context, s *Store, f faultData) error {
+			return s.AddDiagnostics(c, diagnostics.Source{Service: diagnostics.ServiceWeb}, []diagnostics.Event{
+				{ID: "0123456789abcdef0123456789abcdef", At: f.at, Code: diagnostics.CodeStarted},
+			}, f.at)
+		}},
+		{"ListDiagnostics", func(c context.Context, s *Store, f faultData) error {
+			return e1(s.ListDiagnostics(c, diagnostics.Filter{}, f.at))
+		}},
+		{"PurgeDiagnostics", func(c context.Context, s *Store, f faultData) error {
+			return s.PurgeDiagnostics(c, f.at.Add(time.Hour))
+		}},
 		{"Ping", func(c context.Context, s *Store, f faultData) error { return s.Ping(c) }},
 		{"SchemaVersion", func(c context.Context, s *Store, f faultData) error { return e1(s.SchemaVersion(c)) }},
 		{"HasPending", func(c context.Context, s *Store, f faultData) error { return e1(s.HasPending(c)) }},

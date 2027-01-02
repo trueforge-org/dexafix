@@ -20,6 +20,7 @@ import (
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/trueforge-org/dexafix/pkg/shared/diagnostics"
 	"github.com/trueforge-org/dexafix/pkg/shared/edge"
 	"github.com/trueforge-org/dexafix/pkg/shared/jobs"
 	"github.com/trueforge-org/dexafix/pkg/shared/must"
@@ -120,6 +121,8 @@ type Backend struct {
 
 	statusCache statusCache // the last answer of /status, kept for a few seconds
 	state       StateServer // the Valkey server of WithState, or nil: then the database holds the state
+
+	diag *diagnostics.Buffer // recent operational events of this process, see diagnostics.go
 }
 
 // Option changes how NewBackend builds a backend.
@@ -161,6 +164,7 @@ func NewBackend(st store.Store, opts ...Option) (*Backend, error) {
 		leasePolls:  make(chan struct{}, maxLeasePolls),
 		bcryptSlots: make(chan struct{}, max(1, runtime.GOMAXPROCS(0)/4)),
 		auditNoise:  newAuditNoise(),
+		diag:        diagnostics.NewBuffer(),
 	}
 	for _, o := range opts {
 		o(s)

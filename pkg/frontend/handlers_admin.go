@@ -72,6 +72,7 @@ func (s *Frontend) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /admin/password-login", s.admin(s.adminPasswordLogin))
 	s.adminSettingRoutes(mux)
 	s.adminWorkerRoutes(mux)
+	s.adminLogRoutes(mux)
 	s.yowScaleRoutes(mux)
 	s.withingsModelRoutes(mux)
 	s.adminTLSRoutes(mux)
