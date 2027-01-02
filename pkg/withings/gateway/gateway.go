@@ -9,11 +9,13 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog/log"
 
 	"github.com/trueforge-org/dexafix/pkg/gateway"
+	"github.com/trueforge-org/dexafix/pkg/shared/diagnostics"
 	"github.com/trueforge-org/dexafix/pkg/shared/edge"
 	"github.com/trueforge-org/dexafix/pkg/shared/tlsutil"
 	scaleapi "github.com/trueforge-org/dexafix/pkg/withings/api"
@@ -35,6 +37,35 @@ type Handlers struct {
 	client *scaleapi.Client
 	obs    *observer
 	sites  []Site
+
+	diag    atomic.Pointer[diagnostics.Buffer] // optional process diagnostics, see SetDiagnostics
+	apiDown atomic.Bool                        // the last api observation failed
+}
+
+// SetDiagnostics attaches the bounded diagnostics buffer of this process. Nil turns it off.
+func (h *Handlers) SetDiagnostics(b *diagnostics.Buffer) { h.diag.Store(b) }
+
+func (h *Handlers) record(code diagnostics.Code) {
+	if b := h.diag.Load(); b != nil {
+		b.Record(time.Now(), code, 0)
+	}
+}
+
+// noteAPI records a change in whether the api can be reached. Cancelled calls during shutdown are
+// not counted, and repeated failures or successes in the same state record nothing.
+func (h *Handlers) noteAPI(ctx context.Context, err error) {
+	if ctx.Err() != nil {
+		return
+	}
+	if err == nil || !errors.Is(err, scaleapi.ErrUnavailable) {
+		if h.apiDown.Swap(false) {
+			h.record(diagnostics.CodeDependencyRecovered)
+		}
+		return
+	}
+	if !h.apiDown.Swap(true) {
+		h.record(diagnostics.CodeDependencyUnavailable)
+	}
 }
 
 // Site is another kind of device served by the same gateway process: its named site and how its
@@ -78,6 +109,7 @@ func (h *Handlers) Handle(r *gateway.Request) gateway.Reply {
 		Path: r.URL.Path, Query: r.URL.RawQuery, Form: r.Body,
 		ClientAddr: r.ClientAddr, Host: r.Host, TLS: r.Secure,
 	})
+	h.noteAPI(ctx, err)
 	if err != nil {
 		log.Warn().Err(err).Str("id", r.ID).Msg("the api did not answer a scale request")
 		rep := scaleproto.ErrorReply(devicemodel.Model{}, http.StatusServiceUnavailable, "service unavailable")
@@ -97,8 +129,10 @@ func (h *Handlers) Handle(r *gateway.Request) gateway.Reply {
 func (h *Handlers) Fetch(ctx context.Context) (gateway.Settings, error) {
 	cfg, err := h.client.Config(ctx)
 	if err != nil {
+		h.noteAPI(ctx, err)
 		return gateway.Settings{}, err
 	}
+	h.noteAPI(ctx, nil)
 	s := gateway.Settings{Enabled: cfg.Enabled, Host: cfg.Host, Hosts: cfg.DeviceHosts, ProxyProtocol: cfg.ProxyProtocol}
 	if s.TrustedProxies, err = edge.ParseTrustedProxies(cfg.TrustedProxies); err != nil {
 		return gateway.Settings{}, err
@@ -118,10 +152,12 @@ func (h *Handlers) Fetch(ctx context.Context) (gateway.Settings, error) {
 // Service is a running gateway: its listeners, the settings poll and the heartbeat.
 type Service struct {
 	G       *gateway.Gateway
+	h       *Handlers
 	cancel  context.CancelFunc
 	errs    chan error
 	lns     []net.Listener
 	onClose func()
+	started atomic.Bool
 }
 
 // StartOptions say where the gateway listens. An empty address is a listener that is off.
@@ -130,6 +166,8 @@ type StartOptions struct {
 	Version           string
 	// Sites are served beside the scales, each on its own host name.
 	Sites []Site
+	// Diagnostics, when set, receives bounded lifecycle and api transition events.
+	Diagnostics *diagnostics.Buffer
 	// OnClose, when set, runs at Close after the gateway's own listeners and settings poll stopped.
 	OnClose func()
 }
@@ -138,9 +176,10 @@ type StartOptions struct {
 // settings (every ConfigEvery) and reports its heartbeat (every HeartbeatEvery). Stop it with Close.
 func Start(ctx context.Context, c *scaleapi.Client, o StartOptions) (*Service, error) {
 	h := NewHandlers(c, o.Sites...)
+	h.SetDiagnostics(o.Diagnostics)
 	g := gateway.New(h.Options())
 	ctx, cancel := context.WithCancel(ctx)
-	s := &Service{G: g, cancel: cancel, errs: make(chan error, 2), onClose: o.OnClose}
+	s := &Service{G: g, h: h, cancel: cancel, errs: make(chan error, 2), onClose: o.OnClose}
 	go h.obs.run(ctx)
 	for _, l := range []struct {
 		addr string
@@ -170,10 +209,14 @@ func Start(ctx context.Context, c *scaleapi.Client, o StartOptions) (*Service, e
 		addr = o.TLSListen
 	}
 	go gateway.Every(ctx, HeartbeatEvery, func(ctx context.Context) {
-		if err := c.Heartbeat(ctx, scaleapi.Heartbeat{Version: o.Version, Addr: addr}); err != nil {
+		err := c.Heartbeat(ctx, scaleapi.Heartbeat{Version: o.Version, Addr: addr})
+		h.noteAPI(ctx, err)
+		if err != nil {
 			log.Warn().Err(err).Msg("could not send the heartbeat")
 		}
 	})
+	s.started.Store(true)
+	h.record(diagnostics.CodeStarted)
 	return s, nil
 }
 
@@ -198,5 +241,8 @@ func (s *Service) Close() {
 	}
 	if s.onClose != nil {
 		s.onClose()
+	}
+	if s.started.Swap(false) {
+		s.h.record(diagnostics.CodeStopped)
 	}
 }
