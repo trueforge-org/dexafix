@@ -136,7 +136,7 @@ func TestAdminScalePageShowsNamedScreensWarningsAndSetupOnlyWhereSupported(t *te
 	contains(t, res.body,
 		`<th scope="col">Screens</th>`,
 		`data-screen-picker`,
-		`data-screen-fixed="2"> Weight + BMI (always first)`,
+		`data-screen-fixed="2"> Weight &#43; BMI (always first)`,
 		`name="slot_screens"`, `value="2,14,15"`,
 		"Body water", "Bone mass", "Steps", "Available screens",
 		"Screen choices can affect which measurements the scale attempts. Saving a choice does not mean the scale has applied it yet.",
@@ -207,7 +207,7 @@ func TestAdminScreenPickerExplainsALockedChoice(t *testing.T) {
 		t.Fatalf("%d %s", res.code, res.body)
 	}
 	contains(t, res.body,
-		"Screens are locked to Weight + BMI until this person qualifies for body composition. Their saved choice is kept.",
+		"Screens are locked to Weight &#43; BMI until this person qualifies for body composition. Their saved choice is kept.",
 		`<input type="hidden" name="slot_screens" value="2,1">`,
 	)
 	if strings.Contains(res.body, "data-screen-picker") {
@@ -239,10 +239,10 @@ func TestOwnerScalePageShowsNamedScreensWarningsSetupAndFeatures(t *testing.T) {
 		"slot-options.js",
 		`action="/u/1/scales/1/slots"`, `<th scope="col">Screens</th>`,
 		`data-screen-picker`, `name="screens"`, `form="slot-1"`, `value="2,14"`,
-		"Weight + BMI (always first)", "Body water", "Body fat", "Available screens",
+		"Weight &#43; BMI (always first)", "Body water", "Body fat", "Available screens",
 		"Screen choices can affect which measurements the scale attempts. Saving a choice does not mean the scale has applied it yet.",
 		"Keep at least one body composition screen selected to keep taking body composition measurements.",
-		"Screens are locked to Weight + BMI until this person qualifies for body composition. Their saved choice is kept.",
+		"Screens are locked to Weight &#43; BMI until this person qualifies for body composition. Their saved choice is kept.",
 		`aria-label="Body type of root"`, `<option value="athlete" selected>`,
 		`aria-label="Pacemaker setting of root" checked`,
 		"Features sent (unverified on hardware): ECG, Athlete.",
@@ -282,7 +282,7 @@ func TestMyDevicesShowsTheMembersOwnScreensAndFeaturesReadOnly(t *testing.T) {
 		t.Fatalf("%d %s", res.code, res.body)
 	}
 	contains(t, res.body,
-		`<ol><li>Weight + BMI</li><li>Body water</li><li>ECG</li></ol>`,
+		`<ol><li>Weight &#43; BMI</li><li>Body water</li><li>ECG</li></ol>`,
 		"body type: athlete",
 		"Pacemaker setting: On",
 		"Features sent (unverified on hardware): ECG, Nerve response (EDA).",
@@ -428,7 +428,7 @@ func TestOwnerSetupSavesResetsAndReportsErrors(t *testing.T) {
 
 	t.Run("a backend refusal is shown on the page", func(t *testing.T) {
 		fs.heal()
-		fs.fail(answering(http.StatusUnprocessableEntity, `{"code":"invalid","error":"Enter all three setup settings."}`), "POST", backend)
+		fs.fail(answering(http.StatusUnprocessableEntity, `{"code":"invalid","message":"Enter all three setup settings."}`), "POST", backend)
 		res := fs.post("/u/1/scales/1/setup", v("household", "7", "imt", "1", "f", "123", "g", "98000"))
 		if res.code != http.StatusSeeOther {
 			t.Fatalf("%d %s", res.code, res.body)

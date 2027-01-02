@@ -226,7 +226,7 @@ func (s *SQL) ReplaceSlots(ctx context.Context, deviceID int64, slots []Slot) er
 		return err
 	}
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		exists, err := tx.NewSelect().Model((*scaleRow)(nil)).Where("device_id = ?", deviceID).Exists(ctx)
+		exists, err := tx.NewSelect().TableExpr("yow_scales").Where("device_id = ?", deviceID).Exists(ctx)
 		if err != nil {
 			return err
 		}

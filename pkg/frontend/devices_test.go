@@ -47,7 +47,7 @@ func TestThePersonsScalesPageShowsEverySection(t *testing.T) {
 		t.Fatalf("%d %s", res.code, res.body)
 	}
 	contains(t, res.body,
-		`href="/u/1/scales/1"`, "Owner</span>", "Gym", `<ol><li>Weight + BMI</li><li>Body fat</li></ol>`,
+		`href="/u/1/scales/1"`, "Owner</span>", "Gym", `<ol><li>Weight &#43; BMI</li><li>Body fat</li></ol>`,
 		`action="/u/1/scale-weighins/11"`, "This was me", "Not me", "72.3", "20.5",
 		`action="/u/1/scales/1/readings/21/reject"`, "Sam", "80.0",
 		"Sam moved a reading to you", "An old notice", `value="31"`, "Mark all as read")

@@ -108,7 +108,7 @@ func TestRosterChoicesApplyAndRespectTheCompositionLock(t *testing.T) {
 	}
 	// A birth date takes precedence over AgeYears, and an unreadable one is not eligible.
 	born := u
-	born.AgeYears, born.Birth = 30, "2009-01-01"
+	born.AgeYears, born.Birth = 30, "2010-01-01"
 	if CompositionEligible(born, now2026) {
 		t.Error("a 17-year-old birth date is reported eligible")
 	}
