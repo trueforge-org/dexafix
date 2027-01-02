@@ -251,6 +251,7 @@ dexafix serve --db-driver postgres --dsn-file /run/secrets/dexafix_dsn`,
 		if err != nil {
 			return err
 		}
+		defer srv.Close() // stops workers and diagnostics reporters on every exit path
 		srv.SetVersion(Version)
 		// These used to be flags or variables. They are Admin settings now (stored in the database,
 		// applied without a restart), so the old ones are ignored, with a warning.

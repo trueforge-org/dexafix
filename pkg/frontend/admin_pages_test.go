@@ -24,6 +24,7 @@ var adminPages = []struct {
 	{"/admin/integrations", "Integrations", []string{"withings"}},
 	{"/admin/site", "Analytics", []string{"analytics-settings"}},
 	{"/admin/audit", "Audit log", []string{"audit"}},
+	{"/admin/logs", "Logs", []string{"log-filters", "log-entries"}},
 }
 
 func TestAdminIsSplitIntoPagesWithASideList(t *testing.T) {
@@ -56,7 +57,7 @@ func TestAdminIsSplitIntoPagesWithASideList(t *testing.T) {
 	for path, label := range map[string]string{
 		"/admin/workers": "Workers", "/admin/scales": "Scales and mats", "/admin/scales/setup": "Set-up", "/admin/households": "Households",
 		"/admin/firmware": "Firmware", "/admin/scale-observations": "Diagnostics",
-		"/admin/withings-model": "Withings model", "/admin/status": "Status",
+		"/admin/withings-model": "Withings model", "/admin/status": "Status", "/admin/logs": "Logs",
 	} {
 		body := fs.get(path).body
 		contains(t, body, `<nav class="side" aria-label="Admin">`, `<a href="`+path+`" class="active" aria-current="page"`, ">"+label+"</a>")

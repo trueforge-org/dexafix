@@ -20,6 +20,7 @@ import (
 	mainbackend "github.com/trueforge-org/dexafix/pkg/backend/main"
 	"github.com/trueforge-org/dexafix/pkg/frontend"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/shared/diagnostics"
 	"github.com/trueforge-org/dexafix/pkg/shared/edge"
 	"github.com/trueforge-org/dexafix/pkg/shared/must"
 	"github.com/trueforge-org/dexafix/pkg/store/sqlstore"
@@ -123,8 +124,12 @@ from the api process and apply without a restart.`,
 		ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 
+		diag := diagnostics.NewBuffer()
+		diagStop := startDiagnosticsReporter(diag, client.ReportDiagnostics)
+		defer diagStop()                                // after srv.Close, so the stopped event is flushed
 		srv := must.Value(frontend.NewFrontend(client)) // cannot fail: the templates are built into the binary
 		srv.Version = Version
+		srv.SetDiagnostics(diag)
 		defer srv.Close()
 		if upstream != "" {
 			u, err := url.Parse(upstream)
@@ -276,10 +281,12 @@ API and another the internal one on the same database.`,
 			}
 		}
 		backendOpts := []mainbackend.Option{mainbackend.WithBody(bodyClt)}
+		var inProcBody *bodybackend.Service
 		if !remoteBody {
 			// No --body-url: this process runs the body service too, on the same database.
 			inProcess, bodySvc := must.Value2(bodybackend.NewInProcess(st)) // cannot fail: a store, a secret and a key of its own
 			bodySvc.SetVersion(Version)
+			inProcBody = bodySvc
 			backendOpts = []mainbackend.Option{mainbackend.WithBody(inProcess)}
 		}
 		valkeyURL, err := secretFlag(cmd, "valkey-url", "valkey-url-file", dsnHasPassword, "DEXAFIX_VALKEY_URL")
@@ -321,6 +328,10 @@ API and another the internal one on the same database.`,
 		if maintenance {
 			srv.StartMaintenance()
 		}
+		diagStop := startDiagnosticsReporter(srv.DiagnosticsBuffer(), func(ctx context.Context, batch []diagnostics.Event) error {
+			return srv.StoreDiagnostics(ctx, diagnostics.Source{Service: diagnostics.ServiceAPI}, batch)
+		})
+		defer diagStop()
 
 		errCh := make(chan error, 3)
 		var servers []*http.Server
@@ -354,6 +365,10 @@ API and another the internal one on the same database.`,
 			servers = append(servers, in)
 		}
 		log.Info().Str("public", listen).Str("internal", internal).Str("db", driver).Msg("serving the backend")
+		srv.RecordDiagnostic(diagnostics.CodeStarted)
+		if inProcBody != nil {
+			inProcBody.RecordDiagnostic(diagnostics.CodeStarted)
+		}
 
 		select {
 		case err := <-errCh:
@@ -361,7 +376,12 @@ API and another the internal one on the same database.`,
 		case <-ctx.Done():
 			log.Info().Msg("shutting down")
 			err := shutdown(servers...)
+			if inProcBody != nil {
+				inProcBody.RecordDiagnostic(diagnostics.CodeStopped)
+			}
+			srv.RecordDiagnostic(diagnostics.CodeStopped)
 			srv.Close()
+			diagStop()
 			log.Info().Msg("stopped")
 			return err
 		}

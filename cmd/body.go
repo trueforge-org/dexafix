@@ -16,6 +16,7 @@ import (
 
 	bodybackend "github.com/trueforge-org/dexafix/pkg/backend/body"
 	"github.com/trueforge-org/dexafix/pkg/shared/bodyapi"
+	"github.com/trueforge-org/dexafix/pkg/shared/diagnostics"
 	"github.com/trueforge-org/dexafix/pkg/shared/mtls"
 	"github.com/trueforge-org/dexafix/pkg/shared/must"
 	"github.com/trueforge-org/dexafix/pkg/store/sqlstore"
@@ -259,12 +260,14 @@ dexafix serve body --listen :8082 --db-driver postgres --dsn-file /run/secrets/b
 			return err
 		}
 		log.Info().Str("listen", listen).Str("db", driver).Bool("mutual_tls", tlsConfig != nil).Int("trusted_keys", len(pubs)).Msg("serving the body service")
+		svc.RecordDiagnostic(diagnostics.CodeStarted)
 		select {
 		case err := <-errCh:
 			return err
 		case <-ctx.Done():
 			log.Info().Msg("shutting down")
 			err := shutdown(srv, health)
+			svc.RecordDiagnostic(diagnostics.CodeStopped)
 			log.Info().Msg("stopped")
 			return err
 		}

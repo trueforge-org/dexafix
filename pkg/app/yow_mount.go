@@ -6,6 +6,7 @@ import (
 	"github.com/uptrace/bun"
 
 	mainbackend "github.com/trueforge-org/dexafix/pkg/backend/main"
+	"github.com/trueforge-org/dexafix/pkg/shared/diagnostics"
 	"github.com/trueforge-org/dexafix/pkg/store"
 	"github.com/trueforge-org/dexafix/pkg/store/sqlstore"
 	scaleapi "github.com/trueforge-org/dexafix/pkg/withings/api"
@@ -33,9 +34,12 @@ func (s *Server) StartYow(ctx context.Context, listen, tlsListen, liveListen, ve
 			return nil, err
 		}
 	}
-	svc, err := scalegateway.Start(ctx, scaleapi.InProcess(h, secret),
+	scaleClient := scaleapi.InProcess(h, secret)
+	diag := diagnostics.NewBuffer()
+	s.diag.add(diag, scaleClient.ReportDiagnostics)
+	svc, err := scalegateway.Start(ctx, scaleClient,
 		scalegateway.StartOptions{Listen: listen, TLSListen: tlsListen, Version: version, OnClose: liveClose(live),
-			Sites: []scalegateway.Site{matgateway.MountWithLive(mats, live)}})
+			Diagnostics: diag, Sites: []scalegateway.Site{matgateway.MountWithLive(mats, live)}})
 	if err != nil {
 		if live != nil {
 			live.Close()

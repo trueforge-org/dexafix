@@ -12,14 +12,21 @@ import (
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
 	"github.com/trueforge-org/dexafix/pkg/shared/diagnostics"
+	"github.com/trueforge-org/dexafix/pkg/shared/workerapi"
 )
 
 // Operational diagnostics are recent, bounded, fixed-code events kept in the main store so that
 // every API replica shows the same Admin logs page. Producers send small batches over their
 // existing authenticated internal links; the receiver derives the source from the door it came
-// through (and, for a worker, from the provider its secret opens), never from the payload.
+// through (and, for a worker, from the provider its secret opens or names when the secret opens
+// that one), never from the payload.
 
-const diagnosticsMaxBody = 64 << 10
+const (
+	diagnosticsMaxBody = 64 << 10
+	// bodyDiagnosticsTimeout bounds the best-effort pull of the body service's snapshot before the
+	// admin logs page lists the other sources.
+	bodyDiagnosticsTimeout = 2 * time.Second
+)
 
 // RecordDiagnostic records a fixed operational event in this process's bounded buffer.
 func (s *Backend) RecordDiagnostic(code diagnostics.Code) bool {
@@ -71,11 +78,22 @@ func (s *Backend) internalWorkerDiagnostics(w http.ResponseWriter, r *http.Reque
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	if len(names) != 1 {
+	if len(names) == 0 {
 		internalFail(w, http.StatusForbidden, apiclient.CodeForbidden, "the worker secret must open exactly one provider")
 		return
 	}
-	source := diagnostics.Source{Service: diagnostics.ServiceWorker, Provider: names[0]}
+	provider := r.Header.Get(workerapi.HeaderProvider)
+	if provider == "" {
+		if len(names) != 1 {
+			internalFail(w, http.StatusForbidden, apiclient.CodeForbidden, "the worker secret must open exactly one provider")
+			return
+		}
+		provider = names[0]
+	} else if !allowed[provider] {
+		internalFail(w, http.StatusForbidden, apiclient.CodeForbidden, "the worker secret does not open that provider")
+		return
+	}
+	source := diagnostics.Source{Service: diagnostics.ServiceWorker, Provider: provider}
 	if !source.Valid() {
 		internalFail(w, http.StatusForbidden, apiclient.CodeForbidden, "invalid worker provider")
 		return
@@ -135,6 +153,11 @@ func (s *Backend) internalAdminLogs(w http.ResponseWriter, r *http.Request, _ mo
 	if !ok {
 		return
 	}
+	// Pull the body service's snapshot best effort before listing: an unavailable or slow body
+	// must not hide the other sources or block the page. No raw error text is stored.
+	collectCtx, cancel := context.WithTimeout(r.Context(), bodyDiagnosticsTimeout)
+	_ = s.CollectBodyDiagnostics(collectCtx)
+	cancel()
 	entries, err := s.store.ListDiagnostics(r.Context(), filter, time.Now())
 	if err != nil {
 		internalError(w, err)

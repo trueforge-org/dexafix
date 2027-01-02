@@ -23,6 +23,7 @@ import (
 	mainbackend "github.com/trueforge-org/dexafix/pkg/backend/main"
 	"github.com/trueforge-org/dexafix/pkg/frontend"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/shared/diagnostics"
 	"github.com/trueforge-org/dexafix/pkg/shared/must"
 	"github.com/trueforge-org/dexafix/pkg/shared/workerapi"
 	"github.com/trueforge-org/dexafix/pkg/store"
@@ -37,6 +38,7 @@ type Server struct {
 	*mainbackend.Backend
 	body        *bodybackend.Service // the scans, readings and estimates, in this process
 	stopWorkers func()               // stops the workers that run inside this process
+	diag        *diagnosticsGroup    // periodic reporters of every component buffer
 }
 
 // New builds the combined Server.
@@ -75,10 +77,12 @@ func NewWithWorkers(st store.Store, wo builtin.Options) (*Server, error) {
 	must.Do(b.SetWorkerSecrets(groups...)) // cannot fail: every built-in provider is registered, once
 	// Neither call can fail: the address is fixed and valid, and the templates are built into the binary.
 	client := must.Value(apiclient.New("http://backend.internal", &http.Client{Transport: apiclient.InProcess(b.InternalHandler())}, secret))
+	webDiag := diagnostics.NewBuffer()
 	f := must.Value(frontend.NewFrontend(client))
 	f.DisableLimits()
 	f.SetAPIHandler(b.APIHandler())
 	f.SetSocketHandler(b.InternalHandler())
+	f.SetDiagnostics(webDiag)
 	if err := f.RefreshConfig(context.Background()); err != nil {
 		f.Close()
 		b.Close()
@@ -90,20 +94,29 @@ func NewWithWorkers(st store.Store, wo builtin.Options) (*Server, error) {
 			log.Error().Err(err).Msg("could not pass the changed settings to the frontend")
 		}
 	})
-	stop := startEmbeddedWorkers(b, workerSecrets, wo)
-	return &Server{Frontend: f, Backend: b, body: bodySvc, stopWorkers: stop}, nil
+	diag := newDiagnosticsGroup()
+	diag.add(b.DiagnosticsBuffer(), func(ctx context.Context, batch []diagnostics.Event) error {
+		return b.StoreDiagnostics(ctx, diagnostics.Source{Service: diagnostics.ServiceAPI}, batch)
+	})
+	diag.add(webDiag, client.ReportDiagnostics)
+	stop := startEmbeddedWorkers(b, workerSecrets, wo, diag)
+	b.RecordDiagnostic(diagnostics.CodeStarted)
+	bodySvc.RecordDiagnostic(diagnostics.CodeStarted)
+	return &Server{Frontend: f, Backend: b, body: bodySvc, stopWorkers: stop, diag: diag}, nil
 }
 
 // startEmbeddedWorkers runs the built-in workers inside this process, one per provider with the
 // secret of that provider, talking to the backend over the in-process transport. It returns a
 // function that stops them and waits.
-func startEmbeddedWorkers(b *mainbackend.Backend, secrets map[string]string, wo builtin.Options) (stop func()) {
+func startEmbeddedWorkers(b *mainbackend.Backend, secrets map[string]string, wo builtin.Options, diag *diagnosticsGroup) (stop func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	var wg sync.WaitGroup
 	for name, secret := range secrets {
 		// None of this can fail: the address is fixed and valid, and every built-in provider is known.
 		wc := must.Value(workerapi.New("http://backend.internal", &http.Client{Transport: apiclient.InProcess(b.InternalHandler())}, secret))
-		r := runner.New(wc, runner.Options{ID: "embedded-" + name, Concurrency: 2, ConfigEvery: 5 * time.Second})
+		buf := diagnostics.NewBuffer()
+		diag.add(buf, wc.ReportDiagnostics)
+		r := runner.New(wc, runner.Options{ID: "embedded-" + name, Concurrency: 2, ConfigEvery: 5 * time.Second, Diagnostics: buf})
 		must.Do(builtin.Register(r, []string{name}, wo))
 		wg.Add(1)
 		go func() {
@@ -128,6 +141,11 @@ func (s *Server) Close() {
 	}
 	s.Backend.Close()
 	s.Frontend.Close()
+	s.body.RecordDiagnostic(diagnostics.CodeStopped)
+	s.Backend.RecordDiagnostic(diagnostics.CodeStopped)
+	if s.diag != nil {
+		s.diag.stop()
+	}
 }
 
 // WrapListener wraps the listener of the pages.

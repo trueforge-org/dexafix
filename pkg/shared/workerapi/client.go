@@ -37,6 +37,10 @@ func New(base string, hc *http.Client, secret string) (*Client, error) {
 // do sends one call. A 409 is ErrLeaseLost, other 4xx are *apiclient.Error, and a failure to reach
 // the backend or a 5xx is apiclient.ErrUnavailable, which a worker answers by waiting and trying again.
 func (c *Client) do(ctx context.Context, method, path, lease string, in, out any) (int, error) {
+	return c.doRequest(ctx, method, path, lease, "", in, out)
+}
+
+func (c *Client) doRequest(ctx context.Context, method, path, lease, provider string, in, out any) (int, error) {
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
@@ -57,6 +61,9 @@ func (c *Client) do(ctx context.Context, method, path, lease string, in, out any
 	req.Header.Set(HeaderWorker, c.secret)
 	if lease != "" {
 		req.Header.Set(HeaderLease, lease)
+	}
+	if provider != "" {
+		req.Header.Set(HeaderProvider, provider)
 	}
 	resp, err := c.hc.Do(req)
 	if err != nil {
@@ -149,11 +156,22 @@ func (c *Client) Release(ctx context.Context, id, token string) error {
 
 // ReportDiagnostics sends a bounded batch of operational events over the worker's authenticated
 // link. The backend assigns the source and the provider from the worker secret, never from the
-// worker's request.
+// worker's request; it accepts this call only when the secret opens exactly one provider.
 func (c *Client) ReportDiagnostics(ctx context.Context, events []diagnostics.Event) error {
+	return c.reportDiagnostics(ctx, "", events)
+}
+
+// ReportDiagnosticsFor reports events for one named provider. The backend accepts it only when the
+// worker secret opens that provider, so a worker whose secret opens several can still attribute
+// each report without being trusted to name an arbitrary source.
+func (c *Client) ReportDiagnosticsFor(ctx context.Context, provider string, events []diagnostics.Event) error {
+	return c.reportDiagnostics(ctx, provider, events)
+}
+
+func (c *Client) reportDiagnostics(ctx context.Context, provider string, events []diagnostics.Event) error {
 	if events == nil {
 		events = []diagnostics.Event{}
 	}
-	_, err := c.do(ctx, http.MethodPost, "/diagnostics", "", events, nil)
+	_, err := c.doRequest(ctx, http.MethodPost, "/diagnostics", "", provider, events, nil)
 	return err
 }

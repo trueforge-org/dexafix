@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/trueforge-org/dexafix/pkg/app"
+	"github.com/trueforge-org/dexafix/pkg/shared/diagnostics"
 	scaleapi "github.com/trueforge-org/dexafix/pkg/withings/api"
 	scalegateway "github.com/trueforge-org/dexafix/pkg/withings/gateway"
 	matapi "github.com/trueforge-org/dexafix/pkg/withings/wsm02/api"
@@ -84,6 +85,9 @@ them every 30 seconds and applies them without a restart. Until it has them it a
 		if err != nil {
 			return err
 		}
+		diag := diagnostics.NewBuffer()
+		diagStop := startDiagnosticsReporter(diag, client.ReportDiagnostics)
+		defer diagStop() // after svc.Close, so the stopped event is flushed
 		ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		var live *matgateway.Live
@@ -95,7 +99,7 @@ them every 30 seconds and applies them without a restart. Until it has them it a
 			defer live.Close()
 		}
 		svc, err := scalegateway.Start(ctx, client, scalegateway.StartOptions{Listen: listen, TLSListen: tlsListen, Version: Version,
-			Sites: []scalegateway.Site{matgateway.MountWithLive(mats, live)}})
+			Diagnostics: diag, Sites: []scalegateway.Site{matgateway.MountWithLive(mats, live)}})
 		if err != nil {
 			return err
 		}

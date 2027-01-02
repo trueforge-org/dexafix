@@ -212,13 +212,32 @@ func TestWorkerDiagnosticsRouteUsesTheSoleAuthorizedProvider(t *testing.T) {
 		t.Fatalf("entries = %+v, err %v", got, err)
 	}
 
-	// A worker secret that opens more than one provider cannot pick one of them.
+	// A worker secret that opens more than one provider cannot pick one of them implicitly.
 	if err := r.b.SetWorkerSecrets(WorkerSecrets{Providers: []string{"mail", "oidc"}, Secrets: []string{testWorkerSecret}}); err != nil {
 		t.Fatal(err)
 	}
 	err = r.worker.ReportDiagnostics(ctx, []diagnostics.Event{diagEvent(2, now, diagnostics.CodeJobSucceeded)})
 	if !apiclient.IsCode(err, apiclient.CodeForbidden) || apiclient.StatusOf(err) != http.StatusForbidden {
 		t.Fatalf("ambiguous secret: %v", err)
+	}
+	// Naming a provider the same secret opens is accepted; naming another is refused.
+	if err := r.worker.ReportDiagnosticsFor(ctx, "oidc", []diagnostics.Event{diagEvent(6, now, diagnostics.CodeJobSucceeded)}); err != nil {
+		t.Fatalf("chosen provider: %v", err)
+	}
+	if got, err := r.st.ListDiagnostics(ctx, diagnostics.Filter{Service: diagnostics.ServiceWorker, Provider: "oidc"}, time.Now()); err != nil || len(got) != 1 {
+		t.Fatalf("oidc entries = %+v, err %v", got, err)
+	}
+	err = r.worker.ReportDiagnosticsFor(ctx, "withings", []diagnostics.Event{diagEvent(7, now, diagnostics.CodeJobSucceeded)})
+	if !apiclient.IsCode(err, apiclient.CodeForbidden) || apiclient.StatusOf(err) != http.StatusForbidden {
+		t.Fatalf("provider not opened by the secret: %v", err)
+	}
+	headers := map[string]string{workerapi.HeaderWorker: testWorkerSecret, workerapi.HeaderProvider: "oidc"}
+	if code, body := postDiagnostics(t, r.internal.URL, "/worker/diagnostics", headers, diagBatch(t, diagEvent(8, now, diagnostics.CodeJobSucceeded))); code != http.StatusNoContent {
+		t.Fatalf("chosen provider over HTTP: %d %s", code, body)
+	}
+	headers[workerapi.HeaderProvider] = "withings"
+	if code, body := postDiagnostics(t, r.internal.URL, "/worker/diagnostics", headers, diagBatch(t, diagEvent(9, now, diagnostics.CodeJobSucceeded))); code != http.StatusForbidden || diagnosticsErrorCode(t, body) != apiclient.CodeForbidden {
+		t.Fatalf("provider not opened by the secret over HTTP: %d %s", code, body)
 	}
 
 	for name, providers := range map[string]map[string]bool{
@@ -237,12 +256,12 @@ func TestWorkerDiagnosticsRouteUsesTheSoleAuthorizedProvider(t *testing.T) {
 	if err := r.b.SetWorkerSecrets(WorkerSecrets{Providers: []string{"mail"}, Secrets: []string{testWorkerSecret}}); err != nil {
 		t.Fatal(err)
 	}
-	headers := map[string]string{workerapi.HeaderWorker: testWorkerSecret}
+	plainHeaders := map[string]string{workerapi.HeaderWorker: testWorkerSecret}
 	invalid := diagnostics.Event{ID: strings.Repeat("d", 32), At: now, Code: diagnostics.CodeStarted, DurationMS: 1}
-	if code, body := postDiagnostics(t, r.internal.URL, "/worker/diagnostics", headers, diagBatch(t, invalid)); code != http.StatusBadRequest || diagnosticsErrorCode(t, body) != apiclient.CodeInvalid {
+	if code, body := postDiagnostics(t, r.internal.URL, "/worker/diagnostics", plainHeaders, diagBatch(t, invalid)); code != http.StatusBadRequest || diagnosticsErrorCode(t, body) != apiclient.CodeInvalid {
 		t.Fatalf("invalid event: %d %s", code, body)
 	}
-	if code, _ := postDiagnostics(t, r.internal.URL, "/worker/diagnostics", headers, diagBatch(t, diagEvent(4, now, diagnostics.CodeJobFailed))); code != http.StatusNoContent {
+	if code, _ := postDiagnostics(t, r.internal.URL, "/worker/diagnostics", plainHeaders, diagBatch(t, diagEvent(4, now, diagnostics.CodeJobFailed))); code != http.StatusNoContent {
 		t.Fatalf("job event without duration: %d", code)
 	}
 	r.flaky.failOn("AddDiagnostics")

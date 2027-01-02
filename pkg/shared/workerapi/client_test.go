@@ -159,6 +159,18 @@ func TestReportDiagnosticsPostsTheBatchToTheWorkerDoor(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a chosen provider", func(t *testing.T) {
+		c := clientFor(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodPost || r.URL.Path != Prefix+"/diagnostics" ||
+				r.Header.Get(HeaderWorker) != "worker-secret" || r.Header.Get(HeaderProvider) != "mail" {
+				t.Errorf("request = %s %s headers %v", r.Method, r.URL.Path, r.Header)
+			}
+			w.WriteHeader(http.StatusNoContent)
+		})
+		if err := c.ReportDiagnosticsFor(context.Background(), "mail", nil); err != nil {
+			t.Fatalf("report: %v", err)
+		}
+	})
 	t.Run("a refused secret", func(t *testing.T) {
 		c := clientFor(t, func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(http.StatusForbidden)
