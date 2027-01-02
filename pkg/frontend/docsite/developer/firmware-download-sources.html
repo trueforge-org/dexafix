@@ -372,9 +372,11 @@ once a real unit's <code>lookup</code> (above) reveals it.</p>
 BodyFit (WBS16). For the Body Scan (WBS08), one unit's own firmware offer (requested from
 <code>wbs08-ws.withings.net</code> with its device certificate) returned the suffixed stock image 3201; see
 <a href="https://github.com/trueforge-org/dexafix/blob/main/docs/research/firmware-analysis/wbs08/firmware-offer.md"><code>wbs08/firmware-offer.md</code></a> and the
-<a href="/docs/research/firmware-analysis-wbs08-3201-readme">3201 analysis</a>. The offer named the host
-<code>wbs08-fw.withings.net</code>, whose certificate does not verify; <code>cdnfw.withings.net</code> serves the same file
-with the same SHA-256, and that is the address of the recipe and of the catalogue in
+<a href="/docs/research/firmware-analysis-wbs08-3201-readme">3201 analysis</a>. The lookup worker logs in at
+that factory host for a WBS08 and trusts the <code>CN=WBS08</code> model CA embedded in the stock image, because
+the host's leaf certificate is signed by it; other models log in at <code>scalews.withings.net</code>. The offer
+named the host <code>wbs08-fw.withings.net</code>, whose certificate does not verify; <code>cdnfw.withings.net</code>
+serves the same file with the same SHA-256, and that is the address of the recipe and of the catalogue in
 <code>pkg/withings/model/firmware.go</code>. The suffix came from one unit and is no address for any other
 unit's image. The <code>wbs08/wbs08_1181.bin</code> string that appears in YourOwnWeigh's tests is a placeholder
 in a unit test, not a real address (it returns 404).</p>

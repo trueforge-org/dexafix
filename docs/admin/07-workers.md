@@ -150,9 +150,10 @@ like every provider.
 The `yow-firmware` provider has one kind of job, `yow.firmware`. It downloads scale firmware
 for the [store of images](12-yow-scales.md#yow-firmware-store) from `cdnfw.withings.net` and
 no other host: a reviewed (pinned) version, the newest version Withings offers a scale, or an
-address an administrator gave. For the lookup the job gets the scale's secret inside its lease
-only. The api process checks what comes back before it stores it. It has its own worker secret,
-like every provider.
+address an administrator gave. For the lookup it logs in at Withings' scale server
+(`scalews.withings.net`, or `wbs08-ws.withings.net` for a WBS08) and gets the scale's secret
+inside its lease only. The api process checks what comes back before it stores it. It has its
+own worker secret, like every provider.
 
 ## Patching YOW firmware
 

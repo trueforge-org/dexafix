@@ -153,7 +153,9 @@ worker (yow-patch) ──worker secret──&gt; api /internal/v1/worker   (call
 <p>The api checks the result (<code>capturecheck.Check</code>) and seals it into <code>yow_scales.captured</code>. The first captured list is kept; settings and display replies are taken only while the scale has none; the WS-30 and WS-50 take the people only. The job is queued for a WBS06 and a WBS04 at enrolment, and on request for every model without its own list. A user who is not an administrator is limited to one per scale in 10 minutes, 3 per household and 20 in all per day.</p>
 <h2 id="yow-firmware-internals">Firmware store and worker</h2>
 <p>The server always keeps stock and patched images in <code>yow_firmware</code>, at most 64 images and 120 MiB, 40 MiB each, for 90 days by default (0 keeps them). A bridge takes at most 2 MiB.</p>
-<p>The worker <code>yow-firmware</code> (job <code>yow.firmware</code>) downloads only from <code>cdnfw.withings.net</code> and, to look up an offer, <code>scalews.withings.net</code>. There are four modes:</p>
+<p>The worker <code>yow-firmware</code> (job <code>yow.firmware</code>) downloads only from <code>cdnfw.withings.net</code> and, to
+look up an offer, <code>scalews.withings.net</code> (for a WBS08, its factory host <code>wbs08-ws.withings.net</code>,
+trusting the <code>CN=WBS08</code> model CA). There are four modes:</p>
 <div class="scroll"><table>
 <thead>
 <tr>
@@ -183,7 +185,9 @@ worker (yow-patch) ──worker secret──&gt; api /internal/v1/worker   (call
 <p>A <code>known</code> job holds the device and version only. The api fills in the address, size and hash at the lease, so the worker needs no list and no address comes from the browser. <code>known-all</code> queues one job for every image that is not stored. The api computes size and hash again before storing.</p>
 <p><code>firmware.generate</code> from a panel is handled by the broker (<code>transfer.go</code>) and never forwarded: the bridge makes no image. The server waits (at most 5 minutes) for the workers, then sends the stored patched image to the bridge with <code>artifact.begin</code>, <code>chunk</code> and <code>finish</code> and answers the panel itself. The server's own commands have ids that start with <code>srv-</code>, which no panel may use. A missing stock image is queued for download, at most once an hour and four times a day per model, and a missing patched image with its stock image present is queued for patching with the same limit.</p>
 <h3 id="yow-lookup-client-certificate">Client certificate of a lookup</h3>
-<p>A model with <code>yowprofile.Profile.RequiresClientCert</code> (today the WBS13) is asked for a TLS client certificate by <code>scalews.withings.net</code>. The repository ships none.</p>
+<p>A model with <code>yowprofile.Profile.RequiresClientCert</code> (the WBS13 and the WBS08) is asked for a TLS
+client certificate by Withings' scale server. The repository ships none for a model; the WBS08 model
+CA, which verifies that server, is embedded in the worker.</p>
 <ul>
 <li>An administrator gives per model a certificate and key, the MAC address and secret of a real scale of that model, or both. <code>bridgeapi.ValidClientIdentity</code> refuses a pair that does not match and a certificate authority. Everything is kept in the setting <code>yow_firmware_client_certs</code>, encrypted like every setting when the server has an encryption key; what is not given on a save keeps what is stored.</li>
 <li>Without a certificate, the api refuses to queue a lookup of a model that needs one. A lookup that names only the model uses the stored MAC address and secret.</li>

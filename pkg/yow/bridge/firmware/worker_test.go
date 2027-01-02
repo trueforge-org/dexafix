@@ -417,7 +417,7 @@ func TestALookupPresentsTheGivenClientCertificate(t *testing.T) {
 	wantError(t, err, "do not form a valid pair", true)
 
 	// A transport without a TLS configuration of its own gets one.
-	if _, has, err := New(&http.Client{Transport: &http.Transport{DialContext: (&net.Dialer{}).DialContext}}).clientFor(certPEM, keyPEM); err != nil || !has {
+	if _, has, err := New(&http.Client{Transport: &http.Transport{DialContext: (&net.Dialer{}).DialContext}}).clientFor("WBS06", certPEM, keyPEM); err != nil || !has {
 		t.Errorf("plain transport: %v %v", has, err)
 	}
 
@@ -426,6 +426,76 @@ func TestALookupPresentsTheGivenClientCertificate(t *testing.T) {
 	f := &fake{once: challenge, session: `{"status":0,"body":{"sessionid":"s1"}}`}
 	if res, err := run(t, f.worker(t), p); err != nil || res.Offered {
 		t.Errorf("test transport: %+v %v", res, err)
+	}
+}
+
+func TestAWBSS08LookupLogsInAtItsFactoryHost(t *testing.T) {
+	if lookupOrigin("WBS08") != wbs08Origin || lookupOrigin("WBS06") != origin {
+		t.Fatalf("origins %q %q", lookupOrigin("WBS08"), lookupOrigin("WBS06"))
+	}
+	var mu sync.Mutex
+	var paths []string
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = r.ParseForm()
+		mu.Lock()
+		paths = append(paths, r.URL.Path)
+		mu.Unlock()
+		switch {
+		case r.URL.Path == "/once":
+			fmt.Fprint(w, challenge)
+		case r.PostForm.Get("action") == "new":
+			fmt.Fprint(w, `{"status":0,"body":{"sessionid":"s1"}}`)
+		default:
+			fmt.Fprint(w, `{"status":0,"body":{}}`)
+		}
+	}))
+	defer s.Close()
+	w := New(&http.Client{Transport: redirect{wbs08Origin: {s.URL, http.DefaultTransport}}})
+	id := identity()
+	id.ModelCode = "WBS08"
+	res, err := run(t, w, bridgeapi.FirmwarePayload{Mode: "lookup", Identity: id})
+	if err != nil || res.Offered {
+		t.Fatalf("lookup: %+v %v", res, err)
+	}
+	mu.Lock()
+	calls := append([]string(nil), paths...)
+	mu.Unlock()
+	if want := []string{"/once", "/session", "/session"}; strings.Join(calls, ",") != strings.Join(want, ",") {
+		t.Errorf("calls %v, want %v", calls, want)
+	}
+}
+
+func TestTheWBS08LookupTrustsItsModelCA(t *testing.T) {
+	sum := sha256.Sum256(wbs08ModelCA.Raw)
+	if hex.EncodeToString(sum[:]) != "03c1e3947f491418d6c97452c43fd4650dd51c4ef18aa588b9eb04194e7b0ac6" ||
+		!wbs08ModelCA.IsCA || wbs08ModelCA.Subject.CommonName != "WBS08" {
+		t.Fatalf("model CA: %s %+v", hex.EncodeToString(sum[:]), wbs08ModelCA.Subject)
+	}
+	if _, err := wbs08ModelCA.Verify(x509.VerifyOptions{Roots: rootsFor("WBS08")}); err != nil {
+		t.Fatalf("root pool: %v", err)
+	}
+	if rootsFor("WBS06") != nil {
+		t.Error("a model without a factory CA got one")
+	}
+	w := New(&http.Client{Transport: &http.Transport{}})
+	c, has, err := w.clientFor("WBS08", "", "")
+	if err != nil || has || c == w.http {
+		t.Fatalf("factory-host client: %v %v", has, err)
+	}
+	if tr := c.Transport.(allowed).next.(*http.Transport); tr.TLSClientConfig == nil || tr.TLSClientConfig.RootCAs == nil || len(tr.TLSClientConfig.Certificates) != 0 {
+		t.Errorf("factory-host TLS: %+v", tr.TLSClientConfig)
+	}
+	c2, has, err := w.clientFor("WBS06", "", "")
+	if err != nil || has || c2 != w.http {
+		t.Fatalf("shared client: %v %v", has, err)
+	}
+	_, certPEM, keyPEM := clientIdentity(t)
+	c3, has, err := w.clientFor("WBS08", certPEM, keyPEM)
+	if err != nil || !has {
+		t.Fatalf("factory-host certificate: %v %v", has, err)
+	}
+	if tr := c3.Transport.(allowed).next.(*http.Transport); tr.TLSClientConfig == nil || tr.TLSClientConfig.RootCAs == nil || len(tr.TLSClientConfig.Certificates) != 1 {
+		t.Errorf("factory-host certificate TLS: %+v", tr.TLSClientConfig)
 	}
 }
 
