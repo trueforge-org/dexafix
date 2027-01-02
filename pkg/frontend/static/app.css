@@ -918,3 +918,140 @@ details.more > summary { color: var(--muted); font-size: .875rem; cursor: pointe
 .card > details.fold:first-child { padding-top: 0; border-top: 0; }
 .flush > details.admin-inset { padding: .75rem 1.25rem 1rem; }
 .section > .rows + form { padding-top: .75rem; border-top: 1px solid var(--line); }
+
+/* Firmware library */
+.firmware-page { display: grid; gap: 1rem; overflow-wrap: anywhere; }
+.firmware-page > *, .firmware-page label { min-width: 0; }
+.firmware-page [id] { scroll-margin-top: 7rem; }
+.firmware-page .page-head + * { margin-top: 0; }
+.firmware-page > .notice { margin: 0; }
+.firmware-page .firmware-head {
+  padding: clamp(1.15rem, 3vw, 2rem);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: linear-gradient(115deg, var(--accent-soft), var(--surface) 78%);
+  box-shadow: var(--shadow);
+}
+.firmware-page .firmware-head h1 { font-size: clamp(1.75rem, 4vw, 2.25rem); }
+.firmware-page .firmware-kicker {
+  margin: 0 0 .3rem;
+  color: var(--accent);
+  font-size: .725rem;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.firmware-page .firmware-intro { max-width: 32rem; margin: .4rem 0 0; color: var(--muted); font-size: .925rem; }
+.firmware-page > nav { display: flex; flex-wrap: wrap; gap: .3rem; padding: 0 .15rem; }
+.firmware-page > nav a {
+  padding: .4rem .8rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: .825rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.firmware-page > nav a:hover { background: var(--accent-soft); color: var(--accent); }
+.firmware-page .card h2 { font-size: 1.15rem; }
+.firmware-page .card-head > a { font-size: .875rem; }
+.firmware-page .help { margin-block: 0; }
+.firmware-page > .card > .help { margin-top: .5rem; }
+.firmware-page .form-row { grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); }
+.firmware-page .form-row > * { min-width: 0; }
+.firmware-page .empty {
+  padding: 1.6rem 1rem;
+  border: 1px dashed var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.firmware-page .empty strong { color: var(--fg); }
+.firmware-page .empty p + p { margin-top: .25rem; font-size: .9rem; }
+.firmware-page .firmware-images, .firmware-page .firmware-jobs { border-top: 1px solid var(--line); }
+.firmware-page .firmware-kind, .firmware-page .firmware-jobs .badge { text-transform: capitalize; }
+.firmware-page .badge { white-space: normal; }
+.firmware-page .badge:is([data-status="good"], [data-status="succeeded"]) { background: var(--ok-soft); color: var(--accent); }
+.firmware-page .badge:is([data-status="attention"], [data-status="queued"], [data-status="running"]) { background: var(--warn-soft); color: var(--warn); }
+.firmware-page .badge[data-status="failed"] { background: var(--err-soft); color: var(--err); }
+.firmware-page .firmware-image-details > summary, .firmware-page .firmware-delete > summary {
+  width: fit-content;
+  max-width: 100%;
+  color: var(--muted);
+  font-size: .85rem;
+  font-weight: 600;
+}
+.firmware-page .firmware-image-details > summary:hover, .firmware-page .firmware-delete > summary:hover { color: var(--fg); }
+.firmware-page .firmware-delete > summary { color: var(--err); }
+.firmware-page .firmware-detail-body {
+  margin-top: .65rem;
+  padding: .8rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.firmware-page .firmware-meta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: .55rem 1rem;
+  margin: 0;
+  font-size: .875rem;
+}
+.firmware-page .firmware-meta > div { min-width: 0; }
+.firmware-page .firmware-meta dt { color: var(--muted); font-size: .8rem; font-weight: 600; }
+.firmware-page .firmware-meta dd { margin: 0; }
+.firmware-page .firmware-meta-wide { grid-column: 1 / -1; }
+.firmware-page .firmware-image-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .5rem 1rem;
+  margin-top: .75rem;
+  padding-top: .65rem;
+  border-top: 1px solid var(--line);
+}
+.firmware-page .firmware-delete { padding-top: .35rem; }
+.firmware-page .firmware-error {
+  flex-basis: 100%;
+  margin: 0;
+  padding: .45rem .65rem;
+  border-radius: var(--radius-sm);
+  background: var(--err-soft);
+  color: var(--err);
+  font-size: .85rem;
+}
+.firmware-page .firmware-groups { display: grid; gap: .5rem; }
+.firmware-page .firmware-group { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.firmware-page .firmware-group > summary {
+  padding: .7rem .85rem;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  font-size: .925rem;
+}
+.firmware-page .firmware-group[open] > summary { border-bottom: 1px solid var(--line); border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+.firmware-page .firmware-group > summary:hover { background: var(--accent-soft); }
+.firmware-page .firmware-group > summary::marker { color: var(--accent); }
+.firmware-page .firmware-group > summary > :last-child { margin-inline-start: .4rem; }
+.firmware-page .firmware-summary-note { color: var(--muted); font-size: .8rem; }
+.firmware-page .firmware-group-body { display: grid; gap: .75rem; padding: .75rem .85rem; }
+.firmware-page .firmware-stock:first-child { padding-top: 0; border-top: 0; }
+.firmware-page .firmware-builds > li:only-child { padding-bottom: 0; }
+.firmware-page .firmware-build-note { flex-basis: 100%; }
+.firmware-page .firmware-patch-all {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding: .75rem .85rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.firmware-page #store label.inline { flex-wrap: wrap; }
+@media (max-width: 40rem) {
+  .firmware-page [id] { scroll-margin-top: 9rem; }
+  .firmware-page .card { padding: .9rem; }
+  .firmware-page .rows > li > .row-main { flex-basis: 100%; }
+  .firmware-page .firmware-image-actions .form-actions { justify-content: flex-start; }
+}

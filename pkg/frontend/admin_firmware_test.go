@@ -68,6 +68,21 @@ func (f *faultStack) storeImage(data string) string {
 	return sha
 }
 
+func TestTheFirmwarePageStartsWithTheImageLibrary(t *testing.T) {
+	body := newScalesStack(t).get("/admin/firmware").body
+	contains(t, body, `<nav aria-label="Firmware sections">`, `href="#images">Stored images`,
+		`href="#recipes">Recipes`, `href="#downloads">Jobs`, `href="#store">Settings`)
+	before, library, ok := strings.Cut(body, `id="images" aria-labelledby="firmware-images-title">`)
+	if !ok || strings.Contains(before, `id="store"`) {
+		t.Fatal("the stored images region does not precede settings")
+	}
+	library, _, _ = strings.Cut(library, `</section>`)
+	contains(t, library, "No image is stored", `href="#fetch">Fetch firmware`, `href="#upload">Upload firmware`)
+	if strings.Contains(body, `href="#sleep"`) {
+		t.Error("the navigation links to a section that does not exist")
+	}
+}
+
 func TestAnAdministratorKeepsTheFirmwareStore(t *testing.T) {
 	fs := newScalesStack(t)
 	// There is no switch for the store any more: only how long an image is kept.
@@ -143,8 +158,17 @@ func TestAnAdministratorKeepsAScalesLookupSettings(t *testing.T) {
 	certPEM := string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: must.Value(x509.CreateCertificate(rand.Reader, tpl, tpl, key.Public(), key))}))
 	keyPEM := string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: must.Value(x509.MarshalECPrivateKey(key))}))
 
-	contains(t, fs.get("/admin/firmware").body, "needs a client certificate", "Add lookup settings",
+	body := fs.get("/admin/firmware").body
+	contains(t, body, "needs a client certificate", "Add lookup settings",
 		"No model has a scale's MAC address and secret saved yet")
+	before, lookup, ok := strings.Cut(body, `id="lookup" aria-labelledby="firmware-lookup-title">`)
+	if !ok || !strings.Contains(before, `id="fetch"`) || strings.Contains(before, `action="/admin/firmware/client-cert"`) {
+		t.Fatal("lookup credentials do not belong to the fetch region")
+	}
+	lookup, _, _ = strings.Cut(lookup, `</section>`)
+	contains(t, lookup, "Ask Withings", `action="/admin/firmware/client-cert" enctype="multipart/form-data"`,
+		`name="model" value="WBS13"`, `name="cert_file"`, `name="key_file"`, `name="cert_pem"`,
+		`name="key_pem"`, `name="mac"`, `type="password" name="secret"`)
 	// Pasting the PEM pair still works, in the old form post and in the page's multipart form.
 	page := fs.followed(fs.post("/admin/firmware/client-cert", v("model", "WBS13", "cert_pem", certPEM, "key_pem", keyPEM)))
 	contains(t, page.body, "The lookup settings were saved.", "Change lookup settings", "Remove lookup settings")
@@ -245,7 +269,7 @@ func TestTheFirmwareFormsSendWhatWasTypedAndShowTheJobs(t *testing.T) {
 	fs.fail(answering(200, `{"days":0,"images":[{"sha256":"ab","model":"X","kind":"patched","origin":"bridge","verified":"pinned","size":2048,"storedAt":1}],
 	 "models":[],"jobs":[{"id":"j","mode":"pinned","what":"WBS06","state":"failed","error":"no such host","createdAt":1}]}`), "GET", "/admin/yow/firmware")
 	res := fs.get("/admin/firmware")
-	contains(t, res.body, "no such host", "failed", "2 KiB", "patched", "<td>bridge</td>") // an image an older release read from a bridge
+	contains(t, res.body, "no such host", "failed", "2 KiB", "patched", "<dt>Came from</dt><dd>bridge</dd>") // an image an older release read from a bridge
 }
 
 func TestTheFirmwareDownloadTakesOnlyAHarmlessFileNameFromTheBackend(t *testing.T) {
@@ -410,7 +434,7 @@ func TestTheFirmwarePageShowsWhatCanBePatchedAndWhatWasChecked(t *testing.T) {
 	contains(t, body, "patched by this server", "DexaFix recipe", "Check waiting (", "Check running (",
 		"A known YOW release, version 7 (YOW: not yet tested on hardware) (", "Known stock firmware (", "Not a known stock image or YOW release (",
 		"Check failed: a bad checksum (", "Check expired (", `action="/admin/firmware/h/verify"`, "Patch all", "Firmware recipes",
-		"Stock 1181: stored", "Stock 1311: stored", "One (WBS06)", "Two (WBS13)", "Lookup: possible", "needs a client certificate",
+		"Stock 1181: stored", "Stock 1311: stored", ">One</strong>", ">Two</strong>", "Lookup: possible", "needs a client certificate",
 		"Derived from yow103", "No beeps", "Default", `>YOW: not yet tested on hardware</span>`,
 		`value="1181/yow127"`, `value="1311/r1"`, "image 01234567", "WBS13 r1", "new-kind")
 	if strings.Contains(body, `value="1311/r2"`) {

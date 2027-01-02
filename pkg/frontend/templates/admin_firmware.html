@@ -1,176 +1,254 @@
 {{define "content"}}
-<div class="page-head"><h1>Firmware</h1></div>
-{{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
-{{with .Firmware}}
-{{if not .Available}}
-<section class="card">
-  <p class="notice" role="status">This server was started without support for scales that run YOW firmware.</p>
-</section>
-{{else}}
-<section class="card" id="store">
-  <h2>Firmware store {{help "yow-firmware-store"}}</h2>
-  <form method="post" action="/admin/firmware/settings" class="stack">
-    <label>Days to keep an image <input type="number" name="days" value="{{.Days}}" min="0" max="36500" class="narrow" required></label>
-    <p class="help">0 keeps images without end. Kept images stay here until they expire or are deleted.</p>
-    <div class="form-actions"><button type="submit">Save</button></div>
-  </form>
-</section>
-
-<section class="card flush" id="images">
-  <div class="card-head"><h2>Stored images</h2></div>
-  <p class="help">Times are in {{$.Timezone}}. "Verified" says what the bytes were checked against: "pinned" is the size and SHA-256 that DexaFix knows, "sha1" is the hash Withings sent, "none" is not verified.</p>
-  {{if .Images}}<div class="scroll" tabindex="0" role="region" aria-label="Stored images"><table>
-    <thead><tr><th scope="col">Model</th><th scope="col">Version</th><th scope="col">Kind</th><th scope="col">Came from</th><th scope="col">Verified</th><th scope="col">Size</th><th scope="col">Stored</th><th scope="col">SHA-256</th><th scope="col">Last check</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
-    <tbody>{{range .Images}}<tr>
-      <td>{{.Model}}</td><td>{{if .Version}}{{.Version}}{{end}}</td><td>{{.Kind}}</td>
-      <td>{{.From}}{{if and .Patcher (eq .Kind "patched")}} ({{.Patcher}} patch){{end}}{{if .SourceURL}}<br><small>{{.SourceURL}}</small>{{end}}</td>
-      <td>{{if eq .Verified "none"}}<span class="badge">Not verified</span>{{else}}{{.Verified}}{{end}}</td>
-      <td>{{.KiB}} KiB</td>
-      <td>{{.At}}{{if .User}}<br><small>{{.User}}</small>{{end}}</td>
-      <td><code title="{{.SHA256}}">{{.Short}}</code></td>
-      <td>{{.LastCheck}}</td>
-      <td><a href="/admin/firmware/{{.SHA256}}" download>Download</a>
-        {{if .Checkable}}<form method="post" action="/admin/firmware/{{.SHA256}}/verify">
-          <button class="secondary" type="submit">Verify</button>
-        </form>{{end}}
-        <details><summary>Delete</summary>
-          <form method="post" action="/admin/firmware/{{.SHA256}}/delete" class="stack" data-confirm="Delete this firmware image? This cannot be undone.">
-            <div class="form-actions"><button class="danger" type="submit">Delete image</button></div>
-          </form>
-        </details></td>
-    </tr>{{end}}</tbody>
-  </table></div>
-  {{else}}<div class="empty"><p>No image is stored.</p></div>{{end}}
-</section>
-
-{{if .RecipeGroups}}<section class="card flush" id="recipes">
-  <div class="card-head"><h2>Firmware recipes</h2></div>
-  <p class="help">Every recipe that can be built, grouped by model and the stock image it starts from. Each row shows whether its stock and patched images are stored; <strong>Patch</strong> asks a worker to build the patched image of a recipe from the stored stock image. Follow it under Jobs below{{if .PatchAll}}; <strong>Patch all</strong> builds every image that is missing{{end}}.</p>
-  <div class="scroll" tabindex="0" role="region" aria-label="Firmware recipes"><table>
-    <thead><tr><th scope="col">Recipe</th><th scope="col">Reference</th><th scope="col">Patched version</th><th scope="col">Status</th><th scope="col">Stock</th><th scope="col">Image</th></tr></thead>
-    <tbody>{{range .RecipeGroups}}<tr>
-      <th colspan="6" scope="rowgroup">{{.Label}} ({{.Model}}) &middot; {{if .Lookup}}Lookup: possible{{if .RequiresClientCert}} (needs a client certificate {{help "yow-firmware-client-cert"}}{{if .ClientCertSet}}: saved{{end}}){{end}}{{if .DeviceSet}} &middot; scale {{.MAC}} saved{{end}}{{else}}Lookup: not possible{{end}}
-        {{if .Lookup}}<details><summary>{{if or .ClientCertSet .DeviceSet}}Change lookup settings{{else}}Add lookup settings{{end}}</summary>
-          <form method="post" action="/admin/firmware/client-cert" enctype="multipart/form-data" class="stack">
-            <input type="hidden" name="model" value="{{.Model}}">
-            <label>Client certificate file (PEM or DER) <input type="file" name="cert_file" accept=".pem,.der,.crt,.cer"></label>
-            <label>Private key file (PEM, DER, or the 32-byte Ed25519 seed) <input type="file" name="key_file" accept=".pem,.der,.key"></label>
-            <label>Certificate (PEM), to paste instead <textarea name="cert_pem" rows="4"></textarea></label>
-            <label>Private key (PEM), to paste instead <textarea name="key_pem" rows="4"></textarea></label>
-            <label>Scale MAC address <input type="text" name="mac" maxlength="17" autocomplete="off" value="{{.MAC}}" placeholder="02:00:00:00:00:00"></label>
-            <label>Scale secret <input type="password" name="secret" maxlength="16" autocomplete="new-password"></label>
-            <p class="help">The MAC address and secret can be saved without a certificate. What is left empty keeps what is saved; the secret is never shown again.</p>
-            <div class="form-actions"><button type="submit">Save lookup settings</button></div>
-          </form>
-        </details>{{if or .ClientCertSet .DeviceSet}}
-        <form method="post" action="/admin/firmware/client-cert/{{.Model}}/delete" class="stack" data-confirm="Remove the lookup settings of {{.Label}}?">
-          <div class="form-actions"><button class="link" type="submit">Remove lookup settings</button></div>
-        </form>{{end}}{{end}}</th>
-    </tr>
-    {{range .Stocks}}<tr><th colspan="6" scope="rowgroup">Stock {{.Version}}: {{if .StockStored}}stored{{else}}not stored{{end}}</th></tr>
-    {{range .Recipes}}<tr>
-      <td>{{.Label}}{{if .Description}}<br><small>{{.Description}}</small>{{end}}</td>
-      <td><code>{{.Reference}}</code>{{if .Default}} <span class="badge">Default</span>{{end}}{{if ne .Base "stock"}}<br><small>Derived from {{.Base}}</small>{{end}}</td>
-      <td>{{.Version}}</td>
-      <td>{{.ReleaseStatus}}{{if eq .ReleaseStatus "candidate"}} <span class="badge">YOW: not yet tested on hardware</span>{{end}}</td>
-      <td>{{if .StockStored}}stored{{else}}not stored{{end}}</td>
-      <td>{{if .Stored}}stored{{else}}not stored{{end}}{{if and .StockStored (not .Stored)}}<details><summary>Patch</summary>
-        <form method="post" action="/admin/firmware/patch" class="stack">
-          <input type="hidden" name="mode" value="one">
-          <input type="hidden" name="model" value="{{.Model}}">
-          <input type="hidden" name="recipe" value="{{.Reference}}">
-          <div class="form-actions"><button type="submit">Build patched image</button></div>
-        </form>
-      </details>{{end}}</td>
-    </tr>{{end}}{{end}}{{end}}</tbody>
-  </table></div>
-</section>{{end}}
-
-{{if .Sleep}}<section class="card flush" id="sleep">
-  <div class="card-head"><h2>Sleep mats</h2></div>
-  <p class="help">A sleep mat is patched with OpenThings' recipe, not YOW's. The server builds the target build by itself once the stock image is stored; another build is made only when you ask. A scale is never sent this firmware.</p>
-  <div class="scroll" tabindex="0" role="region" aria-label="Sleep mats"><table>
-    <thead><tr><th scope="col">Model</th><th scope="col">Stock</th><th scope="col">Patch</th><th scope="col">Builds</th></tr></thead>
-    <tbody>{{range $m := .Sleep}}<tr>
-      <td>{{$m.Label}}</td>
-      <td>{{$m.StockVersion}}: {{if $m.StockStored}}stored{{else}}not stored{{end}}</td>
-      <td>{{$m.Patcher}}</td>
-      <td>{{range $m.Builds}}<div>{{.Version}}{{if .Target}} (target){{else}} (fallback){{end}}: {{if .Stored}}stored{{else}}not stored{{end}}
-        {{if and $m.StockStored (not .Stored)}}<details><summary>Patch</summary>
-          <form method="post" action="/admin/firmware/patch" class="stack">
-            <input type="hidden" name="mode" value="one">
-            <input type="hidden" name="model" value="{{$m.Model}}">
-            <input type="hidden" name="recipe" value="{{.Recipe}}">
-            <div class="form-actions"><button type="submit">Build {{$m.Patcher}} {{.Version}}</button></div>
-          </form>
-        </details>{{end}}</div>{{end}}</td>
-    </tr>{{end}}</tbody>
-  </table></div>
-</section>{{end}}
-
-{{if .PatchAll}}<section class="card" id="patch">
-  <h2>Patch stored firmware</h2>
-  <p class="help">A worker builds the patched images from the stored stock images and keeps what matches its recipe; follow it under Jobs below. <strong>Patch all</strong> builds every image that is missing.</p>
-  <form method="post" action="/admin/firmware/patch" class="stack">
-    <input type="hidden" name="mode" value="all">
-    <div class="form-actions"><button type="submit">Patch all</button></div>
-  </form>
-</section>{{end}}
-
-<section class="card" id="fetch">
-  <h2>Fetch firmware</h2>
-  <p class="help">A worker downloads the image from Withings, which needs YOW scales turned on; follow it under Jobs below.</p>
-
-  <div class="section" id="known">
-    <h3>Known firmware</h3>
-    <p class="help">Stock images whose address at Withings is publicly known. Fetch them now, while Withings still serves them. They are kept as long as any other image: set the days above to 0 to keep them. An image marked "not verified" has no published hash, so nothing checks its bytes.</p>
-    <form method="post" action="/admin/firmware/fetch" class="stack">
-      <div class="form-row">
-        <label>Device <select name="model" required data-firmware-device><option value="">Choose a device</option>{{range .Devices}}<option value="{{.Name}}">{{.Label}}</option>{{end}}</select></label>
-        <label>Version <select name="known_version" required data-firmware-version><option value="">Choose a version</option>{{range .Known}}<option value="{{.Version}}" data-device="{{.Device}}" data-short="{{.Version}}{{if .Stored}}, stored{{end}}{{if not .Verified}}, not verified{{end}}">{{.Label}} {{.Version}}{{if .Stored}}, stored{{end}}{{if not .Verified}}, not verified{{end}}</option>{{end}}</select></label>
-      </div>
-      <div class="form-actions">
-        <button type="submit" name="mode" value="known">Download</button>
-        <button type="submit" name="mode" value="known-all" formnovalidate class="secondary">Download all missing</button>
-      </div>
-    </form>
-  </div>
-
-  <div class="section">
-    <h3>Ask Withings what it offers a scale</h3>
-    <p class="help">The worker logs in at Withings as a real scale whose MAC address and secret are saved in the lookup settings above (with its client certificate, for a model that needs one) and takes the firmware address from the reply. Withings may offer nothing, for example when the reported version is current.</p>
-    {{if .LookupModels}}<form method="post" action="/admin/firmware/fetch" class="stack">
-      <input type="hidden" name="mode" value="lookup">
-      <label>Model on file <select name="model" required>{{range .LookupModels}}<option value="{{.Model}}">{{.Label}} ({{.MAC}})</option>{{end}}</select></label>
-      <div class="form-actions"><button type="submit">Ask Withings</button></div>
-    </form>{{else}}<p class="help">No model has a scale's MAC address and secret saved yet: add them in the lookup settings under Firmware recipes above.</p>{{end}}
-  </div>
-</section>
-
-<section class="card" id="upload">
-  <h2>Upload firmware {{help "yow-firmware-upload"}}</h2>
-  <p class="help">Store a stock firmware file you downloaded yourself. Choose the scale and the stock firmware version it is, then choose the file. It is kept as <strong>Not verified</strong> until a check or a pinned recipe confirms its bytes, and it can then be patched and installed like a downloaded stock image.</p>
-  {{if .Models}}<form method="post" action="/admin/firmware/upload" enctype="multipart/form-data" class="stack">
-    <div class="form-row">
-      <label>Scale <select name="model" required><option value="">Choose a scale</option>{{range .Models}}<option value="{{.Model}}">{{.Label}}</option>{{end}}</select></label>
-      <label>Stock firmware version <input type="number" name="version" min="1" max="4294967295" class="narrow" required></label>
+{{$available := and .Firmware .Firmware.Available}}
+<div class="firmware-page">
+  <div class="page-head firmware-head">
+    <div>
+      <p class="firmware-kicker">Device administration</p>
+      <h1>Firmware</h1>
+      {{if $available}}<p class="firmware-intro">Manage stock and patched firmware. Build recipes and track downloads and checks.</p>{{end}}
     </div>
-    <label>Firmware file <input type="file" name="firmware" accept=".bin" required></label>
-    <p class="help">A file of at most 40 MiB. The store holds at most 64 images and 120 MiB in all.</p>
-    <div class="form-actions"><button type="submit">Upload</button></div>
-  </form>{{else}}<p class="help">No scale has a recipe or a pinned image to upload one for.</p>{{end}}
-</section>
+    {{if $available}}<div class="row-side">
+      <a class="button" href="#fetch">Fetch firmware</a>
+      <a class="button secondary" href="#upload">Upload firmware</a>
+    </div>{{end}}
+  </div>
+  {{if .Msg}}<p class="notice" role="status">{{.Msg}}</p>{{end}}
+  {{with .Firmware}}
+  {{if not .Available}}
+  <section class="card">
+    <p class="notice" role="status">This server was started without support for scales that run YOW firmware.</p>
+  </section>
+  {{else}}
+  <nav aria-label="Firmware sections">
+    <a href="#images">Stored images</a>
+    {{if .RecipeGroups}}<a href="#recipes">Recipes</a>{{end}}
+    {{if .Sleep}}<a href="#sleep">Sleep mats</a>{{end}}
+    <a href="#downloads">Jobs</a>
+    <a href="#store">Settings</a>
+  </nav>
 
-<section class="card flush" id="downloads">
-  <div class="card-head"><h2>Jobs</h2></div>
-  <p class="help">Downloads, patches and checks, the latest first. "What" is the model, the MAC address, or a short hash of the address or of the image. Reload the page to see a new state.</p>
-  {{if .Jobs}}<div class="scroll" tabindex="0" role="region" aria-label="Jobs"><table>
-    <thead><tr><th scope="col">Asked</th><th scope="col">How</th><th scope="col">What</th><th scope="col">State</th><th scope="col">Reason</th></tr></thead>
-    <tbody>{{range .Jobs}}<tr><td>{{.At}}</td><td>{{.How}}</td><td>{{.Subject}}</td><td>{{.State}}</td><td>{{.Error}}</td></tr>{{end}}</tbody>
-  </table></div>
-  {{else}}<div class="empty"><p>No job was asked for.</p></div>{{end}}
-</section>
-<script src="{{asset "firmware.js"}}" defer></script>
-{{end}}
-{{end}}
+  <section class="card" id="images" aria-labelledby="firmware-images-title">
+    <div class="card-head">
+      <h2 id="firmware-images-title">Stored images</h2>
+      <span class="badge">{{len .Images}} {{if eq (len .Images) 1}}image{{else}}images{{end}}</span>
+    </div>
+    {{if .Images}}
+    <p class="help">Verification checks the file's bytes: pinned uses DexaFix's known size and SHA-256; SHA-1 uses the hash Withings sent. The last check is a separate inspection. Times are in {{$.Timezone}}.</p>
+    <ul class="rows firmware-images">{{range .Images}}<li>
+      <div class="row-main">
+        <strong>{{.Model}}</strong>
+        <small>{{if .Version}}Version {{.Version}} · {{end}}<code>{{.Short}}</code></small>
+      </div>
+      <div class="row-side">
+        <span class="badge firmware-kind">{{.Kind}}</span>
+        {{if eq .Verified "none"}}<span class="badge" data-status="attention">Not verified</span>
+        {{else if eq .Verified "pinned"}}<span class="badge" data-status="good">Verified · pinned</span>
+        {{else if eq .Verified "sha1"}}<span class="badge" data-status="good">Verified · SHA-1</span>
+        {{else}}<span class="badge">{{.Verified}}</span>{{end}}
+        <a class="button secondary" href="/admin/firmware/{{.SHA256}}" download>Download<span class="sr-only"> {{.Model}}{{if .Version}} version {{.Version}}{{end}} {{.Kind}} image {{.Short}}</span></a>
+      </div>
+      {{with .Check}}{{if .Error}}<p class="firmware-error"><strong>Check {{.State}}:</strong> {{.Error}}</p>{{end}}{{end}}
+      <details class="firmware-image-details">
+        <summary>Image details<span class="sr-only"> for {{.Model}}{{if .Version}} version {{.Version}}{{end}} {{.Kind}} image {{.Short}}</span></summary>
+        <div class="firmware-detail-body">
+          <dl class="firmware-meta">
+            <div><dt>Came from</dt><dd>{{.From}}{{if and .Patcher (eq .Kind "patched")}} ({{.Patcher}} patch){{end}}</dd></div>
+            <div><dt>Size</dt><dd>{{.KiB}} KiB</dd></div>
+            <div><dt>Stored</dt><dd>{{.At}}{{if .User}} · {{.User}}{{end}}</dd></div>
+            <div class="firmware-meta-wide"><dt>SHA-256</dt><dd><code>{{.SHA256}}</code></dd></div>
+            {{if .SourceURL}}<div class="firmware-meta-wide"><dt>Source URL</dt><dd>{{.SourceURL}}</dd></div>{{end}}
+            <div class="firmware-meta-wide"><dt>Last check</dt><dd>{{if .LastCheck}}{{.LastCheck}}{{else}}No check recorded.{{end}}</dd></div>
+          </dl>
+          <div class="firmware-image-actions">
+            <details class="firmware-delete">
+              <summary>Delete<span class="sr-only"> {{.Model}}{{if .Version}} version {{.Version}}{{end}} {{.Kind}} image {{.Short}}</span></summary>
+              <form method="post" action="/admin/firmware/{{.SHA256}}/delete" class="stack" data-confirm="Delete this firmware image? This cannot be undone.">
+                <div class="form-actions"><button class="danger" type="submit">Delete image</button></div>
+              </form>
+            </details>
+            {{if .Checkable}}<form method="post" action="/admin/firmware/{{.SHA256}}/verify">
+              <div class="form-actions"><button class="secondary" type="submit">Verify</button></div>
+            </form>{{end}}
+          </div>
+        </div>
+      </details>
+    </li>{{end}}</ul>
+    {{else}}<div class="empty firmware-empty">
+      <p><strong>No image is stored.</strong></p>
+      <p><a href="#fetch">Fetch firmware</a> from Withings or <a href="#upload">Upload firmware</a> you already have.</p>
+    </div>{{end}}
+  </section>
+
+  {{if .RecipeGroups}}<section class="card" id="recipes" aria-labelledby="firmware-recipes-title">
+    <h2 id="firmware-recipes-title">Firmware recipes</h2>
+    <p class="help">Recipes are grouped by model and the stock image they start from. <strong>Patch</strong> builds one missing image from stored stock. Follow the build in <a href="#downloads">Jobs</a>.</p>
+    {{if .PatchAll}}<div class="section firmware-patch-all" id="patch">
+      <div>
+        <h3>Patch stored firmware</h3>
+        <p class="help">Build every missing image that has its stock firmware in the store.</p>
+      </div>
+      <form method="post" action="/admin/firmware/patch">
+        <input type="hidden" name="mode" value="all">
+        <div class="form-actions"><button type="submit">Patch all</button></div>
+      </form>
+    </div>{{end}}
+    <div class="firmware-groups">{{range .RecipeGroups}}
+      <details class="firmware-group">
+        <summary><strong>{{.Label}}</strong> <span class="firmware-summary-note">Lookup: {{if .Lookup}}possible{{else}}not possible{{end}}</span></summary>
+        <div class="firmware-group-body">{{range .Stocks}}
+          <details class="fold firmware-stock" open>
+            <summary><span class="badge" data-status="{{if .StockStored}}good{{else}}neutral{{end}}">Stock {{.Version}}: {{if .StockStored}}stored{{else}}not stored{{end}}</span></summary>
+            <ul class="rows firmware-builds">{{range .Recipes}}<li>
+              <div class="row-main">
+                <strong>{{.Label}}</strong>
+                <small>Patched version {{.Version}} · <code>{{.Reference}}</code>{{if ne .Base "stock"}} · Derived from {{.Base}}{{end}}</small>
+                {{if .Description}}<small>{{.Description}}</small>{{end}}
+              </div>
+              <div class="row-side">
+                {{if .Default}}<span class="badge">Default</span>{{end}}
+                {{if .ReleaseStatus}}<span class="badge">{{.ReleaseStatus}}</span>{{end}}
+                <span class="badge" data-status="{{if .Stored}}good{{else}}neutral{{end}}">{{if .Stored}}Image stored{{else}}Image not stored{{end}}</span>
+              </div>
+              {{if eq .ReleaseStatus "candidate"}}<div class="firmware-build-note"><span class="badge" data-status="attention">YOW: not yet tested on hardware</span></div>{{end}}
+              {{if and .StockStored (not .Stored)}}<details class="fold">
+                <summary>Patch<span class="sr-only"> {{.Model}} {{.Reference}}</span></summary>
+                <form method="post" action="/admin/firmware/patch" class="stack">
+                  <input type="hidden" name="mode" value="one">
+                  <input type="hidden" name="model" value="{{.Model}}">
+                  <input type="hidden" name="recipe" value="{{.Reference}}">
+                  <div class="form-actions"><button type="submit">Build patched image</button></div>
+                </form>
+              </details>{{end}}
+            </li>{{end}}</ul>
+          </details>
+        {{end}}</div>
+      </details>
+    {{end}}</div>
+  </section>{{end}}
+
+  {{if .Sleep}}<section class="card" id="sleep" aria-labelledby="firmware-sleep-title">
+    <h2 id="firmware-sleep-title">Sleep mats</h2>
+    <p class="help">A sleep mat is patched with OpenThings' recipe, not YOW's. The server builds the target build by itself once the stock image is stored; another build is made only when you ask. A scale is never sent this firmware.</p>
+    <div class="firmware-groups">{{range $m := .Sleep}}
+      <details class="firmware-group">
+        <summary><strong>{{$m.Label}}</strong> <span class="badge" data-status="{{if $m.StockStored}}good{{else}}neutral{{end}}">Stock {{$m.StockVersion}}: {{if $m.StockStored}}stored{{else}}not stored{{end}}</span></summary>
+        <div class="firmware-group-body">
+          <ul class="rows firmware-builds">{{range $m.Builds}}<li>
+            <div class="row-main"><strong>{{$m.Patcher}} {{.Version}}</strong><small>{{if .Target}}Target build{{else}}Fallback build{{end}}</small></div>
+            <div class="row-side"><span class="badge" data-status="{{if .Stored}}good{{else}}neutral{{end}}">{{if .Stored}}Image stored{{else}}Image not stored{{end}}</span></div>
+            {{if and $m.StockStored (not .Stored)}}<details class="fold">
+              <summary>Patch<span class="sr-only"> {{$m.Label}} {{$m.Patcher}} {{.Version}}</span></summary>
+              <form method="post" action="/admin/firmware/patch" class="stack">
+                <input type="hidden" name="mode" value="one">
+                <input type="hidden" name="model" value="{{$m.Model}}">
+                <input type="hidden" name="recipe" value="{{.Recipe}}">
+                <div class="form-actions"><button type="submit">Build {{$m.Patcher}} {{.Version}}</button></div>
+              </form>
+            </details>{{end}}
+          </li>{{end}}</ul>
+        </div>
+      </details>
+    {{end}}</div>
+  </section>{{end}}
+
+  <section class="card" id="downloads" aria-labelledby="firmware-jobs-title">
+    <div class="card-head">
+      <h2 id="firmware-jobs-title">Jobs</h2>
+      <a href="/admin/firmware">Reload jobs</a>
+    </div>
+    <p class="help">Downloads, patches and checks, latest first. A job identifies its model, MAC address, or a short hash of the address or image. Times are in {{$.Timezone}}.</p>
+    {{if .Jobs}}<ul class="rows firmware-jobs">{{range .Jobs}}<li>
+      <div class="row-main"><strong>{{.How}}</strong>{{if .Subject}}<small>{{.Subject}}</small>{{end}}</div>
+      <div class="row-side"><small>{{.At}}</small> <span class="badge" data-status="{{.State}}">{{.State}}</span></div>
+      {{if .Error}}<p class="firmware-error">{{.Error}}</p>{{end}}
+    </li>{{end}}</ul>
+    {{else}}<div class="empty firmware-empty"><p>No job was asked for.</p></div>{{end}}
+  </section>
+
+  <section class="card" id="fetch" aria-labelledby="firmware-fetch-title">
+    <h2 id="firmware-fetch-title">Fetch firmware</h2>
+    <p class="help">A worker downloads the image from Withings, which needs YOW scales turned on. Follow the download in <a href="#downloads">Jobs</a>.</p>
+
+    <section class="section" id="known" aria-labelledby="firmware-known-title">
+      <h3 id="firmware-known-title">Known firmware</h3>
+      <p class="help">Stock images whose address at Withings is publicly known. Fetch them while Withings still serves them. An image marked "not verified" has no published hash, so nothing checks its bytes.</p>
+      <form method="post" action="/admin/firmware/fetch" class="stack">
+        <div class="form-row">
+          <label>Device <select name="model" required data-firmware-device><option value="">Choose a device</option>{{range .Devices}}<option value="{{.Name}}">{{.Label}}</option>{{end}}</select></label>
+          <label>Version <select name="known_version" required data-firmware-version><option value="">Choose a version</option>{{range .Known}}<option value="{{.Version}}" data-device="{{.Device}}" data-short="{{.Version}}{{if .Stored}}, stored{{end}}{{if not .Verified}}, not verified{{end}}">{{.Label}} {{.Version}}{{if .Stored}}, stored{{end}}{{if not .Verified}}, not verified{{end}}</option>{{end}}</select></label>
+        </div>
+        <div class="form-actions">
+          <button type="submit" name="mode" value="known-all" formnovalidate class="secondary start">Download all missing</button>
+          <button type="submit" name="mode" value="known">Download</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="section" id="lookup" aria-labelledby="firmware-lookup-title">
+      <h3 id="firmware-lookup-title">Ask Withings what it offers a scale</h3>
+      <p class="help">The worker uses a saved scale's MAC address and secret, plus a client certificate if its model needs one. Withings may offer nothing, for example when the reported version is current.</p>
+      {{if .LookupModels}}<form method="post" action="/admin/firmware/fetch" class="stack">
+        <input type="hidden" name="mode" value="lookup">
+        <label>Model on file <select name="model" required>{{range .LookupModels}}<option value="{{.Model}}">{{.Label}} ({{.MAC}})</option>{{end}}</select></label>
+        <div class="form-actions"><button type="submit">Ask Withings</button></div>
+      </form>{{else}}<p class="help">No model has a scale's MAC address and secret saved yet. Add them in the lookup settings for its model.</p>{{end}}
+      {{if .RecipeGroups}}<div class="firmware-groups">{{range .RecipeGroups}}{{if .Lookup}}
+        <details class="firmware-group">
+          <summary><strong>{{.Label}}</strong> <span class="firmware-summary-note">{{if or .ClientCertSet .DeviceSet}}Change lookup settings{{else}}Add lookup settings{{end}}</span></summary>
+          <div class="firmware-group-body">
+            {{if or .RequiresClientCert .DeviceSet}}<p class="help">{{if .RequiresClientCert}}This model needs a client certificate {{help "yow-firmware-client-cert"}}{{if .ClientCertSet}} · certificate saved{{end}}{{end}}{{if and .RequiresClientCert .DeviceSet}} · {{end}}{{if .DeviceSet}}scale {{.MAC}} saved{{end}}</p>{{end}}
+            <form method="post" action="/admin/firmware/client-cert" enctype="multipart/form-data" class="stack">
+              <input type="hidden" name="model" value="{{.Model}}">
+              <div class="form-row">
+                <label>Scale MAC address <input type="text" name="mac" maxlength="17" autocomplete="off" value="{{.MAC}}" placeholder="02:00:00:00:00:00"></label>
+                <label>Scale secret <input type="password" name="secret" maxlength="16" autocomplete="new-password"></label>
+              </div>
+              <div class="form-row">
+                <label>Client certificate file (PEM or DER) <input type="file" name="cert_file" accept=".pem,.der,.crt,.cer"></label>
+                <label>Private key file (PEM, DER, or the 32-byte Ed25519 seed) <input type="file" name="key_file" accept=".pem,.der,.key"></label>
+                <label>Certificate (PEM), to paste instead <textarea name="cert_pem" rows="4"></textarea></label>
+                <label>Private key (PEM), to paste instead <textarea name="key_pem" rows="4"></textarea></label>
+              </div>
+              <p class="help">The MAC address and secret can be saved without a certificate. What is left empty keeps what is saved; the secret is never shown again.</p>
+              <div class="form-actions">
+                {{if or .ClientCertSet .DeviceSet}}<button class="danger start" type="submit" form="lookup-remove-{{.Model}}">Remove lookup settings</button>{{end}}
+                <button type="submit">Save lookup settings</button>
+              </div>
+            </form>
+            {{if or .ClientCertSet .DeviceSet}}<form id="lookup-remove-{{.Model}}" method="post" action="/admin/firmware/client-cert/{{.Model}}/delete" data-confirm="Remove the lookup settings of {{.Label}}?"></form>{{end}}
+          </div>
+        </details>
+      {{end}}{{end}}</div>{{end}}
+    </section>
+  </section>
+
+  <section class="card" id="upload" aria-labelledby="firmware-upload-title">
+    <h2 id="firmware-upload-title">Upload firmware {{help "yow-firmware-upload"}}</h2>
+    <p class="help">Store a stock firmware file you downloaded yourself. Choose the scale and the stock firmware version it is, then choose the file. It is kept as <strong>Not verified</strong> until a check or a pinned recipe confirms its bytes, and it can then be patched and installed like a downloaded stock image.</p>
+    {{if .Models}}<form method="post" action="/admin/firmware/upload" enctype="multipart/form-data" class="stack">
+      <div class="form-row">
+        <label>Scale <select name="model" required><option value="">Choose a scale</option>{{range .Models}}<option value="{{.Model}}">{{.Label}}</option>{{end}}</select></label>
+        <label>Stock firmware version <input type="number" name="version" min="1" max="4294967295" class="narrow" required></label>
+      </div>
+      <label>Firmware file <input type="file" name="firmware" accept=".bin" required></label>
+      <p class="help">A file of at most 40 MiB. The store holds at most 64 images and 120 MiB in all.</p>
+      <div class="form-actions"><button type="submit">Upload</button></div>
+    </form>{{else}}<p class="help">No scale has a recipe or a pinned image to upload one for.</p>{{end}}
+  </section>
+
+  <section class="card" id="store" aria-labelledby="firmware-settings-title">
+    <h2 id="firmware-settings-title">Settings {{help "yow-firmware-store"}}</h2>
+    <div class="section">
+      <h3>Image retention</h3>
+      <form method="post" action="/admin/firmware/settings" class="stack">
+        <label class="inline">Days to keep an image <input type="number" name="days" value="{{.Days}}" min="0" max="36500" class="narrow" required></label>
+        <p class="help">0 keeps images without end. Kept images stay here until they expire or are deleted.</p>
+        <div class="form-actions"><button type="submit">Save</button></div>
+      </form>
+    </div>
+  </section>
+  <script src="{{asset "firmware.js"}}" defer></script>
+  {{end}}
+  {{end}}
+</div>
 {{end}}

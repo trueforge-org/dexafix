@@ -615,9 +615,11 @@ the scale.
 
 ## The firmware store {#yow-firmware-store}
 
-The server keeps firmware images, so that a set-up does not depend on the bridge building one: the [DexaFix bridge](#yow-bridge-program-firmware) never builds an image. **Admin**, then **Firmware**, has the images and the jobs: downloads, patches and checks. If you have two-step verification you are asked for a code first.
+The server keeps firmware images, so that a set-up does not depend on the bridge building one: the [DexaFix bridge](#yow-bridge-program-firmware) never builds an image. Open **Admin → Firmware** to see your stored images. Use **Fetch firmware** or **Upload firmware** to add one. **Jobs** shows downloads, patches and checks. If you have two-step verification you are asked for a code first.
 
 **Upgrading.** Earlier versions had a switch to turn the store off, which only worked with YOW's bridge. The switch is gone: a saved "off" is ignored and the server always stores and sends the images.
+
+Under **Settings**, choose how long to keep stored images:
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
