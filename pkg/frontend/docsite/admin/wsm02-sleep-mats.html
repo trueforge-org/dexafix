@@ -80,7 +80,7 @@ Compose start, the proxy recipe and <code>tools/yowcheck</code>.</p>
 </tr>
 <tr>
 <td>Patched builds</td>
-<td>OpenThings' recipes (MIT), pinned; build 129 is the target (923,576 bytes), build 105 is the fallback for set-up</td>
+<td>OpenThings' recipes (MIT), pinned; build 129 is the target (923,576 bytes), build 105 is the set-up build the wizard preselects</td>
 </tr>
 <tr>
 <td>Firmware page</td>
@@ -92,9 +92,12 @@ Compose start, the proxy recipe and <code>tools/yowcheck</code>.</p>
 another pinned build only when you ask. The stock and patched pins live in the
 server, not in the bridge.</p>
 <p>OpenThings decided build <strong>129</strong> as the target on 2026-12-28. OpenThings reports
-that 128 has run on a real mat, and 129 on none yet. From build 116 the
-Bluetooth Wi-Fi join changed and is unproven on a factory-reset mat; the build
-105 fallback is kept for set-up. Treat both as untested by DexaFix.</p>
+that 128 has run on a real mat, and 129 on none yet. OpenThings deliberately
+sets factory-reset mats up over Bluetooth on build <strong>105</strong>, not on 116 or newer
+whose Bluetooth Wi-Fi join is unproven. The set-up wizard therefore preselects
+105 for a factory-reset mat; 129 remains the target and recommended OTA build,
+and can be chosen deliberately under <strong>Advanced</strong>. Treat both as untested by
+DexaFix.</p>
 <p>Only a <strong>factory-reset or new</strong> mat can be set up. A mat still linked to a
 Withings account answers the identity request with a <code>0x0128</code> challenge; DexaFix
 does not support those mats yet (OpenThings can set one up with the user's
@@ -112,8 +115,9 @@ WSM02, model 63, firmware 6201, bootloader 6. First install the patched image
 over Bluetooth OTA (<code>0x0401</code> start, chunks and <code>0x0402</code> acks, <code>0x0403</code> done).
 Then write the owner target (<code>0x0170</code>) with <code>wsm02_host</code> and <code>https</code>, join
 Wi-Fi, install a server-generated account secret (<code>0x0134</code>), complete set-up
-(<code>0x0113</code>), and request a restart (<code>0x0151</code>). If the mat keeps the Bluetooth
-link open, the bridge asks it to disconnect (<code>0x0110</code>) and closes the link.
+(<code>0x0113</code>), and request a restart (<code>0x0151</code>). The bridge waits 6 seconds for
+the mat to drop the Bluetooth link by itself; if it stays open, the bridge
+asks it to disconnect (<code>0x0110</code>) and closes the link.
 The <a href="#wsm02-setup">browser set-up</a> runs these commands.</li>
 <li><strong>Wi-Fi join checks the server.</strong> From build 116 the mat saves the network
 only after it reached <code>/once</code> on the server it was given. The reverse proxy,
@@ -152,7 +156,10 @@ with their owners.</p>
 household. An administrator uses <strong>Add a Sleep mat</strong> on <strong>Scales and mats</strong>, or
 <code>/admin/scales/setup?kind=sleep</code>, and chooses a household in the wizard: enrolment needs a household
 the person owns, also for an administrator. The <a href="/docs/admin/yow-scales#yow-setup">set-up wizard</a> is the
-one for scales, in a Sleep mat mode (<code>kind=sleep</code>), with no clock step.</p>
+one for scales, in a Sleep mat mode (<code>kind=sleep</code>), with no clock step. Under
+<strong>Advanced</strong>, <strong>Firmware recipe</strong> preselects OpenThings build 105 for a
+factory-reset mat; build 129, the target and recommended OTA build, stays
+selectable there.</p>
 <p>The bridge is paired and used differently from the mat's nightly traffic, so the two have
 different prerequisites:</p>
 <div class="scroll"><table>
@@ -259,7 +266,7 @@ real mat; OpenThings reports a self-signed P-256 certificate.</p>
 <tr>
 <td><strong>Offer version X</strong> (<code>wsm02_update_versions</code>)</td>
 <td>empty</td>
-<td>Selected pinned patched builds (129 target, 105 fallback). Only selected, pinned, verified, stored builds are offered, to mats on an older build; an offer installs automatically on the next empty-bed check-in.</td>
+<td>Selected pinned patched builds (129 target, 105 set-up build). Only selected, pinned, verified, stored builds are offered, to mats on an older build; an offer installs automatically on the next empty-bed check-in.</td>
 </tr>
 <tr>
 <td><code>wsm02_public_origin</code></td>
@@ -440,8 +447,11 @@ current bridge pairing on the bridge computer. It asks the server for the challe
 key, signs in, and reports the BLE link and command metadata, identity, stored server and Wi-Fi,
 and scan signal and security. <code>--account-key-file</code> reads an explicit 32-character key instead;
 <code>--nearby-networks</code> adds nearby SSIDs, and <code>--json</code> or <code>--output</code> saves the full report. It changes
-nothing. The mat does not report its current IP, DHCP lease, gateway, DNS, TLS state, last sync
-error or boot log over this interface. See <a href="/docs/research/firmware-analysis-wsm02-6201-11-bridge-research#check-what-set-up-stored">the diagnostic notes</a>.</p>
+nothing. The key lookup uses the selected bridge pairing's household and accepts a <strong>Pending</strong> mat
+as well as an active one; it never activates a mat. A <code>404</code> from the lookup means the server did not
+find the mat in the selected pairing's household: check that this is the pairing's household and
+that the device is enrolled for it. The mat does not report its current IP, DHCP lease, gateway,
+DNS, TLS state, last sync error or boot log over this interface. See <a href="/docs/research/firmware-analysis-wsm02-6201-11-bridge-research#check-what-set-up-stored">the diagnostic notes</a>.</p>
 <p>For local boot, log and network-attempt diagnostics on a build 129 mat,
 <code>dexafix-scale-diag serial</code> is an experimental opt-in UART mode. It needs
 physical access and wiring (firmware-derived PTD2/PTD3/GND, 3.3V TTL only,

@@ -516,8 +516,9 @@
     update();
   }
 
-  // showRecipes filters the recipes by the model the scale reports, preselects its default (or the
-  // newest version when it has none) and hides the choice when the model has only one recipe.
+  // showRecipes filters the recipes by the model the scale reports, preselects its set-up build
+  // when one is marked, else its default (or the newest version when it has none), and hides the
+  // choice when the model has only one recipe.
   function showRecipes() {
     var choice = $("recipe-choice");
     if (!choice) { return; }
@@ -531,7 +532,8 @@
     choice.hidden = list.length <= 1;
     var chosen = select.options[select.selectedIndex];
     if (!chosen || chosen.disabled) {
-      var preferred = list.find(function (o) { return o.getAttribute("data-default") === "true"; }) ||
+      var preferred = list.find(function (o) { return o.getAttribute("data-setup") === "true"; }) ||
+        list.find(function (o) { return o.getAttribute("data-default") === "true"; }) ||
         list.slice().sort(function (a, b) { return Number(b.getAttribute("data-version") || 0) - Number(a.getAttribute("data-version") || 0); })[0];
       if (preferred) { select.value = preferred.value; }
     }

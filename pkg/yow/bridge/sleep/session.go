@@ -41,7 +41,7 @@ func DefaultTimings() Timings {
 		WifiJoin: 90 * time.Second, OTAStart: 90 * time.Second, OTAAck: 60 * time.Second,
 		OTAComplete: 90 * time.Second, OTAPause: 30 * time.Millisecond,
 		OTAPacket: 35 * time.Millisecond, OTADisconnect: 10 * time.Second,
-		RebootReply: 4 * time.Second, RebootDisconnect: 2 * time.Second, Write: 30 * time.Second,
+		RebootReply: 4 * time.Second, RebootDisconnect: 6 * time.Second, Write: 30 * time.Second,
 	}
 }
 

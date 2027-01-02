@@ -136,8 +136,9 @@ type YOWPairedBridge struct {
 }
 
 // YOWBridgeRecipe is one recipe a set-up may choose. Reference names it within its model ("<stock
-// version>/<id>"); Default is the model's default, stored in the firmware store. Status is the
-// recipe's release status ("released", "candidate" or "custom").
+// version>/<id>"); Default is the model's default, stored in the firmware store; Setup is the
+// build the wizard preselects for a factory-reset Sleep mat. Status is the recipe's release status
+// ("released", "candidate" or "custom").
 type YOWBridgeRecipe struct {
 	Model         string `json:"model"`
 	Code          string `json:"code"` // YOW's model key, as the bridge reports it
@@ -149,6 +150,7 @@ type YOWBridgeRecipe struct {
 	Version       int    `json:"version"`
 	ReleaseStatus string `json:"releaseStatus,omitempty"`
 	Default       bool   `json:"default,omitempty"`
+	Setup         bool   `json:"setup,omitempty"`
 	Stored        bool   `json:"stored"`
 }
 

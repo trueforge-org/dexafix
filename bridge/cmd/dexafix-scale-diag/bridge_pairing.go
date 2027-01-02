@@ -136,7 +136,7 @@ func bridgeKeyRefusal(status int) error {
 	case http.StatusForbidden:
 		return errors.New("the bridge pairing may not read this mat's key")
 	case http.StatusNotFound:
-		return errors.New("this mat is not registered for the paired household")
+		return errors.New("the server did not find this mat in the selected bridge pairing's household; verify the bridge pairing and device")
 	case http.StatusTooManyRequests:
 		return errors.New("too many attempts; try again later")
 	default:

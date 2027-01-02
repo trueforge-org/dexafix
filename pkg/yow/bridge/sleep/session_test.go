@@ -800,6 +800,12 @@ func TestProvisionStopsAtTheStepThatFails(t *testing.T) {
 	}
 }
 
+func TestTheDefaultRebootWaitLetsTheMatDropNaturally(t *testing.T) {
+	if got := DefaultTimings().RebootDisconnect; got != 6*time.Second {
+		t.Fatalf("RebootDisconnect %s, want 6s", got)
+	}
+}
+
 func TestRebootWaitsForTheMatToDisconnect(t *testing.T) {
 	later := func(f *fake) func([]byte) {
 		return func([]byte) {
@@ -884,6 +890,30 @@ func TestSetupFinishesWhenTheLinkCloses(t *testing.T) {
 		defer cancel()
 		if result, err := f.s.FinishSetup(ctx, cancel); !errors.Is(err, context.Canceled) || result.RequestSent || len(f.writes) != 1 {
 			t.Fatal(result, err, len(f.writes))
+		}
+	})
+	t.Run("mat drops after the restart request", func(t *testing.T) {
+		f := probed(t)
+		f.s.timings.RebootDisconnect = time.Second
+		var goodbye bool
+		f.on(0x110, func([]byte) { goodbye = true })
+		f.on(0x151, func([]byte) {
+			f.reply(0x151, nil)
+			time.AfterFunc(10*time.Millisecond, f.s.Disconnected)
+		})
+		result, err := f.s.FinishSetup(bg, nil)
+		if err != nil || !result.Disconnected || goodbye || !f.closed {
+			t.Fatal(result, err, goodbye, f.closed)
+		}
+	})
+	t.Run("mat stays connected and gets a goodbye", func(t *testing.T) {
+		f := probed(t)
+		f.on(0x151, func([]byte) { f.reply(0x151, nil) })
+		var goodbye bool
+		f.on(0x110, func([]byte) { goodbye = true })
+		result, err := f.s.FinishSetup(bg, nil)
+		if err != nil || !result.Disconnected || !goodbye || !f.closed {
+			t.Fatal(result, err, goodbye, f.closed)
 		}
 	})
 	t.Run("failed restart write and no goodbye ack", func(t *testing.T) {

@@ -334,11 +334,13 @@ the shared WBS12/WSM02 pair), confirm model WSM02, firmware 6201, bootloader 6, 
 hardware <code>0xffffff</code>. Stop on a <code>0x0128</code> challenge.</p>
 </li>
 <li>
-<p><strong>Flash 129 (patched).</strong> Build the patched image from OpenThings' recipe with <code>yow-patch</code> against the
-pinned stock image; verify the build reproduces the pinned output SHA-256 byte-for-byte. Flash over
-Bluetooth OTA (<code>0x0401</code> start, raw chunks, <code>0x0402</code> acks per window, <code>0x0403</code> done), report progress,
-wait for the mat to drop the link itself. Keep build 105 as the set-up fallback (923,576 bytes for
-129; 105 is known to have run on a real mat since 2026-12-28; 129 has not).</p>
+<p><strong>Flash 105 for factory set-up, 129 as the target.</strong> OpenThings sets factory-reset mats up over
+Bluetooth on build 105, not on 116 or newer whose Bluetooth Wi-Fi join is unproven. The wizard
+preselects 105; 129 remains the target and recommended OTA build and can be chosen deliberately.
+Build the patched image from OpenThings' recipe with <code>yow-patch</code> against the pinned stock image;
+verify the build reproduces the pinned output SHA-256 byte-for-byte. Flash over Bluetooth OTA
+(<code>0x0401</code> start, raw chunks, <code>0x0402</code> acks per window, <code>0x0403</code> done), report progress, wait for
+the mat to drop the link itself. 105 is known to have run on a real mat since 2026-12-28; 129 has not.</p>
 </li>
 <li>
 <p><strong>Host / TLS proxy setup.</strong> The mat gets its own DNS name (at most 48 ASCII characters, no scheme,
@@ -467,8 +469,8 @@ or validated on real nights. Stage codes, ranges and timing assumptions are unve
 Sleep data stays out of the DEXA calibration and the Withings model.</li>
 <li><strong>A failed Wi-Fi change can strand a mat.</strong> Recovery is Bluetooth setup after a pinhole reset. Key
 change writes flash in two non-atomic steps and failed on real mats with builds 112 and 113.</li>
-<li><strong>Build 129 has run on no real mat yet; build 105 is the set-up fallback.</strong> From build 116 the
-Bluetooth Wi-Fi join changed and is unproven on a factory-reset mat.</li>
+<li><strong>Build 129 has run on no real mat yet; build 105 is the set-up build the wizard preselects.</strong>
+From build 116 the Bluetooth Wi-Fi join changed and is unproven on a factory-reset mat.</li>
 </ul>
 <h2 id="link-from-the-documentation-index">Link from the documentation index</h2>
 <p>The page is listed in <code>docs/index.md</code> under &quot;Developing DexaFix&quot; and the admin page

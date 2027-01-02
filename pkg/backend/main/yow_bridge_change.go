@@ -18,6 +18,12 @@ import (
 // The device ID is selected by the signed-in owner or administrator for their own pairing.
 // A challenged MAC must match that device; a MAC alone never authorizes reading a key.
 func (s *Backend) yowChangeDevice(ctx context.Context, a bridgebackend.Actor) (apiclient.YOWBridgeDevice, error) {
+	return s.yowDevice(ctx, a, false)
+}
+
+// yowDevice checks the actor's household and the enrolled device, model and MAC. An actual change
+// needs an active mat; the read-only diagnostic may also inspect a pending one.
+func (s *Backend) yowDevice(ctx context.Context, a bridgebackend.Actor, allowPending bool) (apiclient.YOWBridgeDevice, error) {
 	var target apiclient.YOWBridgeDevice
 	allowed, err := s.yowBridgeAllowed(ctx, a.UserID, a.Household)
 	if err != nil {
@@ -50,7 +56,7 @@ func (s *Backend) yowChangeDevice(ctx context.Context, a bridgebackend.Actor) (a
 			return target, store.ErrNotFound
 		}
 		mat, err := s.yow.mats.DeviceByID(ctx, dev.ID)
-		if errors.Is(err, matstore.ErrNotFound) || (err == nil && mat.State != matstore.StateActive) {
+		if errors.Is(err, matstore.ErrNotFound) || (err == nil && !yowMatStateAllowed(mat.State, allowPending)) {
 			return target, store.ErrNotFound
 		}
 		if err != nil {
@@ -94,7 +100,16 @@ func (s *Backend) yowChangeTarget(ctx context.Context, a bridgebackend.Actor, c 
 }
 
 func (s *Backend) yowChangeKey(ctx context.Context, a bridgebackend.Actor, challengeMAC string) (string, error) {
-	target, err := s.yowChangeDevice(ctx, a)
+	return s.yowDeviceKey(ctx, a, challengeMAC, false)
+}
+
+// yowDiagnosticKey is the read-only diagnostic's stored-key read: pending or active, never writes.
+func (s *Backend) yowDiagnosticKey(ctx context.Context, a bridgebackend.Actor, challengeMAC string) (string, error) {
+	return s.yowDeviceKey(ctx, a, challengeMAC, true)
+}
+
+func (s *Backend) yowDeviceKey(ctx context.Context, a bridgebackend.Actor, challengeMAC string, allowPending bool) (string, error) {
+	target, err := s.yowDevice(ctx, a, allowPending)
 	if err != nil {
 		return "", err
 	}
@@ -106,8 +121,12 @@ func (s *Backend) yowChangeKey(ctx context.Context, a bridgebackend.Actor, chall
 	if err != nil {
 		return "", err
 	}
-	if mat.MAC != target.MAC || mat.State != matstore.StateActive {
+	if mat.MAC != target.MAC || !yowMatStateAllowed(mat.State, allowPending) {
 		return "", store.ErrNotFound
 	}
 	return s.yow.mats.BluetoothAccountKey(ctx, mat)
+}
+
+func yowMatStateAllowed(state string, allowPending bool) bool {
+	return state == matstore.StateActive || (allowPending && state == matstore.StatePending)
 }

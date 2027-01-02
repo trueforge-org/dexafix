@@ -75,7 +75,7 @@ func TestTheSleepPinsAndTheirTarget(t *testing.T) {
 	if !ok || f.Model != "WSM02" || f.StockURL != "https://cdnfw.withings.net/wsm02/wsm02_6201_ecJHuz.bin" ||
 		f.Stock != (Image{Version: 6201, Size: 914360, SHA256: "d33481f3a0f6987c8e3f28182ccd5ecb87c6cea471e8ae21e6baf22716a413a3"}) ||
 		len(f.Builds) != 2 || f.Builds[0] != (SleepBuild{Image: Image{Version: 129, Size: 923576, SHA256: "610f675c303960472bb55ebfb856723ba08389a0d88cc12446f74831c5a6a45a"}, Target: true}) ||
-		f.Builds[1] != (SleepBuild{Image: Image{Version: 105, Size: 923576, SHA256: "c88f36ee021da4c59876e898d371cc28097b8aa7577ec5788ecb0a907129b603"}}) {
+		f.Builds[1] != (SleepBuild{Image: Image{Version: 105, Size: 923576, SHA256: "c88f36ee021da4c59876e898d371cc28097b8aa7577ec5788ecb0a907129b603"}, Setup: true}) {
 		t.Fatalf("%+v %v", f, ok)
 	}
 	if n := len(SleepFirmwares()); n != len(SleepProfiles()) {
@@ -85,8 +85,11 @@ func TestTheSleepPinsAndTheirTarget(t *testing.T) {
 	if !ok || target.Version != 129 || !target.Target {
 		t.Errorf("target %+v %v", target, ok)
 	}
-	if b, ok := f.Build(105); !ok || b.Target || b.Version != 105 {
+	if b, ok := f.Build(105); !ok || b.Target || !b.Setup || b.Version != 105 {
 		t.Errorf("Build(105) %+v %v", b, ok)
+	}
+	if target.Setup {
+		t.Error("the target build is also the setup build")
 	}
 	if _, ok := f.Build(999); ok {
 		t.Error("Build(999) found")
