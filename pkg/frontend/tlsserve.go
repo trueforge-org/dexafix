@@ -12,6 +12,7 @@ import (
 	"github.com/quic-go/quic-go/http3"
 	"github.com/rs/zerolog/log"
 
+	"github.com/trueforge-org/dexafix/pkg/shared/diagnostics"
 	"github.com/trueforge-org/dexafix/pkg/shared/edge"
 )
 
@@ -56,6 +57,9 @@ func (s *Frontend) StartListeners(handler http.Handler) {
 	s.lmu.Lock()
 	s.handler = handler
 	s.lmu.Unlock()
+	if !s.listening.Swap(true) {
+		s.record(diagnostics.CodeStarted)
+	}
 	s.applyListeners()
 }
 

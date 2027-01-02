@@ -21,6 +21,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/shared/diagnostics"
 	"github.com/trueforge-org/dexafix/pkg/shared/edge"
 	"github.com/trueforge-org/dexafix/pkg/shared/jobs"
 	"github.com/trueforge-org/dexafix/pkg/shared/must"
@@ -52,6 +53,10 @@ type Frontend struct {
 
 	live atomic.Pointer[frontendSettings]           // the settings in force, see RefreshConfig
 	cop  atomic.Pointer[http.CrossOriginProtection] // rebuilt when the base URL changes
+
+	diag      atomic.Pointer[diagnostics.Buffer] // optional process diagnostics, see SetDiagnostics
+	listening atomic.Bool                        // listeners were started and not stopped yet
+	apiDown   atomic.Bool                        // the last backend observation failed
 
 	cfgMu         sync.Mutex // serialises RefreshConfig
 	configETag    string     // of the frontend config in force
@@ -123,11 +128,37 @@ func NewFrontend(api *apiclient.Client) (*Frontend, error) {
 // a load budget of its own, shared with the API.
 func (s *Frontend) DisableLimits() { s.unlimited = true }
 
+// SetDiagnostics attaches the bounded diagnostics buffer of this process. Nil turns it off.
+func (s *Frontend) SetDiagnostics(b *diagnostics.Buffer) { s.diag.Store(b) }
+
+func (s *Frontend) record(code diagnostics.Code) {
+	if b := s.diag.Load(); b != nil {
+		b.Record(time.Now(), code, 0)
+	}
+}
+
+// noteBackend records a change in whether the backend can be used. Repeated failures or successes
+// in the same state record nothing.
+func (s *Frontend) noteBackend(up bool) {
+	if up {
+		if s.apiDown.Swap(false) {
+			s.record(diagnostics.CodeDependencyRecovered)
+		}
+		return
+	}
+	if !s.apiDown.Swap(true) {
+		s.record(diagnostics.CodeDependencyUnavailable)
+	}
+}
+
 // Close cancels the background jobs and waits for them to stop, and stops the HTTPS and HTTP/3
 // servers. Call it after the HTTP server has been shut down.
 func (s *Frontend) Close() {
 	s.bg.Stop()
 	s.closeListeners()
+	if s.listening.Swap(false) {
+		s.record(diagnostics.CodeStopped)
+	}
 }
 
 // cfg returns the settings in force. It is never nil.
@@ -152,8 +183,12 @@ func (s *Frontend) RefreshConfig(ctx context.Context) error {
 	defer s.cfgMu.Unlock()
 	cfg, etag, err := s.api.FrontendConfig(ctx, s.configETag)
 	if err != nil {
+		if ctx.Err() == nil && errors.Is(err, apiclient.ErrUnavailable) {
+			s.noteBackend(false)
+		}
 		return err
 	}
+	s.noteBackend(true)
 	if cfg == nil { // not modified
 		return nil
 	}

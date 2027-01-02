@@ -2,6 +2,7 @@ package frontend
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -50,6 +51,7 @@ func (s *Frontend) frontAuth(next http.Handler) http.Handler {
 			s.backendDown(w, r, err)
 			return
 		}
+		s.noteBackend(true)
 		if u != nil {
 			r = r.WithContext(context.WithValue(r.Context(), userKey{}, u))
 		}
@@ -62,6 +64,7 @@ func (s *Frontend) backendDown(w http.ResponseWriter, r *http.Request, err error
 	if r.Context().Err() != nil {
 		return // the visitor went away
 	}
+	s.noteBackend(!errors.Is(err, apiclient.ErrUnavailable))
 	log.Error().Err(err).Msg("backend request failed")
 	w.Header().Set("Retry-After", "5")
 	http.Error(w, "DexaFix is temporarily unavailable, try again in a moment", http.StatusServiceUnavailable)

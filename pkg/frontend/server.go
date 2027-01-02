@@ -303,6 +303,7 @@ func (s *Frontend) fail(w http.ResponseWriter, err error) {
 	var apiErr *apiclient.Error
 	switch {
 	case errors.Is(err, apiclient.ErrUnavailable):
+		s.noteBackend(false)
 		log.Error().Err(err).Msg("backend request failed")
 		w.Header().Set("Retry-After", "5")
 		http.Error(w, "DexaFix is temporarily unavailable, try again in a moment", http.StatusServiceUnavailable)

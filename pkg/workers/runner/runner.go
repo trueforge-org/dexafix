@@ -27,6 +27,7 @@ import (
 
 	"github.com/trueforge-org/dexafix/pkg/models"
 	"github.com/trueforge-org/dexafix/pkg/shared/apiclient"
+	"github.com/trueforge-org/dexafix/pkg/shared/diagnostics"
 	"github.com/trueforge-org/dexafix/pkg/shared/workerapi"
 )
 
@@ -113,6 +114,8 @@ type Options struct {
 	Poll time.Duration
 	// ConfigEvery is how often the configuration is re-read (default 15 s).
 	ConfigEvery time.Duration
+	// Diagnostics, when set, receives bounded lifecycle and job outcome events.
+	Diagnostics *diagnostics.Buffer
 }
 
 // Runner is one worker process.
@@ -187,11 +190,26 @@ func backoff(ctx context.Context, d time.Duration) bool {
 	}
 }
 
+// record adds a fixed diagnostics event when a buffer is attached. Recording is best effort and
+// never changes what the runner does.
+func (r *Runner) record(code diagnostics.Code, duration time.Duration) {
+	if r.opt.Diagnostics != nil {
+		r.opt.Diagnostics.Record(time.Now(), code, min(duration, diagnostics.Retention))
+	}
+}
+
+// recordJob records the outcome of one job attempt with its duration, never its payload or error.
+func (r *Runner) recordJob(started time.Time, code diagnostics.Code) {
+	r.record(code, time.Since(started))
+}
+
 // Run works until ctx ends. It returns only an error that no waiting will fix.
 func (r *Runner) Run(ctx context.Context) error {
 	if len(r.handlers) == 0 {
 		return errors.New("no handlers registered")
 	}
+	r.record(diagnostics.CodeStarted, 0)
+	defer r.record(diagnostics.CodeStopped, 0)
 	// The backend may still be starting: wait for it, with growing pauses.
 	wait := time.Second
 	for {
@@ -326,11 +344,13 @@ var (
 )
 
 func (r *Runner) execute(parent context.Context, lease *workerapi.Lease) {
+	started := time.Now()
 	job := lease.Job
 	l := log.With().Str("job", job.ID).Str("kind", job.Kind).Int64("user", job.UserID).Int("attempt", job.Attempt).Logger()
 	h := r.handlers[job.Kind]
 	if h == nil { // the backend only leases kinds we asked for, but do not trust it blindly
 		l.Error().Msg("no handler for this kind")
+		r.recordJob(started, diagnostics.CodeJobFailed)
 		r.report(job.ID, lease.Token, workerapi.Completion{Outcome: models.OutcomeFail, Error: "this worker cannot run jobs of kind " + job.Kind})
 		return
 	}
@@ -440,6 +460,11 @@ func (r *Runner) execute(parent context.Context, lease *workerapi.Lease) {
 				comp.Result = b
 			}
 		}
+	}
+	if comp.Outcome == models.OutcomeOK {
+		r.recordJob(started, diagnostics.CodeJobSucceeded)
+	} else {
+		r.recordJob(started, diagnostics.CodeJobFailed)
 	}
 	r.report(job.ID, lease.Token, comp)
 }
